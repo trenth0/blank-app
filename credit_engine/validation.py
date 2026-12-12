@@ -1,45 +1,93 @@
-"""Input validation for assumptions.json.
+"""Validation of V0.3 assumption files.
 
-Validation rejects inputs that are invalid or economically impossible (for
-example a negative debt balance, a tax rate above 100% or revenue falling by
-more than 100%). It deliberately does NOT reject inputs that are unusual but
-possible (negative EBITDA margins, negative working-capital intensity, cash
-starting below the minimum); those produce warnings instead.
+Rejects invalid or economically impossible inputs (negative balances, tax
+rates above 100%, revenue falling more than 100%, a revolver drawn above its
+commitment...). Unusual but possible inputs (negative margins, negative
+working capital intensity, cash below minimum) only produce warnings.
+Every problem is reported at once.
 
-All errors are collected and reported together so an analyst can fix a file
-in one pass.
+Each rule is (kind, low, low_inclusive, high, high_inclusive, required, default):
+    kind: 'num' number; 'num_or_years' number or one number per forecast year;
+          'int' whole number; 'bool'; 'str'; one of a tuple of allowed strings.
 """
 import math
 import re
 
-# Top-level inputs: name -> (lower bound, lower inclusive, upper bound, upper inclusive)
-# None means unbounded on that side. All are decimals or USD millions.
-COMPANY_FIELDS = {
-    'opening_revenue': (0.0, False, None, False),   # > 0
-    'opening_debt': (0.0, True, None, False),       # term loan principal, >= 0
-    'opening_cash': (0.0, True, None, False),
-    'minimum_cash': (0.0, True, None, False),
-    'revolver_limit': (0.0, True, None, False),
-    'spread': (0.0, True, 1.0, False),              # 0% <= spread < 100%
-    'capex_pct': (0.0, True, 1.0, True),
-    'working_capital_pct_incremental_revenue': (-1.0, True, 1.0, True),
-    'cash_tax_rate': (0.0, True, 1.0, True),
-    'da_pct': (0.0, True, 1.0, True),
-    'cash_sweep_pct': (0.0, True, 1.0, True),
-    'recovery_ev_haircut': (0.0, True, 1.0, True),
-}
+from .inputs import (RECOVERY_DEFAULT_YEAR_EBITDA, RECOVERY_NORMALIZED_EBITDA, REVOLVER,
+                     SWEEP_CASH_BALANCE, SWEEP_EXCESS_CASH_FLOW, SWEEP_NONE, TERM_LOAN)
 
-SCENARIO_FIELDS = {
-    'growth': (-1.0, False, None, False),           # revenue cannot fall more than 100%
-    'margin': (None, False, 1.0, True),             # EBITDA cannot exceed revenue
-    'sofr': (-1.0, False, 1.0, False),              # negative allowed; model floors at 0%
-    'refinance_leverage': (0.0, True, None, False),
-    'recovery_multiple': (0.0, True, None, False),
-}
-
-OTHER_TOP_LEVEL = {'borrower', 'scenarios', 'years'}
+SCHEMA_VERSION = '0.3'
 MAX_YEARS = 50
-SCENARIO_NAME = re.compile(r'^[A-Za-z0-9_-]+$')  # used as an output file name
+NAME = re.compile(r'^[A-Za-z0-9_-]+$')  # scenario names and facility ids become file names
+
+R = lambda kind, lo=None, lo_inc=True, hi=None, hi_inc=True, required=True, default=None: (  # noqa: E731
+    kind, lo, lo_inc, hi, hi_inc, required, default)
+
+TOP = {
+    'schema_version': R('str'),
+    'borrower': R('str', required=False),
+    'forecast_years': R('int', 1, True, MAX_YEARS),
+    'company': R('dict'), 'financing': R('dict'), 'scenarios': R('dict'),
+}
+COMPANY = {
+    'opening_revenue': R('num', 0, False),
+    'opening_cash': R('num', 0),
+    'minimum_cash': R('num', 0),
+}
+CASH_SWEEP = {
+    'method': R((SWEEP_EXCESS_CASH_FLOW, SWEEP_CASH_BALANCE, SWEEP_NONE)),
+    'pct': R('num', 0, True, 1, True, required=False, default=0.0),
+}
+FINANCING = {
+    'cash_sweep': R('dict'),
+    'repay_revolver_from_excess_cash': R('bool', required=False, default=True),
+    'facilities': R('list'),
+}
+FACILITY = {
+    'id': R('str'), 'type': R((TERM_LOAN, REVOLVER)), 'label': R('str', required=False),
+    'opening_principal': R('num', 0),
+    'commitment': R('num', 0, required=False),            # revolvers only, required there
+    'cash_spread': R('num', 0, True, 1, False),
+    'rate_floor': R('num', 0, True, 1, False, required=False, default=0.0),
+    'pik_rate': R('num', 0, True, 1, False, required=False, default=0.0),
+    'amortization_pct': R('num_or_years', 0, True, 1, True, required=False, default=0.0),
+    'maturity_year': R('int', 1, True, 100),
+    'commitment_fee': R('num', 0, True, 1, False, required=False, default=0.0),
+    'repayment_priority': R('int', 1, True, 100),
+    'recovery_priority': R('int', 1, True, 100),
+    'lender_share': R('num', 0, True, 1, True),
+    'sweep_eligible': R('bool', required=False, default=True),
+}
+OPERATING = {
+    'revenue_growth': R('num_or_years', -1, False),
+    'ebitda_margin': R('num_or_years', None, True, 1, True),
+    'maintenance_capex_pct': R('num_or_years', 0, True, 1, True),
+    'growth_capex_pct': R('num_or_years', 0, True, 1, True),
+    'growth_capex_reduction_pct': R('num_or_years', 0, True, 1, True, required=False, default=0.0),
+    'working_capital_pct_incremental_revenue': R('num_or_years', -1, True, 1, True),
+    'other_operating_cash_costs': R('num_or_years', 0, required=False, default=0.0),
+    'cash_tax_rate': R('num_or_years', 0, True, 1, True),
+    'tax_da_pct': R('num_or_years', 0, True, 1, True),
+}
+MARKET = {
+    'reference_rate': R('num_or_years', -1, False, 1, False),
+    'refinancing': R('dict'),
+}
+REFINANCING = {
+    'max_leverage': R('num', 0),
+    'min_interest_coverage': R('num', 0),
+    'spread': R('num', 0, True, 1, False),
+    'term_years': R('int', 1, True, 30),
+    'available': R('bool'),
+}
+RECOVERY = {
+    'method': R((RECOVERY_DEFAULT_YEAR_EBITDA, RECOVERY_NORMALIZED_EBITDA)),
+    'multiple': R('num', 0),
+    'normalized_ebitda': R('num', 0, required=False),
+    'restructuring_cost_pct': R('num', 0, True, 1, True),
+    'priority_claims': R('num', 0, required=False, default=0.0),
+}
+SCENARIO = {'operating': R('dict'), 'market': R('dict'), 'recovery': R('dict')}
 
 
 class AssumptionError(ValueError):
@@ -50,85 +98,156 @@ class AssumptionError(ValueError):
         super().__init__('Invalid assumptions:\n  - ' + '\n  - '.join(self.errors))
 
 
-def _is_number(value):
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
+def _is_number(v):
+    return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
-def _check_number(label, value, bounds, errors):
-    if not _is_number(value):
-        errors.append(f'{label} must be a number, got {value!r}')
+def _check_value(label, v, rule, years, errors):
+    kind, lo, lo_inc, hi, hi_inc, _, _ = rule
+    if isinstance(kind, tuple):
+        if v not in kind:
+            errors.append(f'{label} must be one of {", ".join(kind)}, got {v!r}')
         return
-    if not math.isfinite(value):
-        errors.append(f'{label} must be finite, got {value!r}')
+    if kind in ('dict', 'list', 'str', 'bool'):
+        expected = {'dict': dict, 'list': list, 'str': str, 'bool': bool}[kind]
+        if not isinstance(v, expected):
+            errors.append(f'{label} must be {"an object" if kind == "dict" else "a " + {"list": "list", "str": "text value", "bool": "true or false"}[kind]}')
         return
-    low, low_inc, high, high_inc = bounds
-    if low is not None and (value < low or (value == low and not low_inc)):
-        errors.append(f'{label} must be {">=" if low_inc else ">"} {low}, got {value}')
-    if high is not None and (value > high or (value == high and not high_inc)):
-        errors.append(f'{label} must be {"<=" if high_inc else "<"} {high}, got {value}')
+    if kind == 'num_or_years' and isinstance(v, list):
+        if len(v) != years:
+            errors.append(f'{label} has {len(v)} yearly values; forecast_years is {years}')
+        for i, item in enumerate(v):
+            _check_value(f'{label} year {i + 1}', item, ('num',) + rule[1:], years, errors)
+        return
+    if kind == 'int' and (not isinstance(v, int) or isinstance(v, bool)):
+        errors.append(f'{label} must be a whole number, got {v!r}')
+        return
+    if not _is_number(v):
+        errors.append(f'{label} must be a number{" or a list of yearly numbers" if kind == "num_or_years" else ""}, got {v!r}')
+        return
+    if not math.isfinite(v):
+        errors.append(f'{label} must be finite, got {v!r}')
+        return
+    if lo is not None and (v < lo or (v == lo and not lo_inc)):
+        errors.append(f'{label} must be {">=" if lo_inc else ">"} {lo}, got {v}')
+    if hi is not None and (v > hi or (v == hi and not hi_inc)):
+        errors.append(f'{label} must be {"<=" if hi_inc else "<"} {hi}, got {v}')
 
 
-def _check_keys(label, data, required, errors, optional=()):
-    missing = sorted(set(required) - set(data))
-    unknown = sorted(set(data) - set(required) - set(optional))
-    for key in missing:
-        errors.append(f'{label}missing required input "{key}"')
-    for key in unknown:
-        errors.append(f'{label}unknown input "{key}" (check spelling)')
+def _check_block(label, data, spec, years, errors):
+    """Check required/unknown keys and each value. Returns False if not an object."""
+    if not isinstance(data, dict):
+        errors.append(f'{label} must be an object')
+        return False
+    prefix = f'{label}: ' if label else ''
+    for key in sorted(set(data) - set(spec)):
+        errors.append(f'{prefix}unknown input "{key}" (check spelling)')
+    for key, rule in spec.items():
+        if key not in data:
+            if rule[5]:
+                errors.append(f'{prefix}missing required input "{key}"')
+            continue
+        _check_value(f'{prefix}{key}', data[key], rule, years, errors)
+    return True
 
 
 def validate_assumptions(a):
-    """Raise AssumptionError if `a` is not a valid assumptions dictionary."""
-    if not isinstance(a, dict):
-        raise AssumptionError(['assumptions must be a JSON object'])
+    """Raise AssumptionError if `a` is not a valid V0.3 assumptions object."""
     errors = []
-    _check_keys('', a, set(COMPANY_FIELDS) | {'scenarios', 'years'}, errors,
-                optional={'borrower'})
-
-    for key, bounds in COMPANY_FIELDS.items():
-        if key in a:
-            _check_number(key, a[key], bounds, errors)
-
-    if 'borrower' in a and not isinstance(a['borrower'], str):
-        errors.append('borrower must be text')
-
-    years = a.get('years')
-    if 'years' in a and (not isinstance(years, int) or isinstance(years, bool)
-                         or not 1 <= years <= MAX_YEARS):
-        errors.append(f'years must be a whole number from 1 to {MAX_YEARS}, got {years!r}')
-
+    if not _check_block('', a, TOP, None, errors):
+        raise AssumptionError(errors)
+    if a.get('schema_version') not in (None, SCHEMA_VERSION):
+        errors.append(f'schema_version must be "{SCHEMA_VERSION}"')
+    years = a.get('forecast_years') if isinstance(a.get('forecast_years'), int) else 0
+    if isinstance(a.get('company'), dict):
+        _check_block('company', a['company'], COMPANY, years, errors)
+    if isinstance(a.get('financing'), dict):
+        validate_financing(a['financing'], years, errors)
     scenarios = a.get('scenarios')
-    if 'scenarios' in a:
-        if not isinstance(scenarios, dict) or not scenarios:
-            errors.append('scenarios must be a non-empty object of named scenarios')
-        else:
-            for name, s in scenarios.items():
-                if not SCENARIO_NAME.match(name):
-                    errors.append(f'scenario name {name!r} may only use letters, digits, "_" and "-"')
-                if not isinstance(s, dict):
-                    errors.append(f'scenario {name!r} must be an object')
-                    continue
-                _check_keys(f'scenario {name!r}: ', s, SCENARIO_FIELDS, errors)
-                for key, bounds in SCENARIO_FIELDS.items():
-                    if key in s:
-                        _check_number(f'scenario {name!r} {key}', s[key], bounds, errors)
-
+    if isinstance(scenarios, dict):
+        if not scenarios:
+            errors.append('scenarios must contain at least one scenario')
+        for name, s in scenarios.items():
+            label = f'scenario {name!r}'
+            if not NAME.match(name):
+                errors.append(f'{label}: name may only use letters, digits, "_" and "-"')
+            if not _check_block(label, s, SCENARIO, years, errors):
+                continue
+            if isinstance(s.get('operating'), dict):
+                _check_block(f'{label} operating', s['operating'], OPERATING, years, errors)
+            if isinstance(s.get('market'), dict):
+                _check_block(f'{label} market', s['market'], MARKET, years, errors)
+                if isinstance(s['market'].get('refinancing'), dict):
+                    _check_block(f'{label} market refinancing', s['market']['refinancing'],
+                                 REFINANCING, years, errors)
+            rec = s.get('recovery')
+            if isinstance(rec, dict):
+                _check_block(f'{label} recovery', rec, RECOVERY, years, errors)
+                if rec.get('method') == RECOVERY_NORMALIZED_EBITDA and 'normalized_ebitda' not in rec:
+                    errors.append(f'{label} recovery: normalized_ebitda is required '
+                                  'for the normalized_ebitda method')
     if errors:
         raise AssumptionError(errors)
 
 
-def assumption_warnings(a):
-    """Return messages for inputs that are valid but worth an analyst's attention.
+def validate_financing(fin, years, errors=None):
+    """Validate a financing block. Appends to `errors`, or raises if none given."""
+    raise_now = errors is None
+    errors = [] if raise_now else errors
+    if _check_block('financing', fin, FINANCING, years, errors):
+        if isinstance(fin.get('cash_sweep'), dict):
+            _check_block('financing cash_sweep', fin['cash_sweep'], CASH_SWEEP, years, errors)
+        facilities = fin.get('facilities')
+        if isinstance(facilities, list):
+            if not facilities:
+                errors.append('financing: facilities must list at least one facility')
+            seen = set()
+            for i, f in enumerate(facilities):
+                fid = f.get('id') if isinstance(f, dict) else None
+                label = f'facility {fid!r}' if isinstance(fid, str) else f'facility #{i + 1}'
+                if not _check_block(label, f, FACILITY, years, errors):
+                    continue
+                if isinstance(fid, str):
+                    if not NAME.match(fid):
+                        errors.append(f'{label}: id may only use letters, digits, "_" and "-"')
+                    if fid in seen:
+                        errors.append(f'{label}: duplicate facility id')
+                    seen.add(fid)
+                if f.get('type') == REVOLVER:
+                    if 'commitment' not in f:
+                        errors.append(f'{label}: revolvers need a commitment')
+                    elif _is_number(f['commitment']) and _is_number(f.get('opening_principal')) \
+                            and f['opening_principal'] > f['commitment']:
+                        errors.append(f'{label}: opening_principal exceeds commitment')
+                    amort = f.get('amortization_pct', 0)
+                    if amort != 0 and amort != [0] * years:
+                        errors.append(f'{label}: revolvers do not amortise; remove amortization_pct')
+                elif f.get('type') == TERM_LOAN:
+                    for key in ('commitment', 'commitment_fee'):
+                        if key in f:
+                            errors.append(f'{label}: "{key}" applies to revolvers only')
+    if raise_now and errors:
+        raise AssumptionError(errors)
 
-    Call only after validate_assumptions has passed.
-    """
+
+def assumption_warnings(a):
+    """Valid but notable inputs. Call only after validate_assumptions passes."""
     warnings = []
-    if a['opening_cash'] < a['minimum_cash']:
-        warnings.append('opening_cash is below minimum_cash; the revolver will be drawn in year 1 if available')
+    years = a['forecast_years']
+    if a['company']['opening_cash'] < a['company']['minimum_cash']:
+        warnings.append('opening_cash is below minimum_cash; revolvers will be drawn in year 1 if available')
+    for f in a['financing']['facilities']:
+        if f['maturity_year'] > years:
+            warnings.append(f'facility {f["id"]!r} matures in year {f["maturity_year"]}, after the '
+                            f'{years}-year forecast; its maturity is not tested')
     for name, s in a['scenarios'].items():
-        if s['sofr'] < 0:
-            warnings.append(f'scenario {name!r}: negative SOFR is floored at 0% in interest calculations')
-        if s['margin'] <= 0:
-            warnings.append(f'scenario {name!r}: EBITDA margin is zero or negative; '
-                            'enterprise value and refinancing capacity will be zero')
+        margins = s['operating']['ebitda_margin']
+        rates = s['market']['reference_rate']
+        if min(margins if isinstance(margins, list) else [margins]) <= 0:
+            warnings.append(f'scenario {name!r}: EBITDA margin is zero or negative in at least one year')
+        if min(rates if isinstance(rates, list) else [rates]) < 0:
+            warnings.append(f'scenario {name!r}: negative reference rate; facility floors apply')
+        if not s['market']['refinancing']['available']:
+            warnings.append(f'scenario {name!r}: refinancing market assumed closed; maturities '
+                            'must be repaid from cash')
     return warnings

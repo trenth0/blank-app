@@ -1,30 +1,66 @@
-"""Lender recovery at a modeled default.
+"""Recovery at a modeled default: valuation and creditor waterfall.
 
-Method (V0.2, deliberately simple; alternatives in docs/METHODOLOGY.md):
+    enterprise value (EV)  = EBITDA basis x recovery multiple
+        EBITDA basis: max(0, default-year EBITDA)   (method default_year_ebitda)
+                      analyst normalized EBITDA      (method normalized_ebitda)
+    distributable value    = max(0, EV x (1 - restructuring_cost_pct)
+                                    + cash above minimum - priority claims)
 
-    enterprise value  = max(0, EBITDA in default year) x recovery_multiple x (1 - haircut)
-    value available   = enterprise value + cash above minimum_cash
-    exposure (EAD)    = debt principal outstanding + interest due but unpaid
-    recovery value    = min(EAD, value available)
-    recovery rate     = recovery value / EAD          (0% to 100%)
-    LGD               = 1 - recovery rate
-    lender loss       = EAD - recovery value
+Distributable value is paid to facilities by recovery_priority (1 first).
+Facilities with the same priority share pro rata to their claims. Anything
+left over is residual equity value.
 
-The term loan and revolver rank equally (same recovery rate). Negative EBITDA
-gives zero enterprise value; it never reduces the value of cash.
+Claims (exposure at default, EAD) per facility = principal outstanding
+(including capitalised PIK and any principal that fell due but was not paid)
++ cash interest and fees due but unpaid. Accrued interest appears once only.
+
+Per facility:
+    recovery rate  = recovery / EAD
+    LGD            = 1 - recovery rate
+    claim loss     = EAD - recovery                    (includes unpaid interest)
+    principal loss = max(0, principal - recovery)      (recoveries applied to
+                                                        principal first)
+    lender amounts = facility amounts x lender_share
+
+This is a simplified absolute-priority model with one common pool of value.
+It ignores separate collateral pools, guarantees, structural subordination,
+plan negotiations and the time value of a workout. See docs/METHODOLOGY.md.
 """
+from .facilities import allocate
+from .inputs import RECOVERY_NORMALIZED_EBITDA
 
 
-def recovery_at_default(ebitda, excess_cash, exposure_at_default, valuation):
-    """Return recovery metrics, or None values when there is no exposure."""
-    if exposure_at_default <= 0:
-        return dict(enterprise_value=None, recovery_value=None, recovery=None,
-                    lgd=None, lender_loss=None)
-    enterprise_value = (max(0.0, ebitda) * valuation.recovery_multiple
-                        * (1 - valuation.recovery_ev_haircut))
-    available = enterprise_value + max(0.0, excess_cash)
-    recovery_value = min(exposure_at_default, available)
-    recovery = recovery_value / exposure_at_default
-    return dict(enterprise_value=enterprise_value, recovery_value=recovery_value,
-                recovery=recovery, lgd=1 - recovery,
-                lender_loss=exposure_at_default - recovery_value)
+def enterprise_value(ebitda, recovery):
+    if recovery.method == RECOVERY_NORMALIZED_EBITDA:
+        basis = recovery.normalized_ebitda
+    else:
+        basis = max(0.0, ebitda)
+    return basis * recovery.multiple
+
+
+def distributable_value(ev, excess_cash, recovery):
+    return max(0.0, ev * (1 - recovery.restructuring_cost_pct) + max(0.0, excess_cash)
+               - recovery.priority_claims)
+
+
+def distribute(value, claims):
+    """Absolute-priority waterfall.
+
+    claims: list of dicts with keys id, recovery_priority, principal,
+    unpaid_interest, lender_share. Returns (per-facility results, residual equity).
+    """
+    eads = {c['id']: c['principal'] + c['unpaid_interest'] for c in claims}
+    paid = allocate(value, [(c['id'], c['recovery_priority'], eads[c['id']]) for c in claims])
+    results = {}
+    for c in claims:
+        ead, rec, share = eads[c['id']], paid[c['id']], c['lender_share']
+        rate = rec / ead if ead > 0 else None
+        principal_loss = max(0.0, c['principal'] - rec)
+        results[c['id']] = dict(
+            exposure_at_default=ead, recovery_value=rec, recovery=rate,
+            lgd=1 - rate if rate is not None else None,
+            claim_loss=ead - rec, principal_loss=principal_loss,
+            lender_exposure_at_default=ead * share, lender_recovery_value=rec * share,
+            lender_claim_loss=(ead - rec) * share, lender_principal_loss=principal_loss * share)
+    residual = max(0.0, value - sum(paid.values()))
+    return results, residual

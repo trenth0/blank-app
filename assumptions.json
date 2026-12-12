@@ -1,21 +1,119 @@
 {
+  "schema_version": "0.3",
   "borrower": "Illustrative Software Co. (synthetic data)",
-  "opening_revenue": 100.0,
-  "opening_debt": 250.0,
-  "opening_cash": 15.0,
-  "minimum_cash": 10.0,
-  "revolver_limit": 25.0,
-  "spread": 0.045,
-  "capex_pct": 0.03,
-  "working_capital_pct_incremental_revenue": 0.05,
-  "cash_tax_rate": 0.25,
-  "da_pct": 0.03,
-  "cash_sweep_pct": 0.5,
-  "recovery_ev_haircut": 0.05,
-  "scenarios": {
-    "base": {"growth": 0.10, "margin": 0.32, "sofr": 0.04, "refinance_leverage": 5.0, "recovery_multiple": 8.0},
-    "downside": {"growth": 0.02, "margin": 0.25, "sofr": 0.05, "refinance_leverage": 4.0, "recovery_multiple": 6.0},
-    "severe": {"growth": -0.08, "margin": 0.18, "sofr": 0.06, "refinance_leverage": 3.0, "recovery_multiple": 4.0}
+  "forecast_years": 7,
+  "company": {
+    "opening_revenue": 100.0,
+    "opening_cash": 15.0,
+    "minimum_cash": 10.0
   },
-  "years": 5
+  "financing": {
+    "cash_sweep": {"method": "excess_cash_flow", "pct": 0.5},
+    "repay_revolver_from_excess_cash": true,
+    "facilities": [
+      {
+        "id": "revolver",
+        "label": "Super senior revolving credit facility",
+        "type": "revolver",
+        "opening_principal": 0.0,
+        "commitment": 25.0,
+        "cash_spread": 0.04,
+        "rate_floor": 0.0,
+        "commitment_fee": 0.00375,
+        "maturity_year": 5,
+        "repayment_priority": 1,
+        "recovery_priority": 1,
+        "lender_share": 0.0
+      },
+      {
+        "id": "first_lien_tl",
+        "label": "First lien term loan",
+        "type": "term_loan",
+        "opening_principal": 200.0,
+        "cash_spread": 0.045,
+        "rate_floor": 0.005,
+        "amortization_pct": 0.01,
+        "maturity_year": 6,
+        "repayment_priority": 2,
+        "recovery_priority": 1,
+        "lender_share": 0.10
+      },
+      {
+        "id": "second_lien_tl",
+        "label": "Second lien term loan (cash + PIK)",
+        "type": "term_loan",
+        "opening_principal": 50.0,
+        "cash_spread": 0.065,
+        "rate_floor": 0.005,
+        "pik_rate": 0.02,
+        "maturity_year": 7,
+        "repayment_priority": 3,
+        "recovery_priority": 2,
+        "lender_share": 0.0,
+        "sweep_eligible": false
+      }
+    ]
+  },
+  "scenarios": {
+    "base": {
+      "operating": {
+        "revenue_growth": [0.10, 0.09, 0.08, 0.07, 0.06, 0.05, 0.05],
+        "ebitda_margin": [0.32, 0.33, 0.34, 0.34, 0.35, 0.35, 0.35],
+        "maintenance_capex_pct": 0.02,
+        "growth_capex_pct": 0.015,
+        "growth_capex_reduction_pct": 0.0,
+        "working_capital_pct_incremental_revenue": 0.05,
+        "other_operating_cash_costs": 0.0,
+        "cash_tax_rate": 0.25,
+        "tax_da_pct": 0.03
+      },
+      "market": {
+        "reference_rate": [0.040, 0.0375, 0.035, 0.035, 0.035, 0.035, 0.035],
+        "refinancing": {"max_leverage": 5.0, "min_interest_coverage": 2.0, "spread": 0.05,
+                        "term_years": 5, "available": true}
+      },
+      "recovery": {"method": "default_year_ebitda", "multiple": 8.0,
+                   "restructuring_cost_pct": 0.05, "priority_claims": 0.0}
+    },
+    "downside": {
+      "operating": {
+        "revenue_growth": [0.02, 0.00, 0.01, 0.02, 0.03, 0.03, 0.03],
+        "ebitda_margin": [0.27, 0.25, 0.25, 0.26, 0.27, 0.27, 0.27],
+        "maintenance_capex_pct": 0.02,
+        "growth_capex_pct": 0.015,
+        "growth_capex_reduction_pct": 0.0,
+        "working_capital_pct_incremental_revenue": 0.05,
+        "other_operating_cash_costs": [0.0, 2.0, 1.0, 0.0, 0.0, 0.0, 0.0],
+        "cash_tax_rate": 0.25,
+        "tax_da_pct": 0.03
+      },
+      "market": {
+        "reference_rate": [0.050, 0.050, 0.0475, 0.045, 0.045, 0.045, 0.045],
+        "refinancing": {"max_leverage": 4.0, "min_interest_coverage": 2.0, "spread": 0.06,
+                        "term_years": 5, "available": true}
+      },
+      "recovery": {"method": "normalized_ebitda", "multiple": 6.5, "normalized_ebitda": 28.0,
+                   "restructuring_cost_pct": 0.05, "priority_claims": 2.0}
+    },
+    "severe": {
+      "operating": {
+        "revenue_growth": [-0.08, -0.10, -0.05, 0.00, 0.02, 0.02, 0.02],
+        "ebitda_margin": [0.20, 0.16, 0.15, 0.16, 0.18, 0.18, 0.18],
+        "maintenance_capex_pct": 0.02,
+        "growth_capex_pct": 0.015,
+        "growth_capex_reduction_pct": 0.5,
+        "working_capital_pct_incremental_revenue": 0.05,
+        "other_operating_cash_costs": [0.0, 3.0, 2.0, 0.0, 0.0, 0.0, 0.0],
+        "cash_tax_rate": 0.25,
+        "tax_da_pct": 0.03
+      },
+      "market": {
+        "reference_rate": [0.060, 0.060, 0.055, 0.050, 0.050, 0.050, 0.050],
+        "refinancing": {"max_leverage": 3.0, "min_interest_coverage": 2.0, "spread": 0.07,
+                        "term_years": 5, "available": false}
+      },
+      "recovery": {"method": "default_year_ebitda", "multiple": 5.0,
+                   "restructuring_cost_pct": 0.05, "priority_claims": 5.0}
+    }
+  }
 }

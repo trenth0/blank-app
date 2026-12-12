@@ -1,93 +1,93 @@
-"""Input validation: impossible inputs are rejected, unusual ones only warned."""
+"""V0.3 input validation: impossible inputs rejected, unusual ones warned."""
 import math
 import unittest
 
-from credit_engine import (AssumptionError, assumption_warnings, forecast,
+from credit_engine import (AssumptionError, assumption_warnings, load_assumptions,
                            validate_assumptions)
-from tests.helpers import shipped, simple
+from tests.helpers import SHIPPED_ASSUMPTIONS, load, revolver, term_loan, v3
 
 
 class TestValidation(unittest.TestCase):
-    def assertRejected(self, fragment, scenario_overrides=None, **overrides):
-        a, _ = simple(scenario_overrides, **overrides)
-        with self.assertRaises(AssumptionError) as ctx:
-            validate_assumptions(a)
-        self.assertTrue(any(fragment in e for e in ctx.exception.errors),
-                        f'{fragment!r} not in {ctx.exception.errors}')
-
-    def test_shipped_and_simple_assumptions_are_valid(self):
-        validate_assumptions(shipped())
-        validate_assumptions(simple()[0])
-
-    def test_impossible_company_inputs(self):
-        self.assertRejected('opening_debt', opening_debt=-1)
-        self.assertRejected('opening_cash', opening_cash=-0.01)
-        self.assertRejected('minimum_cash', minimum_cash=-5)
-        self.assertRejected('revolver_limit', revolver_limit=-10)
-        self.assertRejected('opening_revenue', opening_revenue=0)
-        self.assertRejected('cash_tax_rate', cash_tax_rate=1.5)
-        self.assertRejected('cash_tax_rate', cash_tax_rate=-0.1)
-        self.assertRejected('cash_sweep_pct', cash_sweep_pct=1.2)
-        self.assertRejected('spread', spread=-0.01)
-        self.assertRejected('capex_pct', capex_pct=-0.01)
-        self.assertRejected('recovery_ev_haircut', recovery_ev_haircut=1.1)
-
-    def test_impossible_scenario_inputs(self):
-        self.assertRejected('growth', {'growth': -1.0})
-        self.assertRejected('growth', {'growth': -1.5})
-        self.assertRejected('margin', {'margin': 1.2})
-        self.assertRejected('refinance_leverage', {'refinance_leverage': -1})
-        self.assertRejected('recovery_multiple', {'recovery_multiple': -2})
-
-    def test_types_and_non_finite_numbers(self):
-        self.assertRejected('must be a number', opening_debt='250')
-        self.assertRejected('must be a number', opening_debt=True)
-        self.assertRejected('finite', opening_debt=math.inf)
-        self.assertRejected('finite', {'sofr': math.nan})
-        self.assertRejected('years', years=0)
-        self.assertRejected('years', years=2.5)
-        self.assertRejected('years', years=51)
-
-    def test_missing_and_misspelled_keys(self):
-        a, _ = simple()
-        del a['spread']
-        a['spred'] = 0.05
+    def assertRejected(self, a, *fragments):
         with self.assertRaises(AssumptionError) as ctx:
             validate_assumptions(a)
         text = str(ctx.exception)
-        self.assertIn('missing required input "spread"', text)
-        self.assertIn('unknown input "spred"', text)
+        for fragment in fragments:
+            self.assertIn(fragment, text)
 
-    def test_scenarios(self):
-        a, _ = simple()
-        a['scenarios'] = {}
-        self.assertRaises(AssumptionError, validate_assumptions, a)
-        a, _ = simple()
-        a['scenarios']['../evil'] = dict(a['scenarios']['test'])
-        self.assertRaises(AssumptionError, validate_assumptions, a)
-        a, _ = simple()
-        del a['scenarios']['test']['sofr']
-        self.assertRaises(AssumptionError, validate_assumptions, a)
+    def test_valid_files(self):
+        validate_assumptions(load(SHIPPED_ASSUMPTIONS))
+        validate_assumptions(v3())
+
+    def test_company_and_top_level(self):
+        a = v3(); a['company']['opening_cash'] = -1
+        self.assertRejected(a, 'opening_cash')
+        a = v3(); a['forecast_years'] = 0
+        self.assertRejected(a, 'forecast_years')
+        a = v3(); a['schema_version'] = '9'
+        self.assertRejected(a, 'schema_version')
+        a = v3(); del a['company']['minimum_cash']; a['company']['minimum_csh'] = 1
+        self.assertRejected(a, 'missing required input "minimum_cash"',
+                            'unknown input "minimum_csh"')
+
+    def test_operating_inputs(self):
+        self.assertRejected(v3(operating=dict(revenue_growth=-1.0)), 'revenue_growth')
+        self.assertRejected(v3(operating=dict(ebitda_margin=1.2)), 'ebitda_margin')
+        self.assertRejected(v3(operating=dict(cash_tax_rate=1.5)), 'cash_tax_rate')
+        self.assertRejected(v3(operating=dict(growth_capex_reduction_pct=1.1)), 'reduction')
+        self.assertRejected(v3(operating=dict(other_operating_cash_costs=-2)), 'other_operating')
+        self.assertRejected(v3(years=3, operating=dict(revenue_growth=[0.1, 0.1])),
+                            'has 2 yearly values; forecast_years is 3')
+        self.assertRejected(v3(years=2, operating=dict(ebitda_margin=[0.3, math.nan])),
+                            'year 2 must be finite')
+        self.assertRejected(v3(operating=dict(revenue_growth='5%')), 'must be a number')
+
+    def test_market_and_recovery(self):
+        self.assertRejected(v3(refinancing=dict(min_interest_coverage=-1)), 'min_interest_coverage')
+        self.assertRejected(v3(refinancing=dict(term_years=0)), 'term_years')
+        self.assertRejected(v3(refinancing=dict(available='yes')), 'true or false')
+        self.assertRejected(v3(recovery=dict(method='liquidation')), 'method must be one of')
+        self.assertRejected(v3(recovery=dict(method='normalized_ebitda')),
+                            'normalized_ebitda is required')
+        self.assertRejected(v3(recovery=dict(restructuring_cost_pct=1.5)), 'restructuring')
+
+    def test_facilities(self):
+        self.assertRejected(v3(facilities=[term_loan(principal=-1)]), 'opening_principal')
+        self.assertRejected(v3(facilities=[term_loan(lender_share=1.5)]), 'lender_share')
+        self.assertRejected(v3(facilities=[term_loan(maturity_year=0)]), 'maturity_year')
+        self.assertRejected(v3(facilities=[term_loan(type='bond')]), 'type must be one of')
+        self.assertRejected(v3(facilities=[term_loan(), term_loan()]), 'duplicate facility id')
+        self.assertRejected(v3(facilities=[term_loan(fid='../x')]), 'id may only use')
+        self.assertRejected(v3(facilities=[term_loan(commitment_fee=0.01)]), 'revolvers only')
+        self.assertRejected(v3(facilities=[term_loan(pik_rate=-0.01)]), 'pik_rate')
+        self.assertRejected(v3(facilities=[]), 'at least one facility')
+        bad = revolver(); del bad['commitment']
+        self.assertRejected(v3(facilities=[bad]), 'revolvers need a commitment')
+        self.assertRejected(v3(facilities=[revolver(commitment=10, opening_principal=15)]),
+                            'exceeds commitment')
+        self.assertRejected(v3(facilities=[revolver(amortization_pct=0.05)]), 'do not amortise')
+        self.assertRejected(v3(sweep=('weekly', 0.5)), 'method must be one of')
+        self.assertRejected(v3(sweep=('excess_cash_flow', 1.5)), 'pct')
 
     def test_all_errors_reported_together(self):
-        a, _ = simple(opening_debt=-1, cash_tax_rate=2)
+        a = v3(operating=dict(cash_tax_rate=2), facilities=[term_loan(principal=-5)])
         with self.assertRaises(AssumptionError) as ctx:
             validate_assumptions(a)
         self.assertGreaterEqual(len(ctx.exception.errors), 2)
 
-    def test_forecast_validates(self):
-        a, s = simple(cash_tax_rate=1.5)
-        self.assertRaises(AssumptionError, forecast, a, s)
-
-    def test_unusual_but_possible_inputs_allowed_with_warnings(self):
-        a, _ = simple({'margin': -0.2, 'sofr': -0.005},
-                      opening_cash=1.0, working_capital_pct_incremental_revenue=-0.1)
+    def test_warnings(self):
+        a = v3(years=3, company=dict(opening_cash=5.0), operating=dict(ebitda_margin=[0.3, -0.1, 0.2]),
+               reference_rate=-0.005, refinancing=dict(available=False),
+               facilities=[term_loan(maturity_year=8)])
         validate_assumptions(a)
-        warnings = ' '.join(assumption_warnings(a))
-        self.assertIn('below minimum_cash', warnings)
-        self.assertIn('negative SOFR', warnings)
-        self.assertIn('zero or negative', warnings)
-        self.assertEqual(assumption_warnings(shipped()), [])
+        text = ' '.join(assumption_warnings(a))
+        for fragment in ('below minimum_cash', 'after the 3-year forecast', 'zero or negative',
+                         'negative reference rate', 'market assumed closed'):
+            self.assertIn(fragment, text)
+
+    def test_shipped_file_loads(self):
+        a = load_assumptions(SHIPPED_ASSUMPTIONS)
+        self.assertEqual(a['forecast_years'], 7)
 
 
 if __name__ == '__main__':
