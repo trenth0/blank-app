@@ -33,7 +33,7 @@ In GitHub, open **Actions → Run credit model → Run workflow**. The workflow 
 |---|---|---|
 | `company` | Operating | Opening revenue, opening cash, minimum operating cash |
 | `scenarios.<name>` | Operating and market | Year-by-year growth, margins, maintenance and growth capex, working capital, taxes, other cash costs; reference rates; refinancing market; recovery valuation |
-| `financing` | Deal terms | The cash sweep method and each debt facility: amount, pricing, floor, PIK, amortisation, maturity, fees, priorities, lender share |
+| `financing` | Deal terms | The cash sweep method; how maturities are funded (refinancing first, cash first or a set cash amount) and what happens if they can't be fully refinanced; and each debt facility: amount, pricing, floor, PIK, amortisation, maturity, fees, priorities, lender share, and assumptions for its replacement (our lender's share of it, and revolver renewal) |
 
 Any operating input can be one number (used for every year) or a list with one value per year. [docs/METHODOLOGY.md](docs/METHODOLOGY.md) §2 lists every input and its valid range.
 
@@ -70,6 +70,8 @@ Each year is labelled:
 - **liquidity warning:** cash below the minimum, but every payment made; not a default;
 - **payment default:** cash and revolvers can't cover what's due;
 - **maturity default:** debt due can't be refinanced or repaid.
+
+Our lender's position is reported separately as `lender_investment_status`: `repaid`, `outstanding`, `defaulted` or `no_position`. When a loan is refinanced, the original lenders are repaid and exit, and the replacement loan is a new facility. A later borrower default causes no loss on an investment that has already been repaid.
 
 ## Next steps
 

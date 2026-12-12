@@ -23,18 +23,23 @@ Long-term direction: PRODUCT_VISION.md. Formulas, assumptions and open questions
 - [x] Consolidated and facility-level reconciliation on every run.
 - [x] V0.2 files are converted automatically and reproduce V0.2 results exactly.
 - [x] `--financing` option: compare structures on identical operating inputs.
-- [x] 74 tests: hand-calculated examples for every V0.3 feature, retained V0.2 tests, and 300 seeded randomized cases checking reconciliation, absolute priority and value conservation.
+- [x] Owner decisions Q1, Q2, Q3, Q5, Q6: maturity funding methods; the original lender exits at refinancing and the replacement is a new facility, with participation an explicit new investment; explicit revolver renewal; all-or-nothing or partial closing; interest before principal.
+- [x] Lender cash flows and `lender_investment_status`, kept separate from borrower status.
+- [x] 90 tests: hand-calculated examples for every V0.3 feature and decision, retained V0.2 tests, and 300 seeded randomized cases checking reconciliation, absolute priority, value conservation, and that an exited investment never shows a loss.
 
-## Open questions for the project owner
+## Methodology decisions
 
-These are choices V0.3 had to make. Details and alternatives are in docs/METHODOLOGY.md §11.
-- [ ] Q1 At maturity, refinance first and then use cash (current), or cash first?
-- [ ] Q2 Refinanced debt stays with the same lenders and facility, repriced to market (current), or our lender exits at par?
-- [ ] Q3 Revolver renewal whenever the market is open (current), or subject to the capacity test?
-- [ ] Q5 A maturity default books no partial refinancing (current), or can senior tranches be refinanced on their own?
-- [ ] Q6 Order of payment in a cash shortfall: interest before amortisation, by repayment priority (current)?
-- [ ] Still open from V0.2: D3 interest timing, D4 tax losses and interest deductibility limits, D11 revolver availability in distress, D13 working-capital release.
-- Lower priority: Q4, Q7–Q11.
+Decided by the project owner (implemented in V0.3): D1, D6, D7, D8, Q1, Q2, Q3, Q5, Q6. See docs/METHODOLOGY.md §11.
+
+### Flagged material issues needing an owner decision (docs/METHODOLOGY.md §11)
+- [ ] F1 Tax loss carryforwards and interest deductibility limits (D4). Recommended before V0.4, because stochastic paths will often hit loss years.
+- [ ] F2 Revolver availability in distress: borrowing base, springing covenant, draw stops (D11). Links to V0.7.
+- [ ] F3 Whether a non-renewed drawn revolver can be termed out into replacement term debt.
+- [ ] F4 Whether revolver renewal should vary by scenario (it is currently a deal input).
+- [ ] F5 Rank and pricing of new money in a partial closing.
+- [ ] F6 Recovery timing and discounting. Needed before expected loss is reported in present-value terms, and for lender IRR.
+- [ ] F7 Coverage test rate on debt that isn't maturing (low impact).
+- Lower priority, documented: D3, D13, Q7–Q10.
 
 ## Roadmap
 
@@ -44,7 +49,7 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 |---|---|---|
 | V0.1 | Initial deterministic model | Complete |
 | V0.2 | Validation and financial reconciliation | Complete |
-| V0.3 | Modular financing and recovery engine | **PR pending review** |
+| V0.3 | Modular financing and recovery engine, with Q1–Q6 decisions | **PR #4 pending review** |
 | V0.4 | Analyst-anchored stochastic forecasts (Engine 1 paths) | Next, after the methodology decisions below |
 | V0.5 | Path-level PD, EAD, LGD and expected loss | Planned |
 | V0.6 | Comparative deal structuring on common random numbers (Engine 2) | Planned |
@@ -86,5 +91,13 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Files changed: credit_engine (new: facilities.py, refinancing.py, legacy.py; rewritten: inputs, validation, waterfall, recovery, reconciliation, __init__), model.py, assumptions.json (V0.3 format), examples/, tests/ (rewritten and extended), docs/METHODOLOGY.md, PRODUCT_VISION.md (architecture section), README.md, TASKS.md.
 - Known limitations: docs/METHODOLOGY.md §7 waterfall limitations and §11 open questions. Growth capex cuts don't affect later operations. No lender IRR yet. The Streamlit template files are unused.
 - Next task: Project owner reviews the PR and answers Q1–Q6; then decide the V0.4 stochastic methodology.
+
+## Checkpoint: 2026-12-12 (V0.3 methodology decisions Q1–Q6)
+- Last completed task: Implemented owner decisions Q1 (maturity funding methods), Q2 (lender exit at refinancing; replacement facilities; explicit participation), Q3 (explicit revolver renewal), Q5 (all-or-nothing default, optional partial closing), Q6 (interest before principal; operating vs recovery priority). Reviewed §11 and flagged F1–F7.
+- Tests run and result: `python -m unittest -v`: 90 passed. 3,000 extra randomized cases with the new options passed. V0.2 equivalence: 3,621 values, 0 differences.
+- Results (synthetic): base performing through year 7; our lender's first-lien position is repaid at par in year 6 and exits (status `repaid`); the revolver is renewed in year 5 under an explicit assumption. Downside and severe are unchanged (maturity default in year 5, payment default in year 3; lender status `defaulted`).
+- Files changed: credit_engine (inputs, facilities, waterfall, validation, reconciliation, legacy, __init__), assumptions.json, tests (new test_maturity_decisions.py; updated refinancing, validation, randomized), docs/METHODOLOGY.md, PRODUCT_VISION.md (architecture rows), README.md, TASKS.md.
+- Known limitations: F1–F7 above.
+- Next task: Owner review of PR #4 and decisions on F1–F7 (at least F1 and F6 before V0.4); then the V0.4 methodology decisions.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.
