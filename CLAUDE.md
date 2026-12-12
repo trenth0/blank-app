@@ -1,0 +1,3 @@
+# Project instructions for coding agents
+
+Read README.md and TASKS.md first. Keep code simple, modular, auditable and deterministic where possible. Use synthetic data only. Do not describe scenario assumptions or simulated frequencies as calibrated credit ratings. Explain changes and financial assumptions. Add tests for any new functionality. Work on one task at a time; run tests and update TASKS.md at checkpoints. Do not push to main, change billing, configure scheduled jobs, install paid services, or store secrets without explicit approval. No external AI calls from model code. Preserve the working prototype and stop at a safe checkpoint when blocked.
