@@ -1,90 +1,66 @@
-"""Transparent annual credit prototype. All currency figures are USD millions."""
+"""Command-line runner for the credit model. All currency figures are USD millions.
+
+    python model.py                       # uses assumptions.json, writes outputs/
+    python model.py --input my.json --output my_outputs
+
+The calculations live in the credit_engine package; this file only loads
+inputs, runs each scenario, checks reconciliation and writes results.
+"""
 import argparse
 import csv
 import json
+import sys
 from pathlib import Path
 
+from credit_engine import (MODEL_VERSION, AssumptionError, assumption_warnings,
+                           build_financing_terms, forecast, load_assumptions,
+                           reconciliation_errors, summarize)
 
-def forecast(a, s):
-    """Return annual results, stopping at a modeled funding failure.
+__all__ = ['forecast', 'main', 'run']  # `from model import forecast` still works
 
-    Assumptions: bullet term loan; beginning-balance interest; revolver and
-    term loan share the same rate; draw/payments at year-end; no PIK or fees.
-    A liquidity policy shortfall alone is not labeled a payment default.
-    """
-    revenue, term, cash = a['opening_revenue'], a['opening_debt'], a['opening_cash']
-    revolver = 0.0
-    rows = []
-    for year in range(1, a['years'] + 1):
-        previous_revenue = revenue
-        revenue *= 1 + s['growth']
-        ebitda = revenue * s['margin']
-        interest = (term + revolver) * (max(0, s['sofr']) + a['spread'])
-        taxes = max(0, ebitda - revenue * a['da_pct'] - interest) * a['cash_tax_rate']
-        capex = revenue * a['capex_pct']
-        working_capital = (revenue - previous_revenue) * a['working_capital_pct_incremental_revenue']
-        cfads = ebitda - taxes - capex - working_capital
-        fcf = cfads - interest
-        cash += fcf
-        draw = min(max(0, a['minimum_cash'] - cash), a['revolver_limit'] - revolver)
-        revolver += draw
-        cash += draw
-        funding_gap = max(0, -cash)
-        liquidity_shortfall = max(0, a['minimum_cash'] - cash)
-        repayment = 0.0
-        if not liquidity_shortfall:
-            repayment = min(term + revolver, (cash - a['minimum_cash']) * a['cash_sweep_pct'])
-            revolver_repayment = min(revolver, repayment)
-            revolver -= revolver_repayment
-            term -= repayment - revolver_repayment
-            cash -= repayment
-        debt = term + revolver
-        # All facilities assumed due at the end of the modeled horizon.
-        refi_gap = (max(0, debt - max(0, ebitda * s['refinance_leverage'])
-                        - max(0, cash - a['minimum_cash'])) if year == a['years'] else None)
-        default_proxy = funding_gap > 1e-9 or (refi_gap is not None and refi_gap > 1e-9)
-        recovery = (min(1.0, max(0, ebitda * s['recovery_multiple'] * 0.95
-                                  + max(0, cash - a['minimum_cash'])) / debt)
-                    if default_proxy and debt > 0 else None)
-        rows.append(dict(year=year, revenue=revenue, ebitda=ebitda, cash_interest=interest,
-                         cash_taxes=taxes, capex=capex, working_capital=working_capital,
-                         cfads=cfads, free_cash_flow=fcf, revolver_draw=draw,
-                         debt_repayment=repayment, term_debt=term, revolver=revolver,
-                         debt=debt, cash=max(0, cash),
-                         gross_leverage=debt/ebitda if ebitda > 0 else None,
-                         interest_coverage=ebitda/interest if interest > 0 else None,
-                         available_liquidity=max(0, cash)+a['revolver_limit']-revolver,
-                         minimum_cash_shortfall=liquidity_shortfall, funding_gap=funding_gap,
-                         refinancing_gap=refi_gap, default_proxy=default_proxy,
-                         recovery=recovery, lgd=1-recovery if recovery is not None else None))
-        if default_proxy:
-            break
-    return rows
+NOTE = ('Deterministic scenario results for a synthetic borrower. Default flags are '
+        'rule-based proxies, not legal defaults or calibrated probabilities of default.')
 
 
-def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--input', default='assumptions.json')
-    parser.add_argument('--output', default='outputs')
-    args = parser.parse_args()
-    a = json.loads(Path(args.input).read_text())
-    out = Path(args.output)
+def run(a, output_dir):
+    """Run every scenario, verify reconciliation, write CSVs and summary.json."""
+    out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
-    summary = {}
+    financing = build_financing_terms(a)
+    summary = {'model_version': MODEL_VERSION, 'note': NOTE, 'scenarios': {}}
     for name, scenario in a['scenarios'].items():
         rows = forecast(a, scenario)
+        errors = reconciliation_errors(rows, financing)
+        if errors:
+            raise RuntimeError(f'Scenario {name!r} failed reconciliation:\n' + '\n'.join(errors))
         with (out / f'{name}.csv').open('w', newline='') as f:
             writer = csv.DictWriter(f, fieldnames=rows[0].keys())
             writer.writeheader()
             writer.writerows(rows)
-        last = rows[-1]
-        summary[name] = {'last_year': last['year'], 'ending_debt': last['debt'],
-                         'ending_cash': last['cash'], 'default_proxy': last['default_proxy'],
-                         'refinancing_gap': last['refinancing_gap'], 'recovery': last['recovery'],
-                         'lgd': last['lgd']}
+        summary['scenarios'][name] = summarize(rows)
     (out / 'summary.json').write_text(json.dumps(summary, indent=2) + '\n')
+    return summary
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description='Run the deterministic credit model.')
+    parser.add_argument('--input', default='assumptions.json')
+    parser.add_argument('--output', default='outputs')
+    args = parser.parse_args(argv)
+    try:
+        a = load_assumptions(args.input)
+    except FileNotFoundError:
+        print(f'Error: assumptions file not found: {args.input}', file=sys.stderr)
+        return 1
+    except AssumptionError as exc:
+        print(f'Error: {exc}', file=sys.stderr)
+        return 1
+    for message in assumption_warnings(a):
+        print(f'Warning: {message}', file=sys.stderr)
+    summary = run(a, args.output)
     print(json.dumps(summary, indent=2))
+    return 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
