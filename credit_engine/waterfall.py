@@ -8,24 +8,27 @@ Order of events within each year (full detail in docs/METHODOLOGY.md §3):
  3. Mandatory cash debt service = cash interest + fees + scheduled amortisation.
  4. Revolvers are drawn (year-end) to restore minimum cash, up to commitment.
  5. If cash is still negative -> PAYMENT DEFAULT. Available cash pays interest
-    and fees first, then amortisation, each in repayment-priority order; the
-    rest is recorded as unpaid (it is never silently waived).
+    and fees first, then scheduled amortisation, each by repayment priority;
+    the rest is recorded as unpaid (never silently waived).
  6. PIK interest is capitalised into principal.
  7. Below minimum cash (but >= 0) -> LIQUIDITY WARNING (not a default).
- 8. If cash is above minimum: optional revolver paydown, then the cash sweep
-    (excess cash flow / cash balance / none), never below minimum cash.
- 9. Facilities maturing this year: refinance up to market capacity, then repay
-    the rest from cash above minimum. Any remainder -> MATURITY DEFAULT.
-10. On a default, all facilities are treated as accelerated and the recovery
-    waterfall is run. The path then stops.
+ 8. If cash is above minimum: optional revolver paydown, then the cash sweep.
+ 9. Maturities: replacement financing (new facilities) and cash repay the
+    maturing facilities, in the order set by the maturity funding method.
+    Repaid facilities close and their lenders exit. An unresolved shortfall
+    -> MATURITY DEFAULT (all-or-nothing, or optional partial closing).
+10. On a default, all open facilities are accelerated and the recovery
+    waterfall is run over them. The path then stops.
 
-These default flags are deterministic rule-based proxies, not legal events of
+Default flags are deterministic rule-based proxies, not legal events of
 default and not probabilities.
 """
 from dataclasses import dataclass
 
-from .facilities import TOLERANCE, allocate, opening_states
-from .inputs import SWEEP_CASH_BALANCE, SWEEP_EXCESS_CASH_FLOW
+from .facilities import (TOLERANCE, allocate, can_be_replaced, make_replacement,
+                         opening_states, replacement_commitment)
+from .inputs import (FUND_CASH_FIRST, FUND_SPECIFIED_CASH, SHORTFALL_PARTIAL_CLOSING,
+                     SWEEP_CASH_BALANCE, SWEEP_EXCESS_CASH_FLOW, TERM_LOAN)
 from .recovery import distribute, distributable_value, enterprise_value
 from .refinancing import refinancing_capacity
 
@@ -38,14 +41,17 @@ DEFAULT_STATUSES = (PAYMENT_DEFAULT, MATURITY_DEFAULT)
 FACILITY_FLOWS = ('all_in_cash_rate', 'cash_interest', 'commitment_fee', 'pik_interest',
                   'scheduled_amortization', 'amortization_paid', 'unpaid_interest', 'draw',
                   'revolver_paydown', 'sweep_repayment', 'maturity_due',
-                  'maturity_repaid_from_cash', 'refinanced_principal', 'maturity_unpaid')
+                  'maturity_repaid_from_cash', 'maturity_repaid_by_refinancing',
+                  'maturity_unpaid', 'funding')
+PRINCIPAL_RECEIVED = ('amortization_paid', 'revolver_paydown', 'sweep_repayment',
+                      'maturity_repaid_from_cash', 'maturity_repaid_by_refinancing')
 
 
 @dataclass(frozen=True)
 class ModelResult:
     scenario: str
     rows: list            # one consolidated dict per year
-    facility_rows: list   # one dict per facility per year
+    facility_rows: list   # one dict per facility per year (incl. replacements)
 
 
 def _zero(x):
@@ -69,7 +75,7 @@ def run_structure(scenario, company, structure):
 
 def step_year(prev_states, opening_cash, y, company, structure, scenario):
     """Model one year. Returns (row, facility rows, closing states, closing cash)."""
-    t = y.year
+    t, market = y.year, scenario.market
     states = [s.copy() for s in prev_states]
     live = [s for s in states if not s.closed]
     flows = {s.id: dict.fromkeys(FACILITY_FLOWS, 0.0) for s in states}
@@ -78,16 +84,16 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
 
     # 1. Charges on opening balances
     for s in live:
-        fl = flows[s.id]
-        fl['all_in_cash_rate'] = max(y.reference_rate, s.terms.rate_floor) + s.cash_spread
+        fl, terms = flows[s.id], s.terms
+        fl['all_in_cash_rate'] = max(y.reference_rate, terms.rate_floor) + terms.cash_spread
         fl['cash_interest'] = s.principal * fl['all_in_cash_rate']
         if s.is_revolver:
-            fl['commitment_fee'] = max(0.0, s.commitment - s.principal) * s.terms.commitment_fee
-        fl['pik_interest'] = s.principal * s.pik_rate
-        if s.amortizing and t <= s.maturity_year:
+            fl['commitment_fee'] = max(0.0, s.commitment - s.principal) * terms.commitment_fee
+        fl['pik_interest'] = s.principal * terms.pik_rate
+        if terms.type == TERM_LOAN and t <= terms.maturity_year:
             fl['scheduled_amortization'] = min(
-                s.principal, s.terms.amortization_pct[t - 1] * s.terms.opening_principal)
-    total = lambda key: sum(flows[s.id][key] for s in states)  # noqa: E731
+                s.principal, terms.amortization_pct[t - 1] * terms.opening_principal)
+    total = lambda key: sum(fl[key] for fl in flows.values())  # noqa: E731
     cash_interest, fees = total('cash_interest'), total('commitment_fee')
     pik, amort_due = total('pik_interest'), total('scheduled_amortization')
 
@@ -106,14 +112,15 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
     need = max(0.0, company.minimum_cash - cash_after_mandatory)
     draws = 0.0
     for s in live:
-        if s.is_revolver and t <= s.maturity_year and need - draws > TOLERANCE:
+        if s.is_revolver and t <= s.terms.maturity_year and need - draws > TOLERANCE:
             d = min(need - draws, max(0.0, s.commitment - s.principal))
             flows[s.id]['draw'] = d
             s.principal += d
             draws += d
     cash_after_draws = cash_after_mandatory + draws
 
-    # 5. Payment default test; pay what can be paid, record the rest as unpaid
+    # 5. Payment default test: interest and fees before scheduled principal,
+    #    each by repayment priority (operating priority, not recovery priority)
     funding_gap = _zero(max(0.0, -cash_after_draws))
     payment_default = funding_gap > 0
     unfunded_operating = 0.0
@@ -173,41 +180,19 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
         cash -= sum(paid.values())
 
     # 9. Maturities
-    maturing = [s for s in live if s.maturity_year == t]
-    capacity = None
-    refinancing_gap = None
+    maturing = [s for s in live if s.terms.maturity_year == t]
+    capacity = refinancing_gap = None
+    replacement_states = []
     if maturing and not payment_default:
-        due = sum(s.principal for s in maturing)
-        for s in maturing:
-            flows[s.id]['maturity_due'] = s.principal
-        capacity = refinancing_capacity(y.ebitda, y.reference_rate, scenario.market)
-        non_maturing = sum(s.principal for s in live if s.maturity_year != t)
-        new_money = max(0.0, capacity['total_capacity'] - non_maturing)
-        # Refinance first (keeps liquidity), then cash above minimum covers the rest.
-        refinanced = min(new_money, due)
-        cash_use = min(max(0.0, cash - company.minimum_cash), due - refinanced)
-        refinancing_gap = _zero(due - refinanced - cash_use)
-        if refinancing_gap == 0.0:
-            paid = allocate(cash_use, [(s.id, s.terms.repayment_priority, s.principal)
-                                       for s in maturing])
-            cash -= sum(paid.values())
-            for s in maturing:
-                fl = flows[s.id]
-                fl['maturity_repaid_from_cash'] = paid[s.id]
-                s.principal = _zero(s.principal - paid[s.id])
-                if s.principal > 0 or (s.is_revolver and scenario.market.available):
-                    fl['refinanced_principal'] = s.principal
-                    s.refinanced, s.amortizing = True, False
-                    s.maturity_year = t + scenario.market.term_years
-                    s.cash_spread, s.pik_rate = scenario.market.spread, 0.0
-                else:
-                    s.closed, s.commitment = True, 0.0
-        else:
-            # No partial cash repayment or refinancing in a maturity default:
-            # every maturing amount stays outstanding as a claim.
-            for s in maturing:
-                flows[s.id]['maturity_unpaid'] = s.principal
+        cash, capacity, refinancing_gap = _resolve_maturities(
+            maturing, live, flows, cash, t, y, company, structure, market,
+            len(scenario.path), replacement_states)
     maturity_default = refinancing_gap is not None and refinancing_gap > 0
+    for new in replacement_states:
+        flows[new.id] = dict.fromkeys(FACILITY_FLOWS, 0.0)
+        flows[new.id]['funding'] = new.principal
+        opening_principal[new.id] = 0.0
+    states.extend(replacement_states)
 
     # Status
     if payment_default:
@@ -219,7 +204,7 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
         status = LIQUIDITY_WARNING if minimum_cash_shortfall > 0 else PERFORMING
     default_proxy = default_type is not None
 
-    # 10. Recovery waterfall at default
+    # 10. Recovery waterfall at default (closed facilities have exited: no claim)
     recoveries, residual, ev, dist_value = {}, None, None, None
     if default_proxy:
         claims = [dict(id=s.id, recovery_priority=s.terms.recovery_priority,
@@ -231,14 +216,17 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
         dist_value = distributable_value(ev, cash - company.minimum_cash, scenario.recovery)
         recoveries, residual = distribute(dist_value, claims)
 
+    facility_rows = [_facility_row(t, s, flows[s.id], opening_principal[s.id],
+                                   recoveries.get(s.id, {})) for s in states]
     debt = sum(s.principal for s in states)
     undrawn = sum(max(0.0, s.commitment - s.principal)
                   for s in states if s.is_revolver and not s.closed)
     sum_rec = lambda key: (sum(r[key] for r in recoveries.values())  # noqa: E731
                            if default_proxy else None)
+    sum_fac = lambda key: sum(f[key] for f in facility_rows)  # noqa: E731
     ead = sum_rec('exposure_at_default')
     recovery_value = sum_rec('recovery_value')
-    lender_exposure = sum(s.principal * s.terms.lender_share for s in states)
+    lender_ead = sum_rec('lender_exposure_at_default')
 
     row = dict(
         year=t, status=status,
@@ -262,8 +250,11 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
         voluntary_prepayment=(total('sweep_repayment')
                               if structure.sweep_method == SWEEP_CASH_BALANCE else 0.0),
         maturity_due=total('maturity_due'),
+        maturity_funding_method=structure.maturity_funding_method if maturing else None,
         maturity_repaid_from_cash=total('maturity_repaid_from_cash'),
-        refinanced_principal=total('refinanced_principal'),
+        refinanced_principal=total('maturity_repaid_by_refinancing'),
+        replacement_funding=total('funding'),
+        maturity_unpaid=total('maturity_unpaid'),
         debt_repayment=(total('amortization_paid') + total('revolver_paydown')
                         + total('sweep_repayment') + total('maturity_repaid_from_cash')),
         # Balances and ratios
@@ -273,8 +264,7 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
         net_leverage=(debt - cash) / y.ebitda if y.ebitda > 0 else None,
         interest_coverage=(y.ebitda / (cash_interest + fees)
                            if cash_interest + fees > 0 else None),
-        lender_exposure=lender_exposure,
-        # Warnings and defaults
+        # Warnings and defaults (borrower level)
         minimum_cash_shortfall=minimum_cash_shortfall, funding_gap=funding_gap,
         unpaid_interest=unpaid_interest, unpaid_amortization=unpaid_amortization,
         unfunded_operating_shortfall=unfunded_operating,
@@ -290,29 +280,104 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
         recovery=recovery_value / ead if default_proxy and ead else None,
         lgd=1 - recovery_value / ead if default_proxy and ead else None,
         claim_loss=sum_rec('claim_loss'), principal_loss=sum_rec('principal_loss'),
-        lender_exposure_at_default=sum_rec('lender_exposure_at_default'),
+        # Our lender (investment level)
+        lender_exposure=sum_fac('lender_exposure'),
+        lender_amount_funded=sum_fac('lender_amount_funded'),
+        lender_interest_received=sum_fac('lender_interest_received'),
+        lender_principal_received=sum_fac('lender_principal_received'),
+        lender_affected_by_default=bool(default_proxy and lender_ead and lender_ead > 0),
+        lender_exposure_at_default=lender_ead,
         lender_recovery_value=sum_rec('lender_recovery_value'),
         lender_loss=sum_rec('lender_claim_loss'),
         lender_principal_loss=sum_rec('lender_principal_loss'),
     )
-
-    facility_rows = []
-    for s in states:
-        rec = recoveries.get(s.id, {})
-        facility_rows.append(dict(
-            year=t, facility_id=s.id, facility_type=s.terms.type, label=s.terms.label,
-            repayment_priority=s.terms.repayment_priority,
-            recovery_priority=s.terms.recovery_priority, lender_share=s.terms.lender_share,
-            opening_principal=opening_principal[s.id], **flows[s.id],
-            closing_principal=s.principal, commitment=s.commitment,
-            maturity_year=s.maturity_year, refinanced=s.refinanced, closed=s.closed,
-            lender_exposure=s.principal * s.terms.lender_share,
-            exposure_at_default=rec.get('exposure_at_default'),
-            recovery_value=rec.get('recovery_value'), recovery=rec.get('recovery'),
-            lgd=rec.get('lgd'), claim_loss=rec.get('claim_loss'),
-            principal_loss=rec.get('principal_loss'),
-            lender_exposure_at_default=rec.get('lender_exposure_at_default'),
-            lender_recovery_value=rec.get('lender_recovery_value'),
-            lender_claim_loss=rec.get('lender_claim_loss'),
-            lender_principal_loss=rec.get('lender_principal_loss')))
     return row, facility_rows, states, cash
+
+
+def _resolve_maturities(maturing, live, flows, cash, t, y, company, structure, market,
+                        forecast_years, replacement_states):
+    """Repay maturing facilities from replacement financing and cash.
+
+    Returns (cash, capacity dict, refinancing gap). Whether a gap exists does
+    not depend on the funding method: gap = amount due - realisable
+    replacement financing - cash above minimum.
+    """
+    due = {s.id: s.principal for s in maturing}
+    total_due = sum(due.values())
+    for s in maturing:
+        flows[s.id]['maturity_due'] = s.principal
+    capacity = refinancing_capacity(y.ebitda, y.reference_rate, market)
+    non_maturing = sum(s.principal for s in live if s.terms.maturity_year != t)
+    new_money = max(0.0, capacity['total_capacity'] - non_maturing)
+    eligible = {s.id: (min(due[s.id], replacement_commitment(s)) if s.is_revolver else due[s.id])
+                if can_be_replaced(s, market) else 0.0 for s in maturing}
+    refi_max = min(new_money, sum(eligible.values()))
+    excess = max(0.0, cash - company.minimum_cash)
+    cash_needed = total_due - refi_max          # cash required under any method
+    gap = _zero(max(0.0, cash_needed - excess))
+
+    if gap > 0 and structure.shortfall_treatment != SHORTFALL_PARTIAL_CLOSING:
+        # All-or-nothing: no refinancing or cash repayment is booked.
+        for s in maturing:
+            flows[s.id]['maturity_unpaid'] = s.principal
+        return cash, capacity, gap
+
+    # Cash used, by funding method (a partial closing uses all available sources)
+    if gap > 0:
+        cash_use = excess
+    elif structure.maturity_funding_method == FUND_CASH_FIRST:
+        cash_use = min(excess, total_due)
+    elif structure.maturity_funding_method == FUND_SPECIFIED_CASH:
+        contribution = structure.cash_contribution[t - 1]
+        cash_use = min(excess, total_due, max(cash_needed, contribution))
+    else:  # refinancing first
+        cash_use = cash_needed
+    cash_use = max(0.0, cash_use)
+    prio = {s.id: s.terms.repayment_priority for s in maturing}
+    # Cash goes first to amounts that cannot be refinanced, then by priority.
+    cash_inel = allocate(cash_use, [(k, prio[k], due[k] - eligible[k]) for k in due])
+    cash_el = allocate(cash_use - sum(cash_inel.values()),
+                       [(k, prio[k], eligible[k]) for k in due])
+    refi = allocate(min(refi_max, total_due - cash_use),
+                    [(k, prio[k], eligible[k] - cash_el[k]) for k in due])
+    cash -= cash_use
+    for s in maturing:
+        fl = flows[s.id]
+        fl['maturity_repaid_from_cash'] = cash_inel[s.id] + cash_el[s.id]
+        fl['maturity_repaid_by_refinancing'] = refi[s.id]
+        s.principal = _zero(s.principal - fl['maturity_repaid_from_cash'] - refi[s.id])
+        renew_revolver = s.is_revolver and can_be_replaced(s, market) and gap == 0
+        if refi[s.id] > 0 or renew_revolver:
+            replacement_states.append(make_replacement(s, t, refi[s.id], market, forecast_years))
+        if s.principal == 0.0:
+            s.closed, s.commitment = True, 0.0  # repaid in full: lenders exit
+        else:
+            fl['maturity_unpaid'] = s.principal  # partial closing: remaining original claim
+    return cash, capacity, gap
+
+
+def _facility_row(t, s, fl, opening, rec):
+    share = s.terms.lender_share
+    interest_paid = fl['cash_interest'] + fl['commitment_fee'] - fl['unpaid_interest']
+    principal_received = sum(fl[k] for k in PRINCIPAL_RECEIVED)
+    funded = fl['draw'] + fl['funding']
+    return dict(
+        year=t, facility_id=s.id, facility_type=s.terms.type, label=s.terms.label,
+        replaces=s.terms.replaces, created_year=s.terms.created_year,
+        repayment_priority=s.terms.repayment_priority,
+        recovery_priority=s.terms.recovery_priority, lender_share=share,
+        cash_spread=s.terms.cash_spread, maturity_year=s.terms.maturity_year,
+        opening_principal=opening, **fl,
+        closing_principal=s.principal, commitment=s.commitment, closed=s.closed,
+        lender_exposure=s.principal * share,
+        lender_amount_funded=funded * share,
+        lender_interest_received=interest_paid * share,
+        lender_principal_received=principal_received * share,
+        exposure_at_default=rec.get('exposure_at_default'),
+        recovery_value=rec.get('recovery_value'), recovery=rec.get('recovery'),
+        lgd=rec.get('lgd'), claim_loss=rec.get('claim_loss'),
+        principal_loss=rec.get('principal_loss'),
+        lender_exposure_at_default=rec.get('lender_exposure_at_default'),
+        lender_recovery_value=rec.get('lender_recovery_value'),
+        lender_claim_loss=rec.get('lender_claim_loss'),
+        lender_principal_loss=rec.get('lender_principal_loss'))

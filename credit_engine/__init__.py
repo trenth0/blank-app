@@ -64,6 +64,24 @@ def check_result(a, result, financing=None):
                                  build_financing(financing, a['forecast_years']))
 
 
+def lender_investment_status(result):
+    """Our lender's position, distinct from the borrower's status.
+
+    no_position  - the lender never held any facility
+    repaid       - every facility the lender held was repaid; it has exited
+    outstanding  - the lender still holds exposure and the borrower has not defaulted
+    defaulted    - the borrower defaulted while the lender still had exposure
+    A borrower default after the lender has exited does not affect the lender.
+    """
+    held = [f for f in result.facility_rows if f['lender_share'] > 0]
+    if not held:
+        return 'no_position'
+    last = result.rows[-1]
+    if last['lender_affected_by_default']:
+        return 'defaulted'
+    return 'outstanding' if last['lender_exposure'] > 0 else 'repaid'
+
+
 def summarize(result):
     """Headline results for one scenario path, with per-facility detail."""
     rows = result.rows
@@ -72,13 +90,16 @@ def summarize(result):
     facilities = {}
     for f in final_facilities:
         entry = dict(closing_principal=f['closing_principal'], maturity_year=f['maturity_year'],
-                     refinanced=f['refinanced'], closed=f['closed'],
+                     replaces=f['replaces'] or None, created_year=f['created_year'] or None,
+                     closed=f['closed'], lender_share=f['lender_share'],
                      lender_exposure=f['lender_exposure'])
         if last['default_proxy']:
             entry.update({k: f[k] for k in (
                 'exposure_at_default', 'recovery', 'lgd', 'claim_loss', 'principal_loss',
                 'lender_exposure_at_default', 'lender_claim_loss', 'lender_principal_loss')})
         facilities[f['facility_id']] = entry
+    lender_flows = {k: sum(r[k] for r in rows) for k in (
+        'lender_amount_funded', 'lender_interest_received', 'lender_principal_received')}
     return dict(
         status=last['status'], default_type=last['default_type'],
         default_year=last['year'] if last['default_proxy'] else None,
@@ -88,6 +109,9 @@ def summarize(result):
         funding_gap=last['funding_gap'], refinancing_gap=last['refinancing_gap'],
         exposure_at_default=last['exposure_at_default'], recovery=last['recovery'],
         lgd=last['lgd'], claim_loss=last['claim_loss'],
+        lender_investment_status=lender_investment_status(result),
         lender_exposure_at_default=last['lender_exposure_at_default'],
-        lender_loss=last['lender_loss'], facilities=facilities,
+        lender_loss=last['lender_loss'],
+        lender_cash_flows_after_year_0=lender_flows,
+        facilities=facilities,
     )

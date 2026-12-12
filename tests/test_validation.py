@@ -69,6 +69,26 @@ class TestValidation(unittest.TestCase):
         self.assertRejected(v3(sweep=('weekly', 0.5)), 'method must be one of')
         self.assertRejected(v3(sweep=('excess_cash_flow', 1.5)), 'pct')
 
+    def test_maturity_and_replacement_inputs(self):
+        a = v3(); a['financing']['maturity_funding'] = {'method': 'equity_first'}
+        self.assertRejected(a, 'method must be one of')
+        a = v3(); a['financing']['maturity_funding'] = {'method': 'specified_cash',
+                                                        'cash_contribution': -5}
+        self.assertRejected(a, 'cash_contribution')
+        a = v3(); a['financing']['maturity_shortfall_treatment'] = 'some'
+        self.assertRejected(a, 'maturity_shortfall_treatment')
+        self.assertRejected(v3(facilities=[term_loan(replacement=dict(renew=True))]),
+                            'applies to revolvers only')
+        self.assertRejected(v3(facilities=[term_loan(replacement=dict(lender_share=1.5))]),
+                            'lender_share')
+        self.assertRejected(v3(facilities=[revolver(replacement=dict(renew='yes'))]),
+                            'true or false')
+        self.assertRejected(v3(facilities=[revolver(replacement=dict(term_years=0))]),
+                            'term_years')
+        validate_assumptions(v3(facilities=[revolver(replacement=dict(
+            renew=True, commitment=30, spread=0.03, commitment_fee=0.004, term_years=3,
+            lender_share=0.2))]))
+
     def test_all_errors_reported_together(self):
         a = v3(operating=dict(cash_tax_rate=2), facilities=[term_loan(principal=-5)])
         with self.assertRaises(AssumptionError) as ctx:

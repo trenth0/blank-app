@@ -51,9 +51,10 @@ def maturity_case(principal, **refi):
 class TestMaturity(unittest.TestCase):
     def test_partial_refinancing_plus_cash(self):
         """Debt 240: interest 24; cash 20 + 50 - 24 = 46; excess 36.
-        Refinance 222.2, repay 17.8 from cash -> no default; cash 28.2."""
+        A new facility 'tl_r1' funds 222.2 and 17.8 comes from cash; the
+        original facility is repaid in full and closed; cash 28.2."""
         res = run(self, maturity_case(240.0))
-        r, tl = res.rows[0], fac(res, 'tl')
+        r, tl, new = res.rows[0], fac(res, 'tl'), fac(res, 'tl_r1')
         cap = 50 / (2.5 * 0.09)
         self.assertEqual(r['status'], 'performing')
         self.assertAlmostEqual(r['refinancing_capacity'], cap)
@@ -61,10 +62,15 @@ class TestMaturity(unittest.TestCase):
         self.assertAlmostEqual(r['maturity_repaid_from_cash'], 240 - cap)
         self.assertAlmostEqual(r['cash'], 46 - (240 - cap))
         self.assertEqual(r['refinancing_gap'], 0.0)
-        # refinanced on market terms: new maturity, new spread, no amortisation
-        self.assertTrue(tl['refinanced'])
-        self.assertEqual(tl['maturity_year'], 6)
-        self.assertAlmostEqual(tl['closing_principal'], cap)
+        self.assertTrue(tl['closed'])
+        self.assertEqual(tl['closing_principal'], 0.0)
+        self.assertAlmostEqual(tl['maturity_repaid_by_refinancing'], cap)
+        # replacement: new facility on market terms
+        self.assertEqual((new['replaces'], new['created_year'], new['maturity_year']),
+                         ('tl', 1, 6))
+        self.assertAlmostEqual(new['funding'], cap)
+        self.assertAlmostEqual(new['cash_spread'], 0.05)
+        self.assertEqual(new['lender_share'], 0.0)
 
     def test_unpaid_maturity_is_a_default_with_full_claim(self):
         """Debt 260: interest 26; cash 44; excess 34. Shortfall = 260 - 222.2 - 34 = 3.8.
@@ -109,14 +115,14 @@ class TestMaturity(unittest.TestCase):
         self.assertEqual(r['refinanced_principal'], 0.0)
         self.assertEqual(r['status'], 'maturity_default')
         self.assertAlmostEqual(r['refinancing_gap'], 1.0)
-        # with more cash, the revolver is repaid from cash and renewed (market open)
+        # with more cash, the revolver is repaid from cash; no renewal assumption -> closed
         a['company']['opening_cash'] = 12.0
         res = run(self, a)
         self.assertEqual(res.rows[0]['status'], 'performing')
         rcf = fac(res, 'rcf')
         self.assertAlmostEqual(rcf['maturity_repaid_from_cash'], 20.0)
-        self.assertEqual(rcf['closing_principal'], 0.0)
-        self.assertEqual((rcf['closed'], rcf['maturity_year']), (False, 6))
+        self.assertTrue(rcf['closed'])
+        self.assertFalse(any(f['facility_id'] == 'rcf_r1' for f in res.facility_rows))
 
     def test_undrawn_revolver_closes_if_market_closed(self):
         a = v3(years=2, refinancing=dict(available=False),
@@ -132,19 +138,23 @@ class TestHorizonAndMaturities(unittest.TestCase):
         """Revolver matures year 2, term loan A year 3, term loan B (6% PIK,
         2% amortisation) year 4; 6-year forecast."""
         a = v3(years=6, sweep=('none', 0.0), refinancing=dict(max_leverage=6.0),
-               facilities=[revolver(maturity_year=2),
+               facilities=[revolver(maturity_year=2, replacement=dict(renew=True)),
                            term_loan('a', 60.0, 0.03, maturity_year=3),
                            term_loan('b', 40.0, 0.04, pik_rate=0.06, amortization_pct=0.02,
                                      maturity_year=4)])
         res = run(self, a)
         maturity_years = [r['year'] for r in res.rows if r['maturity_due'] > 0]
         self.assertEqual(maturity_years, [3, 4])  # revolver undrawn: renewed with 0 due
-        self.assertEqual([fac(res, k, 6)['maturity_year'] for k in ('rcf', 'a', 'b')],
+        # originals closed; replacements are new facilities with new maturities
+        self.assertTrue(all(fac(res, k, 6)['closed'] for k in ('rcf', 'a', 'b')))
+        self.assertEqual([fac(res, k, 6)['maturity_year'] for k in ('rcf_r2', 'a_r3', 'b_r4')],
                          [7, 8, 9])
-        b5 = fac(res, 'b', 5)
-        self.assertEqual(b5['pik_interest'], 0.0)              # no PIK after refinancing
-        self.assertEqual(b5['scheduled_amortization'], 0.0)    # no amortisation after
+        b5 = fac(res, 'b_r4', 5)
+        self.assertEqual(b5['pik_interest'], 0.0)              # no PIK on the replacement
+        self.assertEqual(b5['scheduled_amortization'], 0.0)    # no amortisation either
         self.assertAlmostEqual(b5['all_in_cash_rate'], 0.05 + 0.05)  # market spread
+        # each year: principal x 1.06 PIK - 0.8 amortisation -> 41.6, 43.296, 45.09376, 46.9993856
+        self.assertAlmostEqual(fac(res, 'b', 4)['maturity_repaid_by_refinancing'], 46.9993856)
         self.assertEqual(len(res.rows), 6)
 
     def test_maturity_after_horizon_not_tested(self):

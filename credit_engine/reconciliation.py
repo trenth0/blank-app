@@ -6,13 +6,17 @@ Consolidated, every year:
                 - maturities repaid from cash + funding gap
       free cash flow = CFADS - cash interest - commitment fees
       funding gap    = unpaid interest + unpaid amortisation + unfunded operating needs
-  ending debt = opening debt + draws + PIK - amortisation paid - revolver paydown
-                - sweep repayments - maturities repaid from cash
+  ending debt = opening debt + draws + PIK + replacement funding - amortisation paid
+                - revolver paydown - sweep repayments - maturities repaid from cash
+                - maturities repaid by refinancing
+  replacement funding = maturities repaid by refinancing (proceeds never sit in cash)
   debt = sum of facility principals; opening balances = prior closing balances
 
 Per facility, every year:
-  closing principal = opening principal + draw + PIK - amortisation paid
+  closing principal = opening principal + draw + PIK + funding - amortisation paid
                       - revolver paydown - sweep repayment - maturity repaid from cash
+                      - maturity repaid by refinancing
+  (a replacement facility starts at zero in the year it is created)
   no negative balances; revolver principal <= commitment; recovery 0-100%
 
 model.py refuses to write outputs for any scenario that fails a check.
@@ -50,8 +54,12 @@ def reconciliation_errors(result, company, structure, tol=CHECK_TOLERANCE):
               r['unpaid_interest'] + r['unpaid_amortization'] + r['unfunded_operating_shortfall'])
         check(f'year {y} ending debt', r['debt'],
               r['opening_debt'] + r['revolver_draw'] + r['pik_interest']
-              - r['amortization_paid'] - r['revolver_paydown'] - sweep
-              - r['maturity_repaid_from_cash'])
+              + r['replacement_funding'] - r['amortization_paid'] - r['revolver_paydown']
+              - sweep - r['maturity_repaid_from_cash'] - r['refinanced_principal'])
+        check(f'year {y} replacement funding = refinanced', r['replacement_funding'],
+              r['refinanced_principal'])
+        check(f'year {y} maturity sources', r['maturity_due'],
+              r['maturity_repaid_from_cash'] + r['refinanced_principal'] + r['maturity_unpaid'])
         check(f'year {y} debt = sum of facilities', r['debt'],
               sum(f['closing_principal'] for f in by_year[y]))
         if r['cash'] < -tol:
@@ -62,11 +70,14 @@ def reconciliation_errors(result, company, structure, tol=CHECK_TOLERANCE):
         for f in by_year[y]:
             label = f'year {y} {f["facility_id"]}'
             check(f'{label} opening principal', f['opening_principal'],
-                  prev_principal[f['facility_id']])
+                  prev_principal.get(f['facility_id'], 0.0))
             check(f'{label} closing principal', f['closing_principal'],
-                  f['opening_principal'] + f['draw'] + f['pik_interest']
+                  f['opening_principal'] + f['draw'] + f['pik_interest'] + f['funding']
                   - f['amortization_paid'] - f['revolver_paydown'] - f['sweep_repayment']
-                  - f['maturity_repaid_from_cash'])
+                  - f['maturity_repaid_from_cash'] - f['maturity_repaid_by_refinancing'])
+            if f['closed'] and (abs(f['closing_principal']) > tol
+                                or (f['lender_exposure_at_default'] or 0) > tol):
+                errors.append(f'{label}: closed facility still has exposure')
             if f['closing_principal'] < -tol:
                 errors.append(f'{label}: negative principal {f["closing_principal"]:.6f}')
             if f['facility_type'] == 'revolver' and not f['closed'] \

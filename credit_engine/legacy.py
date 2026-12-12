@@ -6,6 +6,9 @@ reproduces V0.2 results exactly:
 
 * one bullet term loan and one revolver, both with the V0.2 spread, a 0% floor,
   maturity in the last forecast year, equal recovery ranking, 100% lender share;
+* the revolver may be renewed at maturity (V0.2 let any maturing debt be
+  refinanced); replacement financing has 0% lender share (V0.2 did not model
+  anything after maturity, so V0.2 outputs are unaffected);
 * the V0.2 cash-balance sweep, applied to the revolver first, with no separate
   revolver paydown;
 * all capex treated as maintenance capex; no other operating cash costs;
@@ -98,7 +101,7 @@ def upgrade_v02(a):
                 {'id': 'revolver', 'type': 'revolver', 'opening_principal': 0.0,
                  'commitment': a['revolver_limit'], 'cash_spread': a['spread'],
                  'maturity_year': years, 'repayment_priority': 1, 'recovery_priority': 1,
-                 'lender_share': 1.0},
+                 'lender_share': 1.0, 'replacement': {'renew': True}},
                 {'id': 'term_loan', 'type': 'term_loan', 'opening_principal': a['opening_debt'],
                  'cash_spread': a['spread'], 'maturity_year': years, 'repayment_priority': 2,
                  'recovery_priority': 1, 'lender_share': 1.0},

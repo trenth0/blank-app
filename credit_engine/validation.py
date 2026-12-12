@@ -13,8 +13,10 @@ Each rule is (kind, low, low_inclusive, high, high_inclusive, required, default)
 import math
 import re
 
-from .inputs import (RECOVERY_DEFAULT_YEAR_EBITDA, RECOVERY_NORMALIZED_EBITDA, REVOLVER,
-                     SWEEP_CASH_BALANCE, SWEEP_EXCESS_CASH_FLOW, SWEEP_NONE, TERM_LOAN)
+from .inputs import (FUND_CASH_FIRST, FUND_REFINANCING_FIRST, FUND_SPECIFIED_CASH,
+                     RECOVERY_DEFAULT_YEAR_EBITDA, RECOVERY_NORMALIZED_EBITDA, REVOLVER,
+                     SHORTFALL_ALL_OR_NOTHING, SHORTFALL_PARTIAL_CLOSING, SWEEP_CASH_BALANCE,
+                     SWEEP_EXCESS_CASH_FLOW, SWEEP_NONE, TERM_LOAN)
 
 SCHEMA_VERSION = '0.3'
 MAX_YEARS = 50
@@ -38,10 +40,25 @@ CASH_SWEEP = {
     'method': R((SWEEP_EXCESS_CASH_FLOW, SWEEP_CASH_BALANCE, SWEEP_NONE)),
     'pct': R('num', 0, True, 1, True, required=False, default=0.0),
 }
+MATURITY_FUNDING = {
+    'method': R((FUND_REFINANCING_FIRST, FUND_CASH_FIRST, FUND_SPECIFIED_CASH)),
+    'cash_contribution': R('num_or_years', 0, required=False, default=0.0),
+}
 FINANCING = {
     'cash_sweep': R('dict'),
     'repay_revolver_from_excess_cash': R('bool', required=False, default=True),
+    'maturity_funding': R('dict', required=False),
+    'maturity_shortfall_treatment': R((SHORTFALL_ALL_OR_NOTHING, SHORTFALL_PARTIAL_CLOSING),
+                                      required=False, default=SHORTFALL_ALL_OR_NOTHING),
     'facilities': R('list'),
+}
+REPLACEMENT = {
+    'lender_share': R('num', 0, True, 1, True, required=False, default=0.0),
+    'renew': R('bool', required=False, default=False),                # revolvers only
+    'commitment': R('num', 0, required=False),                        # revolvers only
+    'spread': R('num', 0, True, 1, False, required=False),            # revolvers only
+    'commitment_fee': R('num', 0, True, 1, False, required=False),    # revolvers only
+    'term_years': R('int', 1, True, 30, required=False),              # revolvers only
 }
 FACILITY = {
     'id': R('str'), 'type': R((TERM_LOAN, REVOLVER)), 'label': R('str', required=False),
@@ -57,6 +74,7 @@ FACILITY = {
     'recovery_priority': R('int', 1, True, 100),
     'lender_share': R('num', 0, True, 1, True),
     'sweep_eligible': R('bool', required=False, default=True),
+    'replacement': R('dict', required=False),
 }
 OPERATING = {
     'revenue_growth': R('num_or_years', -1, False),
@@ -197,6 +215,9 @@ def validate_financing(fin, years, errors=None):
     if _check_block('financing', fin, FINANCING, years, errors):
         if isinstance(fin.get('cash_sweep'), dict):
             _check_block('financing cash_sweep', fin['cash_sweep'], CASH_SWEEP, years, errors)
+        if isinstance(fin.get('maturity_funding'), dict):
+            _check_block('financing maturity_funding', fin['maturity_funding'],
+                         MATURITY_FUNDING, years, errors)
         facilities = fin.get('facilities')
         if isinstance(facilities, list):
             if not facilities:
@@ -213,6 +234,13 @@ def validate_financing(fin, years, errors=None):
                     if fid in seen:
                         errors.append(f'{label}: duplicate facility id')
                     seen.add(fid)
+                rep_block = f.get('replacement')
+                if isinstance(rep_block, dict):
+                    _check_block(f'{label} replacement', rep_block, REPLACEMENT, years, errors)
+                    if f.get('type') == TERM_LOAN:
+                        for key in sorted(set(rep_block) - {'lender_share'}):
+                            errors.append(f'{label} replacement: "{key}" applies to revolvers '
+                                          'only (term loan replacements use market terms)')
                 if f.get('type') == REVOLVER:
                     if 'commitment' not in f:
                         errors.append(f'{label}: revolvers need a commitment')

@@ -10,6 +10,8 @@
   "financing": {
     "cash_sweep": {"method": "excess_cash_flow", "pct": 0.5},
     "repay_revolver_from_excess_cash": true,
+    "maturity_funding": {"method": "refinancing_first"},
+    "maturity_shortfall_treatment": "all_or_nothing",
     "facilities": [
       {
         "id": "revolver",
@@ -23,7 +25,9 @@
         "maturity_year": 5,
         "repayment_priority": 1,
         "recovery_priority": 1,
-        "lender_share": 0.0
+        "lender_share": 0.0,
+        "replacement": {"renew": true, "commitment": 25.0, "spread": 0.0425,
+                        "commitment_fee": 0.00375, "term_years": 5, "lender_share": 0.0}
       },
       {
         "id": "first_lien_tl",
@@ -36,7 +40,8 @@
         "maturity_year": 6,
         "repayment_priority": 2,
         "recovery_priority": 1,
-        "lender_share": 0.10
+        "lender_share": 0.10,
+        "replacement": {"lender_share": 0.0}
       },
       {
         "id": "second_lien_tl",

@@ -1,10 +1,15 @@
-"""Per-facility balances and priority-based cash allocation.
+"""Per-facility balances, replacement facilities and priority-based allocation.
 
 FacilityTerms (inputs.py) never change. FacilityState holds what changes over
-time: principal, the current maturity and pricing (which change after a
-refinancing), and whether the facility has been repaid and closed.
+time: funded principal, commitment and whether the facility is closed.
+
+Refinancing never re-prices or extends an existing facility. The original
+facility is repaid (from replacement proceeds and/or cash) and closed, so its
+lenders exit at par. The replacement is a NEW facility with its own terms,
+maturity and lender share (default 0%: our lender does not automatically
+invest in the replacement).
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from .inputs import REVOLVER, TERM_LOAN
 
@@ -16,11 +21,6 @@ class FacilityState:
     terms: object          # FacilityTerms
     principal: float       # funded principal incl. capitalised PIK
     commitment: float      # revolver commitment (0 once closed)
-    maturity_year: int
-    cash_spread: float
-    pik_rate: float
-    amortizing: bool       # scheduled amortisation stops after a refinancing
-    refinanced: bool = False
     closed: bool = False
 
     @property
@@ -37,10 +37,48 @@ class FacilityState:
 
 def opening_states(structure):
     return [FacilityState(terms=f, principal=f.opening_principal,
-                          commitment=f.commitment if f.type == REVOLVER else 0.0,
-                          maturity_year=f.maturity_year, cash_spread=f.cash_spread,
-                          pik_rate=f.pik_rate, amortizing=f.type == TERM_LOAN)
+                          commitment=f.commitment if f.type == REVOLVER else 0.0)
             for f in structure.facilities]
+
+
+def can_be_replaced(state, market):
+    """Whether replacement financing is available for this facility at all."""
+    if not market.available:
+        return False
+    if state.is_revolver:
+        return state.terms.replacement.renew
+    return True
+
+
+def replacement_commitment(state):
+    r = state.terms.replacement
+    return r.commitment if r.commitment is not None else state.terms.commitment
+
+
+def make_replacement(state, year, funded, market, forecast_years):
+    """New FacilityState replacing `state` at the end of `year`.
+
+    Seniority, repayment priority, rate floor and sweep eligibility are
+    inherited. Pricing and tenor: term loans use the market refinancing
+    spread and term; revolvers use their renewal assumptions (defaulting to
+    the market). No PIK and no scheduled amortisation on replacements.
+    """
+    t, r = state.terms, state.terms.replacement
+    if state.is_revolver:
+        commitment = replacement_commitment(state)
+        spread = r.spread if r.spread is not None else market.spread
+        fee = r.commitment_fee if r.commitment_fee is not None else t.commitment_fee
+        term = r.term_years if r.term_years is not None else market.term_years
+    else:
+        commitment, spread, fee, term = funded, market.spread, 0.0, market.term_years
+    terms = replace(
+        t, id=f'{t.id}_r{year}', label=f'Replacement for {t.id} (year {year})',
+        opening_principal=funded, commitment=commitment, cash_spread=spread, pik_rate=0.0,
+        amortization_pct=(0.0,) * forecast_years, maturity_year=year + term,
+        commitment_fee=fee, lender_share=r.lender_share, replaces=t.id, created_year=year,
+        replacement=replace(r, lender_share=0.0))  # later replacements: lender opts in again
+    return FacilityState(terms=terms, principal=funded,
+                         commitment=commitment if state.is_revolver else 0.0)
 
 
 def allocate(amount, claims):
@@ -64,3 +102,7 @@ def allocate(amount, claims):
         if remaining <= TOLERANCE:
             break
     return paid
+
+
+__all__ = ['FacilityState', 'TERM_LOAN', 'REVOLVER', 'TOLERANCE', 'allocate', 'can_be_replaced',
+           'make_replacement', 'opening_states', 'replacement_commitment']

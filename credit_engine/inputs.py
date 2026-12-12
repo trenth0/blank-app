@@ -30,6 +30,15 @@ SWEEP_EXCESS_CASH_FLOW = 'excess_cash_flow'
 SWEEP_CASH_BALANCE = 'cash_balance'
 SWEEP_NONE = 'none'
 
+# Maturity funding methods (decision Q1)
+FUND_REFINANCING_FIRST = 'refinancing_first'
+FUND_CASH_FIRST = 'cash_first'
+FUND_SPECIFIED_CASH = 'specified_cash'
+
+# Treatment of a maturity that cannot be fully resolved (decision Q5)
+SHORTFALL_ALL_OR_NOTHING = 'all_or_nothing'
+SHORTFALL_PARTIAL_CLOSING = 'partial_closing'
+
 # Recovery valuation methods
 RECOVERY_DEFAULT_YEAR_EBITDA = 'default_year_ebitda'
 RECOVERY_NORMALIZED_EBITDA = 'normalized_ebitda'
@@ -87,6 +96,25 @@ class Scenario:
 
 # ---------------------------------------------------------------- Layer B
 @dataclass(frozen=True)
+class ReplacementTerms:
+    """Analyst assumptions for the facility that replaces this one at maturity.
+
+    Term loans: replacement is priced at the scenario's market refinancing
+    spread and term. Revolvers: replaced (renewed) ONLY if `renew` is true and
+    the refinancing market is open; commitment, spread, fee and term default to
+    the original commitment and fee and the market spread and term.
+    `lender_share` is our lender's participation in the replacement, a new
+    investment; default 0 = our lender exits when repaid.
+    """
+    lender_share: float = 0.0
+    renew: bool = False                  # revolvers only
+    commitment: float = None             # revolvers only
+    spread: float = None                 # revolvers only
+    commitment_fee: float = None         # revolvers only
+    term_years: int = None               # revolvers only
+
+
+@dataclass(frozen=True)
 class FacilityTerms:
     id: str
     type: str                      # term_loan | revolver
@@ -103,6 +131,9 @@ class FacilityTerms:
     lender_share: float            # our lender's share of the facility (0-1)
     sweep_eligible: bool
     label: str = ''
+    replacement: ReplacementTerms = ReplacementTerms()
+    replaces: str = ''                   # id of the facility this one refinanced
+    created_year: int = 0                # 0 = in place at the start of the forecast
 
 
 @dataclass(frozen=True)
@@ -111,6 +142,9 @@ class FinancingStructure:
     sweep_method: str
     sweep_pct: float
     repay_revolver_from_excess_cash: bool
+    maturity_funding_method: str = FUND_REFINANCING_FIRST
+    cash_contribution: tuple = ()        # per year, for specified_cash
+    shortfall_treatment: str = SHORTFALL_ALL_OR_NOTHING
 
 
 # ---------------------------------------------------------------- builders
@@ -183,9 +217,15 @@ def build_financing(financing, forecast_years):
             maturity_year=f['maturity_year'], commitment_fee=f.get('commitment_fee', 0.0),
             repayment_priority=f['repayment_priority'],
             recovery_priority=f['recovery_priority'], lender_share=f['lender_share'],
-            sweep_eligible=f.get('sweep_eligible', True), label=f.get('label', '')))
+            sweep_eligible=f.get('sweep_eligible', True), label=f.get('label', ''),
+            replacement=ReplacementTerms(**f.get('replacement', {}))))
     sweep = financing['cash_sweep']
+    funding = financing.get('maturity_funding', {})
     return FinancingStructure(
         facilities=tuple(facilities), sweep_method=sweep['method'],
         sweep_pct=sweep.get('pct', 0.0),
-        repay_revolver_from_excess_cash=financing.get('repay_revolver_from_excess_cash', True))
+        repay_revolver_from_excess_cash=financing.get('repay_revolver_from_excess_cash', True),
+        maturity_funding_method=funding.get('method', FUND_REFINANCING_FIRST),
+        cash_contribution=_by_year(funding.get('cash_contribution', 0.0), forecast_years),
+        shortfall_treatment=financing.get('maturity_shortfall_treatment',
+                                          SHORTFALL_ALL_OR_NOTHING))

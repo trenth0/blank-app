@@ -19,19 +19,26 @@ def random_case(rng):
     facilities = []
     for i in range(rng.randint(1, 4)):
         common = dict(repayment_priority=rng.randint(1, 3), recovery_priority=rng.randint(1, 3),
-                      lender_share=rng.random(), maturity_year=rng.randint(1, 10))
+                      lender_share=rng.choice([0.0, rng.random()]),
+                      maturity_year=rng.randint(1, 10))
         if rng.random() < 0.3:
             commitment = rng.uniform(0, 40)
+            renewal = dict(renew=rng.random() < 0.6, lender_share=rng.choice([0.0, rng.random()]))
+            if rng.random() < 0.5:
+                renewal.update(commitment=rng.uniform(0, 40), spread=rng.uniform(0, 0.06),
+                               term_years=rng.randint(1, 5))
             facilities.append(revolver(f'r{i}', commitment, rng.uniform(0, 0.08),
                                        opening_principal=rng.uniform(0, commitment),
-                                       commitment_fee=rng.uniform(0, 0.01), **common))
+                                       commitment_fee=rng.uniform(0, 0.01), replacement=renewal,
+                                       **common))
         else:
             facilities.append(term_loan(
                 f't{i}', rng.uniform(0, 200), rng.uniform(0, 0.1), rate_floor=rng.uniform(0, 0.02),
                 pik_rate=rng.choice([0.0, rng.uniform(0, 0.06)]),
                 amortization_pct=rng.choice([0.0, rng.uniform(0, 0.3), yearly(0, 0.3)]),
-                sweep_eligible=rng.random() < 0.8, **common))
-    return v3(
+                sweep_eligible=rng.random() < 0.8,
+                replacement=dict(lender_share=rng.choice([0.0, rng.random()])), **common))
+    a = v3(
         years=years, facilities=facilities,
         sweep=(rng.choice(['excess_cash_flow', 'cash_balance', 'none']), rng.random()),
         repay_revolver=rng.random() < 0.5,
@@ -51,6 +58,12 @@ def random_case(rng):
         recovery=dict(method=rng.choice(['default_year_ebitda', 'normalized_ebitda']),
                       normalized_ebitda=rng.uniform(0, 40), multiple=rng.uniform(0, 10),
                       restructuring_cost_pct=rng.uniform(0, 0.3), priority_claims=rng.uniform(0, 20)))
+    a['financing']['maturity_funding'] = {
+        'method': rng.choice(['refinancing_first', 'cash_first', 'specified_cash']),
+        'cash_contribution': rng.uniform(0, 40)}
+    a['financing']['maturity_shortfall_treatment'] = rng.choice(['all_or_nothing',
+                                                                 'partial_closing'])
+    return a
 
 
 class TestRandomizedInvariants(unittest.TestCase):
@@ -65,7 +78,17 @@ class TestRandomizedInvariants(unittest.TestCase):
                 last = res.rows[-1]
                 outcomes.add(last['status'])
                 final = [f for f in res.facility_rows if f['year'] == last['year']]
+                # an investment that has exited can never show a loss
+                if last['default_proxy'] and not last['lender_affected_by_default']:
+                    self.assertAlmostEqual(last['lender_loss'] or 0.0, 0.0, places=9)
+                    self.assertAlmostEqual(last['lender_exposure_at_default'] or 0.0, 0.0,
+                                           places=9)
+                for f in final:
+                    if f['closed']:
+                        self.assertIsNone(f['exposure_at_default'])
                 if last['default_proxy']:
+                    self.assertLessEqual(last['lender_loss'], last['lender_exposure_at_default']
+                                         + 1e-9)
                     # value is conserved: recoveries + residual equity = distributable value
                     recovered = sum(f['recovery_value'] or 0.0 for f in final)
                     self.assertAlmostEqual(recovered + last['residual_equity_value'],
