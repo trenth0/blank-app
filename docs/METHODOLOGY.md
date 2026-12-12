@@ -1,150 +1,402 @@
-# Model methodology (V0.2)
+# Model methodology (V0.3)
 
 This is the reference for what the model calculates, in what order, and what it assumes. If the code and this document disagree, treat it as a bug.
 
-**Status of results.** The borrower is synthetic. All three scenarios are deterministic "what if" cases chosen by hand. A scenario that ends in a default proxy has **not** been assigned a probability. The outputs are not credit ratings, are not calibrated to historical default data, and are not validated for investment decisions.
+**Status of results.** The borrower is synthetic. Each scenario is a single deterministic forecast chosen by an analyst. A scenario that ends in a default proxy has **not** been assigned a probability. Outputs are not credit ratings, are not calibrated to historical default or recovery data, and are not validated for investment decisions.
 
-**Units.** All currency is in USD millions. All rates and percentages are decimals (`0.045` = 4.5%). The model runs in annual periods, years 1 to `years`. "Year 0" is the opening position.
+**Units.** All currency is in USD millions. All rates and percentages are decimals (`0.045` = 4.5%). Periods are annual, years 1 to `forecast_years`; "year 0" is the opening position.
 
 ---
 
-## 1. Inputs (`assumptions.json`)
+## 1. Three independent layers
 
-Every input is checked by `credit_engine/validation.py`. Missing inputs, unknown (for example misspelled) inputs, non-numbers, infinities and the out-of-range values below all stop the run with a list of every problem.
+| Layer | Contents | Where in `assumptions.json` | Code |
+|---|---|---|---|
+| **A. Operating forecast and external economics** | Revenue, margins, capex, working capital, taxes and other cash costs; reference interest rates; refinancing market conditions; recovery valuation | `company`, `scenarios.<name>` | `PathYear`, `RefinancingMarket`, `RecoveryAssumptions` |
+| **B. Negotiable financing terms** | Facilities, pricing, PIK, amortisation, maturity, fees, priorities, lender participation, cash sweep | `financing` | `FacilityTerms`, `FinancingStructure` |
+| **C. Covenant and intervention policies** | Early warnings, covenants, remedies, amendments | *not implemented* | — |
+
+The same Layer A forecast can be run through any Layer B structure without changes: use `forecast(a, scenario, financing=...)` in code, or `python model.py --financing file.json`. Inputs are never modified by a run.
+
+**The forecast horizon is independent of loan maturities.** Maturities can fall before, at, or after `forecast_years`. Changing a maturity never changes the operating forecast.
+
+## 2. Inputs
+
+Every input is checked by `credit_engine/validation.py` before the model runs. Missing, misspelled, non-numeric, non-finite or out-of-range values stop the run with a list of every problem.
+
+An input marked **"or yearly list"** accepts either one number (used for every year) or a list with exactly one value per forecast year.
+
+### Top level and company
 
 | Input | Meaning | Valid range |
 |---|---|---|
-| `borrower` | Label only (optional) | text |
-| `opening_revenue` | Revenue in year 0 | > 0 |
-| `opening_debt` | Term loan principal at year 0 | ≥ 0 |
-| `opening_cash` | Cash at year 0 | ≥ 0 |
-| `minimum_cash` | Cash the borrower aims to hold (operating policy) | ≥ 0 |
-| `revolver_limit` | Revolving credit commitment; revolver starts undrawn | ≥ 0 |
-| `spread` | Margin over SOFR, the same for the term loan and the revolver | 0 to < 1 |
-| `capex_pct` | Capex as % of revenue | 0 to 1 |
-| `da_pct` | Tax-deductible D&A as % of revenue | 0 to 1 |
-| `working_capital_pct_incremental_revenue` | Working capital investment per $1 of revenue growth (negative = business releases cash as it grows) | −1 to 1 |
-| `cash_tax_rate` | Tax rate on positive taxable income | 0 to 1 |
-| `cash_sweep_pct` | Share of cash above minimum used to repay debt each year | 0 to 1 |
-| `recovery_ev_haircut` | Deduction from enterprise value at default (distress and sale costs) | 0 to 1 |
-| `years` | Forecast length; also the debt maturity year (see §4) | whole number 1–50 |
-| `scenarios.<name>` | Name used for the output file | letters, digits, `_`, `-` |
-| `growth` | Annual revenue growth, the same every year | > −1 |
-| `margin` | EBITDA margin, the same every year (negative allowed) | ≤ 1 |
-| `sofr` | Base rate, the same every year (negative allowed, floored at 0%) | > −1 to < 1 |
-| `refinance_leverage` | Debt/EBITDA lenders will refinance at maturity | ≥ 0 |
-| `recovery_multiple` | EV/EBITDA used to value the business at default | ≥ 0 |
+| `schema_version` | Must be `"0.3"` | — |
+| `borrower` | Label (optional) | text |
+| `forecast_years` | Forecast length | whole number 1–50 |
+| `company.opening_revenue` | Year-0 revenue | > 0 |
+| `company.opening_cash` | Year-0 cash | ≥ 0 |
+| `company.minimum_cash` | Operating cash the borrower must keep. Drives revolver draws and liquidity warnings, and is never swept | ≥ 0 |
 
-**Warnings, not errors.** Three inputs are unusual but possible, so they print a warning and the run continues: opening cash below the minimum, negative SOFR, and a zero or negative EBITDA margin.
+### Scenario operating forecast (`scenarios.<name>.operating`)
 
-## 2. Annual calculation order (`credit_engine/waterfall.py`)
+| Input | Meaning | Valid range |
+|---|---|---|
+| `revenue_growth` | Annual revenue growth (or yearly list) | > −1 |
+| `ebitda_margin` | EBITDA ÷ revenue (or yearly list) | ≤ 1 (negative allowed) |
+| `maintenance_capex_pct` | Capex needed to sustain operations, % of revenue (or yearly list). Never reduced by the model | 0–1 |
+| `growth_capex_pct` | Planned discretionary growth capex, % of revenue (or yearly list) | 0–1 |
+| `growth_capex_reduction_pct` | Analyst-chosen share of growth capex deferred (optional, default 0; or yearly list) | 0–1 |
+| `working_capital_pct_incremental_revenue` | Working capital investment per $1 of revenue change (or yearly list) | −1 to 1 |
+| `other_operating_cash_costs` | Cash costs below EBITDA, e.g. restructuring, in USD m (optional, default 0; or yearly list). Tax deductible | ≥ 0 |
+| `cash_tax_rate` | Tax on positive taxable income (or yearly list) | 0–1 |
+| `tax_da_pct` | Tax-deductible D&A, % of revenue (or yearly list) | 0–1 |
 
-The steps for each year, in order:
+### Scenario market (`scenarios.<name>.market`) — external, not borrower-specific
 
-1. **Operating path:** revenue = prior revenue × (1 + growth); EBITDA = revenue × margin; D&A = revenue × `da_pct`; capex = revenue × `capex_pct`; working capital investment = (revenue − prior revenue) × `working_capital_pct_incremental_revenue`.
-2. **Interest** = opening debt (term loan + revolver) × (max(SOFR, 0%) + spread).
-3. **Cash taxes** = max(0, EBITDA − D&A − interest) × tax rate.
-4. **CFADS** (cash flow available for debt service) = EBITDA − taxes − capex − working capital investment.
-5. **Free cash flow** = CFADS − interest. There is no scheduled amortisation; the term loan is a bullet.
-6. **Cash before financing** = opening cash + free cash flow.
-7. **Revolver draw** (at year-end) = min(amount needed to bring cash back to `minimum_cash`, undrawn revolver).
-8. **Funding gap** = the amount by which cash is still below zero after the draw → **payment default** (§3).
-9. **Minimum cash shortfall** = minimum cash − ending cash, when ending cash is between zero and the minimum → **liquidity warning** (§3).
-10. **Cash sweep**, only when cash is at or above the minimum and there is no default: repayment = min(debt, `cash_sweep_pct` × (cash − minimum)). It repays the revolver first, then the term loan.
-11. **Maturity test**, in the maturity year only: refinancing capacity = max(0, EBITDA) × `refinance_leverage`; refinancing gap = max(0, debt − capacity − cash above minimum) → **maturity default** (§3).
-12. **Recovery** (§5), only if a default proxy occurred. The path then stops.
+| Input | Meaning | Valid range |
+|---|---|---|
+| `reference_rate` | Base rate such as SOFR (or yearly list) | > −1 and < 1 |
+| `refinancing.max_leverage` | Maximum total debt ÷ EBITDA the market will refinance | ≥ 0 |
+| `refinancing.min_interest_coverage` | Minimum EBITDA ÷ interest on refinanced debt (0 = no coverage test) | ≥ 0 |
+| `refinancing.spread` | Spread over the reference rate on refinanced debt | 0 to < 1 |
+| `refinancing.term_years` | Tenor of replacement term debt: it matures `term_years` after the year it is created | 1–30 |
+| `refinancing.available` | Analyst view of market access. `false` = maturities must be repaid in cash | true / false |
 
-### Timing conventions
+### Scenario recovery (`scenarios.<name>.recovery`)
 
-- Interest is charged on **opening** balances. Year-end revolver draws and repayments therefore don't affect that year's interest. This avoids a circular calculation (interest → cash → draw → interest).
-- Draws, repayments and the maturity test all happen at **year-end**.
-- The model has no intra-year view. A borrower that is short of cash mid-year but recovers by year-end isn't detected.
+| Input | Meaning | Valid range |
+|---|---|---|
+| `method` | `default_year_ebitda` (default transparent method) or `normalized_ebitda` | — |
+| `multiple` | Enterprise value ÷ EBITDA | ≥ 0 |
+| `normalized_ebitda` | Analyst's emergence EBITDA in USD m (required for `normalized_ebitda`) | ≥ 0 |
+| `restructuring_cost_pct` | Costs deducted from enterprise value | 0–1 |
+| `priority_claims` | USD m paid before any facility, such as administrative and other priority claims (optional, default 0) | ≥ 0 |
+
+### Financing structure (`financing`)
+
+| Input | Meaning | Valid range / default |
+|---|---|---|
+| `cash_sweep.method` | `excess_cash_flow`, `cash_balance` or `none` (§5) | — |
+| `cash_sweep.pct` | Sweep percentage | 0–1, default 0 |
+| `repay_revolver_from_excess_cash` | Repay drawn revolvers from cash above minimum before any sweep | default `true` |
+| `maturity_funding.method` | Order of funding sources at maturity: `refinancing_first` (default), `cash_first`, `specified_cash` (§6) | default `refinancing_first` |
+| `maturity_funding.cash_contribution` | For `specified_cash`: borrower cash the analyst plans to apply at each maturity, in USD m (or yearly list) | ≥ 0, default 0 |
+| `maturity_shortfall_treatment` | `all_or_nothing` (default) or `partial_closing` (§6) | default `all_or_nothing` |
+| `facilities` | List of one or more facilities | — |
+
+### Facility (`financing.facilities[]`)
+
+| Input | Meaning | Valid range / default |
+|---|---|---|
+| `id` | Unique name, used in output files | letters, digits, `_`, `-` |
+| `label` | Description (optional) | text |
+| `type` | `term_loan` or `revolver` | — |
+| `opening_principal` | Funded principal at year 0 (revolver: drawn amount) | ≥ 0 |
+| `commitment` | Revolver limit (revolvers only, required) | ≥ opening principal |
+| `cash_spread` | Cash margin over the reference rate | 0 to < 1 |
+| `rate_floor` | Floor on the reference rate | 0 to < 1, default 0 |
+| `pik_rate` | Interest added to principal instead of paid in cash | 0 to < 1, default 0 |
+| `amortization_pct` | Scheduled repayment, % of opening principal per year (or yearly list; term loans only) | 0–1, default 0 |
+| `maturity_year` | Year all remaining principal is due; may be beyond the forecast | whole number 1–100 |
+| `commitment_fee` | Annual fee on the undrawn commitment (revolvers only) | 0 to < 1, default 0 |
+| `repayment_priority` | Order for paying debt service when cash is short, sweeps and maturity cash (1 = first) | whole number ≥ 1 |
+| `recovery_priority` | Rank in a default (1 = most senior); equal numbers share pro rata | whole number ≥ 1 |
+| `lender_share` | Our lender's participation in the facility | 0–1 |
+| `sweep_eligible` | Whether the cash sweep may repay this facility | default `true` |
+| `replacement.lender_share` | Our lender's participation in the facility that replaces this one at maturity: a **new investment** | 0–1, default **0** (lender exits) |
+| `replacement.renew` | Revolvers only: the analyst assumes the revolver is renewed at maturity (and the market must be open) | default **false** |
+| `replacement.commitment`, `.spread`, `.commitment_fee`, `.term_years` | Revolvers only: terms of the renewed revolver | default: original commitment and fee; market spread and term |
+
+Term loan replacements always use the scenario's market refinancing spread and term; only `replacement.lender_share` may be set for a term loan.
+
+**Warnings, not errors.** These are valid but noteworthy, so the run continues with a warning: cash starting below the minimum, a maturity after the forecast horizon, a zero or negative EBITDA margin in any year, a negative reference rate, and a closed refinancing market.
+
+## 3. Annual calculation order and timing (`credit_engine/waterfall.py`)
+
+For each year:
+
+1. **Operating forecast.**
+   - Revenue = prior revenue × (1 + growth); EBITDA = revenue × margin.
+   - Maintenance capex = revenue × %; growth capex = revenue × % × (1 − reduction).
+   - Working capital = revenue change × %.
+2. **Facility charges, calculated on OPENING balances** (draws and repayments during the year don't accrue interest until the next year):
+   - cash interest = opening principal × (max(reference rate, floor) + cash spread);
+   - PIK interest = opening principal × PIK rate;
+   - commitment fee = (commitment − opening drawn) × fee;
+   - scheduled amortisation = min(opening principal, amortisation % × original principal), until the facility's maturity.
+3. **Taxes** = max(0, EBITDA − other cash costs − tax D&A − cash interest − fees − PIK) × tax rate. There are no loss carryforwards.
+4. **CFADS** = EBITDA − other cash costs − taxes − maintenance capex − growth capex − working capital.
+   **Free cash flow** = CFADS − cash interest − fees.
+   **Excess cash flow (ECF)** = free cash flow − scheduled amortisation.
+5. **Mandatory debt service** = cash interest + fees + scheduled amortisation.
+6. **Revolver draws** (year-end), in the order the revolvers are listed, to bring cash back to the minimum, limited to undrawn commitment. A revolver can't be drawn after its maturity or once closed.
+7. **Payment default test.** If cash is still below zero:
+   - Cash available is used first for operating spending (CFADS), then **all interest and fees, before any scheduled principal** (decision Q6), each in `repayment_priority` order (pro rata within a priority). `repayment_priority` governs payments while the borrower operates; `recovery_priority` governs only the default waterfall. The two are independent inputs.
+   - What can't be paid is recorded as **unpaid interest** and **unpaid amortisation**. Unpaid amortisation stays in principal; obligations are never silently reduced.
+   - This is a **payment default** (§4).
+8. **PIK** is added to principal at year-end.
+9. **Liquidity warning** if 0 ≤ cash < minimum.
+10. **Revolver paydown, then cash sweep** (§5), only if cash ≥ minimum and there is no default. Neither ever takes cash below the minimum.
+11. **Maturities** for facilities whose maturity is this year (§6). Facilities repaid in full close, and their lenders exit; replacement financing becomes new facilities.
+12. **Recovery waterfall** if a default occurred (§7). The path then stops.
+
+Everything happens at **year-end**, so there is no intra-year view. A mid-year cash crunch that recovers by year-end isn't detected.
 
 ### Reconciliation (checked on every run)
 
-`credit_engine/reconciliation.py` checks every year. `python model.py` refuses to write outputs if any check fails.
+`credit_engine/reconciliation.py` checks every year, both consolidated and per facility. `python model.py` refuses to write outputs that fail.
 
 ```
-ending cash = opening cash + free cash flow + revolver draw − debt repayment + funding gap
-ending debt = opening debt + revolver draw − debt repayment
-debt        = term debt + revolver
-opening balances = prior year's ending balances
-no negative balances; revolver ≤ limit; recovery between 0% and 100%
+ending cash  = opening cash + free cash flow − scheduled amortisation + revolver draws
+               − revolver paydown − sweep − maturities repaid from cash + funding gap
+funding gap  = unpaid interest and fees + unpaid amortisation + unfunded operating spending
+ending debt  = opening debt + draws + PIK + replacement funding − amortisation paid
+               − revolver paydown − sweep − maturities repaid from cash − maturities repaid by refinancing
+replacement funding = maturities repaid by refinancing   (proceeds pass straight to the old lenders)
+maturity due = repaid from cash + repaid by refinancing + unpaid
+facility closing principal = opening + draw + PIK + funding − amortisation paid − paydown − sweep
+                             − maturity cash − maturity refinancing   (a new facility opens at 0)
+debt = sum of facilities; opening balances = prior closing balances;
+no negative balances; revolver ≤ commitment; recoveries 0–100%;
+a closed facility has no principal and no exposure at default
 ```
 
-The funding gap enters the cash equation because it is the portion of the year's obligations that went **unpaid**. Ending cash is floored at zero, and the shortfall is reported separately rather than hidden.
+## 4. Borrower status and default definitions
 
-## 3. Borrower status and default definitions
-
-Each year gets exactly one `status`:
-
-| Status | Rule | Ends the path? | Meaning |
+| Status | Rule | Ends path? | Meaning |
 |---|---|---|---|
-| `performing` | None of the triggers below | No | |
-| `liquidity_warning` | 0 ≤ ending cash < `minimum_cash` after using all available revolver | No | Breach of the borrower's own cash policy. Obligations were still met. **Not a default.** |
-| `payment_default` | Funding gap > 0: cash plus all available revolver could not cover the year's cash needs | **Yes** | Modeled missed payment. Takes precedence if it occurs in the maturity year. |
-| `maturity_default` | Maturity year, no payment default, and refinancing gap > 0 | **Yes** | Debt due cannot be repaid from excess cash or refinanced at `refinance_leverage` × EBITDA. |
+| `performing` | None of the below | No | |
+| `liquidity_warning` | 0 ≤ ending cash < `minimum_cash` after using all available revolver | No | Cash policy breached, but every obligation was paid. **Not a default.** |
+| `payment_default` | Funding gap > 0: cash plus available revolver can't pay operating spending and mandatory debt service | **Yes** | Modeled missed payment |
+| `maturity_default` | No payment default, and debt maturing this year can't be refinanced or repaid from cash above minimum (§6) | **Yes** | Modeled refinancing failure |
 
-`default_proxy` is true for the two default statuses, and `default_type` names which one. These are **rule-based proxies**:
-- They are not legal events of default; there are no covenants, cross-defaults or cure periods.
-- They are not probabilities.
+- A payment default takes precedence if both occur in the same year.
+- Any default is assumed to **accelerate all facilities** (cross-default). All of them claim in the recovery waterfall, not only the facility that missed a payment.
+- **Borrower default and lender impact are different things.** `status` describes the borrower. Our lender is affected (`lender_affected_by_default`) only if it still has exposure when the default occurs. `summary.json` reports `lender_investment_status`:
+  - `no_position`: the lender never held a facility;
+  - `repaid`: every facility it held was repaid, so it has exited;
+  - `outstanding`: it still holds exposure and there is no default;
+  - `defaulted`: the borrower defaulted while the lender still had exposure.
 
-A tolerance of $0.000000001m is used so floating-point rounding can't trigger a default.
+  A borrower default after the lender has exited creates **no lender loss**.
+- These are deterministic rule-based proxies. They are not legal events of default (there are no covenants, cure periods or grace periods) and not probabilities.
+- A tolerance of $0.000000001m stops rounding from triggering a default.
 
-**Attributing a funding gap.** When the borrower can't pay everything, the model assumes **interest is the obligation missed first**: unpaid interest = min(interest, funding gap). Any remainder is treated as unfunded operating spending, such as capex the business couldn't pay for. Unpaid interest becomes part of the lender's claim.
+## 5. Cash sweep and revolver repayment (decision D1)
 
-## 4. Debt structure and maturity
+| Method | Amount (before limits) | Reported as |
+|---|---|---|
+| `excess_cash_flow` (**default**) | `pct` × max(0, ECF), with ECF = CFADS − cash interest − fees − scheduled amortisation | `mandatory_prepayment` |
+| `cash_balance` | `pct` × (cash − minimum cash); retained cash is swept again each year | `voluntary_prepayment` |
+| `none` | 0 | — |
 
-- One term loan (a bullet, with no scheduled amortisation) and one revolver. Both use the same spread and the same SOFR floor (0%).
-- The revolver starts undrawn and is drawn only to restore minimum cash.
-- **Maturity = the last forecast year** for both facilities. `FinancingTerms.maturity_year` already exists in code but isn't yet a separate input (see open decision D5).
-- If the maturity test passes, the model assumes the debt is refinanced. Nothing after maturity is modeled.
+**Limits.**
+- The sweep is capped at cash above the minimum, after any revolver paydown, so borrowed revolver proceeds are never swept.
+- It goes only to `sweep_eligible` facilities, in `repayment_priority` order (pro rata within a priority).
+- It never exceeds what is owed.
 
-## 5. Recovery at default (`credit_engine/recovery.py`)
+**Revolver paydown.** With `repay_revolver_from_excess_cash: true`, cash above the minimum first repays drawn revolvers (`revolver_paydown`); the commitment stays available. This happens before the sweep and uses the same pool of excess cash, so nothing is counted twice.
+
+**Proxy, not a contract.** The ECF definition here is a **simplified modeling proxy**. Real credit agreements define ECF with negotiated deductions (permitted investments, acquisitions, tax distributions, capex financed with debt, voluntary prepayments), thresholds and leverage-based step-downs, none of which are modeled.
+
+Example (USD m): cash 50, minimum 10, 50% sweep, ECF of 10 a year.
+
+| Year | Cash before sweep | Cash-balance sweep | ECF sweep |
+|---|---|---|---|
+| 1 | 60 | 25 | 5 |
+| 2 | 45 (balance) / 55 (ECF) | 17.5 | 5 |
+
+## 6. Maturity, refinancing and replacement facilities (decisions D6, Q1, Q2, Q3, Q5)
+
+In a facility's maturity year, all of its remaining principal is due (`maturity_due`).
+
+### Capacity (D6)
 
 ```
-enterprise value (EV)  = max(0, EBITDA in default year) × recovery_multiple × (1 − recovery_ev_haircut)
-value for lenders      = EV + max(0, cash − minimum_cash)
-exposure at default    = debt principal (term + revolver) + unpaid interest
-recovery value         = min(exposure, value for lenders)
-recovery rate          = recovery value ÷ exposure      (0% to 100%)
-LGD                    = 1 − recovery rate
-lender loss            = exposure − recovery value
+refinancing rate     = max(reference rate, 0) + refinancing spread
+leverage capacity    = max(0, EBITDA) × max_leverage
+coverage capacity    = max(0, EBITDA) ÷ (min_interest_coverage × refinancing rate)   (no limit if 0)
+total debt capacity  = min(leverage, coverage)          (0 if refinancing.available is false)
+new-money capacity   = max(0, total capacity − debt that is not maturing this year)
 ```
 
-- Term loan and revolver rank **equally** and recover the same percentage. No other creditors (trade, tax, lease, administrative claims) are modeled.
-- Negative EBITDA gives zero EV. It **never** reduces the value of cash. v0.1 netted negative EV against cash; that was a bug.
-- Recovery is a nominal amount at the default date: no workout period, discounting or legal costs beyond the haircut.
-- With zero exposure (no debt), recovery fields are blank.
+Capacity is a **limit**, not money. Only replacement financing that actually funds, and actually repays maturing debt, appears in the accounts.
 
-## 6. Outputs
+### Which maturing debt can be replaced
 
-`outputs/<scenario>.csv` has one row per year with every intermediate figure: opening balances, interest, taxable income, taxes, CFADS, free cash flow, draws, revolver and term repayments, balances, leverage, interest coverage, available liquidity, status, gaps, exposure, enterprise value, recovery, LGD and lender loss.
+- A **term loan** can be replaced if the market is open.
+- A **revolver** can be replaced (renewed) only if the analyst sets `replacement.renew: true` **and** the market is open (Q3). An open market alone never renews a revolver. A renewed revolver can absorb at most its new commitment of the drawn balance.
+- A drawn revolver that isn't renewed must be repaid from cash; it can't be termed out into a term loan (flagged as F3 in §11).
 
-`outputs/summary.json` has the headline results per scenario, the model version and the "not calibrated" note.
+### Is there a shortfall? (the same under every funding method)
 
+```
+realisable replacement = min(new-money capacity, replaceable amounts)
+cash needed            = amount due − realisable replacement
+refinancing gap        = max(0, cash needed − cash above minimum)   (> 0 → maturity default)
+```
+
+### Funding order when there is no shortfall (Q1)
+
+| `maturity_funding.method` | Cash used | Replacement financing |
+|---|---|---|
+| `refinancing_first` (**default**) | only the cash needed | the rest |
+| `cash_first` | min(cash above minimum, amount due) | the rest |
+| `specified_cash` | min(cash above minimum, amount due, max(cash needed, `cash_contribution`)) | the rest |
+
+The default determination never depends on the method; only the post-maturity mix of cash and new debt does. Cash goes first to amounts that can't be replaced, then by `repayment_priority`; replacement financing is allocated by `repayment_priority`. `specified_cash` uses the borrower's own cash. Sponsor equity is not modeled (it belongs to Layer C).
+
+### Replacement facilities and lender exit (Q2)
+
+When a maturing facility is repaid, **it closes and its lenders exit at par**, receiving `maturity_repaid_from_cash` plus `maturity_repaid_by_refinancing`. Replacement financing is a **new facility** `<id>_r<year>`. Its terms:
+
+- **Amount:** the replacement funding. A renewed revolver gets its new commitment, and may be undrawn.
+- **Pricing:** term loans at the market refinancing spread; revolvers at their renewal spread and fee. The original rate floor is kept. No PIK and no scheduled amortisation.
+- **Maturity:** maturity year + market term (revolvers: renewal term).
+- **Rank:** same repayment and recovery priority, and same sweep eligibility, as the facility it replaces.
+- **Lender share:** `replacement.lender_share`, default **0**. Participation by our lender is an explicit new investment. It shows up as `lender_amount_funded` and new `lender_exposure` on the new facility, separately from the original investment.
+
+### Maturity shortfall treatment (Q5)
+
+- **`all_or_nothing` (default).** Nothing is booked. No hypothetical refinancing or partial cash repayment is applied. The full maturing principal stays outstanding as the original creditors' claim, and cash above minimum goes into recovery value.
+- **`partial_closing` (optional).**
+  - All cash above minimum and all realisable replacement financing are applied, as if the replacement actually funds and partially repays the original creditors.
+  - Replacement facilities are created for the amounts funded.
+  - The original creditors keep claims for the unpaid remainder (`maturity_unpaid`).
+  - The borrower is still in **maturity default**. The waterfall covers original remaining claims, the new facilities (at the rank of the facility each replaced) and all other debt.
+  - Cash, debt and the maturity identity (due = cash + refinancing + unpaid) all reconcile.
+  - Original lenders fully repaid in a partial closing have exited and bear no loss.
+
+### Worked example
+
+EBITDA 50 at 5.0× gives 250; a 9% rate at 2.5× coverage gives 222.2, so total capacity is 222.2. With 250 due and 15 of excess cash, the gap is 12.8: a maturity default under every method.
+
+**Market access.** Capacity doesn't guarantee market access. The analyst sets `available`, and capacity ignores fees, new amortisation, covenants and investor appetite.
+
+## 7. Recovery valuation and creditor waterfall (decision D7)
+
+```
+EBITDA basis         = max(0, default-year EBITDA)        (default_year_ebitda — default method)
+                     = analyst normalized EBITDA           (normalized_ebitda)
+enterprise value     = EBITDA basis × multiple
+distributable value  = max(0, EV × (1 − restructuring_cost_pct) + cash above minimum − priority_claims)
+```
+
+**Waterfall.** Distributable value is paid to facilities by `recovery_priority`:
+- 1 is most senior;
+- facilities with equal priority share pro rata to their claims (they are treated as one collateral pool);
+- anything left over is `residual_equity_value`.
+
+Example: EV 200, 5% costs → 190. First lien 150 → 100%; second lien 75 → 40 (53.3%); unsecured 50 → 0%.
+
+**Claims and losses per facility.** Accrued interest is counted once: unpaid cash interest sits outside principal, while PIK already sits inside it.
+
+| Term | Definition |
+|---|---|
+| Exposure at default (EAD) / claim | principal outstanding (including capitalised PIK, revolver draws and unpaid amortisation or maturity principal) + cash interest and fees due but unpaid |
+| Recovery value | amount paid to the facility in the waterfall |
+| Recovery rate | recovery value ÷ EAD |
+| LGD | 1 − recovery rate |
+| Claim loss | EAD − recovery value (includes lost interest) |
+| Principal loss | max(0, principal − recovery value): recoveries are applied to principal first |
+| Lender EAD, recovery and losses | facility amount × `lender_share` |
+
+Consolidated figures are sums over facilities.
+
+**Limitations of this waterfall.** It assumes a single common pool of value with absolute priority. It ignores:
+- separate collateral pools and unencumbered assets;
+- guarantees and structural subordination between legal entities;
+- intercreditor terms and plan negotiation (value given to junior classes or equity);
+- set-off; and
+- the time value and cost of a workout beyond `restructuring_cost_pct`.
+
+Actual recoveries depend on collateral, documentation and insolvency law. Cash above minimum is added to value; cash up to the minimum is assumed consumed by the business.
+
+**Only open facilities claim.** A facility repaid in full (by sweep, amortisation, cash or refinancing) is closed. It has no claim in a later default, and neither do its lenders.
+
+**Lender cash flows** are tracked per facility and in total, as inputs for future return analysis:
+- `lender_amount_funded`: share × (revolver draws + funding of a replacement);
+- `lender_interest_received`: share × (cash interest + fees actually paid);
+- `lender_principal_received`: share × (amortisation, paydown, sweep, and maturity repayments from cash and refinancing).
+
+The year-0 investment is share × opening principal, and is not repeated in the yearly flows. Recovery is assumed received in the default year, with no workout period and no discounting.
+
+## 8. Capital expenditure and funding shortfalls (decision D8)
+
+- Capex is split into **maintenance**, which is never reduced, and **discretionary growth** capex.
+- The model **never cuts capex automatically** to avoid a default. A borrower that can't fund planned capex plus debt service has a payment default.
+- The analyst can defer growth capex explicitly with `growth_capex_reduction_pct` in any year. In V0.3 this has **no effect on later revenue or EBITDA**: the analyst should lower later growth or margins by hand if the cut would hurt the business.
+- A future intervention engine (Layer C) may apply conditional capex cuts with modeled effects on later operating results.
+
+## 9. Outputs
+
+| File | Contents |
+|---|---|
+| `outputs/<scenario>.csv` | One consolidated row per year: operating lines, interest, PIK, fees, taxes, CFADS, free cash flow, ECF, amortisation, draws, paydowns, mandatory and voluntary prepayments, maturities, refinancing, gross and net debt, cash, liquidity, leverage, coverage, lender exposure, status, gaps, and in the default year the recovery results |
+| `outputs/<scenario>_facilities.csv` | One row per facility per year, including replacement facilities from the year they are created: what each replaces, rate and spread, interest, PIK, fees, amortisation, draws and repayments, maturity outcome (cash, refinancing, unpaid), new funding, closing principal, commitment, maturity, closed flag, lender exposure and cash flows, and EAD, recovery, LGD, claim and principal loss (facility and lender) at default |
+| `outputs/summary.json` | Headline results per scenario: borrower status, `lender_investment_status`, lender cash flows, and per-facility detail, plus the "not calibrated" note |
+
+Ratio conventions:
 - Leverage is blank when EBITDA ≤ 0.
-- Interest coverage is blank when interest is 0, and negative when EBITDA is negative.
-- Running again overwrites files with the same names. A renamed scenario leaves its old file behind.
+- Interest coverage = EBITDA ÷ (cash interest + fees); it is blank when those are zero and negative when EBITDA is negative.
 
-## 7. Limitations and open methodology decisions
+## 10. Compatibility with V0.2
 
-These are known simplifications. Each has more than one defensible answer, so **none was changed in V0.2**; they are listed here for a decision. The full review log is in [MODEL_REVIEW_V0.2.md](MODEL_REVIEW_V0.2.md).
+A V0.2 file (flat inputs, `years`, no `schema_version`) is validated with the V0.2 rules and converted by `credit_engine/legacy.py`:
+- a bullet term loan and a revolver, equal ranking, maturity at the horizon;
+- the cash-balance sweep applied to the revolver first, with no separate revolver paydown;
+- all capex treated as maintenance;
+- a leverage-only refinancing test;
+- revolver renewal enabled (V0.2 let any maturing debt be refinanced), with 0% lender share in replacements (V0.2 modeled nothing after maturity).
 
-| # | Topic | Current V0.2 treatment | Alternatives | Effect of current choice |
-|---|---|---|---|---|
-| D1 | Cash sweep base | % of the **cash balance** above minimum, every year. Retained cash is swept again the following year. | (a) % of that year's **excess cash flow**, as in a typical credit agreement ECF sweep; (b) step-downs by leverage | Repays debt faster than a typical ECF sweep |
-| D2 | Revolver repayment | The sweep repays the revolver first, at the same sweep % | 100% of excess cash to the revolver before any term loan sweep | Revolver stays drawn longer |
-| D3 | Interest timing | Opening balances; annual periods | Average balance (circular, solved iteratively); quarterly or monthly periods | Ignores interest on draws within the year |
-| D4 | Taxes | No loss carryforwards (NOLs); interest fully deductible; tax D&A = `da_pct` × revenue | NOL carryforward; interest deductibility cap (e.g. US §163(j)); separate tax D&A | Overstates taxes after loss years; understates them where interest caps bind |
-| D5 | Maturity | Equals the forecast horizon; same for both facilities | Separate maturity input per facility, with a rule for years after a successful refinancing (refinance on same terms, or end the path) | Maturity can't be tested independently of the horizon |
-| D6 | Refinancing test | Maturity-year EBITDA × leverage multiple, plus cash above minimum; any gap is a default | Forward EBITDA; interest-coverage-based capacity at prevailing rates; partial refinancing plus equity cure; market-access stress | Binary; ignores the rate level at refinancing |
-| D7 | Recovery valuation | Default-year (trough) EBITDA × multiple, minus haircut; cash above minimum only; equal ranking | Normalised EBITDA; liquidation or asset-based value; all cash available; priority waterfall (super-senior revolver, admin claims); discounting of recovery timing | Simple and transparent, but sensitive to the multiple |
-| D8 | Funding gap attribution | Interest is unpaid first | Management cuts capex or working capital first; equity injection; payment default only if interest itself can't be paid | May call a default where a real borrower would cut capex |
-| D9 | Path termination | First default ends the path | Continue after default (restructuring, interventions: Engine 3) | No post-default dynamics |
-| D10 | SOFR floor | 0% (not an input yet) | Contractual floor input (often 0.5–1.0%) | Understates interest when SOFR is low |
-| D11 | Revolver availability | Always available up to the limit | Borrowing-base limits, springing covenant, conditions precedent that block draws in distress | Overstates liquidity in distress |
-| D12 | Assumption paths | Flat growth, margin and SOFR every year | Year-by-year paths (planned for V0.3) | Can't represent recovery or deterioration curves |
-| D13 | Working capital | % of revenue change; falling revenue releases cash | Asymmetric treatment (releases slower in distress); days-based working capital | May overstate cash in a downturn |
+It reproduces V0.2 results exactly. This was checked on 3,621 values across 8 input sets against the approved V0.2 code, and `examples/v0_2_assumptions.json` is tested. One field changed meaning: `enterprise_value` is now **before** restructuring costs. The V0.2 net figure is part of `distributable_value`.
 
-Not modeled at all yet: fees, OID, scheduled amortisation, PIK, covenants, equity cures, multiple tranches or seniority, currency, hedging, and actual borrower data.
+## 11. Decision log and open issues
+
+### Decided by the project owner
+
+| # | Topic | Decision |
+|---|---|---|
+| D1 | Cash sweep | ECF sweep by default; cash-balance and none available (§5) |
+| D6 | Refinancing | min(leverage, coverage); partial refinancing; analyst-controlled market access (§6) |
+| D7 | Recovery | Default-year EBITDA by default, normalized EBITDA as an option; creditor waterfall (§7) |
+| D8 | Capex | Maintenance vs growth split; no automatic cuts; explicit analyst reductions (§8) |
+| Q1 | Maturity funding | Refinancing first by default; cash first and specified cash as options (§6) |
+| Q2 | Lender at refinancing | Original lender exits at par; replacement is a new facility; participation is an explicit new investment, default 0% (§6) |
+| Q3 | Revolver renewal | Only with an explicit `renew` assumption and an open market; replacement terms tracked (§6) |
+| Q5 | Unresolved maturity | All-or-nothing by default; optional partial closing with reconciled claims (§6) |
+| Q6 | Payment allocation | Interest and fees before scheduled principal; repayment priority separate from recovery priority (§3) |
+
+Also resolved: D2 (revolver paydown is configurable), D5 (independent maturities), D10 (a floor per facility), D12 (yearly paths).
+
+### Flagged: material issues still unresolved
+
+These were reviewed for this update. No complex new assumption was introduced for any of them; each needs an owner decision.
+
+| # | Issue | Why it matters | Current simplification |
+|---|---|---|---|
+| F1 | **Tax losses (D4)** | Stochastic paths will often include loss years. Without loss carryforwards, taxes are overstated after losses, which reduces cash and raises default frequency | No loss carryforwards; interest and PIK fully deductible when accrued; no deductibility cap |
+| F2 | **Revolver availability in distress (D11)** | Real revolvers are limited by borrowing bases, springing covenants and draw-stop conditions. The model lets the revolver be drawn to its commitment in any condition, which overstates liquidity and understates payment defaults | Always available up to the commitment; links to covenants (V0.7) |
+| F3 | **Termed-out revolvers** | A drawn revolver that isn't renewed can't be refinanced into a term loan, so a maturity default can occur even with spare term-loan capacity. This affects the shipped downside scenario | Only renewal or cash can resolve a revolver maturity |
+| F4 | **Renewal is a deal input, not scenario-specific** | `replacement.renew` sits in Layer B and applies in every scenario; only `market.refinancing.available` varies by scenario. A bank that renews in the base case but not the downside can't be expressed except by closing the whole market | One renewal assumption per facility |
+| F5 | **Replacement terms and rank in a partial closing** | New money funding into a borrower that is defaulting on its remaining maturities would normally demand priority, or not fund at all. The model gives it the rank of the facility it replaces | Same rank; same floor; market spread; no fees or OID |
+| F6 | **Recovery timing and discounting** | Recoveries are treated as received in the default year at face value. This matters for expected loss and is essential for lender IRR (V0.9) | No workout period; no discounting |
+| F7 | **Coverage test (Q4)** | Applies the refinancing rate to all debt, including debt that isn't maturing at its own rate | Simplification; small effect unless rates differ widely |
+
+### Lower-priority choices (documented, no change)
+
+| # | Choice made | Alternatives |
+|---|---|---|
+| D3 | Interest on opening balances; annual periods | Average balance (circular); quarterly periods |
+| D13 | Working capital symmetric with revenue | Slower release in distress; days-based |
+| Q7 | Revolvers drawn in listed order, only to restore minimum cash | Pro rata draws |
+| Q8 | ECF proxy (§5) | Contract-specific definition |
+| Q9 | Recoveries applied to principal first when measuring principal loss | Interest first |
+| Q10 | Cash above minimum added to distributable value; restructuring cost on EV only | Haircut cash too; all cash available |
+| — | Growth capex deferral doesn't affect later operations | Feedback to growth and margins (Layer C) |
+| — | Replacement facilities keep the original rate floor and sweep eligibility | Market-specific floors |
+
+Not modeled yet:
+- delayed-draw facilities, OID and upfront fees, call premiums, PIK toggles;
+- covenants and equity cures; sponsor equity contributions; hedging; multiple currencies;
+- lender IRR; and actual borrower data.

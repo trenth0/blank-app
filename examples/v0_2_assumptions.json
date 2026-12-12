@@ -1,0 +1,21 @@
+{
+  "borrower": "Illustrative Software Co. (synthetic data)",
+  "opening_revenue": 100.0,
+  "opening_debt": 250.0,
+  "opening_cash": 15.0,
+  "minimum_cash": 10.0,
+  "revolver_limit": 25.0,
+  "spread": 0.045,
+  "capex_pct": 0.03,
+  "working_capital_pct_incremental_revenue": 0.05,
+  "cash_tax_rate": 0.25,
+  "da_pct": 0.03,
+  "cash_sweep_pct": 0.5,
+  "recovery_ev_haircut": 0.05,
+  "scenarios": {
+    "base": {"growth": 0.10, "margin": 0.32, "sofr": 0.04, "refinance_leverage": 5.0, "recovery_multiple": 8.0},
+    "downside": {"growth": 0.02, "margin": 0.25, "sofr": 0.05, "refinance_leverage": 4.0, "recovery_multiple": 6.0},
+    "severe": {"growth": -0.08, "margin": 0.18, "sofr": 0.06, "refinance_leverage": 3.0, "recovery_multiple": 4.0}
+  },
+  "years": 5
+}

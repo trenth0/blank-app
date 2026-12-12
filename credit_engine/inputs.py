@@ -1,92 +1,231 @@
-"""Structured model inputs.
+"""Structured model inputs, organised in the three independent layers of
+PRODUCT_VISION.md:
 
-The engine keeps three kinds of input separate, because future versions will
-vary them independently (see PRODUCT_VISION.md):
+Layer A - operating forecast and external economic assumptions
+    CompanyStart      opening revenue, cash and the minimum operating cash
+    PathYear          one year of the analyst's operating forecast plus the
+                      reference interest rate for that year
+    RefinancingMarket market conditions for refinancing at maturity
+    RecoveryAssumptions valuation assumptions used if a default occurs
 
-* PathYear        - one year of the borrower's operating and market path
-                    (revenue, EBITDA, capex, SOFR...). Today this is built
-                    deterministically from flat scenario assumptions; later a
-                    seeded stochastic generator can produce the same objects.
-* FinancingTerms  - the debt structure being tested (debt amount, spread,
-                    revolver, cash sweep...). Swapping terms must not change
-                    the operating path.
-* ValuationTerms  - how refinancing capacity and recovery are estimated.
+Layer B - negotiable financing terms
+    FacilityTerms     one debt facility (term loan or revolver)
+    FinancingStructure the facilities plus cash sweep / cash management terms
 
-All currency figures are USD millions; all rates are decimals.
+Layer C - covenant and intervention policies: not implemented in V0.3.
+
+A single operating path (list of PathYear) can be run through any number of
+FinancingStructure objects without modification; nothing in Layer B changes
+Layer A. All objects are immutable. Currency is USD millions; rates are
+decimals.
 """
 from dataclasses import dataclass
+
+# Facility types
+TERM_LOAN = 'term_loan'
+REVOLVER = 'revolver'
+
+# Cash sweep methods
+SWEEP_EXCESS_CASH_FLOW = 'excess_cash_flow'
+SWEEP_CASH_BALANCE = 'cash_balance'
+SWEEP_NONE = 'none'
+
+# Maturity funding methods (decision Q1)
+FUND_REFINANCING_FIRST = 'refinancing_first'
+FUND_CASH_FIRST = 'cash_first'
+FUND_SPECIFIED_CASH = 'specified_cash'
+
+# Treatment of a maturity that cannot be fully resolved (decision Q5)
+SHORTFALL_ALL_OR_NOTHING = 'all_or_nothing'
+SHORTFALL_PARTIAL_CLOSING = 'partial_closing'
+
+# Recovery valuation methods
+RECOVERY_DEFAULT_YEAR_EBITDA = 'default_year_ebitda'
+RECOVERY_NORMALIZED_EBITDA = 'normalized_ebitda'
+
+
+# ---------------------------------------------------------------- Layer A
+@dataclass(frozen=True)
+class CompanyStart:
+    opening_revenue: float
+    opening_cash: float
+    minimum_cash: float  # operating liquidity the borrower must keep
 
 
 @dataclass(frozen=True)
 class PathYear:
+    """One forecast year: operating results plus the market reference rate."""
     year: int
     revenue: float
     ebitda: float
-    d_and_a: float
-    capex: float
-    working_capital_investment: float  # positive = cash used, negative = cash released
+    other_operating_cash_costs: float  # cash costs below EBITDA (tax deductible)
+    tax_d_and_a: float
+    maintenance_capex: float
+    growth_capex_planned: float
+    growth_capex: float                # after any analyst-defined reduction
+    working_capital_investment: float  # positive = cash used
     cash_tax_rate: float
-    sofr: float
+    reference_rate: float              # e.g. SOFR; external, not borrower-specific
 
 
 @dataclass(frozen=True)
-class FinancingTerms:
-    opening_term_debt: float
-    opening_revolver: float
-    opening_cash: float
-    minimum_cash: float
-    revolver_limit: float
-    spread: float           # same margin over SOFR for term loan and revolver
-    sofr_floor: float       # 0.0 = interest base rate never below 0%
-    cash_sweep_pct: float   # share of cash above minimum_cash used to repay debt each year
-    maturity_year: int      # all facilities due at the end of this year
+class RefinancingMarket:
+    max_leverage: float            # total debt / EBITDA lenders will accept
+    min_interest_coverage: float   # EBITDA / interest; 0 = no coverage constraint
+    spread: float                  # spread over reference rate on refinanced debt
+    term_years: int                # maturity extension on refinanced debt
+    available: bool                # analyst view: is refinancing market open?
 
 
 @dataclass(frozen=True)
-class ValuationTerms:
-    refinance_leverage: float   # lenders refinance up to this multiple of EBITDA
-    recovery_multiple: float    # enterprise value = EBITDA x this multiple
-    recovery_ev_haircut: float  # e.g. 0.05 = 5% deducted for distress/sale costs
+class RecoveryAssumptions:
+    method: str                    # default_year_ebitda | normalized_ebitda
+    multiple: float                # enterprise value / EBITDA
+    normalized_ebitda: float       # used only by normalized_ebitda method
+    restructuring_cost_pct: float  # deducted from enterprise value
+    priority_claims: float         # USD m paid before any debt facility
+
+
+@dataclass(frozen=True)
+class Scenario:
+    name: str
+    path: tuple                    # tuple of PathYear
+    market: RefinancingMarket
+    recovery: RecoveryAssumptions
+
+
+# ---------------------------------------------------------------- Layer B
+@dataclass(frozen=True)
+class ReplacementTerms:
+    """Analyst assumptions for the facility that replaces this one at maturity.
+
+    Term loans: replacement is priced at the scenario's market refinancing
+    spread and term. Revolvers: replaced (renewed) ONLY if `renew` is true and
+    the refinancing market is open; commitment, spread, fee and term default to
+    the original commitment and fee and the market spread and term.
+    `lender_share` is our lender's participation in the replacement, a new
+    investment; default 0 = our lender exits when repaid.
+    """
+    lender_share: float = 0.0
+    renew: bool = False                  # revolvers only
+    commitment: float = None             # revolvers only
+    spread: float = None                 # revolvers only
+    commitment_fee: float = None         # revolvers only
+    term_years: int = None               # revolvers only
+
+
+@dataclass(frozen=True)
+class FacilityTerms:
+    id: str
+    type: str                      # term_loan | revolver
+    opening_principal: float       # funded amount at year 0
+    commitment: float              # revolver limit; equals opening principal for term loans
+    cash_spread: float
+    rate_floor: float              # floor on the reference rate
+    pik_rate: float                # interest added to principal instead of paid
+    amortization_pct: tuple        # per forecast year, % of opening principal
+    maturity_year: int             # may be after the forecast horizon
+    commitment_fee: float          # on undrawn revolver commitment
+    repayment_priority: int        # 1 = paid / swept first
+    recovery_priority: int         # 1 = most senior in a default
+    lender_share: float            # our lender's share of the facility (0-1)
+    sweep_eligible: bool
+    label: str = ''
+    replacement: ReplacementTerms = ReplacementTerms()
+    replaces: str = ''                   # id of the facility this one refinanced
+    created_year: int = 0                # 0 = in place at the start of the forecast
+
+
+@dataclass(frozen=True)
+class FinancingStructure:
+    facilities: tuple              # tuple of FacilityTerms
+    sweep_method: str
+    sweep_pct: float
+    repay_revolver_from_excess_cash: bool
+    maturity_funding_method: str = FUND_REFINANCING_FIRST
+    cash_contribution: tuple = ()        # per year, for specified_cash
+    shortfall_treatment: str = SHORTFALL_ALL_OR_NOTHING
+
+
+# ---------------------------------------------------------------- builders
+def _by_year(value, years):
+    """A constant applies to every year; a list gives one value per year."""
+    return tuple(value) if isinstance(value, list) else (value,) * years
+
+
+def build_company(a):
+    c = a['company']
+    return CompanyStart(c['opening_revenue'], c['opening_cash'], c['minimum_cash'])
 
 
 def build_operating_path(a, scenario):
-    """Deterministic operating path: flat growth and margin every year."""
+    """Analyst-anchored deterministic path from (constant or yearly) inputs."""
+    years = a['forecast_years']
+    op = scenario['operating']
+    optional = {'growth_capex_reduction_pct': 0.0, 'other_operating_cash_costs': 0.0}
+    series = {k: _by_year(op.get(k, optional.get(k)), years) for k in (
+        'revenue_growth', 'ebitda_margin', 'maintenance_capex_pct', 'growth_capex_pct',
+        'growth_capex_reduction_pct', 'working_capital_pct_incremental_revenue',
+        'other_operating_cash_costs', 'cash_tax_rate', 'tax_da_pct')}
+    rates = _by_year(scenario['market']['reference_rate'], years)
     path = []
-    revenue = a['opening_revenue']
-    for year in range(1, a['years'] + 1):
-        previous_revenue = revenue
-        revenue = previous_revenue * (1 + scenario['growth'])
+    revenue = a['company']['opening_revenue']
+    for i in range(years):
+        previous = revenue
+        revenue = previous * (1 + series['revenue_growth'][i])
+        planned = revenue * series['growth_capex_pct'][i]
         path.append(PathYear(
-            year=year,
-            revenue=revenue,
-            ebitda=revenue * scenario['margin'],
-            d_and_a=revenue * a['da_pct'],
-            capex=revenue * a['capex_pct'],
-            working_capital_investment=(revenue - previous_revenue)
-            * a['working_capital_pct_incremental_revenue'],
-            cash_tax_rate=a['cash_tax_rate'],
-            sofr=scenario['sofr'],
-        ))
-    return path
+            year=i + 1, revenue=revenue, ebitda=revenue * series['ebitda_margin'][i],
+            other_operating_cash_costs=series['other_operating_cash_costs'][i],
+            tax_d_and_a=revenue * series['tax_da_pct'][i],
+            maintenance_capex=revenue * series['maintenance_capex_pct'][i],
+            growth_capex_planned=planned,
+            growth_capex=planned * (1 - series['growth_capex_reduction_pct'][i]),
+            working_capital_investment=(revenue - previous)
+            * series['working_capital_pct_incremental_revenue'][i],
+            cash_tax_rate=series['cash_tax_rate'][i], reference_rate=rates[i]))
+    return tuple(path)
 
 
-def build_financing_terms(a):
-    return FinancingTerms(
-        opening_term_debt=a['opening_debt'],
-        opening_revolver=0.0,
-        opening_cash=a['opening_cash'],
-        minimum_cash=a['minimum_cash'],
-        revolver_limit=a['revolver_limit'],
-        spread=a['spread'],
-        sofr_floor=0.0,
-        cash_sweep_pct=a['cash_sweep_pct'],
-        maturity_year=a['years'],  # V0.2 convention: maturity = last forecast year
-    )
+def build_market(scenario):
+    r = scenario['market']['refinancing']
+    return RefinancingMarket(r['max_leverage'], r['min_interest_coverage'], r['spread'],
+                             r['term_years'], r['available'])
 
 
-def build_valuation_terms(a, scenario):
-    return ValuationTerms(
-        refinance_leverage=scenario['refinance_leverage'],
-        recovery_multiple=scenario['recovery_multiple'],
-        recovery_ev_haircut=a['recovery_ev_haircut'],
-    )
+def build_recovery(scenario):
+    r = scenario['recovery']
+    return RecoveryAssumptions(r['method'], r['multiple'], r.get('normalized_ebitda', 0.0),
+                               r['restructuring_cost_pct'], r.get('priority_claims', 0.0))
+
+
+def build_scenario(a, name):
+    s = a['scenarios'][name]
+    return Scenario(name, build_operating_path(a, s), build_market(s), build_recovery(s))
+
+
+def build_financing(financing, forecast_years):
+    facilities = []
+    for f in financing['facilities']:
+        is_revolver = f['type'] == REVOLVER
+        facilities.append(FacilityTerms(
+            id=f['id'], type=f['type'], opening_principal=f['opening_principal'],
+            commitment=f['commitment'] if is_revolver else f['opening_principal'],
+            cash_spread=f['cash_spread'], rate_floor=f.get('rate_floor', 0.0),
+            pik_rate=f.get('pik_rate', 0.0),
+            amortization_pct=_by_year(f.get('amortization_pct', 0.0), forecast_years),
+            maturity_year=f['maturity_year'], commitment_fee=f.get('commitment_fee', 0.0),
+            repayment_priority=f['repayment_priority'],
+            recovery_priority=f['recovery_priority'], lender_share=f['lender_share'],
+            sweep_eligible=f.get('sweep_eligible', True), label=f.get('label', ''),
+            replacement=ReplacementTerms(**f.get('replacement', {}))))
+    sweep = financing['cash_sweep']
+    funding = financing.get('maturity_funding', {})
+    return FinancingStructure(
+        facilities=tuple(facilities), sweep_method=sweep['method'],
+        sweep_pct=sweep.get('pct', 0.0),
+        repay_revolver_from_excess_cash=financing.get('repay_revolver_from_excess_cash', True),
+        maturity_funding_method=funding.get('method', FUND_REFINANCING_FIRST),
+        cash_contribution=_by_year(funding.get('cash_contribution', 0.0), forecast_years),
+        shortfall_treatment=financing.get('maturity_shortfall_treatment',
+                                          SHORTFALL_ALL_OR_NOTHING))

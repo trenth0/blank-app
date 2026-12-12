@@ -1,8 +1,8 @@
 # Private Credit Analyst Workflow
 
-An independent, educational prototype for transparent cash-flow underwriting and scenario testing.
+An independent, educational prototype for transparent cash-flow underwriting, deal structuring and scenario testing.
 
-- **Version:** V0.2, deterministic.
+- **Version:** V0.3, deterministic.
 - **Data:** a synthetic borrower only.
 - **Status:** not calibrated or validated for investment decisions. Default flags are rule-based proxies, not calibrated probabilities of default or credit ratings.
 
@@ -11,46 +11,67 @@ An independent, educational prototype for transparent cash-flow underwriting and
 Requires Python 3.10+. No packages or API keys are needed. Run from the repository folder:
 
 ```sh
-python -m unittest -v
-python model.py
+python -m unittest -v                     # run all tests
+python model.py                           # run assumptions.json, results in outputs/
+python model.py --financing examples/financing_unitranche.json --output outputs/unitranche
+python model.py --input examples/v0_2_assumptions.json --output outputs/v0_2
 ```
 
-Edit `assumptions.json` to change the inputs or the scenarios. Every input is checked before the model runs: invalid or impossible values stop the run and list each problem.
+`--financing` swaps in a different debt structure while keeping every operating forecast identical, so you can compare structures side by side. Old V0.2 assumption files still run and give V0.2 results.
 
-The model writes one CSV per scenario and a `summary.json` to `outputs/`, and overwrites them on each run. To keep a run, copy its outputs elsewhere, or use a different folder: `python model.py --output outputs/run_name`.
+Every input is checked before the model runs; invalid or impossible values stop the run and list each problem. Outputs are overwritten on each run, so use `--output outputs/run_name` to keep separate runs.
 
 ## Run in the cloud
 
-In GitHub, open **Actions → Run credit model → Run workflow**. The workflow tests the model, runs the synthetic example and uploads the outputs as an artifact (kept for 14 days). It is manual-only by design: no AI calls, scheduled jobs or automatic commits.
+In GitHub, open **Actions → Run credit model → Run workflow**. The workflow tests the model, runs the synthetic example and uploads the outputs as an artifact (kept for 14 days). It is manual-only: no AI calls, scheduled jobs or automatic commits.
+
+## What to edit
+
+`assumptions.json` has three parts:
+
+| Part | Layer | What you set |
+|---|---|---|
+| `company` | Operating | Opening revenue, opening cash, minimum operating cash |
+| `scenarios.<name>` | Operating and market | Year-by-year growth, margins, maintenance and growth capex, working capital, taxes, other cash costs; reference rates; refinancing market; recovery valuation |
+| `financing` | Deal terms | The cash sweep method; how maturities are funded (refinancing first, cash first or a set cash amount) and what happens if they can't be fully refinanced; and each debt facility: amount, pricing, floor, PIK, amortisation, maturity, fees, priorities, lender share, and assumptions for its replacement (our lender's share of it, and revolver renewal) |
+
+Any operating input can be one number (used for every year) or a list with one value per year. [docs/METHODOLOGY.md](docs/METHODOLOGY.md) §2 lists every input and its valid range.
 
 ## Project layout
 
 | Path | Purpose |
 |---|---|
-| `assumptions.json` | All inputs: the borrower, debt terms and scenarios |
+| `assumptions.json` | Inputs for the synthetic borrower, three scenarios and one capital structure |
 | `model.py` | Command-line runner: loads inputs, runs scenarios, checks reconciliation, writes outputs |
+| `credit_engine/inputs.py` | Input structures for the three layers, and builders |
 | `credit_engine/validation.py` | Rejects invalid inputs; warns on unusual ones |
-| `credit_engine/inputs.py` | Splits inputs into operating path, financing terms and valuation terms |
-| `credit_engine/waterfall.py` | The annual cash flow, debt and liquidity calculation, and status and default rules |
-| `credit_engine/recovery.py` | Recovery, LGD and lender loss at a modeled default |
-| `credit_engine/reconciliation.py` | Checks that cash and debt add up every year |
-| `tests/` | Automated tests, including hand-calculated examples and edge cases |
-| `docs/METHODOLOGY.md` | **Every formula, assumption, default definition and limitation** |
-| `docs/MODEL_REVIEW_V0.2.md` | V0.2 review findings and fixes |
+| `credit_engine/legacy.py` | Reads V0.2 files |
+| `credit_engine/facilities.py` | Facility balances over time and priority-based payments |
+| `credit_engine/waterfall.py` | The annual cash flow, debt service, liquidity and maturity calculation; status and default rules |
+| `credit_engine/refinancing.py` | Refinancing capacity (leverage and interest coverage) |
+| `credit_engine/recovery.py` | Enterprise value and the creditor recovery waterfall |
+| `credit_engine/reconciliation.py` | Checks that cash and debt add up every year, in total and per facility |
+| `examples/` | An alternative financing structure and the V0.2 inputs |
+| `tests/` | Automated tests: hand-calculated examples, edge cases, randomized checks |
+| `docs/METHODOLOGY.md` | **Every formula, timing convention, assumption, limitation and open question** |
+| `docs/MODEL_REVIEW_V0.2.md` | V0.2 review findings |
 | `PRODUCT_VISION.md` | Long-term three-engine architecture |
-| `TASKS.md` | Progress, open issues and roadmap |
+| `TASKS.md` | Progress, open questions and roadmap |
 | `CLAUDE.md` | Instructions for AI coding sessions |
 
-## Model conventions (summary)
+## Outputs
 
-The full detail is in [docs/METHODOLOGY.md](docs/METHODOLOGY.md).
+- `outputs/<scenario>.csv`: one row per year for the whole borrower.
+- `outputs/<scenario>_facilities.csv`: one row per facility per year.
+- `outputs/summary.json`: headline results, including each facility's and the lender's exposure, recovery and loss if a default occurs.
 
-- All currency is in USD millions; all rates are decimals; periods are annual.
-- Interest is charged on opening balances. Draws, repayments and refinancing happen at year-end.
-- There is a bullet term loan and a revolver, which share a rate and mature at the end of the forecast.
-- Each year is labelled **performing**, **liquidity warning** (cash below the minimum, but obligations met: not a default), **payment default** (cash and revolver can't cover obligations) or **maturity default** (debt due can't be refinanced).
-- Recovery at default = enterprise value (default-year EBITDA × multiple, less a haircut) plus cash above the minimum, divided by debt plus unpaid interest. Creditors rank equally.
-- Not yet modeled: PD, expected loss, PIK, fees, amortisation, covenants, creditor priority or actual borrower data. METHODOLOGY.md §7 lists the open methodology decisions.
+Each year is labelled:
+- **performing**;
+- **liquidity warning:** cash below the minimum, but every payment made; not a default;
+- **payment default:** cash and revolvers can't cover what's due;
+- **maturity default:** debt due can't be refinanced or repaid.
+
+Our lender's position is reported separately as `lender_investment_status`: `repaid`, `outstanding`, `defaulted` or `no_position`. When a loan is refinanced, the original lenders are repaid and exit, and the replacement loan is a new facility. A later borrower default causes no loss on an investment that has already been repaid.
 
 ## Next steps
 

@@ -35,23 +35,38 @@ The platform will produce *simulated* default frequencies, LGDs and expected los
 - **After an intervention the path continues**, and the change flows through debt balances, interest, liquidity and later default risk.
 - **Objective:** compare identical economic scenarios under the original terms, alternative structures and intervention-enabled structures, to measure the risk-adjusted economics of the financing and the incremental value of lender protections.
 
-## How the V0.2 architecture prepares for this
+## Three independent model layers
 
-V0.2 stays deterministic but is organised so these engines can be added without a rewrite:
+Engines 1–3 operate on three layers, which are kept strictly separate in the code and in `assumptions.json`:
 
-| V0.2 component | Role today | Future role |
+| Layer | Contents | Varied by |
 |---|---|---|
-| `PathYear` and `build_operating_path` (`credit_engine/inputs.py`) | One flat deterministic operating and market path per scenario | Engine 1's stochastic generator will output lists of the same `PathYear` objects, one list per simulated path, seeded and stored for reuse |
-| `FinancingTerms` (`inputs.py`) | One debt structure from `assumptions.json` | Engine 2 varies these terms against fixed paths (common random numbers). It will grow into a list of facilities with their own terms and seniority |
-| `ValuationTerms` (`inputs.py`) | Refinancing and recovery multiples | Recovery under creditor priority; possibly path-dependent valuation |
-| `run_waterfall` / `step_year` (`waterfall.py`) | Steps one year at a time from a `BalanceState` | The per-path engine. Engine 3 inserts covenant tests and interventions between yearly steps, changing balances and terms before the next year |
-| `status` / `default_type` (`waterfall.py`) | performing, liquidity_warning, payment_default, maturity_default | Expands into the credit-migration state set (early warning, covenant breach, distress…); defaults are already separated from warnings |
-| `recovery_at_default` (`recovery.py`) | Equal-ranking recovery | Priority waterfall across facilities and other claims |
-| `reconciliation_errors` (`reconciliation.py`) | Checks every scenario | Checks every simulated path, so stochastic results can't silently break accounting identities |
+| **A. Operating forecast and external economics** | Revenue, margins, capex, working capital, taxes and other operating cash costs; reference interest rates; refinancing market conditions; recovery valuation; operating uncertainty (future) | Engine 1 (stochastic paths around the analyst anchor) |
+| **B. Negotiable financing terms** | Facilities, pricing, PIK, amortisation, maturity, fees, sweeps, liquidity facilities, creditor seniority, lender participation | Engine 2 (alternative structures on identical paths) |
+| **C. Conditional intervention** | Early warnings, covenant breaches, contractual remedies, negotiated amendments | Engine 3 |
+
+These layers feed the credit risk and lender return outputs: PD, EAD, LGD, EL and IRR.
+
+Operating scenarios are generated once and reused across every financing structure. The forecast horizon is independent of loan maturities, so changing a maturity never requires regenerating the operating paths.
+
+## How the V0.3 architecture prepares for this
+
+V0.3 is deterministic but organised so the engines can be added without a rewrite:
+
+| V0.3 component | Role today | Future role |
+|---|---|---|
+| `PathYear` / `build_operating_path` (`credit_engine/inputs.py`) | One analyst-anchored deterministic path per scenario, with yearly operating inputs and reference rates | Engine 1's seeded generator outputs tuples of the same `PathYear` objects, one per simulated path, stored and reused (common random numbers) |
+| `RefinancingMarket`, `RecoveryAssumptions` (`inputs.py`) | Constant per scenario | Can become path-dependent (for example, refinancing spreads widen as EBITDA falls) |
+| `FacilityTerms`, `FinancingStructure` (`inputs.py`) | Any number of facilities with their own pricing, PIK, amortisation, maturity, fees, priorities and lender share | Engine 2 swaps structures against fixed paths; `--financing` and `forecast(..., financing=)` already do this deterministically |
+| `FacilityState`, `make_replacement` (`facilities.py`) | Tracks each facility's principal and commitment over time; a refinancing closes the original facility (its lenders exit) and creates a new replacement facility with its own terms and lender share | Engine 2 compares structures including replacement assumptions; Engine 3 interventions (repricing, extensions, PIK toggles, fees) become explicit, logged changes |
+| `run_structure` / `step_year` (`waterfall.py`) | Runs one year at a time | Engine 3 inserts covenant tests and conditional interventions between yearly steps; the path continues afterwards |
+| `status` / `default_type` | performing, liquidity_warning, payment_default, maturity_default | Expands into the credit-migration states (early warning, covenant breach, distress…) |
+| `distribute` (`recovery.py`), lender fields | Absolute-priority waterfall with facility- and lender-level EAD, LGD and losses; lender cash flows and investment status kept separate from borrower status | Path-level loss and cash flow inputs for PD, LGD, EAD, EL and lender IRR |
+| `reconciliation_errors` (`reconciliation.py`) | Checks every scenario, consolidated and per facility | Checks every simulated path |
 | `summarize` (`credit_engine/__init__.py`) | Headline numbers per scenario | Aggregation across paths into simulated PD, LGD, EAD, EL and return distributions |
 
 Design rules for later versions:
-- Operating paths, financing terms and valuation rules stay separate inputs.
+- Operating paths, financing terms and intervention policies stay separate inputs, and runs never modify them.
 - All randomness comes from explicit seeds recorded with each run.
 - Every path must reconcile.
-- Interventions are explicit, logged events, never silent adjustments.
+- Interventions are explicit, logged events, never silent adjustments; they are not assumed to succeed.

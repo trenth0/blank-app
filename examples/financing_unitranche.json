@@ -1,0 +1,35 @@
+{
+  "description": "Alternative synthetic structure: one $250m unitranche term loan plus a smaller revolver. Use with: python model.py --financing examples/financing_unitranche.json --output outputs/unitranche",
+  "financing": {
+    "cash_sweep": {"method": "excess_cash_flow", "pct": 0.25},
+    "repay_revolver_from_excess_cash": true,
+    "facilities": [
+      {
+        "id": "revolver",
+        "label": "Super senior revolving credit facility",
+        "type": "revolver",
+        "opening_principal": 0.0,
+        "commitment": 15.0,
+        "cash_spread": 0.045,
+        "commitment_fee": 0.005,
+        "maturity_year": 7,
+        "repayment_priority": 1,
+        "recovery_priority": 1,
+        "lender_share": 0.0
+      },
+      {
+        "id": "unitranche_tl",
+        "label": "Unitranche term loan",
+        "type": "term_loan",
+        "opening_principal": 250.0,
+        "cash_spread": 0.0575,
+        "rate_floor": 0.0075,
+        "amortization_pct": 0.01,
+        "maturity_year": 7,
+        "repayment_priority": 2,
+        "recovery_priority": 2,
+        "lender_share": 0.20
+      }
+    ]
+  }
+}
