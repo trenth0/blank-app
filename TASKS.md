@@ -53,8 +53,8 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 | V0.4 | Analyst-anchored stochastic forecasts (V04-PATHS) | Complete (PR #6) |
 | V0.4.1 | Backend integrity, validation and reliability (V041-INTEGRITY) | Complete (PR #7) |
 | V0.4.2 | Contract schema and rule architecture (V042-CONTRACTS) | Complete (PR #8) |
-| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **In Progress** (V0.5.0–V0.5.6 done; PR for review) |
-| V0.6 | Deal versioning and paired financing comparisons | Draft |
+| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | Complete (PR #9) |
+| V0.6 | Paired contract comparisons and attribution | **Ready for review** |
 | V0.7 | Executable covenant rules and conditional contractual rights | Draft |
 | V0.8 | Conditional lender interventions and negotiated amendments | Draft |
 | V0.9 | Lender IRR and comparative risk-adjusted economics | Draft |
@@ -179,5 +179,22 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - The outcome boundary enforces the existing recovery identities: principal-first loss, per-facility principal and recovery bounds, and absolute-priority / pro-rata allocation recomputed from the recorded EAD, priority and distributable value. Opening exposure metadata must be finite and non-negative, with borrower >= lender.
 - Verified exact on 1,153 random engine defaults before enforcement. The fixture builder now uses the principal-first formula.
 - Tests: 332 -> 343; validation/risk_mutations.py 44/44.
+
+## Checkpoint: 2026-12-13 (V06-COMPARE complete, ready for review)
+- V0.6.0–V0.6.6 implemented in credit_engine/comparison/:
+  - admissibility and basis; lender-first paired estimators and migration; path-level and portfolio-Shapley decompositions;
+  - paired SE, Newcombe, shared-index bootstrap, Bonferroni, worst-1% tail;
+  - attribution (OAT, residual, pairwise, exact Shapley ≤ 6, feasibility table, V6-D10);
+  - V06-COMPARISON-1 output; simulate.py compare; examples/compare demo (all six demonstrations hold at 10,000 paths).
+- Validation: an independent reference on 250 random pairs and engine pairs; Newcombe published values reproduced; coverage experiments (docs/V06_VALIDATION.md); compare_mutations 21/21.
+- Tests: 343 -> 391.
+
+## Checkpoint: 2026-12-13 (V06-COMPARE correction cycle 1 of 3)
+- ChatGPT review of 43b62f5: V06-R01 (attribution cache could bypass the execution gate), V06-R02 (attribution not bound to its comparison), V06-R03 (special-case and rare-event disclosure). All three fixed within the approved methodology (no new financial assumption; no schema-upgrade feature).
+- R01: every subset passes the gate on its own version; evaluation identity includes the full version fingerprint, economic inputs, paths, versions and acknowledgements; reused evaluations are checked; the full change set must reproduce the alternative's contract id, terms, scope and resolved dependencies.
+- R02: `V06-ATTRIBUTION-1` with a basis and fingerprint; `compare_outcomes` refuses unbound, mismatched, swapped, edited or non-reconciling attributions.
+- R03: identical (structural zero) / deterministic (known difference) / stochastic coincident states separated across paired means, frequencies, incremental distribution and bootstrap; rare-increase, few-changed-path, single-path and zero-width flags.
+- Cycle 2 (V06-R04): typed write-target conflict detection; tests 426 -> 436.
+- Tests: 391 -> 426; compare mutation harness extended with 22 planted defects for these findings.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

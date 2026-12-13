@@ -104,6 +104,22 @@ def _percentile_interval(samples, confidence, events, threshold):
     return value(dict(lower=float(lo), upper=float(hi), flags=flags))
 
 
+def bootstrap_index_chunks(seed, n, resamples):
+    """Resampled path indices for the bootstrap: yields (slice, indices[m, n]) chunks.
+
+    The ONLY source of bootstrap randomness, from SeedSequence(seed, spawn_key=(2,))
+    (STREAM_BOOTSTRAP). V0.5 single-set intervals and V0.6 paired comparisons (decision
+    V6-D5) both use it, so the same seed, path count and resample count give the SAME
+    resampled paths for the baseline and every alternative."""
+    rng = stream(seed, STREAM_BOOTSTRAP)
+    chunk = max(1, min(resamples, 2_000_000 // max(n, 1)))
+    done = 0
+    while done < resamples:
+        m = min(chunk, resamples - done)
+        yield slice(done, done + m), rng.integers(0, n, size=(m, n))
+        done += m
+
+
 def bootstrap(outcome_set, settings):
     """Seeded nonparametric bootstrap by path (resampling whole paths)."""
     outs = outcome_set.outcomes
@@ -114,17 +130,11 @@ def bootstrap(outcome_set, settings):
     seed = settings['bootstrap_seed']
     if seed is None:
         seed = outcome_set.metadata['path_set']['seed']
-    rng = stream(seed, STREAM_BOOTSTRAP)
     B = settings['bootstrap_resamples']
     stats = {k: np.empty(B) for k in ('borrower_el', 'borrower_cead', 'borrower_lgd', 'lender_el',
                                       'lender_lgd', 'pd')}
-    chunk = max(1, min(B, 2_000_000 // max(n, 1)))
-    done = 0
     with np.errstate(invalid='ignore', divide='ignore'):
-        while done < B:
-            m = min(chunk, B - done)
-            idx = rng.integers(0, n, size=(m, n))
-            s = slice(done, done + m)
+        for s, idx in bootstrap_index_chunks(seed, n, B):
             loss, ead = cols['claim_loss'][idx].sum(1), cols['borrower_ead'][idx].sum(1)
             l_loss, l_ead = cols['lender_claim_loss'][idx].sum(1), cols['lender_ead'][idx].sum(1)
             k = dflt[idx].sum(1)
@@ -134,7 +144,6 @@ def bootstrap(outcome_set, settings):
             stats['borrower_lgd'][s] = np.where(ead > 0, loss / ead, np.nan)
             stats['lender_el'][s] = l_loss / n
             stats['lender_lgd'][s] = np.where(l_ead > 0, l_loss / l_ead, np.nan)
-            done += m
     # Reliability depends on the events that drive each statistic: loss events for EL
     # and LGD, defaults for PD and conditional EAD.
     borrower_losses = int(sum(1 for o in outs if o.claim_loss > TOLERANCE))

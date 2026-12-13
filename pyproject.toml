@@ -23,5 +23,5 @@ dashboard = [
 ]
 
 [tool.setuptools]
-packages = ["credit_engine", "credit_engine.contracts", "credit_engine.paths", "credit_engine.risk"]
+packages = ["credit_engine", "credit_engine.comparison", "credit_engine.contracts", "credit_engine.paths", "credit_engine.risk"]
 py-modules = ["model", "simulate"]
