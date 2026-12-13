@@ -20,14 +20,12 @@ Note for scheduled runs: the scheduled task's own prompt was written for V04-PAT
 
 ## Latest checkpoint
 
-- Task ID and status: V041-INTEGRITY — correction cycle 1 complete; Ready for Review (awaiting ChatGPT re-review and owner merge).
+- Task ID and status: V041-INTEGRITY — Ready for owner merge. ChatGPT re-review of 6a3a348 (comment 7665728068): OWNER_DECISION_REQUIRED for R1 only; R01/R02 resolved. Owner decided R1 on 2026-12-13.
 - Branch: dev/v0.4.1-path-integrity.
-- Prior checkpoint commit: c72f869 (proposal documents). Reviewed head: 5bb1efb.
-- Lock execution ID / timestamp: manual-chat-20261213T035905Z-95cfd895 — RELEASED in this commit (.agent/LOCK deleted).
-- Completed in cycle 1: V041-R01 (full verification in PathSet.__init__; token required before evaluation; copy/pickle guards); V041-R02 (frozen attributes, read-only path_ids, fresh array headers over immutable bytes); finding R1 (revolver PIK) rejected at validation, owner decision recorded; edge stress profile; 4 campaigns = 760,848 evaluations, 0 failures (seed-41 repeat: 120/120 identical fingerprints); planted defects A–G detected, control 0; benchmarks; docs/V05_RISK_PROPOSAL.md and docs/VALIDATION_STRATEGY.md (proposals only); METHODOLOGY §12.6, VALIDATION_V041 §7, BENCHMARKS, queue, TASKS.
-- Files changed in cycle 1: credit_engine/paths/{pathset,evaluate}.py, credit_engine/validation.py (revolver PIK rule), tests/test_paths_review_v041.py (new), tests/test_paths_integrity.py (3 tests updated to the stronger behaviour), validation/stress_campaign.py (edge profile, robustness), DECISIONS.md (R1), DEVELOPMENT_QUEUE.md, HANDOFF.md, TASKS.md, docs/{METHODOLOGY,VALIDATION_V041,BENCHMARKS,V05_RISK_PROPOSAL,VALIDATION_STRATEGY}.md.
-- Tests run and actual results (LOCAL): 149/149 on Python 3.13.18/NumPy 2.5.3, 3.12.13/2.5.5, 3.10.20/2.2.6.
-- CI (independent, run 49065150914 on 08609bd): success — test (3.10) Python 3.10.22/NumPy 2.2.6 149 OK; test (3.12) 3.12.16/2.5.5 149 OK; test (3.13) 3.13.18/2.5.5 149 OK; clean-install 149 OK.
-- Outstanding decisions: R1 (revolver PIK), F1–F7, V05 proposal §9 items. V05-RISK remains Draft (not started).
-- Exact next action: none until review. Wait for `CHATGPT REVIEW | <new head SHA>`; follow the PR #5 protocol (correction cycles used: 1 of 3).
+- Prior checkpoint commit: 11961a4 (lock to record decision); before that 6a3a348 (cycle 1 complete).
+- Lock execution ID / timestamp: see .agent/LOCK; released in the next commit after CI.
+- Completed: DECISIONS.md R1 recorded as decided — option (a) approved only as a TEMPORARY supported-feature limitation; revolver PIK to be governed eventually by submitted contractual provisions (needs its own approved specification/task, not V0.4.1 or V0.4.2). Validation message, regression test, METHODOLOGY input table, VALIDATION_V041 §7.2 and DEVELOPMENT_QUEUE updated to match. No behaviour change: revolver PIK is still rejected; term-loan PIK unchanged.
+- Tests run and actual results (LOCAL): 149/149 (Python 3.13.18, NumPy 2.5.3); targeted modules test_paths_review_v041, test_validation, test_paths_integrity pass.
+- Outstanding decisions: F1–F7; V05 proposal §9 items, plus ChatGPT's V05 proposal recommendations in comment 7665728068 (for owner consideration; proposal not yet revised).
+- Exact next action: none. Owner reviews/merges PR #7. Do NOT start V0.4.2 or V05-RISK without owner approval.
 - PR URL: https://github.com/trenth0/blank-app/pull/7

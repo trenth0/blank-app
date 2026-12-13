@@ -271,9 +271,11 @@ def validate_financing(fin, years, errors=None):
                         errors.append(f'{label}: revolvers do not amortise; remove amortization_pct')
                     pik = f.get('pik_rate', 0)
                     if _is_number(pik) and pik > 0:
-                        errors.append(f'{label}: PIK on revolvers is not supported: capitalised PIK '
-                                      'could take a fully drawn revolver above its commitment '
-                                      '(open decision R1 in DECISIONS.md); use cash interest')
+                        errors.append(f'{label}: PIK on revolvers is not supported yet '
+                                      '(temporary supported-feature limitation, DECISIONS.md R1: '
+                                      'capitalised PIK could take a fully drawn revolver above its '
+                                      'commitment; future support will follow the contractual '
+                                      'provisions); use cash interest')
                 elif f.get('type') == TERM_LOAN:
                     for key in ('commitment', 'commitment_fee'):
                         if key in f:

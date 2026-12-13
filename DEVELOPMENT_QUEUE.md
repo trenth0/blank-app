@@ -29,7 +29,7 @@ Acceptance: all prior/new tests pass; paths reproducible and reusable; diagnosti
 
 ## V041-INTEGRITY — Backend integrity, validation and reliability (V0.4.1)
 
-Status: Ready for Review on dev/v0.4.1-path-integrity, after correction cycle 1 of 3 (ChatGPT FIX_REQUIRED on 5bb1efb: V041-R01, V041-R02 corrected). Awaiting ChatGPT re-review and owner merge. New owner decision R1 (revolver PIK) recorded in DECISIONS.md.
+Status: Ready for Review on dev/v0.4.1-path-integrity, after correction cycle 1 of 3 (ChatGPT FIX_REQUIRED on 5bb1efb: V041-R01, V041-R02 corrected). Awaiting ChatGPT re-review and owner merge. ChatGPT re-review of 6a3a348: OWNER_DECISION_REQUIRED (R01/R02 resolved; R1 only). Owner decided R1 on 2026-12-13: option (a) as a temporary supported-feature limitation (DECISIONS.md). Awaiting owner merge. V0.4.2 not started.
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~03:14 UTC ("I authorize this development milestone"). Same instruction approved P1 and P2 (DECISIONS.md).
 Dependency: V04-PATHS merged (PR #6).
 Canonical branch: dev/v0.4.1-path-integrity. Lock and checkpoint protocol: HANDOFF.md.

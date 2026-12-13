@@ -148,7 +148,9 @@ class TestR02PublicImmutability(unittest.TestCase):
 
 class TestEdgeCampaignFindingRevolverPik(unittest.TestCase):
     """V0.4.1 edge campaign: PIK on a fully drawn revolver exceeded its commitment and
-    failed reconciliation. Now rejected at input validation (DECISIONS.md R1)."""
+    failed reconciliation. Owner decision R1 (2026-12-13): option (a), rejected at input
+    validation as a TEMPORARY supported-feature limitation; future support is to follow
+    the submitted contractual provisions (DECISIONS.md R1)."""
 
     def test_revolver_pik_rejected_with_clear_message(self):
         from credit_engine import AssumptionError, validate_assumptions
@@ -159,6 +161,7 @@ class TestEdgeCampaignFindingRevolverPik(unittest.TestCase):
         with self.assertRaises(AssumptionError) as ctx:
             validate_assumptions(a)
         self.assertIn('PIK on revolvers is not supported', str(ctx.exception))
+        self.assertIn('temporary supported-feature limitation', str(ctx.exception))
         validate_assumptions(v3(facilities=[term_loan(pik_rate=0.03), revolver()]))  # term loans OK
 
 

@@ -131,7 +131,7 @@ The new **edge** profile of `validation/stress_campaign.py` found that V0.3 vali
 - **Effect:** capitalised PIK took a fully drawn revolver above its commitment, and the engine's reconciliation then **refused** the result. No incorrect number was ever produced.
 - **Minimal reproduction:** commitment 20, drawn 20, PIK 3%, no revolver paydown → 20.6 after year 1.
 - **Correction (fail-closed, no new methodology):** validation now rejects revolver PIK with a clear message, like amortisation on revolvers.
-- **Open decision:** treatment R1 is recorded in DECISIONS.md with alternatives (a) keep rejecting, (b) PIK outside the commitment, (c) PIK counts against the commitment with a switch to cash interest.
+- **Owner decision (2026-12-13):** option (a), rejecting revolver PIK, approved only as a **temporary supported-feature limitation**. Revolver PIK is to be governed eventually by the submitted contractual provisions, not universally prohibited (DECISIONS.md R1). The other options considered were (b) PIK outside the commitment and (c) PIK counting against the commitment with a switch to cash interest.
 - **Coverage:** regression test added, and the case is now in the invalid-input list.
 
 ### 7.3 Campaigns (local, after all corrections)
