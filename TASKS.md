@@ -197,10 +197,11 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Cycle 2 (V06-R04): typed write-target conflict detection; tests 426 -> 436.
 - Tests: 391 -> 426; compare mutation harness extended with 22 planted defects for these findings.
 
-Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.
 
 ## Checkpoint: 2026-12-13 (V065-TIME proposal, review cycle 1)
 
 - Documentation only (PR #11, dev/v0.65-time-proposal): architecture, reference cases T1–T14 and implementation proposal revised for ChatGPT review comment 7679343102 (six findings; mapping in architecture §15).
 - Tests: 436/436 unchanged (no code changed).
 - Next: ChatGPT re-review; owner decision on tranche I (architecture §13.1) only. No implementation.
+
+Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.
