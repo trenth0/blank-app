@@ -192,6 +192,11 @@ def apply_change(version, change):
                 p['term_path'] == c or p['term_path'].startswith(c + '/') or c.startswith(p['term_path'] + '/')
                 for c in changed_paths):
             p['superseded_in_version'] = n
+    for i in doc['issues']:
+        if i.get('superseded_in_version') is None and any(
+                i['term_path'] == c or i['term_path'].startswith(c + '/') or c.startswith(i['term_path'] + '/')
+                for c in changed_paths):
+            i['superseded_in_version'] = n     # kept; never auto-resolved
     kept, superseded = [], []
     for o in doc['overrides']:
         (superseded if o['term_path'] in changed_paths else kept).append(o)

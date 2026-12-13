@@ -21,11 +21,10 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V042-CONTRACTS — In Progress (checkpoint 2: contract package).
-- Branch: dev/v0.4.2-contract-schema (created from main 885b4fa).
-- Prior checkpoint commit: 5325e14 (vision, queue, roadmap, audit).
+- Task ID and status: V042-CONTRACTS — In Progress (checkpoint 3: examples and tests).
+- Branch: dev/v0.4.2-contract-schema. Prior checkpoint commit: 514a38a.
 - Lock execution ID / timestamp: see .agent/LOCK.
-- Completed since 5325e14: credit_engine/contracts/ — registry.py (interest policies incl. 4 unsupported PIK variants; covenant metrics/operators/frequencies/conditions/consequences/remedies; borrowing availability; reference rates), schema.py (validation + normalization V042-CONTRACT-1; invalid vs unsupported vs supported; term paths; provenance/issues/overrides; facility ORDER preserved because draw order is financially meaningful), version.py (immutable ContractVersion; terms/provenance/version fingerprints; lineage check), changes.py (typed change requests; diffs; stray-change guard; origination vs amendment; sources-and-uses dependencies; provenance superseded, never deleted), adapter.py (financing <-> contract; execution gate; deterministic and stochastic evaluation with trace records).
-- Tests run and actual results: existing 149/149 pass. Smoke check: shipped financing -> contract -> financing gives identical FinancingStructure; base/downside/severe rows and facility rows identical through forecast_contract.
-- Exact next action: synthetic credit agreement + deal sheet (examples/contracts/), contract tests (schema, legacy conversion, exact equivalence deterministic + stochastic, invalid/contradictory/unsupported, immutability, change requests, operating-path preservation, provenance, fingerprints, ambiguity rejection, unsupported execution, randomized round trips, planted defects); then docs CONTRACT_SCHEMA.md, PIK_POLICIES_SPEC.md, CONTRACT_EXECUTION_ARCHITECTURE.md; PR.
+- Completed since 514a38a: synthetic credit agreement + deal sheet + contract JSON (examples/contracts/, document hashes recorded); contract layer made NumPy-free (contracts/hashing.py, same canonical JSON definition, test asserts equality); normalization made idempotent (cash_pay_only accepts an explicit pik_rate of 0 — found by tests); issues on changed/removed terms are marked superseded and kept, and an open material issue still blocks until explicitly resolved; document_hash_problems helper. New tests: tests/test_contracts_schema.py, tests/test_contracts_behaviour.py (+38).
+- Tests run and actual results: 187/187 pass on Python 3.13 and 3.12 (149 baseline unchanged + 38 new). Exact equivalence: shipped, unitranche and V0.2 example under every scenario; 25 stochastic paths x 2 structures; 150 randomized round trips; 5 planted adapter defects detected, identity not flagged.
+- Exact next action: docs/CONTRACT_SCHEMA.md, docs/PIK_POLICIES_SPEC.md (specs + hand-calculated reference cases, not implemented), docs/CONTRACT_EXECUTION_ARCHITECTURE.md; METHODOLOGY contract-layer section; README; DECISIONS (new items for owner); Python 3.10 run; PR.
 - PR URL: none yet.

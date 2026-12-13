@@ -13,10 +13,10 @@ from .adapter import (UnsupportedContractError, contract_to_financing, evaluate_
 from .changes import OPERATIONS, ChangeRequest, ChangeResult, ContractChangeError, apply_change
 from .schema import (CONTRACT_SCHEMA_VERSION, ContractValidationError, flatten, normalize_document,
                      resolve)
-from .version import ContractVersion, verify_lineage
+from .version import ContractVersion, document_hash_problems, verify_lineage
 
 __all__ = ['CONTRACT_SCHEMA_VERSION', 'OPERATIONS', 'ChangeRequest', 'ChangeResult',
            'ContractChangeError', 'ContractValidationError', 'ContractVersion',
-           'UnsupportedContractError', 'apply_change', 'contract_to_financing',
+           'UnsupportedContractError', 'apply_change', 'document_hash_problems', 'contract_to_financing',
            'evaluate_contract_path', 'execution_problems', 'financing_to_contract', 'flatten',
            'forecast_contract', 'normalize_document', 'resolve', 'verify_lineage']

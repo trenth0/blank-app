@@ -229,7 +229,11 @@ def _interest(v, i, ftype, label):
     for k in ('pik_rate', 'toggle_condition', 'max_toggle_periods', 'when_capacity_exhausted',
               'capitalization_restriction'):
         if k in i and k not in params:
-            v.errors.append(f'{label}: "{k}" does not apply to policy {policy}')
+            if k == 'pik_rate' and policy == 'cash_pay_only' and i[k] == 0 and \
+                    not isinstance(i[k], bool):
+                continue   # explicit zero PIK is consistent (and is the normalized form)
+            v.errors.append(f'{label}: "{k}" does not apply to policy {policy}'
+                            + (' (only 0 is accepted)' if k == 'pik_rate' else ''))
     if policy == 'cash_pay_only':
         out['pik_rate'] = 0.0
     else:
@@ -572,6 +576,8 @@ def normalize_document(doc):
             prov_ids.add(p.get('id'))
             if p.get('superseded_in_version') is None:
                 path_ok(label, p.get('term_path'))
+            else:
+                v.integer(f'{label} superseded_in_version', p['superseded_in_version'], 2, 10 ** 6)
             if p.get('document_id') not in doc_ids:
                 v.errors.append(f'{label}: unknown document_id {p.get("document_id")!r}')
             v.text(f'{label} text', p.get('text'), allow_empty=False)
@@ -587,9 +593,14 @@ def normalize_document(doc):
     for n, i in enumerate(issues if isinstance(issues, list) else []):
         label = f'issues[{n}]'
         if v.keys(label, i, {'id', 'term_path', 'kind', 'material', 'status', 'description'},
-                  {'resolution'}):
+                  {'resolution', 'superseded_in_version'}):
             kind = v.choice(f'{label} kind', i.get('kind'), ('missing', 'ambiguous', 'unsupported'))
-            path_ok(label, i.get('term_path'), allow_missing=kind == 'missing')
+            if i.get('superseded_in_version') is None:
+                path_ok(label, i.get('term_path'), allow_missing=kind == 'missing')
+            else:
+                # The term was changed or removed by a later version. The issue is kept;
+                # an open material issue still blocks execution until explicitly resolved.
+                v.integer(f'{label} superseded_in_version', i['superseded_in_version'], 2, 10 ** 6)
             v.boolean(f'{label} material', i.get('material'))
             status = v.choice(f'{label} status', i.get('status'), ('open', 'resolved'))
             v.text(f'{label} description', i.get('description'), allow_empty=False)

@@ -15,7 +15,7 @@ copied into a mutable twin, or pickled - the same guarantees as PathSet.
 """
 import json
 
-from ..paths.generator import canonical_json, sha256
+from .hashing import canonical_json, sha256
 from .schema import (ContractValidationError, covenant_execution_notes, normalize_document,
                      unsupported_terms)
 
@@ -137,4 +137,24 @@ def verify_lineage(versions):
             problems.append(f'version {ver.version_number} belongs to another contract')
         if ver.parent_version_fingerprint != versions[n - 1].version_fingerprint:
             problems.append(f'version {ver.version_number} does not point to version {n}')
+    return problems
+
+
+def document_hash_problems(version, files):
+    """Check source documents against the SHA-256 recorded in the contract.
+    `files` maps document_id -> path. Returns a list of problems (empty = all match).
+    A hash match proves the document is the one cited; it does not prove that the
+    extracted terms interpret it correctly (that is the analyst confirmation)."""
+    import hashlib
+    from pathlib import Path
+    problems = []
+    for d in version.document()['documents']:
+        path = files.get(d['document_id'])
+        if path is None:
+            problems.append(f'document {d["document_id"]}: no file supplied')
+            continue
+        digest = hashlib.sha256(Path(path).read_bytes()).hexdigest()
+        if digest != d['sha256']:
+            problems.append(f'document {d["document_id"]}: file hash {digest[:12]}... does not match '
+                            f'the recorded {d["sha256"][:12]}...')
     return problems

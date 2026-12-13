@@ -35,7 +35,7 @@ The path generator never sees financing or contracts; evaluation reads a verifie
 path set without modifying it.
 """
 from .. import MODEL_VERSION, forecast, prepare_assumptions
-from ..paths.generator import canonical_json, sha256
+from .hashing import canonical_json, sha256
 from ..validation import validate_financing
 from .schema import CONTRACT_SCHEMA_VERSION
 from .version import ContractVersion
@@ -152,14 +152,13 @@ def contract_to_financing(version, forecast_years, acknowledge_unexecuted_covena
 
 
 def _trace(version, notes, deps, acks, extra):
-    from ..paths.generator import METHODOLOGY_VERSION as PATHS_METHODOLOGY
     return dict(
         contract_id=version.contract_id, contract_version=version.version_number,
         contract_schema_version=CONTRACT_SCHEMA_VERSION,
         terms_fingerprint=version.terms_fingerprint,
         version_fingerprint=version.version_fingerprint,
         provenance_fingerprint=version.provenance_fingerprint,
-        engine_model_version=MODEL_VERSION, paths_methodology_version=PATHS_METHODOLOGY,
+        engine_model_version=MODEL_VERSION,
         acknowledgements=acks,
         unexecuted_covenants=[n['covenant_id'] for n in notes],
         acknowledged_dependencies=[d['id'] for d in deps] if acks['dependencies'] else [],
@@ -198,6 +197,7 @@ def evaluate_contract_path(path_set, path_id, version, acknowledge_unexecuted_co
                    dict(unexecuted_covenants=acknowledge_unexecuted_covenants,
                         dependencies=acknowledge_dependencies),
                    dict(mode='stochastic_path', path_id=path_id,
+                        paths_methodology_version=meta['methodology_version'],
                         path_set_input_fingerprint=meta['input_fingerprint'],
                         path_set_fingerprint=meta['path_set_fingerprint']))
     return result, trace
