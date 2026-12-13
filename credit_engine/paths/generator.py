@@ -37,6 +37,7 @@ from .config import FACTORS, psd_factor, validate_config
 METHODOLOGY_VERSION = 'V04-PATHS-1'
 STREAM_PATHS = 0
 STREAM_INTERVENTIONS = 1  # reserved for future intervention randomness; never used here
+STREAM_BOOTSTRAP = 2      # V0.5 risk-layer bootstrap resampling; never used for path generation
 ARRAY_NAMES = ('innovations', 'latent_shocks', 'revenue', 'revenue_growth', 'ebitda_margin',
                'ebitda', 'reference_rate', 'margin_clipped', 'rate_clipped')
 

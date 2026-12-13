@@ -136,4 +136,10 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - validation/contract_mutations.py: 22/22 planted defects detected.
 - Tests: 191 -> 216.
 
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.0–V0.5.1)
+- V0.5.0: per-path outcome extraction (borrower, lender, cohorts, exits) and an immutable, fingerprinted OutcomeSet built through the contract gate.
+- V0.5.1: nominal aggregation with reason-coded nulls and EL identity checks; Wilson intervals, standard errors, bootstrap on stream key 2, convergence, rare-event flags; risk summary with scope notice and fingerprints. Results are labelled development results until F1/F2 are integrated.
+- Independent reference implementation; validation/risk_mutations.py 10/10.
+- Tests: 216 -> 247.
+
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

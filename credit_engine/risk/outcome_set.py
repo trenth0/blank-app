@@ -18,7 +18,7 @@ FORMAT_VERSION = 'V05-OUTCOMES-1'
 REQUIRED_METADATA = ('format_version', 'risk_methodology_version', 'result_status', 'label',
                      'horizon_years', 'path_count', 'contract', 'economic_inputs_fingerprint',
                      'path_set', 'engine_model_version', 'deterministic_sample',
-                     'original_facility_maturities', 'decisions_in_force')
+                     'original_facility_maturities', 'opening_exposure', 'decisions_in_force')
 
 
 class OutcomeSetIntegrityError(ValueError):
@@ -161,5 +161,8 @@ def evaluate_contract_outcomes(path_set, version, acknowledge_unexecuted_covenan
         engine_model_version=MODEL_VERSION,
         deterministic_sample=_deterministic_sample(path_set),
         original_facility_maturities={f['id']: f['maturity_year'] for f in financing['facilities']},
+        opening_exposure=dict(
+            borrower=sum(f['opening_principal'] for f in financing['facilities']),
+            lender=sum(f['opening_principal'] * f['lender_share'] for f in financing['facilities'])),
         decisions_in_force=decisions_in_force(tax_mode))
     return OutcomeSet(metadata, outcomes)

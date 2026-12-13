@@ -21,9 +21,54 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V05-RISK — In Progress. V0.5.0 complete (checkpoint).
-- Branch: dev/v0.5-risk. Lock: .agent/LOCK (manual session).
-- Completed: credit_engine/economics.py (shared economic-input fingerprint; deterministic value unchanged); credit_engine/risk/{outcomes,outcome_set,decisions}.py: PathOutcome/FacilityOutcome extraction (borrower, lender, cohorts, exits), immutable fingerprinted OutcomeSet built only through the contract gate, with save/load tamper detection and a deterministic-sample flag; adapter.evaluation_trace; credit_engine.risk added to pyproject packages. tests/test_risk_outcomes.py.
-- Observation: the shipped structure on the example settings gives about 6% defaults, mostly maturity defaults with full recovery; only about 0.35% of paths have a loss (rare events).
-- Tests run and actual results: 228/228 (Python 3.13).
-- Exact next action: V0.5.1 — risk/aggregate.py (nominal metrics, identity, nulls with reason codes, cohorts, exits) and risk/uncertainty.py (Wilson, SE, bootstrap on spawn key 2, convergence, rare-event flags), risk/report.py summarize_risk; independent reference implementation in tests.
+- Task ID and status: V05-RISK — In Progress. V0.5.0 and V0.5.1 COMPLETE. Next: V0.5.2.
+- Branch: dev/v0.5-risk. PR: none yet (open one when V0.5.6 is complete).
+- Lock: RELEASED by the manual session at the end of this checkpoint (owner instruction 2026-12-13 06:30 UTC: hand over to the scheduled development agent). The next run must acquire a new lock.
+- Owner coordination note (2026-12-13 06:30 UTC, manual session): "ChatGPT has temporary owner authorization to merge completed, fully reviewed V0.5 work with no unresolved issues and successful independent CI, until 12:30 PM Central on December 13" (= 18:30 UTC). Claude agents never merge. Scheduled agent: work in small, independently tested blocks; push a checkpoint after each; don't repeat completed work or large stress campaigns unnecessarily; no new methodology, paid usage or unapproved features.
+- Completed:
+  - V0.5.0: credit_engine/risk/{outcomes,outcome_set,decisions}.py and credit_engine/economics.py; tests/test_risk_outcomes.py.
+  - V0.5.1: credit_engine/risk/{aggregate,uncertainty,report}.py:
+    - nominal metrics with nulls and reason codes; EL identity checks at borrower and lender levels (borrower-default and lender-exposed sets); cohorts, exits, facilities, horizon note;
+    - Wilson intervals, standard errors, bootstrap on SeedSequence(seed, spawn_key=(2,)) (paths.generator.STREAM_BOOTSTRAP), percentile intervals with flags (unreliable_few_events uses LOSS events for EL/LGD and defaults for PD/conditional EAD; zero_width_not_certainty), convergence and batch means, rare-event warnings, deterministic-sample suppression;
+    - summarize_risk: labels, scope notice, fingerprints, settings validation.
+  - Tests: tests/test_risk_aggregate.py, tests/risk_helpers.py, tests/risk_reference.py (independent reference implementation). validation/risk_mutations.py: 10/10 planted defects detected. DECISIONS.md: F1/F2/F6 and V0.5 reporting approvals recorded.
+- Tests run and actual results: 247/247 on Python 3.13 (246 also on 3.12 before the final settings-guard test).
+- Exact next action: V0.5.2 (F1 tax-loss carryforward), following the implementation notes below. Then V0.5.3 → V0.5.4 → V0.5.5 → V0.5.6, one checkpoint each.
+
+### Implementation notes for V0.5.2–V0.5.6 (routine choices consistent with the approvals; follow unless a genuinely new methodology question appears)
+
+**V0.5.2 F1.** Optional `company.tax_loss_carryforward` block (economic input):
+- `{"mode": "legacy_none"}`, or `{"mode": "carryforward", "opening_balance": x ≥ 0, "utilization_cap_pct": 0 < c ≤ 1, "expiry_years": null}`.
+- Expiry, only if explicit: `expiry_years` integer ≥ 1 plus `opening_vintages: [{generated_year ≤ 0, amount ≥ 0}]` and `utilization_order: "oldest_first"`; then `opening_balance` is not allowed. A loss from year v is usable in years v+1..v+n and expires at the end of year v+n after that year's use.
+- Each year: taxable income as today, then use min(available, cap × positive taxable income) oldest first; a negative taxable income adds a vintage for that year; no refunds.
+- If the block is absent, treat it as legacy_none and disclose that. **Do not insert defaults into stored company records**, which would change existing path-set input fingerprints.
+- Code: add the field to validation COMPANY (nested validation), to CompanyStart (default None) and to the PathSet constructor (build from the stored company). Carry per-path state in run_structure/step_year.
+- Add row fields nol_opening, nol_generated, nol_used, nol_expired, nol_closing, taxable_income_after_nol, plus a reconciliation roll-forward check.
+- Legacy results must be bit-identical (equivalence script and full suite). decisions_in_force tax_loss_mode is read from the company block.
+- Tests: hand-calculated loss→profit, cap binding (50% cap: offset min(30, 25)), expiry, opening balance, per-path reset, legacy identity.
+
+**V0.5.3 F2.** Engine revolver `availability` block (V0.3 financing dict):
+- `{"type": "full_commitment"}` (default).
+- `{"type": "limit_schedule", "limit": number or per-year list, "deficiency_treatment": "no_new_draws_only"}`: incremental availability = max(0, min(commitment, limit_t) − outstanding).
+- `{"type": "draw_stop", "condition": {metric, operator, threshold}, "observation": "prior_year_end", "first_year": {"treatment": "opening_value", "value": x} | {"treatment": "block_new_draws"} | {"treatment": "permit_new_draws"}, "undefined_metric_treatment": "block_new_draws" | "permit_new_draws"}`: new draws are stopped for year t when the condition is TRUE on the prior year-end metric.
+- Metrics from the prior row, per the contract registry definitions: gross/net leverage (undefined if EBITDA ≤ 0), interest_coverage (undefined if cash interest + fees = 0), minimum_cash, minimum_ebitda. minimum_liquidity is excluded (circular with availability).
+- Outstanding debt is never repaid by these rules; the commitment-fee base is unchanged (disclose). Renewal of a restricted revolver is refused (unsupported) unless the replacement's availability is specified.
+- Row fields: borrowing_limit, draw_capacity, draws_stopped; reconciliation check draws ≤ capacity.
+- Contract schema: new version string `V05-CONTRACT-2` with new types `limit_schedule` and `metric_draw_stop`. V042-CONTRACT-1 documents stay valid and their golden fingerprints unchanged. Old `borrowing_base` / `draw_stop_conditions` stay refused; mandatory_prepayment and not_specified deficiency are refused. Update the adapter coverage tables and validation/contract_mutations.py patterns.
+- Tests: two-revolver limit, deficiency, draw stop with undefined metric both ways, year-1 treatments, a no-look-ahead planted defect (current-year metric must be detected), bit-identity under full_commitment.
+- After V0.5.3, change risk/decisions.RESULT_STATUS from "development result" to the V0.5 status.
+
+**V0.5.4.**
+- Schema -2: `open_dependencies[].resolution = {method: "economic_inputs_reconciled" | "documented_assumption", economic_inputs_fingerprint, analyst, reason, assumption?}`, set via a new change operation `resolve_dependency`.
+- A dependency is resolved only if the resolution's economic fingerprint equals the evaluation's (credit_engine.economics). Pass that fingerprint through the adapter; the evaluation scope is complete only when every dependency is resolved.
+- `derive_path_set(path_set, changes, reason, analyst)`: only company opening_cash, minimum_cash, tax_loss_carryforward, scenario recovery and market.refinancing may change. Prove the generation inputs (anchors, opening_revenue, settings) are unchanged, keep the arrays, recompute the input fingerprint, and record metadata `lineage` {parent input and path-set fingerprints, changes, reason, analyst}. PathSet checks that the lineage parent path_set_fingerprint equals its own.
+- A comparison helper classifies pure_contract vs contract_and_economic_input vs economic_input, and refuses pairing across different arrays.
+
+**V0.5.5 F6.** Create credit_engine/risk/discount.py with validate_economic_loss_settings({recovery_delay_years ≥ 0, discount_rate fixed ≥ 0}) and economic_loss(outcome_set, s) (report.py already calls these). Per path: R_PV = R/(1+r)^δ; economic loss at default = EAD − R_PV; PV at the analysis date = that /(1+r)^τ. Report borrower and lender levels, economic LGD_EW and EL. Use the hand example in V05_RISK_PROPOSAL §4 (EAD 100, R 60, δ 2, r 10% → 50.413; τ 3 → 37.88).
+
+**V0.5.6.**
+- Integrated validation (reference tests per the owner list, targeted randomized and mutation runs: extend validation/risk_mutations.py).
+- `simulate.py risk` CLI.
+- Demo in examples/risk/: synthetic contract plus economic inputs with NOL and a restricted revolver, 10,000 paths (~7 s per structure); second contract version with altered supported terms on the SAME verified path set, showing pure-contract differences.
+- Docs: METHODOLOGY §14, README, TASKS, queue, CONTRACT_SCHEMA.
+- Full tests on 3.10/3.12/3.13, CI, PR, release the lock.
