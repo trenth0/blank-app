@@ -30,5 +30,5 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 - V6-D3 reference values verified (to be used in V0.6.3 tests):
   - Newcombe paired hybrid score with Newcombe's corrected phi; Wilson limits per margin. CAMIS example r=20, s=15, t=6, u=5 → D = 0.19565, (0.002602, 0.369943).
   - ratesci moverpairci x = c(1, 1, 7, 12), corc = TRUE → (−0.5069, −0.0256); without the phi correction (MOVER-W) → (−0.5017, −0.0361).
-- Tests run and actual results: 355/355 (Python 3.13).
+- Tests run and actual results: 355/355 (Python 3.13) after adding credit_engine.comparison to the pyproject packages (the guard test caught it; the previous checkpoint 1e76f48 had 1 failure for this reason).
 - Exact next action: V0.6.3 credit_engine/comparison/uncertainty.py: paired SE and normal interval (≥ 20 materially changed paths), Newcombe (formula above), shared-index paired bootstrap via bootstrap_index_chunks, Bonferroni option, deterministic and identical handling, incremental distribution with the worst-1% mean (k = ceil(0.01 N) largest Δ; value-based, so ties don't matter).
