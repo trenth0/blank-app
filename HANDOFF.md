@@ -22,8 +22,8 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 ## Latest checkpoint
 
 - Task ID and status: V06-COMPARE — Ready for Review (all sub-steps V0.6.0–V0.6.6 complete). PR open for ChatGPT review and owner merge; never merge automatically. Three-correction-cycle limit applies.
-- Branch: dev/v0.6-compare. PR: see the PR URL below.
-- Lock: released after PR submission and a green CI run (see the lock-release commit). Any next session must acquire a new lock.
+- Branch: dev/v0.6-compare. PR: https://github.com/trenth0/blank-app/pull/10
+- Lock: RELEASED by the manual session after a green CI run on 765258f (run 49139747261: 3.10, 3.12, 3.13 and clean-install succeeded; the 3.12 log shows 391 tests). The branch is free.
 - Completed: credit_engine/comparison/ (basis, paired, uncertainty, attribution, output), simulate.py compare, examples/compare demo (six demonstrations hold at 400, 2,000 and 10,000 paths; demo 1 was revised to a structural case after a 10,000-path run showed the earlier example was not robust), docs: METHODOLOGY §15, docs/V06_VALIDATION.md, README, DECISIONS (implementation conventions), queue, TASKS.
 - Tests run and actual results:
   - 391/391 on Python 3.13, 3.12 and 3.10;
