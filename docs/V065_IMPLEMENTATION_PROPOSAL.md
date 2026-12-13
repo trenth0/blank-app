@@ -1,122 +1,87 @@
 # V065-TIME — Implementation proposal (not approved)
 
-**Status: PROPOSAL ONLY. No block below is authorised.** Implementation starts only after (1) ChatGPT's independent architectural review of `docs/V065_TIME_ARCHITECTURE_PROPOSAL.md` and (2) explicit owner approval of the decisions TD1–TD33 and of each tranche. Companion documents: `docs/V065_TIME_ARCHITECTURE_PROPOSAL.md` (architecture, decisions) and `docs/V065_FINANCIAL_REFERENCE_CASES.md` (T1–T14).
+**Status: PROPOSAL ONLY — revision 1 (review cycle 1). No block is authorised.** Implementation starts only after ChatGPT's re-review and explicit owner approval. The owner is asked now to consider **tranche I only** (T0–T2) together with the decisions in architecture §13.1. Tranches II and III, and their decisions (§13.2, §13.3), stay unapproved until separately reviewed. Companion documents: `docs/V065_TIME_ARCHITECTURE_PROPOSAL.md` and `docs/V065_FINANCIAL_REFERENCE_CASES.md`.
 
-## 1. Recommendation: several milestones in three approval tranches
+## 1. Three tranches, one canonical branch each
 
-One milestone would be too large to review (the engine, paths, outcomes, risk and comparison all change). The work is therefore split into eight blocks (T0–T7, with T4 in two parts), each independently testable, grouped into **three tranches** so the owner approves a small, reviewable step at a time. Each block ends at a pushed checkpoint, and a scheduled session can resume from `TASKS.md` and the lock file without reading chat history.
+| Tranche | Blocks | Outcome | Canonical branch | Approval needed |
+|---|---|---|---|---|
+| **I. Foundations** | T0, T1, T2 | Calendar, day counts and accrual-interval semantics; contract time schema and fail-closed adequacy gate; operating allocation, stubs, annual taxes with supplied financing deductions, trailing-measure history rules. **No debt executes on a subannual grid.** | `dev/v0.65-tranche-1` | Architecture §13.1 (TD1–TD7, TD13, TD16, TD17, TD23, TD24, TD33, TD34, TD36, TD38) |
+| **II. Stochastic and debt engine** | T3, T4a, T4b | Intra-year paths; dated debt ledger and phase DAG; legacy-equivalence on term-only, then full debt structures | `dev/v0.65-tranche-2` | §13.2 (incl. flagged TD11) and tranche I merged |
+| **III. Outcomes, risk, comparison, performance** | T5, T6, T7 | Dated outcomes and recovery, risk/comparison integration, measured benchmarks, adversarial validation | `dev/v0.65-tranche-3` | §13.3 and tranche II merged |
 
-| Tranche | Blocks | Outcome | Approval needed before starting |
-|---|---|---|---|
-| **I. Foundations** | T0, T1, T2 | Calendar, grid, contract time schema, operating allocation. Nothing yet executes debt on a subannual grid. | Owner decisions TD1–TD7, TD16, TD17, TD23, TD24, TD33 |
-| **II. Stochastic and debt engine** | T3, T4a, T4b | Intra-year paths and a dated debt ledger, validated against the legacy engine in the annual-equivalent configuration | TD8–TD15, TD18, TD19, TD26–TD29 and a successful tranche I review |
-| **III. Outcomes, risk, comparison, performance** | T5, T6, T7 | Dated outcomes and recovery, risk/comparison integration, benchmarks, adversarial validation | TD20–TD22, TD25, TD30–TD32 and a successful tranche II review |
+Each tranche uses **one canonical branch** with pushed checkpoints per block (not competing per-block branches) and one PR with its own ChatGPT review (maximum three correction cycles). Blocks are **sequential**: T0 → T1 → T2 → T3 → T4a → T4b → T5 → T6 → T7 (T3 needs T2's seasonality and owned-weight rules; revision 0's suggestion that T2 and T3 could run in parallel is withdrawn).
 
-Each tranche is a separate PR with its own ChatGPT review (max three correction cycles). V0.7 (covenants) must not start before tranche II is merged; V0.9 (IRR) uses the tranche III ledger.
+**V0.7 (covenants) dependency:** V0.7 should wait for **tranche III acceptance**, or for an explicit, separate owner decision about which subset it may depend on. Tranche II alone is not a sufficient basis by default. V0.9 (IRR) uses the tranche III lender cash-flow ledger.
 
 ## 2. Rules for every block
 
-- Legacy engine, generator, contract execution, risk and comparison code are **not edited** except through the minimal registry hooks named in the block; all 436 existing tests run unchanged and must pass at every checkpoint.
+- Legacy engine, generator, contract execution, risk and comparison code are **not edited** except through the minimal registry hooks named in the block. All 436 existing tests run unchanged and pass at every checkpoint.
 - Synthetic data only; no calibration claims; no external calls; no new paid or runtime dependencies without approval.
-- `docs/METHODOLOGY.md` is updated in the same block as the code it describes; decisions are recorded in `DECISIONS.md` only after owner approval.
-- New functionality has tests; reference cases T1–T14 become executable tests in the block that implements them; each "must fail" case becomes a negative test (a deliberately wrong implementation or mutation the test must reject).
-- Work on one block at a time; run the full test suite and update `TASKS.md` at each checkpoint; stop at a safe checkpoint when blocked.
+- `docs/METHODOLOGY.md` is updated in the same block as the code it describes; decisions enter `DECISIONS.md` only after owner approval.
+- Every unstated timing convention used by a block is named and must be explicitly accepted at run time (recorded in the acknowledgements and fingerprint); missing terms otherwise refuse.
+- Reference cases become executable tests in the block named in the reference-case index; each must-fail item becomes a negative test (a deliberately wrong implementation or mutation the test must reject).
+- One block at a time; full test suite and `TASKS.md` update at each checkpoint; stop at a safe checkpoint when blocked.
 
-## 3. Blocks
+## 3. Tranche I blocks (proposed for approval now)
 
-### T0 — Time-grid, calendar and day-count library
+### T0 — Time grid, calendar, day counts, accrual semantics
 
-- **Scope:** pure, side-effect-free module: calendar dates, half-open periods, month-end ledger periods, stub first period, fiscal-year mapping (non-calendar year-end), day-count functions (30/360, ACT/360, ACT/365F), year fractions, the ledger-length validation (1/3/6/12 months), and the adequacy-gate helper (finest contract frequency vs grid).
-- **Dependencies:** none. Decisions TD1, TD2, TD13 (functions only, defaults not chosen), TD23, TD24.
-- **Reference cases:** T1 (day-count arithmetic), T2 (ACT/360 variant day counts), T5 (stub day counts).
-- **Regression tests:** 436 unchanged; the module is not imported by any legacy path (checked by a test that imports legacy modules and asserts it is not loaded).
-- **Acceptance criteria:** stub, leap-year and non-calendar fiscal-year cases pass; day counts match the hand values exactly; the adequacy helper refuses a coarser grid.
+- **Scope:** pure module with ISO dates; half-open periods; calendar-month ledger periods with first and last stubs; fiscal-year and investment-year mapping (non-calendar year-ends); schedule generation from an anchor with the EOM roll rule and explicit stub rules; day-count functions ACT/360, ACT/365F, 30E/360 (ISDA), 30/360 Bond Basis; ACT/365F discount year fraction (function only; used in T5); the `[S, E)` accrual-interval convention and its alternative as an explicit option; the adequacy-gate helper comparing a grid with a declared set of material clocks and operating-input granularity.
+- **Dependencies:** none. Decisions TD1, TD2, TD13, TD23, TD24, TD34.
+- **Reference cases:** day counts of T1 (30E/360 periods all 30 days) and T2 (90/91/92/92); T5 owned days (289; 13-day first period); T8d year fractions (366 and 577 days).
+- **Regression tests:** 436 unchanged; a test asserts the module is not imported by any legacy path.
+- **Acceptance:** day coverage invariant (each owned day exactly once) over randomised schedules including leap years, EOM anchors and stubs; day counts match hand values exactly; the adequacy helper refuses a grid coarser than any declared clock or operating granularity.
 - **Exclusions:** no business-day or holiday calendar; no engine; no schema changes.
 
-### T1 — Contract time schema, `time_grid` input, adequacy gate
+### T1 — Contract time schema, `time_grid` input, fail-closed adequacy gate
 
-- **Scope:** `V065-CONTRACT-3` fields (funding and maturity dates, day count, payment, reset and amortisation frequencies, reset convention, optional `event_order`); an optional `time_grid` economic-input block (absent = legacy, not filled in, fingerprint-preserving); disposition of each time term as contractual / analyst convention / unsupported; the grid-adequacy gate; the typed change request for adding time terms. The old-schema → new-schema upgrade stays an **explicit, separately approved** operation (the known V042→V05 limitation is not silently removed).
-- **Dependencies:** T0; TD3, TD7, TD13, TD18 (default order as data only).
-- **Reference cases:** T1, T2, T13 (field definitions for dates).
-- **Regression tests:** existing contracts load and fingerprint identically; unsupported time terms are still refused in the legacy gate; new gate refusals are reason-coded.
-- **Acceptance criteria:** a contract with monthly interest on a quarterly grid is refused or labelled partial illustration; a missing day count is refused or flagged; fingerprints of untouched documents are unchanged.
-- **Exclusions:** no execution of the new fields; no covenant rules; no amendments.
+- **Scope:** `V065-CONTRACT-3` fields (funding and maturity dates; day-count variant; payment, reset, fee, amortisation and PIK-capitalisation frequencies and anchors; roll and stub rules; reset convention and lookback; reporting lag; optional `event_order`); optional `time_grid` economic-input block (absent = legacy, not filled in, fingerprints unchanged); per-term disposition contractual / explicitly accepted convention / unsupported; acceptance of conventions through the existing acknowledgement mechanism; the gate over all material clocks (architecture §3.4). The old-schema → new-schema upgrade remains a separately approved operation; it is not part of T1.
+- **Dependencies:** T0. Decisions TD3, TD13, TD34 (fields only for TD12/TD18, whose semantics are tranche II).
+- **Reference cases:** field definitions for T1, T2, T5, T13.
+- **Regression tests:** existing contracts load and fingerprint identically; the legacy gate behaves as before.
+- **Acceptance:** monthly interest on a quarterly grid is refused unless an explicitly accepted partial illustration; a "30/360" without variant is a missing term; business-day terms refused or partial; fingerprints of untouched documents unchanged.
+- **Exclusions:** no execution of the new terms; no covenant rules; no amendments.
 
-### T2 — Operating forecast allocation, seasonality, taxes
+### T2 — Operating allocation, stubs, annual taxes, trailing-measure history
 
-- **Scope:** annual→monthly allocation of flows (day-weighted default), carried stocks, seasonality weights, explicit monthly forecast reconciliation and conflict rejection, stub and non-calendar fiscal years, tax payment timing (year-end first), NOL annual reconciliation, optional YTD instalments, TTM and undefined-history rules.
-- **Dependencies:** T0, T1; TD4–TD7, TD16, TD17, TD33.
-- **Reference cases:** T4, T5, T9, T11.
-- **Regression tests:** legacy annual forecast untouched; allocated flows re-sum to annual assumptions to 1e-9 for randomised inputs; annual-equivalent configuration reproduces annual operating results.
-- **Acceptance criteria:** T4, T5, T9, T11 exact; conflicting inputs rejected with messages; no silent rescaling.
-- **Exclusions:** no debt; no stochastic intra-year component; no covenant evaluation.
+- **Scope:** day-weighted allocation of flows; carried stocks; seasonality weights and explicit monthly forecasts (anchor vs fixed declaration); reconciliation and conflict rejection; first and last stub fiscal years with owned monthly weights (partial-month share, no extra day fraction); annual F1 taxes **paid at fiscal year-end only**, computed from pre-financing taxable-income components **minus supplied financing deductions** (fixed inputs in T2); stub-year F1 without second proration; vintage counting and horizon tax provision per TD38; TTM construction from post-closing periods and supplied history; the missing-history hierarchy (history → contract rule → accepted labelled fallback → refusal) as a reusable service; separation of cacheable pre-financing components from structure-dependent tax results.
+- **Dependencies:** T0, T1. Decisions TD4–TD7, TD16, TD17, TD33, TD36, TD38.
+- **Reference cases:** T4, T5a–c, T9 (deterministic), T11 (and T11b as a test that instalments are not offered).
+- **Regression tests:** legacy annual forecast and tax untouched; allocated flows re-sum to annual assumptions to 1e-9 on randomised inputs; with the annual-equivalent configuration and the same supplied deductions, annual operating results and F1 taxes equal the legacy values.
+- **Acceptance:** T4, T5a–c, T9, T11 exact; conflicting inputs rejected; undefined trailing measures never 0; a cached tax result reused with different supplied deductions is detected.
+- **Exclusions:** no debt execution; no intra-year stochastic component; no tax instalments; no covenant evaluation.
 
-### T3 — Intra-year stochastic methodology and immutable subannual path set
+## 4. Tranche II blocks (outline; not proposed for approval now)
 
-- **Scope:** `extend_path_set()`; stream key 3 for the intra-year component; zero-aggregate construction for revenue, margin and rate; separate analyst intra-year parameters (default zero); `V065-PATHS-1` format with lineage and fingerprint; diagnostics (aggregation identities, mean-share bias, bound exceedances); pairing and refusal rules.
-- **Dependencies:** T0–T2; TD8–TD11.
-- **Reference cases:** T9 (seasonality × shock), T12 (identical paths).
-- **Regression tests:** streams 0–2 byte-identical to V04 sets; zero intra-year volatility reproduces deterministic allocation exactly; fingerprint stable across runs and platforms.
-- **Acceptance criteria:** annual aggregates exact to 1e-9 for every path; documented diagnostics; no use of annual volatility divided by √12.
-- **Exclusions:** no native monthly processes; no calibration claims; no change to annual path generation.
+### T3 — Intra-year stochastic methodology and subannual path set
+Scope per architecture §5.3–5.6: stream key 3; revenue-share construction chosen under TD8 (R-B constrained projection recommended); margin re-projection; rate aggregate (TD39); hard bounds by constrained projection (TD11 flagged); latent vs realised diagnostics; `V065-PATHS-1` with lineage; pairing on saved arrays. Cases: T9 (with shocks), T12. Exclusions: native monthly processes; calibration claims; any change to annual generation; no promise of cross-platform regeneration.
 
-### T4a — Dated term-loan ledger and event scheduler
-
-- **Scope:** scheduler (order key, event catalogue for funding, accrual, interest and principal payment, maturity, payment default), actual-balance accrual with day count, floating resets and floor, amortisation, scheduled PIK accrual with capitalisation dates, cash/accrued/PIK sub-ledgers, snapshots with availability dates and the no-look-ahead read API, ordering-sensitivity diagnostic.
-- **Dependencies:** T0–T3; TD12–TD15, TD18, TD19, TD29.
-- **Reference cases:** T1, T2, T3, T14.
-- **Regression tests:** annual-equivalent configuration reproduces the legacy engine to 1e-9 on shipped assumptions and randomised structures; look-ahead mutation fails; permuted same-date input order gives identical results.
-- **Acceptance criteria:** T1, T2, T3, T14 exact; reconciliation identities hold every period; ledger roll-forwards close.
-- **Exclusions:** no revolver, sweep, refinancing (T4b); no PIK policies K1–K7; no covenants.
+### T4a — Dated term-loan ledger and phase DAG
+Scheduler and schedule cache (key: contract fingerprint, calendar/grid, closing, horizon, conventions); phases P0–P9; actual-balance accrual; resets in advance and causally in arrears; floors; amortisation; scheduled-PIK accrual and capitalisation; taxes with **actual** financing deductions; live vs reported channels and snapshots; feasible-order sensitivity; operating cash deficits (TD35); no-grace payment-default proxy. **Legacy equivalence limited to term-loan-only structures** with the legacy phase map and legacy semantics. Cases: T1, T2, T3, T5 (interest), T14, T13 (timing fixture). Exclusions: revolver, sweep, refinancing (T4b); K1–K7.
 
 ### T4b — Revolver, fees, sweep, maturity, refinancing, replacement
+Revolver draws on obligation dates within released availability and the month-end minimum-cash policy; fees; sweeps on stated dates; dated maturity; refinancing on released LTM with the missing-history service; replacement; partial funding. **Legacy equivalence extended to full debt mechanics.** Cases: T6, T7a–c, T10 (mechanics), T14a. Exclusions: covenant restrictions, interventions, PIK toggles.
 
-- **Scope:** revolver draw/repay with availability, commitment fees on balance segments, sweeps on contract dates, dated maturity and refinancing (capacity on last available LTM), replacement facilities, partial funding shortfalls, funding-order semantics. F3/F4/F5/F7 conventions are used as already implemented in the annual engine; their open status is unchanged.
-- **Dependencies:** T4a; TD26–TD28.
-- **Reference cases:** T6, T7, T10 (mechanics), T14a.
-- **Regression tests:** annual-equivalent configuration still reproduces legacy on revolver/refinancing structures; a facility-level reconciliation of the cash waterfall.
-- **Acceptance criteria:** T6, T7 exact; conservation of cash; availability never negative.
-- **Exclusions:** no covenant-driven restrictions; no interventions; no PIK toggles.
+## 5. Tranche III blocks (outline; not proposed for approval now)
 
-### T5 — Dated outcomes, recovery and lender cash-flow ledger
-
-- **Scope:** `V065-OUTCOMES-1`: dated default events, claims including accrued interest, recovery valuation on LTM at the default date, dated recovery with F6 delay and discounting from default and analysis dates, facility-specific lender ownership, dated exit and replacement entry, sparse lender cash-flow ledger (no IRR).
-- **Dependencies:** T4b; TD20–TD22, TD30.
-- **Reference cases:** T3 (default date), T8, T10.
-- **Regression tests:** derived default fiscal year aggregates match legacy definitions in the equivalent configuration; borrower-default / lender-EAD / lender-loss distinctions preserved.
-- **Acceptance criteria:** T8, T10 exact; zero-EAD defaults retained in PD; recoveries sum to distributable value.
-- **Exclusions:** no IRR; no covenant events; no interventions.
+### T5 — Dated outcomes, claims, recovery, lender ledger
+`V065-OUTCOMES-1`; claim basis TD20 (no PIK double count); all-facility timing TD40; released-LTM valuation with refusal/fallback (T8c); nominal recovery capped at claims; dated recovery with F6 delay; ACT/365F discounting (T8d); post-horizon receipts retained; sparse lender cash-flow ledger (no IRR). **Legacy equivalence of outcomes and recovery.** Cases: T3 (dated), T8, T10.
 
 ### T6 — Risk and comparison integration
+`V065-RISK-1`, `V065-COMPARISON-1`; resolution fingerprint in the basis; cross-resolution paired comparison refused; labelled resolution reconciliation report; Shapley on cached pre-financing flows and schedules (never cached taxes). **Legacy equivalence of risk aggregation.** Case: T12.
 
-- **Scope:** `V065-RISK-1` and `V065-COMPARISON-1`: same estimators on dated outcomes (annual and sub-year bucket reporting), time-resolution fingerprint in the comparison basis, refusal of cross-resolution comparisons, a separate labelled resolution reconciliation report, Shapley compatibility with schedule and economic-flow caches.
-- **Dependencies:** T5; TD25.
-- **Reference cases:** T12.
-- **Regression tests:** V0.5 risk and V0.6 comparison tests unchanged; paired-migration arithmetic identical to V0.6 on equivalent inputs.
-- **Acceptance criteria:** T12 exact; mixed-resolution comparisons refused with a reason code; reconciliation report labelled as not a contractual comparison.
-- **Exclusions:** no new estimators; no covenant attribution; no dashboards.
+### T7 — Performance, determinism, adversarial validation
+Caches, audit-off default with deterministic single-path re-run, batch evaluation, deterministic chunked parallelism (bit-identical for 1/2/4 workers within one environment), measured benchmarks with environment and run-to-run spread (no "+0 %" claims), measured peak memory including up to 64 cached subset evaluations, legacy-equivalence campaign over randomised structures, look-ahead, leakage, ordering and cache-misuse mutation campaigns. Targets of architecture §11.6 or a documented, owner-reviewed shortfall.
 
-### T7 — Performance, determinism and adversarial validation
+## 6. Resumability
 
-- **Scope:** immutable economic-flow cache, schedule cache, audit-off default with single-path re-run, batch evaluation, deterministic chunked process-pool parallelism (bit-identical for 1/2/4 workers), benchmarks documented in `docs/BENCHMARKS.md` (measured vs estimated clearly separated), legacy-equivalence campaign over randomised structures, look-ahead and ordering mutation campaigns.
-- **Dependencies:** T6; TD31, TD32.
-- **Reference cases:** all T1–T14 re-run end to end.
-- **Regression tests:** all previous.
-- **Acceptance criteria:** targets of architecture §11.6 or a documented, owner-reviewed shortfall; results identical across worker counts and audit modes.
-- **Exclusions:** no compiled extensions or new dependencies; no accuracy trade-offs.
+Each session reads `README.md`, `TASKS.md`, `HANDOFF.md`, `CLAUDE.md`, `DEVELOPMENT_QUEUE.md` and this document; takes `.agent/LOCK` on the tranche's canonical branch with a normal push; works on one block; at each checkpoint pushes (non-force), records the next unfinished step and the exact test count in `TASKS.md`/`HANDOFF.md`, and releases the lock when the block is complete or blocked. Acceptance criteria are checkable by `python -m unittest discover -s tests`, so a fresh session can verify state without chat history.
 
-## 4. Dependency graph
+## 7. Not proposed
 
-`T0 → T1 → T2 → T3 → T4a → T4b → T5 → T6 → T7` (T2 and T3 may proceed in parallel after T1 if the owner prefers; the recommended order is sequential to keep each review small).
+V0.7 covenants, V0.8 interventions and amendments, PIK policies K1–K7, tax instalments, IRR, AI ingestion, dashboards, calibration, native monthly stochastic processes, business-day calendars, the contract schema-upgrade operation and compiled extensions all need their own approval.
 
-## 5. Resumability
+## 8. Next action
 
-Every block begins by reading `README.md`, `TASKS.md`, `HANDOFF.md`, `CLAUDE.md`, `DEVELOPMENT_QUEUE.md` and this document; takes the `.agent/LOCK`; works on `dev/v0.65-<block>`; and ends each checkpoint by pushing (non-force), updating `TASKS.md` with the next unfinished step and the exact test count, and releasing the lock only when the block is complete or blocked. A block's acceptance criteria are checkable by command (`python -m unittest discover -s tests`), so a fresh session can verify state without chat history.
-
-## 6. What is not proposed
-
-V0.7 covenants, V0.8 interventions and amendments, PIK policies K1–K7, IRR, AI ingestion, dashboards, calibration, native monthly stochastic processes, holiday calendars and compiled extensions are all outside this proposal and each needs its own approval.
-
-## 7. Next action
-
-Await ChatGPT's independent architectural review of this proposal, then the owner's explicit decision on TD1–TD33 and on tranche I. No implementation until then.
+ChatGPT re-review of revision 1; then the owner's explicit decision on architecture §13.1 and tranche I (T0–T2) only. No implementation until then.

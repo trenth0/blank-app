@@ -1,11 +1,11 @@
 # Development handoff
 
 Updated: 2026-12-13 (UTC)
+Repository: trenth0/blank-app
 Last merged milestone: V06-COMPARE (PR #10, merge c269dff3bd11e2f1fb113b40b821995981bf47ba). Earlier: V05-RISK (PR #9, eea0b47), V042-CONTRACTS (PR #8), V041-INTEGRITY (PR #7), V04-PATHS (PR #6), V0.3 (PR #4), coordination (PR #5).
-Current task: V065-TIME (V0.6.5) DESIGN PROPOSAL ONLY, documentation-only branch dev/v0.65-time-proposal. Implementation is NOT approved. Awaiting ChatGPT independent architectural review and explicit owner approval. Documents: docs/V065_TIME_ARCHITECTURE_PROPOSAL.md, docs/V065_FINANCIAL_REFERENCE_CASES.md, docs/V065_IMPLEMENTATION_PROPOSAL.md.
-Current task: V06-COMPARE (V0.6), In Progress on dev/v0.6-compare. Approved by the owner on 2026-12-13 ~16:33 UTC; full scope in DEVELOPMENT_QUEUE.md, decisions V6-D1–D11 in DECISIONS.md.
+Current task: V065-TIME (V0.6.5) DESIGN PROPOSAL revision 1, documentation-only branch dev/v0.65-time-proposal (PR #11). Implementation is NOT approved. Awaiting ChatGPT re-review and explicit owner approval of tranche I (T0–T2) only.
 Product vision expanded on 2026-12-13: a two-system design (System A quantitative backend = this repo; System B AI analyst workspace = separate, not started). See PRODUCT_VISION.md.
-Known issues: F1, F2, F6 implemented (V0.5); V6-D1–D11 approved and implemented (V0.6); F3, F4, F5, F7 and K1–K7 open; TD1–TD33 (V065-TIME) awaiting owner decisions; R1 decided. Test baseline 436. Synthetic data only.
+Known issues: F1, F2, F6 implemented (V0.5); V6-D1–D11 approved and implemented (V0.6); F3, F4, F5, F7 and K1–K7 open; V065-TIME decisions awaiting the owner (tranche I: architecture §13.1); R1 decided. Test baseline 436. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
 
@@ -21,7 +21,8 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V065-TIME — design proposal complete, documentation only, awaiting review. V06-COMPARE is Complete (merged, c269dff).
-- Branch: dev/v0.65-time-proposal. No code changed; 436 tests unchanged and passing on main.
-- Exact next action: wait for `CHATGPT REVIEW | <head SHA>` on the V065 proposal PR and for owner decisions TD1–TD33. FIX_REQUIRED → correct only documentation defects. Do not implement any V065 block, start V0.7, or touch the scheduled task before explicit owner approval. Claude never merges.
-- Previous milestone details (V06-COMPARE) are in PR #10 and DEVELOPMENT_QUEUE.md.
+- Task ID and status: V065-TIME — design proposal revision 1 (review cycle 1 of 3), documentation only, awaiting ChatGPT re-review and owner approval of tranche I. V06-COMPARE is Complete (merged, c269dff).
+- Branch: dev/v0.65-time-proposal; PR #11. No code changed; 436 tests unchanged and passing.
+- Cycle 1 addressed comment 7679343102 (six findings): stub NOL without double proration; financing-dependent taxes and cache limits; exact-date accrual semantics and phase DAG; intra-year stochastic specification (TD11 flagged); missing history and dated recovery; legacy-equivalence staging and one canonical branch per tranche. Mapping in architecture §15.
+- Decisions: tranche I needs architecture §13.1 only; §13.2/§13.3 deferred.
+- Exact next action: wait for `CHATGPT REVIEW | <head SHA>`. FIX_REQUIRED → documentation corrections only (cycles used: 1 of 3). Do not implement any V065 block, start V0.7, or touch the scheduled task before explicit owner approval of tranche I. Claude never merges.

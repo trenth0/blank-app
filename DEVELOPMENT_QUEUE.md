@@ -159,8 +159,8 @@ Exclusions:
 |---|---|---|---|---|
 | V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **Complete** (PR #9, eea0b47) | V042 merged |
 | V06-COMPARE | V0.6 | Paired contract comparisons and incremental credit-risk attribution (docs/V06_COMPARISON_PROPOSAL.md) | **Complete** (PR #10, c269dff) | V05-RISK merged |
-| V065-TIME | V0.6.5 | Subannual financial engine and contractual time architecture (docs/V065_TIME_ARCHITECTURE_PROPOSAL.md, docs/V065_FINANCIAL_REFERENCE_CASES.md, docs/V065_IMPLEMENTATION_PROPOSAL.md) | **Draft — design proposal only; implementation NOT approved** (awaiting ChatGPT architectural review and owner decisions TD1–TD33) | V06 merged; owner approval per tranche |
-| V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **V065-TIME tranches I–II merged** (or an explicit owner decision to accept annual-only covenants) |
+| V065-TIME | V0.6.5 | Subannual financial engine and contractual time architecture (docs/V065_TIME_ARCHITECTURE_PROPOSAL.md, docs/V065_FINANCIAL_REFERENCE_CASES.md, docs/V065_IMPLEMENTATION_PROPOSAL.md) | **Draft — proposal revision 1; implementation NOT approved** (awaiting ChatGPT re-review and owner approval of tranche I) | V06 merged; owner approval per tranche |
+| V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **V065-TIME tranche III accepted** (or a separate explicit owner dependency decision, or acceptance of annual-only covenants) |
 | V08-INTERVENE | V0.8 | Conditional lender interventions and negotiated amendments | Draft | V07 |
 | V09-RETURNS | V0.9 | Lender IRR and comparative risk-adjusted economics | Draft | V08; F6 dated recovery cash flows |
 | V010-API | V0.10 | Stable backend API and agent integration interface | Draft | V09 (could start earlier, see below) |
@@ -169,7 +169,7 @@ Exclusions:
 | V12-NEGOTIATE | V1.2 | Advanced negotiation assistance and constrained optimization | Draft | V11 |
 
 **Proposed sequencing adjustments** (agent proposals, not approved):
-1. **Time resolution before V0.7.** Quarterly covenant tests and short cure periods can't be represented faithfully by the annual engine. A sub-period design proposal now exists (V065-TIME, documentation only, three approval tranches; implementation unapproved). The owner must either approve it (after ChatGPT review) or explicitly accept annual-only covenants in V0.7.
+1. **Time resolution before V0.7.** Quarterly covenant tests and short cure periods can't be represented faithfully by the annual engine. A sub-period design proposal exists (V065-TIME revision 1, documentation only, three approval tranches; implementation unapproved). The owner must either approve it (after ChatGPT review) or explicitly accept annual-only covenants in V0.7.
 2. **F2 before or within V0.5.** Revolver availability in distress drives payment-default timing, so it should be decided before relying on V0.5 default frequencies.
 3. **Draft API earlier.** A read-only API surface (V0.10 draft) could start after V0.6, so System B integration design isn't blocked until V0.9. The V0.10 stability guarantee would stay last.
 4. **Contract-PIK policies.** A small milestone after V0.5 could implement the contract-governed PIK policies specified in docs/PIK_POLICIES_SPEC.md (owner decision R1 future direction).
@@ -178,6 +178,9 @@ Future task specs are proposals until separately reviewed and approved by the ow
 
 ## V065-TIME — Subannual financial engine and contractual time architecture (V0.6.5) — PROPOSAL
 
-Status: Draft. Design and proposal only; **implementation is not approved.** Branch dev/v0.65-time-proposal, documentation-only PR.
-Deliverables: docs/V065_TIME_ARCHITECTURE_PROPOSAL.md (architecture, 33 owner decisions TD1–TD33), docs/V065_FINANCIAL_REFERENCE_CASES.md (T1–T14), docs/V065_IMPLEMENTATION_PROPOSAL.md (blocks T0–T7 in three tranches).
-Recommendation: monthly ledger plus exact-date event scheduler with three separate clocks (economic, debt accounting, contractual event), legacy annual engine retained as a separate mode. Gate: ChatGPT independent architectural review, then explicit owner approval; nothing in V0.7+ may start from this proposal.
+Status: Draft. Design proposal **revision 1** (review cycle 1 of 3) on dev/v0.65-time-proposal, PR #11, documentation only; **implementation is not approved.**
+Review: ChatGPT architectural review (PR #11 comment 7679343102, OWNER_DECISION_REQUIRED) — six design findings addressed in revision 1 (architecture §15).
+Deliverables: docs/V065_TIME_ARCHITECTURE_PROPOSAL.md, docs/V065_FINANCIAL_REFERENCE_CASES.md (T1–T14), docs/V065_IMPLEMENTATION_PROPOSAL.md.
+Structure: three tranches, one canonical branch each — I foundations (T0–T2), II stochastic and debt engine (T3, T4a, T4b), III outcomes/risk/comparison/performance (T5–T7).
+Decisions: only those in architecture §13.1 (TD1–TD7, TD13, TD16, TD17, TD23, TD24, TD33, TD34, TD36, TD38) are needed for tranche I; §13.2 (tranche II, incl. flagged TD11) and §13.3 (tranche III) stay open.
+Gate: ChatGPT re-review, then explicit owner approval of tranche I only. V0.7 waits for tranche III acceptance or a separate owner decision.
