@@ -427,7 +427,7 @@ These were reviewed for this update. No complex new assumption was introduced fo
 | F3 | **Termed-out revolvers** | A drawn revolver that isn't renewed can't be refinanced into a term loan, so a maturity default can occur even with spare term-loan capacity. This affects the shipped downside scenario | Only renewal or cash can resolve a revolver maturity |
 | F4 | **Renewal is a deal input, not scenario-specific** | `replacement.renew` sits in Layer B and applies in every scenario; only `market.refinancing.available` varies by scenario. A bank that renews in the base case but not the downside can't be expressed except by closing the whole market | One renewal assumption per facility |
 | F5 | **Replacement terms and rank in a partial closing** | New money funding into a borrower that is defaulting on its remaining maturities would normally demand priority, or not fund at all. The model gives it the rank of the facility it replaces | Same rank; same floor; market spread; no fees or OID |
-| F6 | **Recovery timing and discounting** | Recoveries are treated as received in the default year at face value. This matters for expected loss and is essential for lender IRR (V0.9) | No workout period; no discounting |
+| F6 | **Recovery timing and discounting** | Recoveries are treated as received in the default year at face value. This matters for expected loss and is essential for lender IRR (V0.9) | **Decided 2026-12-13.** Nominal loss stays primary (no delay, no discounting); optional discounted economic loss implemented in V0.5.5 (§14.1). Dated recovery cash flows and floating discount rates deferred |
 | F7 | **Coverage test (Q4)** | Applies the refinancing rate to all debt, including debt that isn't maturing at its own rate | Simplification; small effect unless rates differ widely |
 
 ### Lower-priority choices (documented, no change)
@@ -652,3 +652,22 @@ The contract schema (`credit_engine/contracts/`, reference: docs/CONTRACT_SCHEMA
 - **Fail-closed coverage.** The adapter refuses any term it does not execute, rather than ignoring it (V042-R01). Facility order is an explicit term, `/terms/facility_order`, and is audited in every change (V042-R02).
 - **Traceability.** Each contract evaluation returns a trace linking contract id and version, the terms, version and provenance fingerprints, the engine model version, and either the economic-input fingerprint or the path methodology version and path-set fingerprints.
 - Execution design for covenants, rights and interventions: docs/CONTRACT_EXECUTION_ARCHITECTURE.md (proposal).
+
+## 14. Credit risk aggregation (V05-RISK)
+
+The full definitions of the nominal risk metrics (V0.5.1) are completed in V0.5.6. Code: `credit_engine/risk/` (outcomes, outcome_set, aggregate, uncertainty, report, compare, discount). All results are model-implied, uncalibrated and horizon-limited.
+
+### 14.1 Optional discounted economic loss (decision F6, V0.5.5; `credit_engine/risk/discount.py`)
+
+Nominal expected loss remains the **primary** measure. `summarize_risk(outcomes, {"economic_loss": {"recovery_delay_years": δ, "discount_rate": r}})` adds an economic view. δ ≥ 0 and the fixed annual rate 0 ≤ r ≤ 1 are analyst assumptions, not calibrated or market data. For each path with a borrower default in year τ, with EAD and nominal recovery R unchanged from the recovery waterfall:
+
+```
+PV recovery at default          R_PV = R / (1 + r)^δ
+economic loss at default        L_D  = EAD − R_PV            (≥ nominal loss EAD − R)
+PV at the analysis date (t = 0) L_0  = L_D / (1 + r)^τ
+economic LGD (exposure-weighted) = Σ_D L_D / Σ_D EAD
+expected economic loss at default = Σ L_D / N = PD × conditional EAD × economic LGD   (checked)
+expected PV economic loss         = Σ L_0 / N
+```
+
+The same formulas apply to the lender's share. **No double counting:** EAD contains only unpaid interest accrued before the default year-end, and no post-default interest is added, so discounting is the only allowance for the workout period. One recovery date per default and one fixed rate: dated recovery cash flows and floating contractual discount rates are deferred (needed for lender IRR, V0.9). Hand example: EAD 100, R 60, δ 2, r 10% → R_PV 49.587, L_D 50.413 (economic LGD 50.41% vs nominal 40%); default at τ = 3 → L_0 = 37.88.

@@ -53,7 +53,7 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 | V0.4 | Analyst-anchored stochastic forecasts (V04-PATHS) | Complete (PR #6) |
 | V0.4.1 | Backend integrity, validation and reliability (V041-INTEGRITY) | Complete (PR #7) |
 | V0.4.2 | Contract schema and rule architecture (V042-CONTRACTS) | Complete (PR #8) |
-| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **In Progress** (V0.5.0–V0.5.4 done; dev/v0.5-risk) |
+| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **In Progress** (V0.5.0–V0.5.5 done; dev/v0.5-risk) |
 | V0.6 | Deal versioning and paired financing comparisons | Draft |
 | V0.7 | Executable covenant rules and conditional contractual rights | Draft |
 | V0.8 | Conditional lender interventions and negotiated amendments | Draft |
@@ -158,5 +158,9 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Dependency resolution (schema -2 `resolve_dependency`), bound to the economic-input fingerprint; complete evaluations need every dependency resolved for the inputs used.
 - Derived verified path sets with lineage (same arrays, non-generating economic changes only) and comparison classification (pure contract vs economic changes; no pairing across different arrays).
 - Tests: 287 -> 299. Contract mutations 29/29.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.5)
+- F6: optional discounted economic loss (analyst recovery delay, fixed discount rate); nominal EL remains primary. METHODOLOGY §14.1.
+- Tests: 299 -> 306.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.
