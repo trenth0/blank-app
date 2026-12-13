@@ -2,11 +2,12 @@
 
 Updated: 2026-12-13 (UTC)
 Repository: trenth0/blank-app
-Last merged milestone: V04-PATHS (PR #6, merge 9e6b824). Earlier: V0.3 (PR #4), coordination (PR #5).
-Current task: V041-INTEGRITY (V0.4.1), In Progress on dev/v0.4.1-path-integrity. Approved by the owner on 2026-12-13 (see DEVELOPMENT_QUEUE.md).
-Known issues: F1–F7 in DECISIONS.md remain open and must not be resolved in this task. P1/P2 decided. Synthetic data only.
+Last merged milestone: V041-INTEGRITY (PR #7, merge 885b4fa). Earlier: V04-PATHS (PR #6), V0.3 (PR #4), coordination (PR #5).
+Current task: V042-CONTRACTS (V0.4.2), In Progress on dev/v0.4.2-contract-schema. Approved by the owner on 2026-12-13 (see DEVELOPMENT_QUEUE.md).
+Product vision expanded on 2026-12-13: a two-system design (System A quantitative backend = this repo; System B AI analyst workspace = separate, not started). See PRODUCT_VISION.md.
+Known issues: F1–F7 open; R1 decided (revolver PIK is a temporary supported-feature limitation). Synthetic data only.
 
-Note for scheduled runs: the scheduled task's own prompt was written for V04-PATHS, which is now Complete. The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md (V041-INTEGRITY). Follow the queue and this handoff.
+Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
 
 ## Resume protocol
 
@@ -20,12 +21,10 @@ Note for scheduled runs: the scheduled task's own prompt was written for V04-PAT
 
 ## Latest checkpoint
 
-- Task ID and status: V041-INTEGRITY — Ready for owner merge. ChatGPT re-review of 6a3a348 (comment 7665728068): OWNER_DECISION_REQUIRED for R1 only; R01/R02 resolved. Owner decided R1 on 2026-12-13.
-- Branch: dev/v0.4.1-path-integrity.
-- Prior checkpoint commit: 11961a4 (lock to record decision); before that 6a3a348 (cycle 1 complete).
-- Lock execution ID / timestamp: manual-chat-20261213T042747Z-31cda1e7 — RELEASED in this commit. CI run 49066759556 on e78ab6c: all four jobs success, 149 tests each.
-- Completed: DECISIONS.md R1 recorded as decided — option (a) approved only as a TEMPORARY supported-feature limitation; revolver PIK to be governed eventually by submitted contractual provisions (needs its own approved specification/task, not V0.4.1 or V0.4.2). Validation message, regression test, METHODOLOGY input table, VALIDATION_V041 §7.2 and DEVELOPMENT_QUEUE updated to match. No behaviour change: revolver PIK is still rejected; term-loan PIK unchanged.
-- Tests run and actual results (LOCAL): 149/149 (Python 3.13.18, NumPy 2.5.3); targeted modules test_paths_review_v041, test_validation, test_paths_integrity pass.
-- Outstanding decisions: F1–F7; V05 proposal §9 items, plus ChatGPT's V05 proposal recommendations in comment 7665728068 (for owner consideration; proposal not yet revised).
-- Exact next action: none. Owner reviews/merges PR #7. Do NOT start V0.4.2 or V05-RISK without owner approval.
-- PR URL: https://github.com/trenth0/blank-app/pull/7
+- Task ID and status: V042-CONTRACTS — In Progress (checkpoint 1: vision, queue, roadmap, audit).
+- Branch: dev/v0.4.2-contract-schema (created from main 885b4fa).
+- Prior checkpoint commit: ecd9a4b (lock acquisition).
+- Lock execution ID / timestamp: see .agent/LOCK.
+- Completed: baseline 149/149 on main 885b4fa (local, Python 3.13.18). PRODUCT_VISION.md: two-system design, boundary rules, contract-driven execution categories. DEVELOPMENT_QUEUE.md: V041 Complete; V042-CONTRACTS scope; roadmap V0.5–V1.2 as Draft, with proposed sequencing adjustments (not approved). TASKS.md roadmap. DECISIONS.md R1 wording (term-loan PIK preserved). docs/ARCHITECTURE_AUDIT_V042.md.
+- Exact next action: implement credit_engine/contracts/ — schema validation (registries for interest policies, covenant metrics/conditions/actions, timing), immutable ContractVersion with fingerprints and parent links, provenance/issues/overrides, change requests with diffs and dependencies, adapter contract<->financing, evaluation trace; then tests and docs (CONTRACT_SCHEMA.md, PIK_POLICIES_SPEC.md, CONTRACT_EXECUTION_ARCHITECTURE.md).
+- PR URL: none yet.
