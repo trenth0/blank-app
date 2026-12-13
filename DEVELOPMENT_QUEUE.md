@@ -73,7 +73,7 @@ Exclusions:
 
 ## V05-RISK — Contract-sensitive stochastic credit risk engine (V0.5)
 
-Status: Ready for Review — all sub-steps V0.5.0–V0.5.6 complete on dev/v0.5-risk; PR open for ChatGPT review and owner merge (see HANDOFF.md).
+Status: Complete — merged by the owner via PR #9 (merge commit eea0b47, 2026-12-13T16:30Z). ChatGPT final review READY_FOR_OWNER_REVIEW (PR #9 comment 7675979884) after correction cycles 1–2 (V05-R01, R02, R03, R03b).
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~05:42 UTC ("Begin V05-RISK"), after the PR #8 merge. All seven sub-steps V0.5.0–V0.5.6 are authorized within the scope below.
 Dependency: V042-CONTRACTS merged (PR #8). Canonical branch: dev/v0.5-risk. Lock and checkpoint protocol: HANDOFF.md.
 
@@ -117,12 +117,48 @@ Sub-steps (each an independently tested checkpoint):
 
 Exclusions: V0.6+ (only a validation demonstration of the paired comparison), AI agent, dashboard, paid services, confidential data, automatic merge, new financial methodology beyond the above. If a genuinely new methodology question arises, stop the affected part, document it, and continue independent approved work.
 
+## V06-COMPARE — Paired contract comparisons and incremental credit-risk attribution (V0.6)
+
+Status: In Progress on dev/v0.6-compare.
+Approval: owner instruction in a manual Claude session, 2026-12-13 ~16:33 UTC ("Begin V06-COMPARE"), after the PR #9 merge. All seven sub-steps V0.6.0–V0.6.6 are authorized within the scope below. Design: docs/V06_COMPARISON_PROPOSAL.md. Decisions V6-D1–D11 are approved as recorded in DECISIONS.md.
+Dependency: V05-RISK merged (PR #9). Canonical branch: dev/v0.6-compare. Lock and checkpoint protocol: HANDOFF.md. Three-correction-cycle limit applies.
+
+Sub-steps (each an independently tested checkpoint):
+- **V0.6.0 Admissibility and basis.** Extend the V0.5 classification to a baseline plus several alternatives. Validate contract versions and terms, full economic-input, path-generation and array fingerprints, ordered path ids, methodology compatibility, evaluation scope, derived lineage, and risk settings where relevant. Refuse with reasons. A partial-contract illustration on either side keeps that limitation prominently.
+- **V0.6.1 Paired estimators and migration.**
+  - Δ borrower PD, Δ lender exposure-at-default frequency, Δ lender loss-positive frequency, Δ conditional EAD, Δ LGD_EW, Δ claim and principal loss, ΔEL, and optional F6 loss under matching settings.
+  - Borrower and lender migration tables (common survivors, new, avoided and common defaults; timing and type changes).
+  - ΔEL reconciled to the V0.5 EL difference.
+- **V0.6.2 Decompositions.** Primary path-level decomposition (new-default, avoided-default, common-default severity split into exposure and LGD by the symmetric identity). Secondary portfolio Shapley split across PD, conditional EAD and LGD_EW. Kept distinct; null with reason when undefined; zero-EAD conventions never reported as an observed LGD; exact reconciliation.
+- **V0.6.3 Paired uncertainty.**
+  - Paired SE and normal interval when ≥ 20 paths change materially; paired Newcombe interval for ΔPD; shared-index paired bootstrap on spawn key 2.
+  - Rare-event and zero-event warnings; marginal-interval disclosure and optional Bonferroni; deterministic and identical handling.
+  - Incremental loss distributions and the descriptive worst-1% tail.
+- **V0.6.4 Contractual attribution.**
+  - One-at-a-time effects, total, interaction residual, pairwise interactions; exact Shapley for ≤ 6 feasible changes or documented groups.
+  - Every subset goes through the contract versioning and execution gate on the same verified paths, with a fingerprint cache and a check that the full set reproduces the alternative.
+  - Refuse ambiguous, conflicting or infeasible subsets.
+  - Per-path attribution uncertainty; progress reporting.
+- **V0.6.5 `V06-COMPARISON-1` output, CLI and synthetic demo.** Demo shows:
+  1. identical PD with different EL;
+  2. lower lender loss without lower borrower PD;
+  3. interacting provisions;
+  4. exact Shapley;
+  5. a combined contract + economic comparison;
+  6. a refused infeasible comparison.
+- **V0.6.6 Integrated validation.** Reference cases R1–R8, an independent reference implementation, ≥ 200 randomized cases, seeded coverage experiments (regular, rare-event and degenerate; report actual coverage and Monte Carlo uncertainty; no tuning), mutation tests, and preservation of the 343 existing tests.
+
+Exclusions:
+- not implemented: V0.7 covenants, sub-annual timing and cure periods, unapproved PIK, V0.8 interventions, IRR or dated recoveries, calibration, optimization or negotiation advice, AI ingestion, dashboard;
+- F3, F4, F5, F7 and K1–K7 stay open;
+- no paid services, confidential data or extra permissions; no automatic merge.
+
 ## Roadmap (proposals; each needs separate owner approval)
 
 | ID | Version | Objective | Status | Dependency / gate |
 |---|---|---|---|---|
-| V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss (proposals: docs/V05_IMPLEMENTATION_PROPOSAL.md, building on docs/V05_RISK_PROPOSAL.md) | **Ready for Review** (approved 2026-12-13; see section above) | V042 merged |
-| V06-COMPARE | V0.6 | Deal versioning and paired financing comparisons on identical paths (proposal: docs/V06_COMPARISON_PROPOSAL.md; decisions V6-D1–D11 pending) | Draft — not authorized | V05-RISK merged; owner approval of the proposal |
+| V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **Complete** (PR #9, eea0b47) | V042 merged |
+| V06-COMPARE | V0.6 | Paired contract comparisons and incremental credit-risk attribution (docs/V06_COMPARISON_PROPOSAL.md) | **In Progress** (approved 2026-12-13; see section above) | V05-RISK merged |
 | V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **time-resolution decision** (see below) |
 | V08-INTERVENE | V0.8 | Conditional lender interventions and negotiated amendments | Draft | V07 |
 | V09-RETURNS | V0.9 | Lender IRR and comparative risk-adjusted economics | Draft | V08; F6 dated recovery cash flows |
