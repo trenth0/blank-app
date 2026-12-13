@@ -22,6 +22,6 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 ## Latest checkpoint
 
 - Task ID and status: V065-TIME tranche I (T0–T2), In Progress on dev/v0.65-tranche-1. Approved 2026-12-13 ~23:02 UTC; decisions in DECISIONS.md.
-- Done: T0 (credit_engine/timing/calendar.py; tests/test_timing_calendar.py, 26 tests). Full suite 462 (436 existing unchanged + 26).
+- Done: T0 (credit_engine/timing/calendar.py; tests/test_timing_calendar.py, 26 tests). Full suite 462 (436 existing unchanged + 26); credit_engine.timing added to pyproject packages.
 - Exact next action: T1 — V065-CONTRACT-3 timing document (separate document bound to the base contract version fingerprint; legacy schema/adapter untouched), optional time_grid block, fail-closed adequacy gate, adversarial tests. Then T2 and integrated validation.
 - Do not implement T3–T7, V0.7, K1–K7, migration, instalments, business-day calendars. Claude never merges.
