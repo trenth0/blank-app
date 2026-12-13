@@ -68,7 +68,7 @@ class TestHandCalculated(unittest.TestCase):
         self.assertIn('deferred', lender['hazard']['reason'])
 
     def test_zero_ead_defaults_are_in_conditional_ead_not_in_mean_lgd(self):
-        outs = t1() + [outcome('P6', 1, 0.0, 0.0)]
+        outs = t1() + [outcome('P6', 1, 0.0, 0.0, share=0.1)]
         b = aggregate(outcome_set(outs))['borrower']
         self.assertEqual((b['default_count'], b['zero_exposure_defaults']), (4, 1))
         self.assertAlmostEqual(b['conditional_ead']['value'], 75.0)     # 300 / 4
@@ -98,7 +98,11 @@ class TestHandCalculated(unittest.TestCase):
         self.assertIsNone(b['identity']['product']['value'])
 
     def test_lender_without_position_has_undefined_percentage(self):
-        g = aggregate(outcome_set(t1(), lender_opening=0.0))
+        # The lender holds nothing at closing and invests only through a replacement.
+        repl = [outcome('P1', 2, 100.0, 40.0, share=0.1, cohort='replacement'),
+                outcome('P2', share=0.1, cohort='replacement')]
+        g = aggregate(outcome_set(repl))
+        self.assertGreater(g['lender']['expected_loss'], 0)
         self.assertEqual(g['lender']['expected_loss_pct_of_opening_exposure']['reason'],
                          'zero_opening_lender_exposure')
         no_pos = aggregate(outcome_set([outcome('P1', 1, 50.0, 10.0, share=0.0)], lender_opening=0.0))
@@ -106,16 +110,27 @@ class TestHandCalculated(unittest.TestCase):
         self.assertEqual(no_pos['lender']['status_counts'], {'no_position': 1})
 
     def test_exit_and_replacement_cohorts(self):
-        outs = [outcome('P1', 2, 100.0, 50.0, share=0.25, cohort='replacement'),   # new investment
-                outcome('P2', 3, 100.0, 20.0, share=0.0, lender_exit=1),   # repaid in year 1, default in 3
-                outcome('P3', share=0.4, lender_exit=2)]                    # repaid, no default
-        g = aggregate(outcome_set(outs, lender_opening=40.0))
+        """Real engine outcomes under ONE contract: the lender holds 40% of a term loan
+        that is refinanced in year 1 and takes 25% of the replacement (a new investment)."""
+        from credit_engine import forecast
+        from credit_engine.risk.outcomes import extract_outcome
+        from tests.helpers import term_loan, v3
+
+        def path(margins):
+            a = v3(years=3, facilities=[term_loan('tl', 100.0, 0.05, maturity_year=1, lender_share=0.4,
+                                                  replacement=dict(lender_share=0.25))],
+                   operating=dict(ebitda_margin=margins), refinancing=dict(max_leverage=10.0))
+            return extract_outcome('P', forecast(a, 'test'), 3)
+        outs = [path([0.3, -0.5, -0.5]),     # exit in year 1, replacement defaults in year 2
+                path([0.3, 0.3, 0.3])]       # exit in year 1, replacement outstanding, no default
+        g = aggregate(outcome_set(outs))
         c = g['lender']['cohorts']
-        self.assertAlmostEqual(c['replacement']['lender_expected_loss'], 0.25 * 50.0 / 3)
-        self.assertEqual(c['replacement']['paths_with_lender_investment'], 1)
-        self.assertEqual(g['lender']['replacement_entry_count'], 1)
-        self.assertEqual(g['lender']['exited_original_before_default_count'], 2)   # P2 (1 < 3), P3 (no default)
-        self.assertEqual(g['lender']['exposed_at_default_count'], 1)               # only the replacement
+        self.assertAlmostEqual(c['replacement']['lender_expected_loss'], 27.5 / 2)   # T3: 25 + 10 x 0.25
+        self.assertEqual(c['original']['lender_expected_loss'], 0.0)
+        self.assertEqual(c['replacement']['paths_with_lender_investment'], 2)
+        self.assertEqual(g['lender']['replacement_entry_count'], 2)
+        self.assertEqual(g['lender']['exited_original_before_default_count'], 2)
+        self.assertEqual(g['lender']['exposed_at_default_count'], 1)               # only via the replacement
 
 
 class TestAgainstReference(unittest.TestCase):
@@ -124,15 +139,16 @@ class TestAgainstReference(unittest.TestCase):
         for case in range(200):
             horizon = rng.randint(1, 6)
             outs = []
+            share = rng.choice([0.0, rng.random()])   # one contract per set: one lender share
             for i in range(rng.randint(1, 40)):
                 if rng.random() < 0.4:
                     ead = rng.choice([0.0, rng.uniform(0, 300)])
                     loss = rng.uniform(0, ead)
                     outs.append(outcome(f'P{i}', rng.randint(1, horizon), ead, loss,
-                                        share=rng.choice([0.0, rng.random()]), horizon=horizon,
+                                        share=share, horizon=horizon,
                                         principal=ead * rng.uniform(0.8, 1.0)))
                 else:
-                    outs.append(outcome(f'P{i}', share=rng.random(), horizon=horizon))
+                    outs.append(outcome(f'P{i}', share=share, horizon=horizon))
             with self.subTest(case=case):
                 os_ = outcome_set(outs, horizon=horizon)
                 assert_matches_reference(self, os_)

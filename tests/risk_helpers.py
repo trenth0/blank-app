@@ -15,33 +15,49 @@ from credit_engine.risk.outcomes import FacilityOutcome, PathOutcome
 
 def outcome(pid, default_year=None, ead=0.0, loss=0.0, share=0.0, horizon=3, ploss=None,
             principal=None, default_type='payment_default', lender_exit=None, cohort='original'):
+    """One synthetic path. With `lender_exit` the lender's facility is repaid in that year
+    and any later borrower default falls on a second facility in which the lender has
+    no share (the only financially consistent reading of an exit before default)."""
     principal = ead if principal is None else principal
     ploss = min(loss, principal) if ploss is None else ploss
     d = default_year is not None
-    fac = FacilityOutcome(
-        facility_id='tl' if cohort == 'original' else 'tl_r1', facility_type='term_loan',
-        cohort=cohort, replaces='' if cohort == 'original' else 'tl',
-        created_year=0 if cohort == 'original' else 1, closed_year=lender_exit,
-        recovery_priority=1, lender_share=share, lender_funded=share * 100.0,
-        ead=ead, principal_at_default=principal, recovery_value=ead - loss, claim_loss=loss,
-        principal_loss=ploss, lender_ead=share * ead, lender_principal_at_default=share * principal,
-        lender_recovery_value=share * (ead - loss), lender_claim_loss=share * loss,
-        lender_principal_loss=share * ploss)
-    status = ('no_position' if share == 0 else 'defaulted' if d and ead > 0 else
-              'repaid' if lender_exit else 'outstanding')
+    exited = lender_exit is not None and (not d or lender_exit < default_year)
+    held = 0.0 if exited else 1.0           # fraction of the default amounts on the lender's facility
+    def fac(fid, cohort_, share_, k, closed):
+        return FacilityOutcome(
+            facility_id=fid, facility_type='term_loan', cohort=cohort_,
+            replaces='' if cohort_ == 'original' else 'tl',
+            created_year=0 if cohort_ == 'original' else 1, closed_year=closed,
+            recovery_priority=1, lender_share=share_,
+            lender_funded=share_ * 100.0, ead=k * ead, principal_at_default=k * principal,
+            recovery_value=k * (ead - loss), claim_loss=k * loss, principal_loss=k * ploss,
+            lender_ead=share_ * k * ead, lender_principal_at_default=share_ * k * principal,
+            lender_recovery_value=share_ * k * (ead - loss), lender_claim_loss=share_ * k * loss,
+            lender_principal_loss=share_ * k * ploss)
+    lender_fid = 'tl' if cohort == 'original' else 'tl_r1'
+    facilities = [fac(lender_fid, cohort, share, held, lender_exit if exited else None)]
+    if exited:
+        facilities.append(fac('other', 'original', 0.0, 1.0, None))
+    facilities = tuple(sorted(facilities, key=lambda f: (f.created_year, f.facility_id)))
+    lead = share * held * ead
+    status = ('no_position' if share == 0 else 'defaulted' if d and lead > 0 else
+              'repaid' if exited else 'outstanding')
+    orig_held = [f for f in facilities if f.cohort == 'original' and f.lender_share > 0]
+    exit_year = (max(f.closed_year for f in orig_held)
+                 if orig_held and all(f.closed_year is not None for f in orig_held) else None)
     return PathOutcome(
         path_id=pid, horizon_years=horizon, last_year=default_year or horizon,
         default_year=default_year, default_type=default_type if d else None,
         borrower_ead=ead, borrower_principal_at_default=principal, recovery_value=ead - loss,
         distributable_value=ead - loss, claim_loss=loss, principal_loss=ploss,
         lender_opening_exposure=share * 100.0 if cohort == 'original' else 0.0,
-        lender_ead=share * ead, lender_principal_at_default=share * principal,
-        lender_recovery_value=share * (ead - loss), lender_claim_loss=share * loss,
-        lender_principal_loss=share * ploss, lender_status=status,
-        lender_original_exit_year=lender_exit if cohort == 'original' else None,
+        lender_ead=lead, lender_principal_at_default=share * held * principal,
+        lender_recovery_value=share * held * (ead - loss), lender_claim_loss=share * held * loss,
+        lender_principal_loss=share * held * ploss, lender_status=status,
+        lender_original_exit_year=exit_year,
         lender_replacement_funded=share * 100.0 if cohort == 'replacement' else 0.0,
-        lender_replacement_entry_year=1 if cohort == 'replacement' else None,
-        facilities=(fac,))
+        lender_replacement_entry_year=1 if cohort == 'replacement' and share > 0 else None,
+        facilities=facilities)
 
 
 def outcome_set(outcomes, horizon=3, opening=100.0, lender_opening=None, deterministic=False,

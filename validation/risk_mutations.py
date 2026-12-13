@@ -17,7 +17,7 @@ import sys
 import tempfile
 
 root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent.parent)
-TESTS = ['tests.test_risk_aggregate', 'tests.test_risk_outcomes', 'tests.test_tax_loss',
+TESTS = ['tests.test_risk_aggregate', 'tests.test_risk_outcomes', 'tests.test_adversarial_v05', 'tests.test_tax_loss',
          'tests.test_availability', 'tests.test_economic_loss', 'tests.test_path_derivation',
          'tests.test_dependency_resolution', 'tests.test_contracts_availability',
          'tests.test_review_v05']
@@ -77,6 +77,14 @@ M = [
      "    'company.opening_cash': ('company', 'opening_cash'),\n    'company.opening_revenue': ('company', 'opening_revenue'),"),
     ('contracts/schema.py', "            and r['economic_inputs_fingerprint'] == economic_inputs_fingerprint)", "            )"),
     ('risk/compare.py', "    if pa['path_set_fingerprint'] != pb['path_set_fingerprint']:", "    if False:"),
+    # ---- Block 4 adversarial review: outcome-boundary invariants
+    ('risk/outcome_set.py', "        if o.recovery_value > o.distributable_value + CHECK_TOL * max(1.0, o.distributable_value):",
+     "        if False:"),                                                          # recovery above distributable
+    ('risk/outcome_set.py', "    if o.lender_original_exit_year != exit_year:", "    if False:"),   # exit year unchecked
+    ('risk/outcome_set.py', "            if seen.setdefault(f.facility_id, attrs) != attrs:", "            if False:"),  # static attrs
+    ('risk/outcome_set.py', "    if lender_opening is None or any(not _close(o.lender_opening_exposure, lender_opening)\n                                     for o in outs):",
+     "    if False:"),                                                          # opening exposure unchecked
+    ('risk/outcome_set.py', "        elif f.ead > CHECK_TOL:", "        elif False:"),                 # closed facility with EAD
     # ---- review cycle 1 (V05-R01..R03)
     ('risk/outcome_set.py', "    return all(float(v) == 0.0 for series in vol.values() for v in series)",
      "    return True"),                                      # determinism from realized paths

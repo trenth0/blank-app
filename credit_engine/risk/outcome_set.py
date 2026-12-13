@@ -172,6 +172,31 @@ def outcome_problems(meta, outs):
         p.extend(f'path {o.path_id}: {x}' for x in _path_problems(o, horizon))
         if len(p) > 50:
             return p[:50] + ['(further problems not listed)']
+    p.extend(_set_problems(meta, outs))
+    return p[:50] + (['(further problems not listed)'] if len(p) > 50 else [])
+
+
+# Facility attributes fixed by the contract and the engine: identical on every path
+# where the facility exists (block 4 adversarial review, V05-R03 follow-up).
+STATIC_FACILITY = ('facility_type', 'cohort', 'replaces', 'created_year', 'recovery_priority',
+                   'lender_share')
+
+
+def _set_problems(meta, outs):
+    p = []
+    opening = meta.get('opening_exposure')
+    lender_opening = opening.get('lender') if isinstance(opening, dict) else None
+    if lender_opening is None or any(not _close(o.lender_opening_exposure, lender_opening)
+                                     for o in outs):
+        p.append('lender_opening_exposure must equal metadata opening_exposure.lender on every path')
+    seen = {}
+    for o in outs:
+        for f in o.facilities:
+            attrs = tuple(getattr(f, k) for k in STATIC_FACILITY)
+            if seen.setdefault(f.facility_id, attrs) != attrs:
+                p.append(f'facility {f.facility_id}: contractual attributes {STATIC_FACILITY} '
+                         'differ between paths')
+                seen[f.facility_id] = attrs     # report each facility once per change
     return p
 
 
@@ -213,21 +238,50 @@ def _path_problems(o, horizon):
         p.append('lender EAD exceeds borrower EAD')
     if o.lender_status not in LENDER_STATUSES:
         p.append(f'lender_status must be one of {LENDER_STATUSES}')
+    if o.default_year is not None:
+        # Recovery waterfall: creditors never recover more than the distributable value,
+        # and a claim loss means the whole distributable value went to creditors.
+        if o.recovery_value > o.distributable_value + CHECK_TOL * max(1.0, o.distributable_value):
+            p.append('recovery exceeds distributable value')
+        if o.claim_loss > CHECK_TOL and not _close(o.recovery_value, o.distributable_value):
+            p.append('claim loss with recovery below distributable value')
+    orig = [f for f in o.facilities if f.cohort == 'original' and f.lender_share > 0]
+    exit_year = (max(f.closed_year for f in orig)
+                 if orig and all(f.closed_year is not None for f in orig) else None)
+    if o.lender_original_exit_year != exit_year:
+        p.append('lender_original_exit_year does not match the closing of the original lender positions')
+    repl = [f for f in o.facilities if f.cohort == 'replacement' and f.lender_funded > CHECK_TOL]
+    if not _close(o.lender_replacement_funded, sum(f.lender_funded for f in repl)):
+        p.append('lender_replacement_funded != sum of replacement facility lender funding')
+    if o.lender_replacement_entry_year != min((f.created_year for f in repl), default=None):
+        p.append('lender_replacement_entry_year does not match the replacement facilities')
     ids = [f.facility_id for f in o.facilities]
     if not o.facilities or len(set(ids)) != len(ids):
         p.append('facilities must be non-empty with unique ids')
     for f in o.facilities:
-        p.extend(f'facility {f.facility_id}: {x}' for x in _facility_problems(f))
+        p.extend(f'facility {f.facility_id}: {x}' for x in _facility_problems(f, o.last_year))
     for total, field in TOTALS:
         if not _close(getattr(o, total), sum(getattr(f, field) for f in o.facilities)):
             p.append(f'{total} != sum of facility {field}')
     return p
 
 
-def _facility_problems(f):
+def _facility_problems(f, last_year):
     p = []
     if f.cohort not in COHORTS:
         p.append(f'cohort must be one of {COHORTS}')
+    if type(f.created_year) is not int or not 0 <= f.created_year <= last_year:
+        return p + [f'created_year {f.created_year!r} outside 0..{last_year}']
+    if (f.cohort == 'original') != (f.created_year == 0 and f.replaces == ''):
+        p.append('original facilities exist at closing (created_year 0) and replace nothing; '
+                 'replacement facilities are created later and name the facility they replace')
+    if f.closed_year is not None:
+        if type(f.closed_year) is not int or not f.created_year <= f.closed_year <= last_year:
+            p.append(f'closed_year {f.closed_year!r} outside {f.created_year}..{last_year}')
+        elif f.ead > CHECK_TOL:
+            p.append('a closed (repaid) facility has exposure at default')
+    if type(f.recovery_priority) is not int or f.recovery_priority < 1:
+        p.append('recovery_priority must be a whole number >= 1')
     share = f.lender_share
     if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0 <= share <= 1:
         return p + [f'lender_share must be in [0, 1], got {share!r}']
