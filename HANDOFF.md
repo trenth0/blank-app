@@ -2,8 +2,8 @@
 
 Updated: 2026-12-13 (UTC)
 Repository: trenth0/blank-app
-Last merged milestone: V06-COMPARE (PR #10, merge c269dff3bd11e2f1fb113b40b821995981bf47ba). Earlier: V05-RISK (PR #9, eea0b47), V042-CONTRACTS (PR #8), V041-INTEGRITY (PR #7), V04-PATHS (PR #6), V0.3 (PR #4), coordination (PR #5).
-Current task: V065-TIME (V0.6.5) DESIGN PROPOSAL revision 1, documentation-only branch dev/v0.65-time-proposal (PR #11). Implementation is NOT approved. Awaiting ChatGPT re-review and explicit owner approval of tranche I (T0–T2) only.
+Last merged: V065-TIME proposal (PR #11, docs only, 2c61c9e); last code milestone V06-COMPARE (PR #10, c269dff). Earlier: V05-RISK (PR #9, eea0b47), V042-CONTRACTS (PR #8), V041-INTEGRITY (PR #7), V04-PATHS (PR #6), V0.3 (PR #4), coordination (PR #5).
+Current task: V065-TIME tranche I (T0–T2), In Progress on dev/v0.65-tranche-1. Tranches II–III NOT approved.
 Product vision expanded on 2026-12-13: a two-system design (System A quantitative backend = this repo; System B AI analyst workspace = separate, not started). See PRODUCT_VISION.md.
 Known issues: F1, F2, F6 implemented (V0.5); V6-D1–D11 approved and implemented (V0.6); F3, F4, F5, F7 and K1–K7 open; V065-TIME decisions awaiting the owner (tranche I: architecture §13.1); R1 decided. Test baseline 436. Synthetic data only.
 
@@ -21,8 +21,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V065-TIME — design proposal revision 1 (review cycle 1 of 3), documentation only, awaiting ChatGPT re-review and owner approval of tranche I. V06-COMPARE is Complete (merged, c269dff).
-- Branch: dev/v0.65-time-proposal; PR #11. No code changed; 436 tests unchanged and passing.
-- Cycle 1 addressed comment 7679343102 (six findings): stub NOL without double proration; financing-dependent taxes and cache limits; exact-date accrual semantics and phase DAG; intra-year stochastic specification (TD11 flagged); missing history and dated recovery; legacy-equivalence staging and one canonical branch per tranche. Mapping in architecture §15.
-- Decisions: tranche I needs architecture §13.1 only; §13.2/§13.3 deferred.
-- Exact next action: wait for `CHATGPT REVIEW | <head SHA>`. FIX_REQUIRED → documentation corrections only (cycles used: 1 of 3). Do not implement any V065 block, start V0.7, or touch the scheduled task before explicit owner approval of tranche I. Claude never merges.
+- Task ID and status: V065-TIME tranche I (T0–T2), In Progress on dev/v0.65-tranche-1. Approved 2026-12-13 ~23:02 UTC; decisions in DECISIONS.md.
+- Done: T0 (credit_engine/timing/calendar.py; tests/test_timing_calendar.py, 26 tests). Full suite 462 (436 existing unchanged + 26).
+- Exact next action: T1 — V065-CONTRACT-3 timing document (separate document bound to the base contract version fingerprint; legacy schema/adapter untouched), optional time_grid block, fail-closed adequacy gate, adversarial tests. Then T2 and integrated validation.
+- Do not implement T3–T7, V0.7, K1–K7, migration, instalments, business-day calendars. Claude never merges.
