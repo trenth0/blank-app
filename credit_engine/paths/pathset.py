@@ -28,10 +28,21 @@ Hashes detect accidental corruption and inconsistent combinations (e.g.
 metadata from one simulation with arrays from another). They cannot detect a
 deliberate rewrite of every file and hash.
 
-In memory, a PathSet keeps a private snapshot of its metadata (callers get
-copies) and stores arrays on immutable byte buffers (they cannot be made
-writeable). Full verification runs at load and at batch boundaries
-(evaluate_paths), not on every single-path evaluation.
+Verification boundary (V041-R01): EVERY PathSet - generated, loaded or built
+directly with the public constructor - is fully verified inside __init__
+(the same checks as on load except file hashes). Construction fails on any
+problem, so no unverified object can exist; evaluation additionally requires a
+private verification token that only a successful __init__ sets (objects made
+without __init__ are refused). Single-path evaluation does not re-hash arrays;
+evaluate_paths() also re-verifies at batch start and end as defence in depth.
+
+Immutability (V04-I02, V041-R02): metadata is a private canonical-JSON
+snapshot (callers get copies). Arrays live on immutable bytes objects; the
+internal ndarray headers are never handed out. `arrays` returns NEW ndarray
+headers over the same immutable bytes on every access (their `.base` is the
+bytes object), so a caller changing a returned array's shape or dtype, or
+trying to make it writeable, cannot affect the path set. `path_ids` is a
+read-only tuple and all public attributes are frozen after construction.
 """
 import hashlib
 import json
@@ -69,14 +80,11 @@ class PathSetIntegrityError(PathSetError):
         super().__init__('path set failed integrity checks:\n  - ' + '\n  - '.join(self.problems))
 
 
-def _immutable(arr):
-    """Copy onto an immutable bytes buffer: read-only and cannot be made writeable."""
-    arr = np.ascontiguousarray(arr)
-    return np.frombuffer(arr.tobytes(), dtype=arr.dtype).reshape(arr.shape)
-
-
 def _file_sha256(path):
     return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+
+
+_VERIFIED = object()  # private token set only by a successful PathSet.__init__
 
 
 class PathSet:
@@ -89,8 +97,14 @@ class PathSet:
         missing = [name for name in ARRAY_NAMES if name not in arrays]
         if missing:
             raise PathSetIntegrityError([f'missing array {name!r}' for name in missing])
-        self._arrays = MappingProxyType({name: _immutable(arrays[name]) for name in ARRAY_NAMES})
-        self.path_ids = tuple(str(x) for x in path_ids)
+        buffers = {}
+        for name in ARRAY_NAMES:
+            arr = np.ascontiguousarray(arrays[name])
+            buffers[name] = (arr.tobytes(), arr.shape, arr.dtype)  # bytes: immutable
+        self._buffers = MappingProxyType(buffers)
+        self._arrays = MappingProxyType({name: np.ndarray(shape, dtype, buffer=raw)
+                                         for name, (raw, shape, dtype) in buffers.items()})
+        self._path_ids = tuple(str(x) for x in path_ids)
         problems = self._structure_problems()
         if problems:
             raise PathSetIntegrityError(problems)
@@ -104,6 +118,38 @@ class PathSet:
                                      inputs['company']['minimum_cash'])
         self._market = build_market(self._scenario)
         self._recovery = build_recovery(self._scenario)
+        problems = self.integrity_problems()       # full verification (V041-R01)
+        if problems:
+            raise PathSetIntegrityError(problems)
+        object.__setattr__(self, '_token', _VERIFIED)
+        object.__setattr__(self, '_frozen', True)
+
+    def __setattr__(self, name, value):
+        if getattr(self, '_frozen', False):
+            raise AttributeError(f'PathSet is immutable; cannot set {name!r}')
+        object.__setattr__(self, name, value)
+
+    def __delattr__(self, name):
+        raise AttributeError(f'PathSet is immutable; cannot delete {name!r}')
+
+    def __copy__(self):
+        return self      # immutable: a copy is the same verified object
+
+    def __deepcopy__(self, memo):
+        return self
+
+    def __reduce__(self):
+        raise TypeError('PathSet cannot be pickled; use save() and load(), which verify integrity')
+
+    @property
+    def is_verified(self):
+        return getattr(self, '_token', None) is _VERIFIED
+
+    def require_verified(self):
+        """Raise unless this object passed full verification in __init__."""
+        if not self.is_verified:
+            raise PathSetError('path set has not passed full integrity verification; '
+                               'create it with generate(), load() or the PathSet constructor')
 
     # ---------------------------------------------------------- read access
     @property
@@ -113,8 +159,14 @@ class PathSet:
 
     @property
     def arrays(self):
-        """Read-only mapping of immutable arrays."""
-        return self._arrays
+        """Read-only mapping of NEW read-only array headers over the immutable
+        bytes (fresh on every access; changing them cannot affect the path set)."""
+        return MappingProxyType({name: np.ndarray(shape, dtype, buffer=raw)
+                                 for name, (raw, shape, dtype) in self._buffers.items()})
+
+    @property
+    def path_ids(self):
+        return self._path_ids
 
     @property
     def forecast_years(self):
@@ -370,7 +422,6 @@ def load(directory):
         arr = path_set.arrays.get(name)
         if arr is None or spec != dict(dtype=arr.dtype.str, shape=list(arr.shape)):
             problems.append(f'manifest array spec for {name!r} does not match paths.npz')
-    problems.extend(path_set.integrity_problems())
     if problems:
         raise PathSetIntegrityError(problems)
-    return path_set
+    return path_set  # fully verified by PathSet.__init__

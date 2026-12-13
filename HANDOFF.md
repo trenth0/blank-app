@@ -20,14 +20,15 @@ Note for scheduled runs: the scheduled task's own prompt was written for V04-PAT
 
 ## Latest checkpoint
 
-- Task ID and status: V041-INTEGRITY — Ready for Review (implementation complete; awaiting ChatGPT review and owner review/merge).
-- Branch: dev/v0.4.1-path-integrity (created from main 9e6b824).
-- Prior checkpoint commit: 6764231 (checkpoint 4: stress campaign tooling).
-- Lock execution ID / timestamp: manual-chat-20261213T031438Z-314024ba — RELEASED in this commit (.agent/LOCK deleted). Milestone awaits review; no writer should resume except for a current FIX_REQUIRED under the PR #5 protocol.
-- Completed (whole milestone): V04-I01 manifest + full load verification; V04-I02 immutable path sets, batch-boundary verification; V04-I03 coordination docs; V04-I04 environment/packaging (pyproject, .python-version 3.12, uv.lock, devcontainer, CI clean-install job, CODEOWNERS removed); stress campaign (120 configs x 1,000 paths x 2 structures = 240,000 evaluations, 12,000 reload comparisons, 500 zero-vol exact, 16/16 invalid rejected, 0 failures); check-sensitivity test (planted defects) led to strengthened absolute-priority checks; benchmarks and profiling; docs/VALIDATION_V041.md, docs/BENCHMARKS.md, METHODOLOGY §12.5/12.6/12.8, README.
-- Files changed: credit_engine/paths/{pathset,generator,evaluate,__init__}.py, credit_engine/validation.py (extracted validators, no rule change), tests (new: test_paths_integrity, test_environment, test_stress_subset; updated: test_paths_cli, test_paths_generation file lists, test_randomized priority check), validation/stress_campaign.py, pyproject.toml, .python-version, uv.lock, requirements.txt, .devcontainer/devcontainer.json, .github/workflows/{tests,run-model}.yml, .github/dependabot.yml, .github/CODEOWNERS (deleted), README.md, TASKS.md, DEVELOPMENT_QUEUE.md, DECISIONS.md, HANDOFF.md, docs/*.
-- Tests run and actual results (LOCAL): baseline 117/117 on main; final 140/140 on Python 3.13.18/NumPy 2.5.3, 3.12.13/NumPy 2.5.5, 3.10.20/NumPy 2.2.6; clean venv (3.12) install + CLIs + suite pass. Manual CI dispatch on 05a860f: all jobs success.
-- CI (independent, GitHub Actions run 49061746628 on head 88f7fb4): success. test (3.10): Python 3.10.22, NumPy 2.2.6, 140 tests OK; test (3.12): 3.12.16, NumPy 2.5.5, 140 OK; test (3.13): 3.13.18, NumPy 2.5.5, 140 OK; clean-install: fresh venv, `pip install .`, CLIs outside repo, 140 OK.
-- Outstanding risks / decisions: F1–F7 open (unchanged). Hash limitation documented. Dependabot PR #1 obsolete (targets old template lock). The scheduled task's prompt still names V04-PATHS; only the owner can update it.
-- Exact next action: none until review. Follow the PR #5 protocol for the `CHATGPT REVIEW | <head SHA>` comment (FIX_REQUIRED within scope -> correct; OWNER_DECISION_REQUIRED or READY_FOR_OWNER_REVIEW -> stop).
+- Task ID and status: V041-INTEGRITY — FIX_REQUIRED correction cycle 1 (review comment 7665270610 on 5bb1efb), In Progress.
+- Branch: dev/v0.4.1-path-integrity.
+- Prior checkpoint commit: 5cec48c (lock for correction cycle 1). Reviewed head: 5bb1efb.
+- Lock execution ID / timestamp: see .agent/LOCK.
+- Completed:
+  - V041-R01: PathSet.__init__ now runs the full integrity verification (everything load checks except file hashes) for every route — generate(), load(), direct constructor; construction fails on any problem. A private verification token (set only by a successful __init__) is required by evaluate_path/evaluate_paths before anything is read; objects created without __init__ are refused. copy/deepcopy return the same immutable object; pickling refused (use save/load). Single-path evaluation still does not re-hash; batch start/end re-verify.
+  - V041-R02: path_ids is a read-only property (tuple); all attributes frozen after construction (set/delete raise AttributeError). Arrays stored as immutable bytes; internal ndarray headers never exposed; `arrays` returns NEW headers over the bytes on every access (their .base is the bytes object), so caller shape/dtype changes or setflags cannot affect the set.
+  - Defect found while testing: evaluate_path read path-set attributes before checking the token (unclear AttributeError for unverified objects) — fixed (token checked first).
+  - Tests: new tests/test_paths_review_v041.py (8). Three earlier tests updated to the stronger behaviour (inconsistent sets are now rejected at construction rather than at batch/save time).
+- Tests run and actual results: 148/148 pass locally (Python 3.13.18, NumPy 2.5.3).
+- Exact next action: Phase 2 validation — full suite on 3.10/3.12; repeat 120-config campaign (seed 41) + additional seeds with new coverage dimensions toward >=500,000 evaluations; planted-defect checks including R01/R02 mutations; benchmarks. Then docs/V05_RISK_PROPOSAL.md and docs/VALIDATION_STRATEGY.md (documentation only), PR update, CLAUDE RESPONSE, release lock.
 - PR URL: https://github.com/trenth0/blank-app/pull/7

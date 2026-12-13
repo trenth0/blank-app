@@ -217,14 +217,14 @@ class TestMixedAndMalformedSets(unittest.TestCase):
         ps = generate(assumptions(), settings(path_count=8))
         arrays = {k: np.array(v) for k, v in ps.arrays.items()}
         arrays['ebitda'][2, 3] = np.nan
-        broken = PathSet(ps.metadata, arrays, ps.path_ids)   # structure fine, values not
-        with self.assertRaises(PathSetIntegrityError) as ctx:
-            broken.verify()
+        with self.assertRaises(PathSetIntegrityError) as ctx:   # rejected at construction
+            PathSet(ps.metadata, arrays, ps.path_ids)
         self.assertIn('NaN or infinite', str(ctx.exception))
+        self.assertIn('path-set fingerprint does not match', str(ctx.exception))  # all reported
         arrays = {k: np.array(v) for k, v in ps.arrays.items()}
         arrays['rate_clipped'][0, 0] = 5
         with self.assertRaises(PathSetIntegrityError):
-            PathSet(ps.metadata, arrays, ps.path_ids).verify()
+            PathSet(ps.metadata, arrays, ps.path_ids)
 
     def test_extra_array_rejected(self):
         ps = generate(assumptions(), settings(path_count=4))
@@ -286,24 +286,22 @@ class TestImmutability(unittest.TestCase):
         self.assertEqual(ps.metadata, meta_before)
         self.assertEqual(ps.fingerprint(), fp_before)
 
-    def test_batch_verifies_at_boundaries_single_path_does_not_rehash(self):
+    def test_single_path_evaluation_does_not_rehash(self):
         a = assumptions()
         ps = generate(a, settings(path_count=6))
-        meta = ps.metadata
-        meta['path_set_fingerprint'] = '0' * 64          # inconsistent in-memory set
-        inconsistent = PathSet(meta, dict(ps.arrays), ps.path_ids)
-        with self.assertRaises(PathSetIntegrityError):
-            list(evaluate_paths(inconsistent, a['financing']))
-        with mock.patch.object(PathSet, 'fingerprint', side_effect=AssertionError('rehashed')):
-            evaluate_path(ps, 'P000002', a['financing'])   # no full-array hashing per path
+        with mock.patch.object(PathSet, 'fingerprint', side_effect=AssertionError('rehashed')), \
+                mock.patch.object(PathSet, 'integrity_problems',
+                                  side_effect=AssertionError('re-verified')):
+            for _ in range(3):
+                evaluate_path(ps, 'P000002', a['financing'])   # no per-path verification
 
-    def test_save_refuses_inconsistent_set(self):
+    def test_inconsistent_set_cannot_even_be_constructed(self):
         ps = generate(assumptions(), settings(path_count=4))
         meta = ps.metadata
         meta['input_fingerprint'] = 'f' * 64
-        with tempfile.TemporaryDirectory() as tmp:
-            self.assertRaises(PathSetIntegrityError, PathSet(meta, dict(ps.arrays), ps.path_ids).save,
-                              Path(tmp) / 'x')
+        with self.assertRaises(PathSetIntegrityError) as ctx:
+            PathSet(meta, dict(ps.arrays), ps.path_ids)
+        self.assertIn('input fingerprint', str(ctx.exception))
 
 
 if __name__ == '__main__':
