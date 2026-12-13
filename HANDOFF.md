@@ -23,7 +23,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 - Task ID and status: V05-RISK — PR #9 ready for re-review (review correction cycle 1 complete: agent fixes 9929703 for R01–R03, plus owner Blocks 4–5 by the manual session). Never merge automatically.
 - Branch: dev/v0.5-risk. PR: https://github.com/trenth0/blank-app/pull/9.
-- Lock: released after this checkpoint's CI check (see the lock-release commit). Any next session must acquire a new lock.
+- Lock: RELEASED by the manual session after a green CI run on 9a47301 (run 49132060821: 3.10, 3.12, 3.13 and clean-install succeeded; the 3.12 log shows 332 tests). The branch is free.
 - Completed: Block 4 adversarial validation (docs/V05_ADVERSARIAL_VALIDATION.md; tests/test_adversarial_v05.py; outcome-boundary checks in risk/outcome_set.py; 4 fixtures corrected). Block 5 docs/V06_COMPARISON_PROPOSAL.md (design only; V6-D1–D11 pending). METHODOLOGY §14 outcome-boundary note; queue row for V06 points to the proposal (still Draft, not authorized).
 - Tests run and actual results: 332/332 on Python 3.13, 3.12 and 3.10; validation/risk_mutations.py 39/39; validation/contract_mutations.py 29/29; V0.2 equivalence 3621 values / 0 mismatches; model.py runs.
 - Exact next action: wait for `CHATGPT REVIEW | <new head SHA>` on PR #9. FIX_REQUIRED → cycle 2 of 3 (fix only documented in-scope defects). READY_FOR_OWNER_REVIEW → wait for the owner merge (ChatGPT's temporary merge authority ends 18:30 UTC Dec 13). Do not start V0.6: it needs owner approval of the proposal and decisions V6-D1–D11.
