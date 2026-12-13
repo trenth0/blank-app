@@ -158,24 +158,45 @@ def build_company(a):
     return CompanyStart(c['opening_revenue'], c['opening_cash'], c['minimum_cash'])
 
 
-def build_operating_path(a, scenario):
-    """Analyst-anchored deterministic path from (constant or yearly) inputs."""
+OPTIONAL_OPERATING = {'growth_capex_reduction_pct': 0.0, 'other_operating_cash_costs': 0.0}
+OPERATING_SERIES = ('revenue_growth', 'ebitda_margin', 'maintenance_capex_pct',
+                    'growth_capex_pct', 'growth_capex_reduction_pct',
+                    'working_capital_pct_incremental_revenue', 'other_operating_cash_costs',
+                    'cash_tax_rate', 'tax_da_pct')
+
+
+def _operating_series(a, scenario):
     years = a['forecast_years']
     op = scenario['operating']
-    optional = {'growth_capex_reduction_pct': 0.0, 'other_operating_cash_costs': 0.0}
-    series = {k: _by_year(op.get(k, optional.get(k)), years) for k in (
-        'revenue_growth', 'ebitda_margin', 'maintenance_capex_pct', 'growth_capex_pct',
-        'growth_capex_reduction_pct', 'working_capital_pct_incremental_revenue',
-        'other_operating_cash_costs', 'cash_tax_rate', 'tax_da_pct')}
-    rates = _by_year(scenario['market']['reference_rate'], years)
+    return {k: _by_year(op.get(k, OPTIONAL_OPERATING.get(k)), years) for k in OPERATING_SERIES}
+
+
+def anchor_series(a, scenario):
+    """The analyst's year-by-year anchors: expected revenue levels (from opening
+    revenue and the growth inputs), EBITDA margins and reference rates."""
+    series = _operating_series(a, scenario)
+    revenues, revenue = [], a['company']['opening_revenue']
+    for g in series['revenue_growth']:
+        revenue = revenue * (1 + g)
+        revenues.append(revenue)
+    return dict(revenue=tuple(revenues), ebitda_margin=series['ebitda_margin'],
+                reference_rate=_by_year(scenario['market']['reference_rate'], a['forecast_years']))
+
+
+def build_path_from_levels(a, scenario, revenues, margins, reference_rates):
+    """Operating/market path from revenue LEVELS, margins and reference rates.
+
+    All other operating lines (capex, working capital, tax D&A, other costs,
+    tax rate) are derived exactly as in the deterministic engine. Used both by
+    the deterministic forecast and by stochastic paths (V04-PATHS).
+    """
+    series = _operating_series(a, scenario)
     path = []
-    revenue = a['company']['opening_revenue']
-    for i in range(years):
-        previous = revenue
-        revenue = previous * (1 + series['revenue_growth'][i])
+    previous = a['company']['opening_revenue']
+    for i, (revenue, margin, rate) in enumerate(zip(revenues, margins, reference_rates)):
         planned = revenue * series['growth_capex_pct'][i]
         path.append(PathYear(
-            year=i + 1, revenue=revenue, ebitda=revenue * series['ebitda_margin'][i],
+            year=i + 1, revenue=revenue, ebitda=revenue * margin,
             other_operating_cash_costs=series['other_operating_cash_costs'][i],
             tax_d_and_a=revenue * series['tax_da_pct'][i],
             maintenance_capex=revenue * series['maintenance_capex_pct'][i],
@@ -183,8 +204,16 @@ def build_operating_path(a, scenario):
             growth_capex=planned * (1 - series['growth_capex_reduction_pct'][i]),
             working_capital_investment=(revenue - previous)
             * series['working_capital_pct_incremental_revenue'][i],
-            cash_tax_rate=series['cash_tax_rate'][i], reference_rate=rates[i]))
+            cash_tax_rate=series['cash_tax_rate'][i], reference_rate=rate))
+        previous = revenue
     return tuple(path)
+
+
+def build_operating_path(a, scenario):
+    """Analyst-anchored deterministic path from (constant or yearly) inputs."""
+    anchors = anchor_series(a, scenario)
+    return build_path_from_levels(a, scenario, anchors['revenue'], anchors['ebitda_margin'],
+                                  anchors['reference_rate'])
 
 
 def build_market(scenario):

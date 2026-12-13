@@ -1,14 +1,10 @@
 # Development handoff
 
-Updated: 2026-12-12
+Updated: 2026-12-13 (UTC)
 Repository: trenth0/blank-app
-Last merged financial milestone: V0.3, PR #4.
-Reported baseline: 90 passing tests in TASKS.md (not independently rerun by ChatGPT).
-Current work: coordination setup only; no financial code changed.
-Next authorized task after owner merges coordination PR: V04-PATHS, see DEVELOPMENT_QUEUE.md.
-Canonical task branch: dev/v0.4-stochastic-paths.
-Working branch / checkpoint: not started by this setup; inspect GitHub for any existing V0.4 work before creating a branch.
-Known issues: F1–F7 in DECISIONS.md. No aggregate risk results until approved methodology. Synthetic data only.
+Last merged financial milestone: V0.3 (PR #4); coordination files (PR #5).
+Current task: V04-PATHS, In Progress on dev/v0.4-stochastic-paths.
+Known issues: F1–F7 in DECISIONS.md (unchanged; not approved). No aggregate risk results. Synthetic data only.
 
 ## Resume protocol
 
@@ -20,15 +16,18 @@ Known issues: F1–F7 in DECISIONS.md. No aggregate risk results until approved 
 - When acceptance criteria are met, run all tests, update documentation/queue/handoff, release own lock, open or update the PR, stop. No automatic merge, paid extra usage, credential storage, new schedules or permission escalation. Owner merges and approves next task.
 - A ChatGPT reviewer may suggest corrections; review comments alone are not approval for material methodology changes.
 
-## Checkpoint template
+## Latest checkpoint
 
-- Task ID and status:
-- Branch:
-- Prior checkpoint commit (actual SHA; current checkpoint is identifiable from Git history):
-- Lock execution ID / timestamp:
+- Task ID and status: V04-PATHS — In Progress (checkpoint 1 of ~4).
+- Branch: dev/v0.4-stochastic-paths (created from main 45558f6).
+- Prior checkpoint commit: f14bf81 (lock acquisition).
+- Lock execution ID / timestamp: see .agent/LOCK (manual-chat-20261213T021033Z-e2032838, owner-initiated manual chat session).
 - Completed:
-- Files changed:
-- Tests run and actual results:
-- Outstanding risks / decisions:
-- Exact next action:
-- PR URL:
+  - Audit of main 45558f6: 90/90 tests pass (Python 3.13.18, local); deterministic CLI and V0.2 example run. Inconsistency found: pyproject.toml/.python-version are Streamlit-template leftovers (Python >=3.14, streamlit) that do not match the engine (Python 3.10+, no deps) or run-model.yml (3.12). Not changed; reported for owner.
+  - Refactor (no numeric change, verified bit-identical for all scenarios and V0.2 equivalence 3,621 values/0 diffs): credit_engine/inputs.py split into anchor_series() and build_path_from_levels().
+  - New package credit_engine/paths/: config.py (validation, plain-Python PSD Cholesky with singular support), generator.py (seeded PCG64 stream, correlated AR(1) shocks, lognormal revenue, clipped additive margin/rate, stable IDs P000001...), pathset.py (npz + JSON save/load, fingerprint verification, read-only arrays), diagnostics.py, evaluate.py (single-path V0.3 evaluation with reconciliation). examples/simulation_example.json.
+- Files changed: credit_engine/inputs.py, credit_engine/paths/*, examples/simulation_example.json, DEVELOPMENT_QUEUE.md (status), HANDOFF.md, .agent/LOCK.
+- Tests run and actual results: existing suite 90/90 pass locally after refactor. Paths smoke run: 1,000 paths generated in 0.025 s locally; save/load fingerprint verified; zero volatility reproduces deterministic path exactly. No path tests committed yet.
+- Outstanding risks / decisions: example persistence (0.5) and bounds are illustrative placeholders (not given in queue) — flag in PR. NumPy dependency file and CI workflow not yet added.
+- Exact next action: add requirements.txt (numpy), tests/test_paths_*.py (zero vol, reproducibility, save/load, bounds/negative margin, invalid matrices/inputs, large-sample statistics, stable IDs, financing independence, reconciliation), then CI workflow on pull_request.
+- PR URL: none yet.
