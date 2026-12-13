@@ -30,15 +30,24 @@ def _correlation(matrix_columns, labels, where, undefined):
     if n < 2:
         undefined.append(f'{where}: correlations need at least 2 paths')
         return None
-    std = matrix_columns.std(axis=0)
+    # exact test (max == min): a computed std of a constant column can be a tiny
+    # nonzero rounding artefact
+    constant = [bool(matrix_columns[:, i].max() == matrix_columns[:, i].min())
+                for i in range(len(labels))]
     out = [[None] * len(labels) for _ in labels]
     for i in range(len(labels)):
         for j in range(len(labels)):
-            if std[i] == 0 or std[j] == 0:
+            if constant[i] or constant[j]:
                 continue
-            out[i][j] = _f(np.corrcoef(matrix_columns[:, i], matrix_columns[:, j])[0, 1])
+            with np.errstate(invalid='ignore', divide='ignore'):
+                value = np.corrcoef(matrix_columns[:, i], matrix_columns[:, j])[0, 1]
+            if np.isfinite(value):
+                out[i][j] = _f(value)
+            else:
+                undefined.append(f'{where}: correlation of {labels[i]} and {labels[j]} '
+                                 'is numerically undefined')
     for i, label in enumerate(labels):
-        if std[i] == 0:
+        if constant[i]:
             undefined.append(f'{where}: {label} is constant across paths; its correlations are undefined')
     return out
 

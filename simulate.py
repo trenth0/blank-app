@@ -1,0 +1,101 @@
+"""Command-line tool for analyst-anchored stochastic paths (V04-PATHS). Needs NumPy.
+
+Generate a reusable path set (independent of any financing structure):
+
+    python simulate.py generate --settings examples/simulation_example.json \\
+        --output outputs/paths/base_1000 [--assumptions assumptions.json] [--paths N] [--seed S]
+
+Evaluate one path through the V0.3 financing engine (any structure, same path):
+
+    python simulate.py evaluate --path-set outputs/paths/base_1000 --path-id P000001 \\
+        [--financing assumptions.json | examples/financing_unitranche.json] [--output DIR]
+
+Outputs are synthetic and illustrative. No aggregate default, loss or return
+statistics are produced (not yet approved; see DEVELOPMENT_QUEUE.md V05-RISK).
+"""
+import argparse
+import csv
+import json
+import sys
+from pathlib import Path
+
+from credit_engine import AssumptionError, load_assumptions
+from credit_engine.paths import (PathSetError, ReconciliationError, compute_diagnostics,
+                                 evaluate_path, generate, load)
+
+
+def _write_csv(path, rows):
+    with path.open('w', newline='') as f:
+        writer = csv.DictWriter(f, fieldnames=rows[0].keys())
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def cmd_generate(args):
+    a = load_assumptions(args.assumptions)
+    settings = json.loads(Path(args.settings).read_text())
+    if args.paths is not None:
+        settings['path_count'] = args.paths
+    if args.seed is not None:
+        settings['seed'] = args.seed
+    path_set = generate(a, settings)
+    diagnostics = compute_diagnostics(path_set)
+    out = path_set.save(args.output, diagnostics=diagnostics, overwrite=args.overwrite)
+    meta = path_set.metadata
+    print(json.dumps(dict(
+        output=str(out), path_count=meta['path_count'], forecast_years=meta['forecast_years'],
+        seed=meta['seed'], anchor_scenario=meta['inputs']['settings']['anchor_scenario'],
+        input_fingerprint=meta['input_fingerprint'],
+        path_set_fingerprint=meta['path_set_fingerprint'],
+        undefined_diagnostics=diagnostics['undefined']), indent=2))
+    return 0
+
+
+def cmd_evaluate(args):
+    path_set = load(args.path_set)
+    data = json.loads(Path(args.financing).read_text())
+    financing = data.get('financing', data) if isinstance(data, dict) else data
+    result = evaluate_path(path_set, args.path_id, financing)
+    out = Path(args.output or Path(args.path_set) / f'evaluation_{args.path_id}')
+    out.mkdir(parents=True, exist_ok=True)
+    _write_csv(out / f'{args.path_id}.csv', result.rows)
+    _write_csv(out / f'{args.path_id}_facilities.csv', result.facility_rows)
+    last = result.rows[-1]
+    print(json.dumps(dict(
+        output=str(out), path_id=args.path_id,
+        path_set_fingerprint=path_set.metadata['path_set_fingerprint'],
+        last_year=last['year'], status=last['status'], reconciled=True,
+        note=('Single synthetic path under V0.3 rules (open issues F1-F7 apply). '
+              'Not a probability or risk estimate.')), indent=2))
+    return 0
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
+    sub = parser.add_subparsers(dest='command', required=True)
+    g = sub.add_parser('generate', help='generate and save a path set')
+    g.add_argument('--settings', required=True)
+    g.add_argument('--assumptions', default='assumptions.json')
+    g.add_argument('--output', required=True)
+    g.add_argument('--paths', type=int)
+    g.add_argument('--seed', type=int)
+    g.add_argument('--overwrite', action='store_true')
+    e = sub.add_parser('evaluate', help='run one saved path through the V0.3 engine')
+    e.add_argument('--path-set', required=True)
+    e.add_argument('--path-id', required=True)
+    e.add_argument('--financing', default='assumptions.json')
+    e.add_argument('--output')
+    args = parser.parse_args(argv)
+    try:
+        return cmd_generate(args) if args.command == 'generate' else cmd_evaluate(args)
+    except FileNotFoundError as exc:
+        print(f'Error: file not found: {exc.filename}', file=sys.stderr)
+    except json.JSONDecodeError as exc:
+        print(f'Error: invalid JSON: {exc}', file=sys.stderr)
+    except (AssumptionError, PathSetError, ReconciliationError) as exc:
+        print(f'Error: {exc}', file=sys.stderr)
+    return 1
+
+
+if __name__ == '__main__':
+    sys.exit(main())

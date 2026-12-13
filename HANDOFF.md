@@ -18,16 +18,16 @@ Known issues: F1–F7 in DECISIONS.md (unchanged; not approved). No aggregate ri
 
 ## Latest checkpoint
 
-- Task ID and status: V04-PATHS — In Progress (checkpoint 1 of ~4).
+- Task ID and status: V04-PATHS — In Progress (checkpoint 2).
 - Branch: dev/v0.4-stochastic-paths (created from main 45558f6).
-- Prior checkpoint commit: f14bf81 (lock acquisition).
-- Lock execution ID / timestamp: see .agent/LOCK (manual-chat-20261213T021033Z-e2032838, owner-initiated manual chat session).
-- Completed:
-  - Audit of main 45558f6: 90/90 tests pass (Python 3.13.18, local); deterministic CLI and V0.2 example run. Inconsistency found: pyproject.toml/.python-version are Streamlit-template leftovers (Python >=3.14, streamlit) that do not match the engine (Python 3.10+, no deps) or run-model.yml (3.12). Not changed; reported for owner.
-  - Refactor (no numeric change, verified bit-identical for all scenarios and V0.2 equivalence 3,621 values/0 diffs): credit_engine/inputs.py split into anchor_series() and build_path_from_levels().
-  - New package credit_engine/paths/: config.py (validation, plain-Python PSD Cholesky with singular support), generator.py (seeded PCG64 stream, correlated AR(1) shocks, lognormal revenue, clipped additive margin/rate, stable IDs P000001...), pathset.py (npz + JSON save/load, fingerprint verification, read-only arrays), diagnostics.py, evaluate.py (single-path V0.3 evaluation with reconciliation). examples/simulation_example.json.
-- Files changed: credit_engine/inputs.py, credit_engine/paths/*, examples/simulation_example.json, DEVELOPMENT_QUEUE.md (status), HANDOFF.md, .agent/LOCK.
-- Tests run and actual results: existing suite 90/90 pass locally after refactor. Paths smoke run: 1,000 paths generated in 0.025 s locally; save/load fingerprint verified; zero volatility reproduces deterministic path exactly. No path tests committed yet.
-- Outstanding risks / decisions: example persistence (0.5) and bounds are illustrative placeholders (not given in queue) — flag in PR. NumPy dependency file and CI workflow not yet added.
-- Exact next action: add requirements.txt (numpy), tests/test_paths_*.py (zero vol, reproducibility, save/load, bounds/negative margin, invalid matrices/inputs, large-sample statistics, stable IDs, financing independence, reconciliation), then CI workflow on pull_request.
+- Prior checkpoint commit: c377dc5 (checkpoint 1: generator, storage, diagnostics, evaluation interface).
+- Lock execution ID / timestamp: see .agent/LOCK (manual-chat-20261213T021033Z-e2032838).
+- Completed since checkpoint 1:
+  - requirements.txt (numpy>=1.26,<3) for credit_engine.paths and tests; deterministic engine still needs no packages.
+  - simulate.py CLI: `generate` (saves npz + metadata + diagnostics; refuses non-empty output dir) and `evaluate` (one path through V0.3 under any financing file; writes CSVs; reconciliation enforced).
+  - Tests: tests/test_paths_generation.py (13), tests/test_paths_statistics.py (12), tests/test_paths_cli.py (2). Fixed a defect found by tests: diagnostics produced NaN instead of an explicit "undefined" for an exactly constant factor.
+  - CI: .github/workflows/tests.yml (pull_request opened/synchronize/reopened/ready_for_review + manual; contents: read; Python 3.10/3.12/3.13; installs requirements.txt; runs all tests and deterministic + 100-path smoke runs). run-model.yml now installs requirements.txt (its test step needs NumPy).
+- Tests run and actual results (local, Python 3.13.18, NumPy 2.5.3): full suite 117 passed (90 prior + 27 new). CI not yet run.
+- Outstanding risks / decisions: example persistence 0.5 and bounds are illustrative placeholders (queue did not specify) — owner to confirm. pyproject.toml/.python-version template mismatch reported, unchanged.
+- Exact next action: write benchmarks/benchmark_paths.py; measure generation vs evaluation for 100, 1,000, 10,000 paths; add docs/METHODOLOGY.md V04-PATHS section, README, TASKS, DECISIONS notes; final test run; set queue status Ready for Review; release lock; open PR.
 - PR URL: none yet.
