@@ -1,4 +1,12 @@
-"""Synthetic PathOutcome / OutcomeSet builders for aggregation tests."""
+"""Synthetic PathOutcome / OutcomeSet builders for aggregation tests.
+
+Synthetic fixtures pass the SAME validation as evaluated outcome sets (V05-R03):
+outcome_set() renumbers the outcomes to the canonical path ids P000001.. in the
+given order and uses the current version identifiers."""
+import dataclasses
+
+from credit_engine import MODEL_VERSION
+from credit_engine.paths.generator import METHODOLOGY_VERSION, path_id
 from credit_engine.risk.decisions import (MODEL_IMPLIED_LABEL, RESULT_STATUS,
                                           RISK_METHODOLOGY_VERSION, decisions_in_force)
 from credit_engine.risk.outcome_set import FORMAT_VERSION, OutcomeSet
@@ -38,6 +46,7 @@ def outcome(pid, default_year=None, ead=0.0, loss=0.0, share=0.0, horizon=3, plo
 
 def outcome_set(outcomes, horizon=3, opening=100.0, lender_opening=None, deterministic=False,
                 seed=7):
+    outcomes = [dataclasses.replace(o, path_id=path_id(i)) for i, o in enumerate(outcomes)]
     lender_opening = (sum(o.lender_opening_exposure for o in outcomes[:1])
                       if lender_opening is None else lender_opening)
     meta = dict(format_version=FORMAT_VERSION, risk_methodology_version=RISK_METHODOLOGY_VERSION,
@@ -45,14 +54,14 @@ def outcome_set(outcomes, horizon=3, opening=100.0, lender_opening=None, determi
                 path_count=len(outcomes),
                 contract=dict(evaluation_scope='all_contract_terms_executed', scope_limitations=[],
                               version_fingerprint='0' * 64, terms_fingerprint='0' * 64,
-                              provenance_fingerprint='0' * 64, contract_schema_version='test',
+                              provenance_fingerprint='0' * 64, contract_schema_version='V042-CONTRACT-1',
                               contract_id='synthetic', contract_version=1,
                               unexecuted_covenants=[], acknowledged_dependencies=[]),
                 economic_inputs_fingerprint='0' * 64,
                 path_set=dict(input_fingerprint='0' * 64, path_set_fingerprint='0' * 64,
-                              methodology_version='test', seed=seed, path_count=len(outcomes),
+                              methodology_version=METHODOLOGY_VERSION, seed=seed, path_count=len(outcomes),
                               lineage=None),
-                engine_model_version='test', deterministic_sample=deterministic,
+                engine_model_version=MODEL_VERSION, deterministic_sample=deterministic,
                 original_facility_maturities={'tl': horizon},
                 opening_exposure=dict(borrower=opening, lender=lender_opening),
                 decisions_in_force=decisions_in_force('legacy_none'))

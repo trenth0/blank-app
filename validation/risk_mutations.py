@@ -19,7 +19,8 @@ import tempfile
 root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent.parent)
 TESTS = ['tests.test_risk_aggregate', 'tests.test_risk_outcomes', 'tests.test_tax_loss',
          'tests.test_availability', 'tests.test_economic_loss', 'tests.test_path_derivation',
-         'tests.test_dependency_resolution', 'tests.test_contracts_availability']
+         'tests.test_dependency_resolution', 'tests.test_contracts_availability',
+         'tests.test_review_v05']
 M = [
     # LGD averaged by count instead of by exposure
     ('risk/aggregate.py', "    lgd = (undefined(no_def) if k == 0 else\n           _ratio(total_loss, total_ead, 'zero_total_default_exposure'))",
@@ -76,6 +77,15 @@ M = [
      "    'company.opening_cash': ('company', 'opening_cash'),\n    'company.opening_revenue': ('company', 'opening_revenue'),"),
     ('contracts/schema.py', "            and r['economic_inputs_fingerprint'] == economic_inputs_fingerprint)", "            )"),
     ('risk/compare.py', "    if pa['path_set_fingerprint'] != pb['path_set_fingerprint']:", "    if False:"),
+    # ---- review cycle 1 (V05-R01..R03)
+    ('risk/outcome_set.py', "    return all(float(v) == 0.0 for series in vol.values() for v in series)",
+     "    return True"),                                      # determinism from realized paths
+    ('risk/compare.py', "    if not economic and not same_inputs:", "    if False:"),
+    ('risk/compare.py', "    if economic and not _linked(pa, pb):", "    if False:"),
+    ('risk/compare.py', "    if [o.path_id for o in a.outcomes] != [o.path_id for o in b.outcomes]:", "    if False:"),
+    ('risk/outcome_set.py', "    if not outs:\n", "    if False:\n"),
+    ('risk/outcome_set.py', "    for total, field in TOTALS:\n", "    for total, field in ():\n"),
+    ('risk/outcome_set.py', "        if any(abs(getattr(o, k)) > CHECK_TOL for k in AT_DEFAULT):", "        if False:"),
 ]
 failures = 0
 for fname, old, new in M:

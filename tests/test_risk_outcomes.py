@@ -150,10 +150,17 @@ class TestOutcomeSet(unittest.TestCase):
             self.assertEqual(loaded.set_fingerprint, self.os.set_fingerprint)
             doc = json.loads(path.read_text())
             victim = next(r for r in doc['outcomes'] if r['default_year'] is not None)
-            victim['borrower_ead'] += 1.0
+            victim['borrower_ead'] += 1.0      # semantic checks catch it first (V05-R03)
             path.write_text(json.dumps(doc))
-            with self.assertRaises(OutcomeSetIntegrityError) as ctx:
+            with self.assertRaises(OutcomeSetIntegrityError):
                 load_outcome_set(path)
+            # A semantically valid change is still caught by the outcomes fingerprint.
+            doc = json.loads(self.os.save(Path(tmp) / 'o1.json').read_text())
+            victim = next(r for r in doc['outcomes'] if r['default_year'] is not None)
+            victim['distributable_value'] += 1.0
+            (Path(tmp) / 'o1.json').write_text(json.dumps(doc))
+            with self.assertRaises(OutcomeSetIntegrityError) as ctx:
+                load_outcome_set(Path(tmp) / 'o1.json')
             self.assertIn('outcomes fingerprint', str(ctx.exception))
             doc = json.loads(self.os.save(Path(tmp) / 'o2.json').read_text())
             doc['metadata']['contract']['evaluation_scope'] = PARTIAL

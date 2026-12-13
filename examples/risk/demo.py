@@ -87,6 +87,10 @@ def main(argv=None):
         path_count=args.paths, seed=settings['seed'],
         path_set_fingerprint=path_set.metadata['path_set_fingerprint'],
         comparison_kind=comparison['kind'],
+        liquidity_note=('available_liquidity and undrawn_commitments in engine rows are '
+                        'commitment-based and OVERSTATE usable funds under a draw stop or '
+                        'borrowing limit; usable new-draw capacity is draw_capacity '
+                        '(METHODOLOGY section 3.2)'),
         v1=headline(results['v1'][1]), v2=headline(results['v2'][1]),
         seconds=dict(generate=round(t_gen, 2), evaluate_v1=round(timings['v1'], 2),
                      evaluate_v2=round(timings['v2'], 2)))

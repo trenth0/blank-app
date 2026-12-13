@@ -6,14 +6,45 @@ contract execution gate; it never modifies the path set or the contract.
 
 Integrity follows the PathSet / ContractVersion pattern: the outcomes fingerprint
 is recomputed on construction and on load, the object is frozen, copies return the
-same object and pickling is refused.
+same object and pickling is refused. Hashes detect accidental change and
+inconsistent combinations; they do not authenticate where a file came from and
+cannot detect a deliberate rewrite with recomputed hashes. Every construction and
+load therefore also runs fail-closed semantic checks (V05-R03,
+outcome_problems): non-empty set, canonical path IDs, supported versions, valid
+default years, types and censoring, finite non-negative amounts, EAD / recovery /
+loss reconciliation, lender shares, and facility totals equal to path totals.
 """
 import json
+import math
 from pathlib import Path
 
 from ..contracts.hashing import canonical_json, sha256
 from ..taxes import tax_loss_mode
 from .outcomes import extract_outcome, outcome_from_record, outcome_record
+
+DEFAULT_TYPES = ('payment_default', 'maturity_default')
+LENDER_STATUSES = ('no_position', 'repaid', 'outstanding', 'defaulted')
+COHORTS = ('original', 'replacement')
+CHECK_TOL = 1e-6          # USD millions, scaled by magnitude below
+PATH_AMOUNTS = ('borrower_ead', 'borrower_principal_at_default', 'recovery_value',
+                'distributable_value', 'claim_loss', 'principal_loss', 'lender_opening_exposure',
+                'lender_ead', 'lender_principal_at_default', 'lender_recovery_value',
+                'lender_claim_loss', 'lender_principal_loss', 'lender_replacement_funded')
+AT_DEFAULT = ('borrower_ead', 'borrower_principal_at_default', 'recovery_value',
+              'distributable_value', 'claim_loss', 'principal_loss', 'lender_ead',
+              'lender_principal_at_default', 'lender_recovery_value', 'lender_claim_loss',
+              'lender_principal_loss')
+FACILITY_AMOUNTS = ('lender_funded', 'ead', 'principal_at_default', 'recovery_value', 'claim_loss',
+                    'principal_loss', 'lender_ead', 'lender_principal_at_default',
+                    'lender_recovery_value', 'lender_claim_loss', 'lender_principal_loss')
+# path total <- sum of facility field
+TOTALS = (('borrower_ead', 'ead'), ('borrower_principal_at_default', 'principal_at_default'),
+          ('recovery_value', 'recovery_value'), ('claim_loss', 'claim_loss'),
+          ('principal_loss', 'principal_loss'), ('lender_ead', 'lender_ead'),
+          ('lender_principal_at_default', 'lender_principal_at_default'),
+          ('lender_recovery_value', 'lender_recovery_value'),
+          ('lender_claim_loss', 'lender_claim_loss'),
+          ('lender_principal_loss', 'lender_principal_loss'))
 
 FORMAT_VERSION = 'V05-OUTCOMES-1'
 REQUIRED_METADATA = ('format_version', 'risk_methodology_version', 'result_status', 'label',
@@ -38,14 +69,9 @@ class OutcomeSet:
         outs = tuple(outcomes)
         problems = [f'metadata missing {k!r}' for k in REQUIRED_METADATA if k not in meta]
         if not problems:
-            if meta['format_version'] != FORMAT_VERSION:
-                problems.append(f'unsupported format_version {meta["format_version"]!r}')
-            if meta['path_count'] != len(outs):
-                problems.append(f'path_count {meta["path_count"]} != {len(outs)} outcomes')
-            if len({o.path_id for o in outs}) != len(outs):
-                problems.append('duplicate path ids')
-            if any(o.horizon_years != meta['horizon_years'] for o in outs):
-                problems.append('an outcome has a different horizon')
+            problems = outcome_problems(meta, outs)
+        if problems:                      # before hashing: NaN cannot be canonical JSON
+            raise OutcomeSetIntegrityError(problems)
         fp = outcomes_fingerprint(outs)
         if expected_outcomes_fingerprint is not None and fp != expected_outcomes_fingerprint:
             problems.append('outcomes fingerprint does not match the stored outcomes '
@@ -102,6 +128,125 @@ class OutcomeSet:
         return Path(path)
 
 
+def _close(a, b):
+    return abs(a - b) <= CHECK_TOL * max(1.0, abs(a), abs(b))
+
+
+def outcome_problems(meta, outs):
+    """Fail-closed structural and financial checks on an outcome set (V05-R03).
+    Returns a list of problems (empty = valid). Pure function, no re-evaluation."""
+    from .. import MODEL_VERSION
+    from ..contracts.schema import CONTRACT_SCHEMA_VERSIONS
+    from ..paths.generator import METHODOLOGY_VERSION, path_id
+    from .decisions import RISK_METHODOLOGY_VERSION
+    p = []
+    if meta['format_version'] != FORMAT_VERSION:
+        p.append(f'unsupported format_version {meta["format_version"]!r}')
+    if meta['risk_methodology_version'] != RISK_METHODOLOGY_VERSION:
+        p.append(f'unsupported risk_methodology_version {meta["risk_methodology_version"]!r}')
+    if meta['engine_model_version'] != MODEL_VERSION:
+        p.append(f'unsupported engine_model_version {meta["engine_model_version"]!r}')
+    ps, contract = meta['path_set'], meta['contract']
+    if not isinstance(ps, dict) or ps.get('methodology_version') != METHODOLOGY_VERSION:
+        p.append('path_set methodology_version is missing or unsupported')
+    if not isinstance(contract, dict) or \
+            contract.get('contract_schema_version') not in CONTRACT_SCHEMA_VERSIONS:
+        p.append('contract schema version is missing or unsupported')
+    horizon = meta['horizon_years']
+    if type(horizon) is not int or horizon < 1:
+        return p + [f'horizon_years must be a whole number >= 1, got {horizon!r}']
+    if not outs:
+        return p + ['an outcome set must contain at least one path']
+    if meta['path_count'] != len(outs):
+        p.append(f'path_count {meta["path_count"]} != {len(outs)} outcomes')
+    if isinstance(ps, dict) and ps.get('path_count') != len(outs):
+        p.append('path_set path_count does not match the number of outcomes')
+    if [o.path_id for o in outs] != [path_id(i) for i in range(len(outs))]:
+        p.append('path ids must be the canonical ordered sequence P000001.. of the path set')
+    if type(meta['deterministic_sample']) is not bool:
+        p.append('deterministic_sample must be true or false')
+    elif meta['deterministic_sample'] and len({canonical_json(
+            {k: v for k, v in outcome_record(o).items() if k != 'path_id'}) for o in outs}) > 1:
+        p.append('deterministic_sample is true but the outcomes differ between paths')
+    for o in outs:
+        p.extend(f'path {o.path_id}: {x}' for x in _path_problems(o, horizon))
+        if len(p) > 50:
+            return p[:50] + ['(further problems not listed)']
+    return p
+
+
+def _path_problems(o, horizon):
+    p = []
+    if o.horizon_years != horizon:
+        p.append('horizon differs from the set')
+    if type(o.last_year) is not int or not 1 <= o.last_year <= horizon:
+        return p + [f'last_year {o.last_year!r} outside 1..{horizon}']
+    for k in PATH_AMOUNTS:
+        x = getattr(o, k)
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) \
+                or x < -CHECK_TOL:
+            return p + [f'{k} must be a finite non-negative amount, got {x!r}']
+    if o.default_year is None:
+        if o.default_type is not None:
+            p.append('default_type without a default year')
+        if o.last_year != horizon:
+            p.append('a path without a default must run to the horizon (censored at T)')
+        if any(abs(getattr(o, k)) > CHECK_TOL for k in AT_DEFAULT):
+            p.append('amounts at default are non-zero on a path without a default')
+    else:
+        if type(o.default_year) is not int or o.default_year != o.last_year:
+            p.append(f'default_year {o.default_year!r} must equal the last modelled year '
+                     '(paths stop at the first default)')
+        if o.default_type not in DEFAULT_TYPES:
+            p.append(f'default_type must be one of {DEFAULT_TYPES}, got {o.default_type!r}')
+    for ead, rec, loss, label in (('borrower_ead', 'recovery_value', 'claim_loss', 'borrower'),
+                                  ('lender_ead', 'lender_recovery_value', 'lender_claim_loss',
+                                   'lender')):
+        if not _close(getattr(o, loss), getattr(o, ead) - getattr(o, rec)):
+            p.append(f'{label} claim loss != EAD - recovery')
+    if o.borrower_principal_at_default > o.borrower_ead + CHECK_TOL * max(1.0, o.borrower_ead):
+        p.append('principal at default exceeds EAD')
+    if o.principal_loss > min(o.claim_loss, o.borrower_principal_at_default) \
+            + CHECK_TOL * max(1.0, o.claim_loss):
+        p.append('principal loss exceeds claim loss or principal at default')
+    if o.lender_ead > o.borrower_ead + CHECK_TOL * max(1.0, o.borrower_ead):
+        p.append('lender EAD exceeds borrower EAD')
+    if o.lender_status not in LENDER_STATUSES:
+        p.append(f'lender_status must be one of {LENDER_STATUSES}')
+    ids = [f.facility_id for f in o.facilities]
+    if not o.facilities or len(set(ids)) != len(ids):
+        p.append('facilities must be non-empty with unique ids')
+    for f in o.facilities:
+        p.extend(f'facility {f.facility_id}: {x}' for x in _facility_problems(f))
+    for total, field in TOTALS:
+        if not _close(getattr(o, total), sum(getattr(f, field) for f in o.facilities)):
+            p.append(f'{total} != sum of facility {field}')
+    return p
+
+
+def _facility_problems(f):
+    p = []
+    if f.cohort not in COHORTS:
+        p.append(f'cohort must be one of {COHORTS}')
+    share = f.lender_share
+    if isinstance(share, bool) or not isinstance(share, (int, float)) or not 0 <= share <= 1:
+        return p + [f'lender_share must be in [0, 1], got {share!r}']
+    for k in FACILITY_AMOUNTS:
+        x = getattr(f, k)
+        if isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) \
+                or x < -CHECK_TOL:
+            return p + [f'{k} must be a finite non-negative amount, got {x!r}']
+    if not _close(f.claim_loss, f.ead - f.recovery_value):
+        p.append('claim loss != EAD - recovery')
+    for lender, base in (('lender_ead', 'ead'), ('lender_recovery_value', 'recovery_value'),
+                         ('lender_claim_loss', 'claim_loss'),
+                         ('lender_principal_at_default', 'principal_at_default'),
+                         ('lender_principal_loss', 'principal_loss')):
+        if not _close(getattr(f, lender), share * getattr(f, base)):
+            p.append(f'{lender} != lender_share x {base}')
+    return p
+
+
 def load_outcome_set(path):
     try:
         doc = json.loads(Path(path).read_text())
@@ -117,14 +262,16 @@ def load_outcome_set(path):
 
 
 def _deterministic_sample(path_set):
-    """True when every path has identical operating and market values (e.g. zero
-    volatility): results are then a known deterministic outcome, not a sample."""
-    arrays = path_set.arrays
-    for name in ('revenue', 'ebitda_margin', 'reference_rate'):
-        a = arrays[name]
-        if not (a == a[0]).all():
-            return False
-    return True
+    """True only when the VERIFIED generation settings make every path identical by
+    construction: zero volatility for every stochastic factor in every year (V05-R01).
+
+    Equality among the realized paths is NOT evidence of determinism: one path with
+    nonzero volatility, or a finite sample that coincides (for example after
+    clipping), is still a random sample and keeps its sampling uncertainty. Any
+    other configuration is conservatively treated as stochastic."""
+    path_set.require_verified()
+    vol = path_set.metadata['inputs']['settings']['volatility']
+    return all(float(v) == 0.0 for series in vol.values() for v in series)
 
 
 def evaluate_contract_outcomes(path_set, version, acknowledge_unexecuted_covenants=False,

@@ -13,8 +13,10 @@ cover model, parameter or calibration uncertainty.
   rare events                  observed event counts always reported; intervals flagged
                                'unreliable_few_events' below the threshold; a zero-width
                                interval is flagged 'zero_width_not_certainty'
-  deterministic samples        (all paths identical, e.g. zero volatility): the result is a
-                               known deterministic outcome, so intervals are suppressed
+  deterministic samples        only when the verified generation settings have zero
+                               volatility for every factor (V05-R01): the result is a known
+                               deterministic outcome, so intervals are suppressed. Paths that
+                               merely coincide (e.g. N = 1) remain a sample
 """
 import math
 from statistics import NormalDist
@@ -69,7 +71,8 @@ def frequency(k, n, z, deterministic, threshold):
                standard_error=math.sqrt((k / n) * (1 - k / n) / n) if n else None)
     if deterministic:
         out['interval'] = undefined('deterministic_sample')
-        out['note'] = 'all paths identical: a known deterministic result, not a sample estimate'
+        out['note'] = ('zero volatility for every stochastic factor: a known deterministic '
+                       'result, not a sample estimate')
         return out
     out['interval'] = wilson(k, n, z)
     flags = []
