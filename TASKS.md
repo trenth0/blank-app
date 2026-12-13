@@ -50,7 +50,7 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 | V0.1 | Initial deterministic model | Complete |
 | V0.2 | Validation and financial reconciliation | Complete |
 | V0.3 | Modular financing and recovery engine, with Q1–Q6 decisions | **PR #4 pending review** |
-| V0.4 | Analyst-anchored stochastic forecasts (Engine 1 paths) | Next, after the methodology decisions below |
+| V0.4 | Analyst-anchored stochastic forecasts (V04-PATHS) | **PR pending review** |
 | V0.5 | Path-level PD, EAD, LGD and expected loss | Planned |
 | V0.6 | Comparative deal structuring on common random numbers (Engine 2) | Planned |
 | V0.7 | Covenants and early-warning triggers | Planned |
@@ -99,5 +99,11 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Files changed: credit_engine (inputs, facilities, waterfall, validation, reconciliation, legacy, __init__), assumptions.json, tests (new test_maturity_decisions.py; updated refinancing, validation, randomized), docs/METHODOLOGY.md, PRODUCT_VISION.md (architecture rows), README.md, TASKS.md.
 - Known limitations: F1–F7 above.
 - Next task: Owner review of PR #4 and decisions on F1–F7 (at least F1 and F6 before V0.4); then the V0.4 methodology decisions.
+
+
+## Checkpoint: 2026-12-13 (V04-PATHS)
+- Last completed task: V04-PATHS per DEVELOPMENT_QUEUE.md. Stochastic revenue, margin and rate paths (lognormal revenue around expected anchors; clipped additive margin and rate; correlated AR(1) latent shocks; seeded streams; stable IDs; npz + JSON storage with fingerprints; diagnostics; single-path V0.3 evaluation); simulate.py CLI; benchmark; PR test workflow.
+- Tests run and result: see HANDOFF.md (local) and the PR (CI).
+- Next task: Owner review of the V04-PATHS PR, including P1 and P2 in DECISIONS.md. V05-RISK needs approval and F1/F6 decisions first.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

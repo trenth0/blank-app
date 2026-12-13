@@ -12,6 +12,13 @@ Source: docs/METHODOLOGY.md section 11 and TASKS.md on merged V0.3. The owner re
 | F6 | Recovery timing/discounting | Face-value recovery in default year | Distinguish nominal claim loss, recovery delay and present-value loss; configurable timing/discount rate, no double counting. Initial V0.5 nominal EL only if approved; IRR requires dated recovery cash flows. | Before V0.5 reporting definitions approval; PV/IRR before V0.9 |
 | F7 | Coverage test rate on nonmaturing debt | Replacement rate applied to all debt | Deduct interest on surviving facilities at their own modeled rates from allowed interest budget, then size new debt; preserve leverage constraints. | Before revised refinancing capacity methodology |
 
+## V04-PATHS items for owner confirmation (raised during implementation)
+
+| ID | Question | Current treatment in V04-PATHS PR | Gate |
+|---|---|---|---|
+| P1 | Example persistence and bounds | DEVELOPMENT_QUEUE.md gives example volatilities and a correlation matrix but no example persistence or bounds. `examples/simulation_example.json` uses persistence 0.5, margin bounds [-0.5, 0.6] and rate bounds [0.0, 0.2] as clearly labelled illustrative placeholders. No methodology depends on these values. | Confirm or replace when reviewing the V04-PATHS PR |
+| P2 | Cross-environment reproducibility | Exact regeneration is guaranteed only on the same NumPy version and platform; the saved, fingerprinted path set is treated as the canonical record (docs/METHODOLOGY.md §12.6). Observed: identical fingerprints for NumPy 2.2.6, 2.5.3 and 2.5.5 on one Linux x86_64 machine. | Confirm this is acceptable for V05/V06 comparisons |
+
 V0.4 statistical method proposal is in DEVELOPMENT_QUEUE.md. Owner merge of coordination PR approves V04-PATHS scope only; it does not approve F1–F7 or V0.5+.
 
 Lower-priority open items remain documented in docs/METHODOLOGY.md: D3, D13, Q7–Q10, capex feedback, and replacement floor/sweep eligibility.

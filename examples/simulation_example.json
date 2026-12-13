@@ -1,0 +1,11 @@
+{
+  "schema_version": "V04-PATHS-1",
+  "description": "Synthetic, illustrative settings only - not calibrated to any data. Volatilities and correlation are the DEVELOPMENT_QUEUE.md V04-PATHS examples; persistence and bounds are illustrative placeholders chosen for this example.",
+  "anchor_scenario": "base",
+  "seed": 20261212,
+  "path_count": 1000,
+  "volatility": {"revenue": 0.10, "ebitda_margin": 0.04, "reference_rate": 0.01},
+  "correlation": [[1.0, 0.6, -0.2], [0.6, 1.0, -0.2], [-0.2, -0.2, 1.0]],
+  "persistence": 0.5,
+  "bounds": {"ebitda_margin": [-0.5, 0.6], "reference_rate": [0.0, 0.2]}
+}

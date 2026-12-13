@@ -21,9 +21,23 @@ python model.py --input examples/v0_2_assumptions.json --output outputs/v0_2
 
 Every input is checked before the model runs; invalid or impossible values stop the run and list each problem. Outputs are overwritten on each run, so use `--output outputs/run_name` to keep separate runs.
 
+## Stochastic paths (V0.4, needs NumPy)
+
+```sh
+pip install -r requirements.txt
+python simulate.py generate --settings examples/simulation_example.json --output outputs/paths/base_1000
+python simulate.py evaluate --path-set outputs/paths/base_1000 --path-id P000001 --financing examples/financing_unitranche.json
+```
+
+`generate` creates reproducible revenue, EBITDA margin and reference-rate paths around the analyst's forecast, using your seed, volatilities, correlations and persistence. It saves them with diagnostics. The paths don't depend on any financing structure, so the same saved set can be evaluated under any structure.
+
+No risk statistics such as default probability or expected loss are produced yet. See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) §12 and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
 ## Run in the cloud
 
-In GitHub, open **Actions → Run credit model → Run workflow**. The workflow tests the model, runs the synthetic example and uploads the outputs as an artifact (kept for 14 days). It is manual-only: no AI calls, scheduled jobs or automatic commits.
+Every pull request automatically runs the full test suite (the **Tests** workflow, Python 3.10, 3.12 and 3.13).
+
+To run the model itself, in GitHub open **Actions → Run credit model → Run workflow**. The workflow tests the model, runs the synthetic example and uploads the outputs as an artifact (kept for 14 days). It is manual-only: no AI calls, scheduled jobs or automatic commits.
 
 ## What to edit
 
@@ -51,7 +65,10 @@ Any operating input can be one number (used for every year) or a list with one v
 | `credit_engine/refinancing.py` | Refinancing capacity (leverage and interest coverage) |
 | `credit_engine/recovery.py` | Enterprise value and the creditor recovery waterfall |
 | `credit_engine/reconciliation.py` | Checks that cash and debt add up every year, in total and per facility |
-| `examples/` | An alternative financing structure and the V0.2 inputs |
+| `examples/` | An alternative financing structure, the V0.2 inputs, and example simulation settings |
+| `simulate.py`, `credit_engine/paths/` | Stochastic path generation, storage, diagnostics and single-path evaluation (V0.4) |
+| `benchmarks/` | Benchmark script for path generation and evaluation |
+| `requirements.txt` | NumPy, needed only for stochastic paths and their tests |
 | `tests/` | Automated tests: hand-calculated examples, edge cases, randomized checks |
 | `docs/METHODOLOGY.md` | **Every formula, timing convention, assumption, limitation and open question** |
 | `docs/MODEL_REVIEW_V0.2.md` | V0.2 review findings |
