@@ -29,7 +29,7 @@ Acceptance: all prior/new tests pass; paths reproducible and reusable; diagnosti
 
 ## V041-INTEGRITY — Backend integrity, validation and reliability (V0.4.1)
 
-Status: Ready for Review on dev/v0.4.1-path-integrity (implementation complete; awaiting ChatGPT review and owner merge).
+Status: Ready for Review on dev/v0.4.1-path-integrity, after correction cycle 1 of 3 (ChatGPT FIX_REQUIRED on 5bb1efb: V041-R01, V041-R02 corrected). Awaiting ChatGPT re-review and owner merge. New owner decision R1 (revolver PIK) recorded in DECISIONS.md.
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~03:14 UTC ("I authorize this development milestone"). Same instruction approved P1 and P2 (DECISIONS.md).
 Dependency: V04-PATHS merged (PR #6).
 Canonical branch: dev/v0.4.1-path-integrity. Lock and checkpoint protocol: HANDOFF.md.
@@ -50,7 +50,7 @@ Exclusions: V0.5 (PD/EAD/LGD/EL aggregation), ML, empirical calibration, covenan
 
 | ID | Objective | Status | Dependency |
 |---|---|---|---|
-| V05-RISK | First modeled default event; borrower vs investment exposure; conditional EAD/LGD, expected loss and uncertainty | Draft | V04-PATHS merged; F1/F6 and material exposure decisions approved |
+| V05-RISK | First modeled default event; borrower vs investment exposure; conditional EAD/LGD, expected loss and uncertainty. Proposed specification (documentation only, not approved): docs/V05_RISK_PROPOSAL.md | Draft | V04-PATHS merged; F1/F6 and material exposure decisions (proposal §9) approved |
 | V06-COMPARE | Matched path deal structure comparisons, attribution and paired uncertainty | Draft | V05-RISK |
 | V07-COVENANTS | Distinct early warnings, pricing triggers and contractual breaches | Draft | V06-COMPARE; F2 decisions |
 | V08-INTERVENE | Conditional lender interventions, continuation, costs, success/failure, no look-ahead | Draft | V07-COVENANTS |

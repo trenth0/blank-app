@@ -112,4 +112,10 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Tests: 117 -> 140 (local); details in docs/VALIDATION_V041.md and the PR.
 - Next task: owner review. V05-RISK remains Draft and needs owner approval plus F1/F6 decisions.
 
+## Checkpoint: 2026-12-13 (V041-INTEGRITY correction cycle 1)
+- ChatGPT FIX_REQUIRED on 5bb1efb: V041-R01 (verify every PathSet on construction; evaluation requires the verification token) and V041-R02 (frozen attributes, read-only IDs, fresh array headers over immutable bytes) corrected. Finding R1 (revolver PIK exceeded its commitment) is now rejected at validation, pending an owner decision.
+- Validation: 760,848 path evaluations across 4 campaigns (2 standard seeds, 2 edge seeds), 0 failures; planted defects A–G all detected.
+- Docs: docs/V05_RISK_PROPOSAL.md and docs/VALIDATION_STRATEGY.md (proposals only).
+- Tests: 140 -> 149.
+
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

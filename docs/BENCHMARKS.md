@@ -49,3 +49,18 @@ Measured with `python benchmarks/benchmark_paths.py` on the same local environme
 
 Options 2–3 touch the financial engine and would need re-proving the exact V0.2/V0.3 equivalence. Recommended order: option 1 first, when V05-RISK/V06-COMPARE need many structures × 10,000 paths.
 
+## V0.4.1 correction cycle 1: verification on construction
+
+The same local environment and benchmark script:
+
+| Paths | Generate, including full verification (s) | Load + verify (s) | Evaluate all (s) | Per path (ms) |
+|---|---|---|---|---|
+| 100 | 0.0074 | 0.0032 | 0.065 | 0.648 |
+| 1,000 | 0.0052 | 0.0110 | 0.665 | 0.665 |
+| 10,000 | 0.0435 | 0.0643 | 6.422 | 0.642 |
+
+- **Constructor verification of 10,000 paths:** 0.0165 s (timeit, best of 3). This is the full re-derivation of every array plus re-validation of the inputs.
+- **Each access to `arrays`** (9 new read-only headers over immutable bytes): about 4 microseconds.
+- **Evaluation speed is unchanged**, because single-path evaluation still does no verification.
+- **Campaign throughput** (4 campaigns, 760,848 evaluations): 287 s in total. The edge profile is slower per path because of its 12–30-year horizons and 3–8 facilities.
+

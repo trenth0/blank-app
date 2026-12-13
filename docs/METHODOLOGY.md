@@ -534,10 +534,12 @@ revenue growth[t] = revenue[t] / revenue[t−1] − 1    (year 1: over opening r
 
 **Immutability (V0.4.1, decision V04-I02).**
 - A `PathSet` keeps a private canonical-JSON snapshot of its metadata. `metadata` always returns a fresh copy, so editing that copy has no effect.
-- Arrays sit on immutable byte buffers behind a read-only mapping. They can't be written to or switched back to writable.
+- Arrays are stored as immutable `bytes`; internal array objects are never handed out. `arrays` returns **new** read-only array headers over those bytes on every access, so changing a returned array's shape or dtype, or trying to make it writeable, can't affect the path set (V041-R02).
+- All attributes are frozen after construction, and `path_ids` is a read-only tuple. `copy`/`deepcopy` return the same object; pickling is refused (use save/load).
 - `generate()` copies its inputs, so later changes to the caller's assumptions or settings can't affect the set.
 - Evaluation draws no random numbers and never modifies the set. It uses the private snapshot for company, market, recovery and scenario inputs, and an immutable copy of the financing terms.
-- **Verification points:** full verification runs at load, at save, and at the start and end of every `evaluate_paths()` batch. Single-path `evaluate_path()` doesn't re-hash the arrays, which keeps per-path evaluation cheap.
+- **Verification boundary (V041-R01):** every `PathSet` is fully verified **when it is constructed**, whether by `generate()`, `load()` or the public constructor. Construction fails on any inconsistency, so an unverified path set can't exist. Evaluation also requires a private verification token that only a successful construction sets.
+- **Further checks:** `evaluate_paths()` re-verifies at batch start and end, and `save()` verifies before writing. Single-path `evaluate_path()` doesn't re-hash the arrays, which keeps per-path evaluation cheap.
 - Saving refuses an inconsistent set, and refuses a non-empty directory unless told to overwrite.
 
 **Reproducibility limitations.** Regeneration is exact on the same environment: same settings, inputs, NumPy version and platform. Across environments:

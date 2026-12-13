@@ -109,3 +109,79 @@ The financial engine (V0.3 waterfall, refinancing, recovery) was **not changed**
 ## 6. CI and other environments
 
 See the pull request for independent GitHub Actions results, kept separate from these local results.
+
+---
+
+## 7. Correction cycle 1: ChatGPT review of 5bb1efb (FIX_REQUIRED)
+
+### 7.1 Issues and corrections
+
+| ID | Review finding | Correction | Regression tests |
+|---|---|---|---|
+| **V041-R01** | A directly constructed `PathSet` with inconsistent fingerprints or economic inputs passed structural checks only, and single-path evaluation accepted it | `PathSet.__init__` runs the **full** integrity verification for every creation route: `generate()`, `load()` and the public constructor. Construction fails on any problem, so no unverified object exists. Evaluation also requires a private verification token, checked **before anything is read**. Objects created without `__init__` are refused. `copy`/`deepcopy` return the same immutable object; pickling is refused (use save/load). Single-path evaluation still does not re-hash; batch start and end re-verify | `tests/test_paths_review_v041.py::TestR01VerificationBoundary`: changed recovery multiple, opening cash, minimum cash, tax rate, refinancing market and swapped fingerprints all give **no result**; objects that bypass `__init__` are refused; integrity is checked exactly twice per batch and never per path |
+| **V041-R02** | `path_ids` was reassignable, and callers received the internal ndarray objects, whose shape and dtype headers could be changed | All attributes are frozen after construction; `path_ids` is a read-only tuple. Arrays are stored as immutable `bytes`; internal headers are never exposed. `arrays` returns **new headers on every access** (their `.base` is the bytes object), so changing a returned array's shape or dtype, or calling setflags, cannot reach the path set | `TestR02PublicImmutability`: attribute reassignment and deletion; header shape and dtype changes; setflags; metadata edits on copies; alternative-structure evaluations. Paths, IDs, fingerprints, metadata and results are all unchanged |
+
+**Defects found while correcting:**
+- evaluation read path-set attributes before checking the token, so an unverified object gave an unclear `AttributeError`; fixed;
+- the campaign's zero-volatility section crashed instead of recording an error; made robust.
+
+### 7.2 New finding R1: PIK on revolvers (edge stress profile)
+
+The new **edge** profile of `validation/stress_campaign.py` found that V0.3 validation accepted `pik_rate` on revolvers.
+- **Effect:** capitalised PIK took a fully drawn revolver above its commitment, and the engine's reconciliation then **refused** the result. No incorrect number was ever produced.
+- **Minimal reproduction:** commitment 20, drawn 20, PIK 3%, no revolver paydown → 20.6 after year 1.
+- **Correction (fail-closed, no new methodology):** validation now rejects revolver PIK with a clear message, like amortisation on revolvers.
+- **Open decision:** treatment R1 is recorded in DECISIONS.md with alternatives (a) keep rejecting, (b) PIK outside the commitment, (c) PIK counts against the commitment with a switch to cash interest.
+- **Coverage:** regression test added, and the case is now in the invalid-input list.
+
+### 7.3 Campaigns (local, after all corrections)
+
+| Campaign | Configurations | Paths generated | Path evaluations | Reload comparisons | Time (s) | Failures |
+|---|---|---|---|---|---|---|
+| Standard, seed 41 (repeat) | 120 | 120,000 | 240,000 | 12,000 | 70.2 | 0 |
+| Standard, seed 4242 (new) | 120 | 120,000 | 240,000 | 12,000 | 73.3 | 0 |
+| Edge, seed 7 (new profile; 1,000 paths, every 10th config a 1-path set) | 120 | 108,012 | 216,024 | 10,812 | 101.5 | 0 |
+| Edge, seed 8 (new profile; 300 paths, more configurations rather than more paths) | 120 | 32,412 | 64,824 | 5,412 | 42.1 | 0 |
+| **Total** | **480** | **380,424** | **760,848** | **40,224** | 287 | **0** |
+
+Every campaign also ran 10 zero-volatility configurations (2,000 paths in total, all exactly equal to the deterministic result) and 17 invalid-input cases each (68 of 68 rejected).
+
+**Determinism.** The seed-41 repeat reproduced all **120/120 path-set fingerprints** of the first V0.4.1 run (before R01/R02), so the corrections changed no generated path.
+
+**Edge-profile coverage (seeds 7 and 8, 240 configurations), previously untested:**
+- horizons 1/2/12/20/30 (50/44/50/53/43 configurations);
+- correlations: identity, near-singular (0.999), rank-1 all-positive, rank-1 mixed-sign, strongly negative;
+- persistence 0/0.95/0.99;
+- revenue volatility 0, 0.6, 1.0 or yearly paths;
+- margin anchors −20%/2%/25%/60%, with tight bounds in 139 configurations;
+- rate anchors −1%/0%/5%/25%, with tight bounds in 82;
+- 3–8 facility structures, including:
+  - zero commitments, zero principal, 100% and yearly amortisation;
+  - year-1 maturities, 1–2-year renewal terms, very large specified cash contributions;
+- opening revenue 0.5 to 10,000;
+- zero or very large minimum cash;
+- recovery with zero normalized EBITDA and 100% costs, or priority claims of 100,000;
+- closed or strict refinancing markets.
+
+### 7.4 Planted defects (test-time patches only)
+
+| Defect | Detected? |
+|---|---|
+| A. Recovery ignores seniority | 370 campaign failures (30 configs × 100 paths) |
+| B. Operating path depends on the financing structure | 520 campaign failures |
+| C. Payment allocation overpays by 0.1% | 874 campaign failures (reconciliation) |
+| D. Constructor skips full verification (R01) | 19 of 26 integrity/review tests fail |
+| E. `arrays` exposes internal headers (R02) | 1 of 26 tests fails |
+| F. Evaluation skips the verification token (R01) | 1 of 26 tests fails |
+| G. Public attributes reassignable (R02) | 4 of 26 tests fail |
+| Control (no defect) | 0 of 26 fail |
+
+### 7.5 Tests
+
+| | Count |
+|---|---|
+| Before this cycle (5bb1efb) | 140 |
+| After this cycle | 149 (all pass locally on Python 3.13.18/NumPy 2.5.3, 3.12.13/2.5.5 and 3.10.20/2.2.6; CI results in the PR) |
+
+There are 9 new tests (8 for R01/R02 and 1 for R1). Three earlier tests were updated to the stronger behaviour: inconsistent sets are now rejected at construction rather than at batch or save time.
+

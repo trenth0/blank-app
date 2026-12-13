@@ -20,15 +20,14 @@ Note for scheduled runs: the scheduled task's own prompt was written for V04-PAT
 
 ## Latest checkpoint
 
-- Task ID and status: V041-INTEGRITY — FIX_REQUIRED correction cycle 1 (review comment 7665270610 on 5bb1efb), In Progress.
+- Task ID and status: V041-INTEGRITY — correction cycle 1 complete; Ready for Review (awaiting ChatGPT re-review and owner merge).
 - Branch: dev/v0.4.1-path-integrity.
-- Prior checkpoint commit: cbfbb2c (R01/R02 implementation). Reviewed head: 5bb1efb.
-- Lock execution ID / timestamp: see .agent/LOCK.
-- Completed since cbfbb2c:
-  - validation/stress_campaign.py: new `--profile edge` (previously untested combinations: horizons 1/2/12/20/30, yearly and extreme revenue volatility up to 1.0, near-singular and rank-1 correlations, persistence 0.95/0.99, tight clipping bounds, 1-path sets, 3-8 facility structures with zero commitments, zero principal, 100% amortisation, maturity year 1, 1-year refinancing terms, huge cash contributions, zero/very large minimum cash, extreme recovery settings, closed or strict refinancing markets).
-  - FINDING R1 (edge campaign, seed 7): V0.3 validation accepted `pik_rate` on revolvers; capitalised PIK took a fully drawn revolver above its commitment, so the engine's reconciliation refused the result (no wrong number produced). Minimal reproduction recorded. Fail-closed fix: validation now rejects revolver PIK with a clear message; owner decision R1 (alternatives a/b/c) recorded in DECISIONS.md; regression test added; METHODOLOGY input table updated. Edge structures no longer generate revolver PIK; invalid-input list gains this case (17 cases).
-- Tests run and actual results: 149/149 pass locally.
-- In progress: full campaigns running locally (standard seed 41 repeat, standard seed 4242, edge seed 7; 120 configs x 1,000 paths each) — results land in outputs/validation/ (git-ignored).
-- Also done: docs/V05_RISK_PROPOSAL.md and docs/VALIDATION_STRATEGY.md (documentation only); planted-defect checks A–G all detected (control 0); standard campaigns seed 41 (repeat: 120/120 identical path-set fingerprints vs first run) and seed 4242: 240,000 evaluations each, 0 failures.
-- Exact next action: wait for edge campaign seed 7 (outputs/validation/campaign_edge_seed7.json); record; benchmarks; update VALIDATION_V041.md, queue, PR; CLAUDE RESPONSE; release lock.
+- Prior checkpoint commit: c72f869 (proposal documents). Reviewed head: 5bb1efb.
+- Lock execution ID / timestamp: see .agent/LOCK; to be released in the next commit after CI is observed.
+- Completed in cycle 1: V041-R01 (full verification in PathSet.__init__; token required before evaluation; copy/pickle guards); V041-R02 (frozen attributes, read-only path_ids, fresh array headers over immutable bytes); finding R1 (revolver PIK) rejected at validation, owner decision recorded; edge stress profile; 4 campaigns = 760,848 evaluations, 0 failures (seed-41 repeat: 120/120 identical fingerprints); planted defects A–G detected, control 0; benchmarks; docs/V05_RISK_PROPOSAL.md and docs/VALIDATION_STRATEGY.md (proposals only); METHODOLOGY §12.6, VALIDATION_V041 §7, BENCHMARKS, queue, TASKS.
+- Files changed in cycle 1: credit_engine/paths/{pathset,evaluate}.py, credit_engine/validation.py (revolver PIK rule), tests/test_paths_review_v041.py (new), tests/test_paths_integrity.py (3 tests updated to the stronger behaviour), validation/stress_campaign.py (edge profile, robustness), DECISIONS.md (R1), DEVELOPMENT_QUEUE.md, HANDOFF.md, TASKS.md, docs/{METHODOLOGY,VALIDATION_V041,BENCHMARKS,V05_RISK_PROPOSAL,VALIDATION_STRATEGY}.md.
+- Tests run and actual results (LOCAL): 149/149 on Python 3.13.18/NumPy 2.5.3, 3.12.13/2.5.5, 3.10.20/2.2.6.
+- CI (independent): see the PR after the PR-triggered run.
+- Outstanding decisions: R1 (revolver PIK), F1–F7, V05 proposal §9 items. V05-RISK remains Draft (not started).
+- Exact next action: none until review. Wait for `CHATGPT REVIEW | <new head SHA>`; follow the PR #5 protocol (correction cycles used: 1 of 3).
 - PR URL: https://github.com/trenth0/blank-app/pull/7
