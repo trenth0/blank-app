@@ -20,17 +20,16 @@ Note for scheduled runs: the scheduled task's own prompt was written for V04-PAT
 
 ## Latest checkpoint
 
-- Task ID and status: V041-INTEGRITY — In Progress (checkpoint 3: V04-I04).
+- Task ID and status: V041-INTEGRITY — In Progress (checkpoint 4: stress campaign tooling).
 - Branch: dev/v0.4.1-path-integrity (created from main 9e6b824).
-- Prior checkpoint commit: 46af0fc (checkpoint 2: manifest, full load verification, immutable path sets).
+- Prior checkpoint commit: 05a860f (checkpoint 3: environment and packaging, V04-I04).
 - Lock execution ID / timestamp: see .agent/LOCK.
-- Completed since checkpoint 2 (V04-I04):
-  - pyproject.toml replaced: name credit-workflow-backend 0.4.1, requires-python >=3.10, core dependency numpy>=1.26,<3, optional extra [dashboard] = streamlit (Streamlit files kept), setuptools>=77 build with SPDX license "Apache-2.0" (no deprecation warnings), packages credit_engine + credit_engine.paths, modules model + simulate.
-  - .python-version 3.12; uv.lock regenerated (requires-python >=3.10); devcontainer image Python 3.12 and `uv sync --extra dashboard`; dependabot comment updated (ecosystem uv unchanged); .github/CODEOWNERS removed (it assigned the external team @streamlit/community-cloud).
-  - requirements.txt mirrors the core dependency (tests/test_environment.py enforces agreement, supported versions, Streamlit only as extra).
-  - CI: tests.yml installs `pip install .`; new clean-install job (fresh venv, install package, run both CLIs outside the repo, run the suite); run-model.yml installs `pip install .`.
-  - Local clean-environment check: fresh Python 3.12.13 venv, `pip install .` (NumPy 2.5.5 only), imports and both CLIs work from /tmp, full suite passes; `[dashboard]` extra resolves (dry run).
-- Tests run and actual results: 139/139 pass locally (Python 3.13.18, NumPy 2.5.3); 139/139 in the clean 3.12 venv.
-- Outstanding risks / decisions: dependabot PR #1 targets the old template lock and is now obsolete (owner may close it). CODEOWNERS removal reported for owner awareness.
-- Exact next action: stress-test campaign — write validation/stress_campaign.py (seeded configs: horizons, revenue vol low/med/high, persistence, +/0/- correlations, singular matrices, negative margins, extreme valid rates, several financing structures incl. multiple facilities/maturities/priorities/recovery settings, zero-vol equivalence; plus invalid-input cases); run >=100 configs x 1,000 paths; record results in docs/VALIDATION_V041.md; minimal reproductions + regression tests for any defects.
+- Completed since checkpoint 3:
+  - validation/stress_campaign.py: seeded campaign. Balanced, independently shuffled levels per dimension (horizons 1/3/5/7/10; revenue vol 0.03/0.10/0.35; persistence 0/0.5/0.9; correlations positive/zero/negative/singular(+1)/singular(-1); margins healthy/thin/negative anchors; rates normal/zero-floor/high 18%/negative; four recovery settings; three fixed structures + one seeded random multi-facility structure per config). Checks per evaluated path: reconciliation, finite values, path stops at default, non-negative balances, revolver <= commitment, exited facilities never regain exposure, recovery 0-100% and <= exposure, absolute priority, value conservation, lender loss only with lender exposure; operating paths identical across structures; save/reload identical results (sample); zero-vol equivalence configs; 16 invalid-input cases.
+  - tests/test_stress_subset.py: 15 configs x 20 paths slice in regular CI.
+  - Manual workflow_dispatch of Tests on 05a860f (run 49061114238): all jobs success, including the new clean-install job.
+  - Profiling (1,000 paths, base structure): time is spread across waterfall bookkeeping (~60%: repeated sums over facility flows, facility row construction) and reconciliation (~10%); integrity verification is negligible (twice per batch). Engine left unchanged to preserve exact V0.2/V0.3 equivalence.
+- Tests run and actual results: 140/140 pass locally (Python 3.13.18, NumPy 2.5.3).
+- Full campaign: running locally (120 configs x 1,000 paths x 2 structures) — results not yet recorded.
+- Exact next action: when the full campaign finishes (outputs/validation/campaign.json, git-ignored), record counts/timing/failures in docs/VALIDATION_V041.md; if any failure, reproduce minimally, fix, add regression test; then docs (METHODOLOGY §12 integrity/immutability, README install, BENCHMARKS), final test run, PR.
 - PR URL: none yet.
