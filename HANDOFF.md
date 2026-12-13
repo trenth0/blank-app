@@ -3,9 +3,9 @@
 Updated: 2026-12-13 (UTC)
 Repository: trenth0/blank-app
 Last merged: V065-TIME proposal (PR #11, docs only, 2c61c9e); last code milestone V06-COMPARE (PR #10, c269dff). Earlier: V05-RISK (PR #9, eea0b47), V042-CONTRACTS (PR #8), V041-INTEGRITY (PR #7), V04-PATHS (PR #6), V0.3 (PR #4), coordination (PR #5).
-Current task: V065-TIME tranche I (T0–T2), In Progress on dev/v0.65-tranche-1. Tranches II–III NOT approved.
+Current task: V065-TIME tranche I (T0–T2), Ready for Review on dev/v0.65-tranche-1. Tranches II–III NOT approved.
 Product vision expanded on 2026-12-13: a two-system design (System A quantitative backend = this repo; System B AI analyst workspace = separate, not started). See PRODUCT_VISION.md.
-Known issues: F1, F2, F6 implemented (V0.5); V6-D1–D11 approved and implemented (V0.6); F3, F4, F5, F7 and K1–K7 open; V065-TIME decisions awaiting the owner (tranche I: architecture §13.1); R1 decided. Test baseline 436. Synthetic data only.
+Known issues: F1, F2, F6 implemented (V0.5); V6-D1–D11 approved and implemented (V0.6); F3, F4, F5, F7 and K1–K7 open; V065 tranche I decisions approved (DECISIONS.md); tranche II–III decisions open; R1 decided. Test baseline 436. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
 
@@ -21,8 +21,8 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V065-TIME tranche I (T0–T2), In Progress on dev/v0.65-tranche-1. Approved 2026-12-13 ~23:02 UTC; decisions in DECISIONS.md.
-- Done: T0 (credit_engine/timing/calendar.py; tests/test_timing_calendar.py). T1 (credit_engine/timing/contract_time.py, time_grid.py, errors.py; tests/test_timing_contract.py): V065-CONTRACT-3 timing terms as a separate document bound to the base contract version fingerprint (legacy schema/adapter untouched, no migration path); optional V065-TIME-GRID-1 block (separate from assumptions; legacy validator refuses a time_grid key); fail-closed gate over all clocks; nothing executable. Full suite 489 (436 existing unchanged + 53).
-- T2 done: credit_engine/timing/operating.py (day-weighted allocation, monthly/quarterly seasonality, explicit monthly forecasts, margin and working-capital stock profiles, stubs, non-calendar fiscal years, carried stocks, grid aggregation), history.py (historical observations, exact-cover trailing measures, contract-stated and accepted fallbacks, undefined never zero), taxes.py (annual F1 with supplied financing deductions, stub vintage acceptance, noncash horizon provision, stale-result guard, no shared tax cache); tests/test_timing_operating.py. Full suite 518.
-- Exact next action: integrated validation — tests/test_timing_reference_cases.py (tranche I portions of T1, T2, T4, T5, T8d, T9, T11), planted-defect checks, METHODOLOGY §16, docs, TASKS/queue/handoff, PR, CI, lock release.
-- Do not implement T3–T7, V0.7, K1–K7, migration, instalments, business-day calendars. Claude never merges.
+- Task ID and status: V065-TIME tranche I (T0–T2) — Ready for Review on dev/v0.65-tranche-1; tranche I PR open. Approved 2026-12-13 ~23:02 UTC; decisions in DECISIONS.md. Tranches II–III NOT approved.
+- Delivered: credit_engine/timing/ (calendar.py T0; contract_time.py, time_grid.py, errors.py T1; operating.py, history.py, taxes.py T2); METHODOLOGY §16; CONTRACT_SCHEMA §9; README row; pyproject package entry.
+- Design choice for review: V065-CONTRACT-3 timing terms are a separate document bound to the base contract version fingerprint (not a new version of the base schema), so legacy contracts, fingerprints and execution are untouched and no migration path exists. The time_grid block is likewise separate from the V0.3 assumptions.
+- Tests: 521 (436 existing unchanged + 85 new) on Python 3.10, 3.12, 3.13 locally; CI on the PR head.
+- Exact next action: wait for `CHATGPT REVIEW | <head SHA>`. FIX_REQUIRED → correct only documented in-scope defects (max three cycles). Do not start T3–T7, V0.7, K1–K7, migration, instalments or business-day calendars. Claude never merges.

@@ -204,4 +204,13 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Tests: 436/436 unchanged (no code changed).
 - Next: ChatGPT re-review; owner decision on tranche I (architecture §13.1) only. No implementation.
 
+## Checkpoint: 2026-12-13 (V065-TIME tranche I, T0–T2)
+
+- Approved by the owner after PR #11 (2c61c9e); branch dev/v0.65-tranche-1. Decisions TD1–TD7, TD13, TD16, TD17, TD23, TD24, TD33, TD34, TD36, TD38 recorded in DECISIONS.md.
+- T0 credit_engine/timing/calendar.py: half-open periods, exact named day counts (ACT/360, ACT/365F, 30E/360 ISDA with explicit termination date, 30/360 Bond Basis), anchor-based schedules with declared stubs, 1/3/6/12-month grids with stubs, fiscal and investment years, adequacy helper.
+- T1 contract_time.py, time_grid.py: V065-CONTRACT-3 timing terms bound to the base contract fingerprint (legacy untouched, no migration); V065-TIME-GRID-1 block (separate from assumptions); fail-closed gate; never executable.
+- T2 operating.py, history.py, taxes.py: day-weighted allocation, seasonality and explicit monthly forecasts with reconciliation, stubs, history and exact-cover trailing measures, annual F1 taxes with supplied financing deductions, horizon provisions, no shared tax results.
+- Tests: 436 -> 521 (436 existing unchanged; +85 in tests/test_timing_*.py, including reference cases T1, T2, T4, T5, T8d, T9, T11, randomized references and 11 planted defects). Python 3.10, 3.12, 3.13 locally.
+- Next: tranche I PR and ChatGPT review. Tranches II–III not approved.
+
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

@@ -768,3 +768,53 @@ Code: `credit_engine/comparison/` (basis, paired, uncertainty, attribution, outp
 **Validation (V0.6.6).** See docs/V06_VALIDATION.md.
 
 **Known limitation.** A change request cannot move a `V042-CONTRACT-1` document to `V05-CONTRACT-2`, so V0.5 availability types can only be introduced into contracts that are already V2 (contract-layer behaviour, unchanged).
+
+## 16. Subannual foundations (V065-TIME tranche I: T0–T2)
+
+Approved 2026-12-13 (DECISIONS.md: TD1–TD7, TD13, TD16, TD17, TD23, TD24, TD33, TD34, TD36, TD38). Design: docs/V065_TIME_ARCHITECTURE_PROPOSAL.md. Package: `credit_engine/timing/` (standard library only). **No debt mechanic is executed on a subannual grid**: the dated debt engine is tranche II, which is not approved. The annual engine does not import this package and is unchanged.
+
+### 16.1 Calendar, periods and day counts (T0, `calendar.py`)
+
+- Calendar days only; no business-day or holiday calendar (TD23).
+- Periods are half-open `[start, end)` (TD34): a period owns the days start … end−1; a balance funded on D accrues for D, a balance repaid on D does not; a payment on E belongs to the next period.
+- Two separate questions: **calendar coverage** (which actual days are owned; additive, checked by `coverage_problems`) and **contractual day-count arithmetic** (the fraction a convention gives one date pair). 30/360 fractions are not additive across splits (Bond Basis 29 Jan→31 Jan + 31 Jan→1 Feb = 3/360, but 29 Jan→1 Feb = 2/360), so every contractual date pair is evaluated on its own.
+- Named day counts (TD13): ACT/360, ACT/365F, 30E/360 ISDA (2006 §4.16(h); the termination date must be passed explicitly — the last day of February is 30 unless it is the termination date), 30/360 Bond Basis (§4.16(f)). "30/360", "30E/360", "ACT/365" and "ACT/ACT" do not name an exact variant and are refused. All fractions are exact `Fraction`s.
+- Schedules are generated from an anchor (each date computed from the anchor, no drift), with an end-of-month or same-day roll and declared first and final stubs (`none`, `short`, `long`); an undeclared stub is refused.
+- Accounting grids of 1, 3, 6 or 12 months tile each fiscal year (fiscal year labelled by the calendar year in which it ends), with first and final stubs. Investment years run from closing-date anniversaries (29 February → 28 February).
+- Discount year fraction for future recoveries: ACT/365F, independent of any loan day count (function only).
+
+### 16.2 Contract timing terms and the fail-closed gate (T1, `contract_time.py`, `time_grid.py`)
+
+- **V065-CONTRACT-3** timing terms are a separate immutable document bound to exactly one base contract version by its version fingerprint (and contract id; every base facility must have terms; no extra facilities). The base contract schema, its normalization, its fingerprints and legacy execution are untouched; the legacy validator refuses a timing document; no change request can add timing terms (there is no migration path).
+- Terms represented: funding and maturity dates, named day count, interest/fee/amortisation schedules (frequency, anchor, roll, stubs), rate-reset frequency, reporting frequency and lag, PIK capitalisation, contract-stated pre-history values, event order, accepted analyst conventions.
+- Dispositions: `contractual`; `accepted_convention` (a missing term supplied by an explicitly accepted analyst convention, which must refine — never override — what the agreement states, is fingerprinted and is listed in `conventions_in_force`); `missing`; `unsupported` (business-day adjustment, holiday calendars); `deferred_data_only` (reset convention and look-back — TD12; PIK capitalisation — TD29; event order — TD18: data only, no semantics).
+- `assess_timing` returns `representation_complete` only when nothing is missing or unsupported and the grid is adequate; with problems it raises a refusal unless the literal `True` acknowledges a `partial_contract_illustration`. Malformed documents can never be acknowledged. **The assessment is never executable** (`subannual_executable` is always False; `require_subannual_execution` always raises).
+- Grid adequacy (TD3) covers every clock: interest, fee, amortisation and PIK capitalisation schedules, rate resets, funding and maturity dates, reporting frequency and operating-input granularity. The grid must be at least as fine as each periodic clock and divide its frequency; on a grid coarser than a month every scheduled date must sit on a period boundary or the last day of a period.
+- Funding dates must equal the closing date (delayed funding is not representable). Differences between dated maturities and the annual base contract's `maturity_year` are reported as informational legacy-mapping notes; nothing is reconciled automatically.
+- The optional **time_grid** block (V065-TIME-GRID-1) is separate from the V0.3 assumptions; legacy economic inputs and fingerprints are unchanged (a combined fingerprint binds both). The legacy validator refuses an assumptions object containing `time_grid`. Only `accrual_convention = start_inclusive_end_exclusive` and `tax_payment_timing = fiscal_year_end` are accepted; tax instalment schemes are refused (TD16).
+
+### 16.3 Operating allocation (T2, `operating.py`)
+
+- Annual operating forecasts remain the foundation. Forecast year 1 is the fiscal year containing the closing date; annual values always refer to the **full** fiscal year.
+- Flows: owned flow of month m = annual value × w_m × o_m, where w_m is the month's weight (default day-weighted, days_m / days in the fiscal year; TD4) and o_m the owned fraction of the month (owned days / days in month for the closing or horizon month). The stub's day fraction is never applied a second time (TD33).
+- Analyst inputs (TD5): monthly or quarterly seasonality (quarterly split by day inside the quarter) for revenue, maintenance capex, growth capex, working-capital investment and other operating cash costs; explicit monthly forecasts as a `shape_anchor` (shape only) or `reconciled_values` (used as given); a monthly EBITDA-margin profile; a working-capital stock profile (month-end deviations that close each fiscal year at zero). Anything that does not reconcile with the annual assumption (relative 1e-9) is rejected, never rescaled (TD6). Tax D&A is allocated by day.
+- EBITDA = margin × revenue per month (constant annual margin unless a reconciled profile is given).
+- Stocks (opening cash, minimum cash) are carried, not allocated.
+- The allocation is financing-independent and immutable, so it may be shared across structures (`shareable_components()` contains no taxes). Aggregation to a coarser ledger is refused when operating inputs are finer than the grid, unless acknowledged as a partial illustration.
+
+### 16.4 History and trailing measures (T2, `history.py`; TD7, TD36)
+
+- Historical observations (actual pre-closing statements: metric, window, value, availability date) are kept separate from forecast anchors. Windows must end on or before closing, may not overlap for one metric, and must be available no earlier than their end.
+- A trailing measure is defined only when its window is covered exactly: pre-closing days by history lying wholly inside the window, post-closing days by allocated records lying wholly inside it. Straddling pieces are never split (no interpolation) and gaps are never filled (no annualisation). Otherwise, in order: an exactly matching contract-stated value; an exactly matching, explicitly accepted and labelled analyst fallback; else **undefined** with a reason code (`insufficient_history`, `history_granularity_mismatch`, `post_closing_window_not_on_record_boundary`, `window_beyond_horizon`). An undefined measure has no value and raises if used as a number or truth value. The latest availability date of the history used is recorded for the (tranche II) release channel.
+
+### 16.5 Annual taxes with supplied financing deductions (T2, `taxes.py`; TD16, TD17, TD33, TD38)
+
+- F1 is applied unchanged per fiscal year: taxable income = owned EBITDA − owned other operating cash costs − owned tax D&A − financing deductions. Intra-year income and losses net within the fiscal year. The NOL limit is the configured percentage of the fiscal year's actual positive taxable income — for a stub year, its owned income, with no further proration.
+- Financing deductions (interest, fees, PIK) are **supplied** for every owned fiscal year as fixed inputs; no defaults. Tax results are bound to the operating allocation, the deductions and the tax settings, and `verify_for` refuses reuse with anything else. `TaxResultCache` keys on all three; tax results are never shared across structures.
+- Taxes are paid once on the last day of each fiscal year ending inside the horizon. A fiscal year cut by the horizon end gets a **noncash horizon tax provision** on its owned taxable income, computed on a copy of the NOL state; finalized taxes and the NOL state are unchanged.
+- Vintage expiry counts fiscal years (forecast-year index), so a first stub year counts as one year. This is a synthetic modelling convention, not a tax-law claim; when a stub exists in carryforward mode it must be accepted explicitly (`time_grid.accepted_conventions.stub_year_counts_as_vintage_year = true`) and is disclosed.
+- Annual-equivalent check: with closing on a fiscal-year start, whole fiscal years, default weights and the legacy engine's own deductions, allocation totals and taxes reproduce the legacy annual results (tests).
+
+### 16.6 Validation
+
+`tests/test_timing_calendar.py`, `test_timing_contract.py`, `test_timing_operating.py`, `test_timing_reference_cases.py`: independent day-by-day and formula references (exact Fractions), randomized schedules, grids, allocations and tax reconciliation, the tranche I portions of reference cases T1, T2, T4, T5, T8d, T9, T11, adversarial timing documents, and 11 planted defects that the reference checks must detect.
