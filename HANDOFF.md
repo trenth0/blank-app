@@ -20,13 +20,17 @@ Note for scheduled runs: the scheduled task's own prompt was written for V04-PAT
 
 ## Latest checkpoint
 
-- Task ID and status: V041-INTEGRITY — In Progress (checkpoint 1: coordination).
+- Task ID and status: V041-INTEGRITY — In Progress (checkpoint 2: V04-I01, V04-I02).
 - Branch: dev/v0.4.1-path-integrity (created from main 9e6b824).
-- Prior checkpoint commit: e1d4487 (lock acquisition).
+- Prior checkpoint commit: 8a86df4 (checkpoint 1: coordination docs, P1/P2).
 - Lock execution ID / timestamp: see .agent/LOCK.
-- Completed: baseline on main 9e6b824 — 117/117 tests pass locally (Python 3.13.18, NumPy 2.5.3); model.py and simulate.py CLIs run. V04-I03: DEVELOPMENT_QUEUE.md marks V04-PATHS Complete and adds the approved V041-INTEGRITY scope; DECISIONS.md records P1/P2 owner decisions; this handoff updated.
-- Files changed: DEVELOPMENT_QUEUE.md, DECISIONS.md, HANDOFF.md, .agent/LOCK.
-- Tests run and actual results: 117/117 (baseline, unchanged code).
-- Outstanding risks / decisions: none new.
-- Exact next action: V04-I01/I02 — add a versioned manifest (input + path-set fingerprints) to credit_engine/paths/pathset.py; verify input fingerprint, schema, shapes and IDs on load; make metadata immutable (deep-frozen snapshot); verify once per load/batch, not per path; regression tests for metadata tampering, mixed manifests, invalid dimensions, caller mutation.
+- Completed since checkpoint 1:
+  - V04-I01: credit_engine/paths/pathset.py rewritten. A versioned manifest.json (V041-MANIFEST-1) binds the input fingerprint, path-set fingerprint, array shapes/dtypes and SHA-256 of metadata.json/paths.npz (+ diagnostics.json); a binding fingerprint covers the manifest. load() fails closed listing every problem: manifest version/binding, file hashes, methodology/schema versions, redundant metadata (path_count, seed, horizon, factor order), recomputed input fingerprint, stored company/scenario re-validated with V0.3 rules and settings with V0.4 rules, anchors re-derived, array names/dtypes/shapes/finite values/clip flags, canonical path IDs, path-set fingerprint, and every array re-derived from stored innovations + inputs (rtol 1e-12). V0.4 sets without a manifest are rejected with a regenerate message.
+  - V04-I02: PathSet keeps a private canonical-JSON snapshot (metadata property returns copies); arrays live on immutable byte buffers (cannot be made writeable) behind a read-only mapping; evaluation uses the private snapshot; generate() copies inputs. Full verification at load, save and evaluate_paths() batch start/end; single-path evaluate_path() does not re-hash.
+  - generator.py refactored: paths_from_innovations() shared by generation and verification (generation unchanged: example fingerprint 488ee440ecd7... identical to V0.4).
+  - validation.py: validate_company() and validate_scenario() extracted (no rule changes).
+  - tests/test_paths_integrity.py (17 tests). Two existing tests updated only for the new manifest.json file in the expected file list.
+- Tests run and actual results: 134/134 pass locally (Python 3.13.18, NumPy 2.5.3).
+- Outstanding risks / decisions: hashes cannot detect a deliberate full rewrite of inputs that do not shape the paths (e.g. opening cash, recovery multiple) with every hash recomputed — documented limitation, as noted by the reviewer.
+- Exact next action: V04-I04 — rewrite pyproject.toml (credit-workflow-backend, requires-python >=3.10, numpy dependency, optional [dashboard] extra with streamlit), .python-version -> 3.12, regenerate/handle uv.lock, CI clean-install job (pip install . in a fresh venv), dependabot config check; verify clean install locally in a fresh venv.
 - PR URL: none yet.

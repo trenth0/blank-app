@@ -178,7 +178,7 @@ def validate_assumptions(a):
         errors.append(f'schema_version must be "{SCHEMA_VERSION}"')
     years = a.get('forecast_years') if isinstance(a.get('forecast_years'), int) else 0
     if isinstance(a.get('company'), dict):
-        _check_block('company', a['company'], COMPANY, years, errors)
+        validate_company(a['company'], years, errors)
     if isinstance(a.get('financing'), dict):
         validate_financing(a['financing'], years, errors)
     scenarios = a.get('scenarios')
@@ -186,25 +186,44 @@ def validate_assumptions(a):
         if not scenarios:
             errors.append('scenarios must contain at least one scenario')
         for name, s in scenarios.items():
-            label = f'scenario {name!r}'
-            if not NAME.match(name):
-                errors.append(f'{label}: name may only use letters, digits, "_" and "-"')
-            if not _check_block(label, s, SCENARIO, years, errors):
-                continue
-            if isinstance(s.get('operating'), dict):
-                _check_block(f'{label} operating', s['operating'], OPERATING, years, errors)
-            if isinstance(s.get('market'), dict):
-                _check_block(f'{label} market', s['market'], MARKET, years, errors)
-                if isinstance(s['market'].get('refinancing'), dict):
-                    _check_block(f'{label} market refinancing', s['market']['refinancing'],
-                                 REFINANCING, years, errors)
-            rec = s.get('recovery')
-            if isinstance(rec, dict):
-                _check_block(f'{label} recovery', rec, RECOVERY, years, errors)
-                if rec.get('method') == RECOVERY_NORMALIZED_EBITDA and 'normalized_ebitda' not in rec:
-                    errors.append(f'{label} recovery: normalized_ebitda is required '
-                                  'for the normalized_ebitda method')
+            validate_scenario(name, s, years, errors)
     if errors:
+        raise AssumptionError(errors)
+
+
+def validate_company(company, years, errors=None):
+    """Validate a company block. Appends to `errors`, or raises if none given."""
+    raise_now = errors is None
+    errors = [] if raise_now else errors
+    _check_block('company', company, COMPANY, years, errors)
+    if raise_now and errors:
+        raise AssumptionError(errors)
+
+
+def validate_scenario(name, s, years, errors=None):
+    """Validate one named scenario (operating, market, recovery). Appends to
+    `errors`, or raises if none given. Also used to re-validate scenario
+    inputs stored with saved stochastic path sets."""
+    raise_now = errors is None
+    errors = [] if raise_now else errors
+    label = f'scenario {name!r}'
+    if not isinstance(name, str) or not NAME.match(name):
+        errors.append(f'{label}: name may only use letters, digits, "_" and "-"')
+    if _check_block(label, s, SCENARIO, years, errors):
+        if isinstance(s.get('operating'), dict):
+            _check_block(f'{label} operating', s['operating'], OPERATING, years, errors)
+        if isinstance(s.get('market'), dict):
+            _check_block(f'{label} market', s['market'], MARKET, years, errors)
+            if isinstance(s['market'].get('refinancing'), dict):
+                _check_block(f'{label} market refinancing', s['market']['refinancing'],
+                             REFINANCING, years, errors)
+        rec = s.get('recovery')
+        if isinstance(rec, dict):
+            _check_block(f'{label} recovery', rec, RECOVERY, years, errors)
+            if rec.get('method') == RECOVERY_NORMALIZED_EBITDA and 'normalized_ebitda' not in rec:
+                errors.append(f'{label} recovery: normalized_ebitda is required '
+                              'for the normalized_ebitda method')
+    if raise_now and errors:
         raise AssumptionError(errors)
 
 

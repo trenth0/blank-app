@@ -29,7 +29,7 @@ class TestSimulateCli(unittest.TestCase):
             info = json.loads(out)
             self.assertEqual((info['path_count'], info['seed']), (100, 42))
             self.assertEqual(sorted(p.name for p in target.iterdir()),
-                             ['diagnostics.json', 'metadata.json', 'paths.npz'])
+                             ['diagnostics.json', 'manifest.json', 'metadata.json', 'paths.npz'])
             for fin, sub in ((SHIPPED_ASSUMPTIONS, 'a'), (UNITRANCHE, 'b')):
                 code, out, _ = run_cli('evaluate', '--path-set', target, '--path-id', 'P000100',
                                        '--financing', fin, '--output', Path(tmp) / sub)
