@@ -506,7 +506,12 @@ def run(n_configs, n_paths, reload_sample, seed, verbose=False, profile='standar
         deterministic = forecast(a, 'anchor')
         counts['zero_vol_configurations'] += 1
         for pid in ps.path_ids:
-            r = evaluate_path(ps, pid, a['financing'])
+            try:
+                r = evaluate_path(ps, pid, a['financing'])
+            except Exception as exc:  # record, never crash the campaign
+                report['failures'].append(f'zero-vol config {index} (seed {seed + 1}) {pid}: '
+                                          f'{type(exc).__name__}: {str(exc)[:200]}')
+                continue
             if r.rows == deterministic.rows and r.facility_rows == deterministic.facility_rows:
                 counts['zero_vol_paths_exact'] += 1
             else:
