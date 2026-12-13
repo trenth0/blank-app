@@ -18,6 +18,31 @@ Source: docs/METHODOLOGY.md section 11 and TASKS.md on merged V0.3. The owner re
 |---|---|---|---|
 | R1 | **PIK on revolvers.** Found by the V0.4.1 edge stress campaign. V0.3 validation accepted `pik_rate` on revolvers, but capitalised PIK can take a fully drawn revolver above its commitment, which the engine's reconciliation then refuses. No wrong number was produced, but accepted inputs could not be evaluated. Minimal reproduction: revolver commitment 20, drawn 20, PIK 3%, no revolver paydown → 20.6 after year 1. Alternatives considered: (a) reject PIK on revolvers; (b) capitalised PIK sits outside the commitment; (c) PIK counts against the commitment and switches to cash interest once the revolver is full. | **Option (a), approved only as a temporary supported-feature limitation.** This is not a finding that revolver PIK is invalid. **Future direction:** revolver PIK must eventually be governed by the submitted contractual provisions (how capitalised PIK interacts with the commitment and availability, per facility), rather than universally prohibited. That future work needs its own owner-approved specification and task; it is not part of V0.4.1 or V0.4.2. | Validation rejects `pik_rate > 0` on revolvers with a message identifying a temporary limitation. **Term-loan PIK functionality is preserved.** The V0.4.2 contract schema represents revolver PIK policies explicitly and flags them as unsupported (never approximated). Regression test: tests/test_paths_review_v041.py::TestEdgeCampaignFindingRevolverPik. |
 
+## V065-TIME tranche I decisions (APPROVED by the owner, 2026-12-13 ~23:02 UTC, "Begin V065-TIME — Tranche I")
+
+Source: owner instruction in a manual Claude session after merging PR #11 (merge 2c61c9e); specification in docs/V065_TIME_ARCHITECTURE_PROPOSAL.md §13.1 with ChatGPT's final review clarifications (PR #11 comment 7682171366). Authorizes tranche I only (T0, T1, T2). All tranche II and III decisions (§13.2, §13.3) remain unapproved.
+
+| ID | Approved treatment |
+|---|---|
+| TD1 | Ledger frequency configurable 1/3/6/12 months; monthly is the default; coarser grids only where adequacy is verified |
+| TD2 | Exact contractual event dates are the architectural direction; dated execution stays deferred (tranche II) |
+| TD3 | Fail-closed grid-adequacy gate over all material financial, contractual, observation and operating clocks; otherwise refusal or an explicitly acknowledged partial illustration |
+| TD4 | Annual operating forecasts remain the foundation; day-weighted allocation is the default for flows; capex and other costs uniform by day; stocks carried, not allocated |
+| TD5 | Analyst seasonality (monthly or quarterly) and explicit monthly forecasts supported, with reconciliation checks |
+| TD6 | Inputs that conflict with the annual assumptions are rejected (relative tolerance 1e-9), never rescaled |
+| TD7 | History is not needed for allocation-only runs; where a trailing measure is read it requires contiguous, correctly dated history at the needed granularity; no silent interpolation or annualisation |
+| TD13 | Named day counts ACT/360, ACT/365F, 30E/360 (ISDA, with explicit termination date), 30/360 Bond Basis; a missing or unspecified variant requires an explicitly accepted convention or refusal |
+| TD16 | Taxes paid once at fiscal year-end; instalment schemes refused |
+| TD17 | Annual tax and NOL methodology (F1) unchanged; intra-year income and losses net within the fiscal year |
+| TD23 | Calendar days, half-open periods, no business-day or holiday calendar; business-day mechanics never presented as exact contractual execution |
+| TD24 | Legacy annual engine preserved unchanged; annual-equivalent configuration is a validation device |
+| TD33 | Stub fiscal years use owned monthly weights including the partial-month share; the existing NOL utilisation percentage applies to actual stub taxable income with no additional proration |
+| TD34 | First-release accrual convention `[start date, end date)`; other conventions only if fully specified and tested, otherwise refused |
+| TD36 | Missing required history follows: history → contract-stated value → explicitly accepted, labelled analyst fallback → refusal; never silently zero |
+| TD38 | A stub fiscal year counts as one year toward NOL vintage expiry — a synthetic, explicitly disclosed modelling convention, not a tax-law claim. Horizon tax provisions are noncash and separate from finalized taxes and NOL state |
+
+Review clarifications adopted: actual calendar-day coverage is distinguished from contractual day-count arithmetic (30/360 fractions are not assumed additive across splits); actual-balance segmented accrual stays deferred to TD14; exact reference formulas (not rounded displays) in numerical tests; no executable subannual claim, no business-day mechanics, no implicit schema upgrade; undefined required metrics stay undefined.
+
 ## V0.6 decisions (APPROVED by the owner, 2026-12-13 ~16:33 UTC, "Begin V06-COMPARE")
 
 | ID | Approved treatment |
