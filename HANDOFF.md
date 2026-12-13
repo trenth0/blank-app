@@ -23,7 +23,7 @@ Note for scheduled runs: the scheduled task's own prompt was written for V04-PAT
 - Task ID and status: V041-INTEGRITY — Ready for owner merge. ChatGPT re-review of 6a3a348 (comment 7665728068): OWNER_DECISION_REQUIRED for R1 only; R01/R02 resolved. Owner decided R1 on 2026-12-13.
 - Branch: dev/v0.4.1-path-integrity.
 - Prior checkpoint commit: 11961a4 (lock to record decision); before that 6a3a348 (cycle 1 complete).
-- Lock execution ID / timestamp: see .agent/LOCK; released in the next commit after CI.
+- Lock execution ID / timestamp: manual-chat-20261213T042747Z-31cda1e7 — RELEASED in this commit. CI run 49066759556 on e78ab6c: all four jobs success, 149 tests each.
 - Completed: DECISIONS.md R1 recorded as decided — option (a) approved only as a TEMPORARY supported-feature limitation; revolver PIK to be governed eventually by submitted contractual provisions (needs its own approved specification/task, not V0.4.1 or V0.4.2). Validation message, regression test, METHODOLOGY input table, VALIDATION_V041 §7.2 and DEVELOPMENT_QUEUE updated to match. No behaviour change: revolver PIK is still rejected; term-loan PIK unchanged.
 - Tests run and actual results (LOCAL): 149/149 (Python 3.13.18, NumPy 2.5.3); targeted modules test_paths_review_v041, test_validation, test_paths_integrity pass.
 - Outstanding decisions: F1–F7; V05 proposal §9 items, plus ChatGPT's V05 proposal recommendations in comment 7665728068 (for owner consideration; proposal not yet revised).
