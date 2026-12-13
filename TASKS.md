@@ -189,4 +189,11 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Validation: an independent reference on 250 random pairs and engine pairs; Newcombe published values reproduced; coverage experiments (docs/V06_VALIDATION.md); compare_mutations 21/21.
 - Tests: 343 -> 391.
 
+## Checkpoint: 2026-12-13 (V06-COMPARE correction cycle 1 of 3)
+- ChatGPT review of 43b62f5: V06-R01 (attribution cache could bypass the execution gate), V06-R02 (attribution not bound to its comparison), V06-R03 (special-case and rare-event disclosure). All three fixed within the approved methodology (no new financial assumption; no schema-upgrade feature).
+- R01: every subset passes the gate on its own version; evaluation identity includes the full version fingerprint, economic inputs, paths, versions and acknowledgements; reused evaluations are checked; the full change set must reproduce the alternative's contract id, terms, scope and resolved dependencies.
+- R02: `V06-ATTRIBUTION-1` with a basis and fingerprint; `compare_outcomes` refuses unbound, mismatched, swapped, edited or non-reconciling attributions.
+- R03: identical (structural zero) / deterministic (known difference) / stochastic coincident states separated across paired means, frequencies, incremental distribution and bootstrap; rare-increase, few-changed-path, single-path and zero-width flags.
+- Tests: 391 -> see HANDOFF.md; compare mutation harness extended with 22 planted defects for these findings.
+
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

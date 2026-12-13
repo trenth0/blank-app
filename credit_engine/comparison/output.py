@@ -26,7 +26,8 @@ from ..contracts.hashing import canonical_json, sha256
 from ..risk.aggregate import undefined, value
 from ..risk.discount import path_economic_loss
 from ..risk.discount import economic_loss as v05_economic_loss
-from .basis import comparison_basis
+from .basis import ComparisonRefused, comparison_basis
+from .binding import attribution_problems
 from .paired import (ComparisonInternalError, LEVELS, RECONCILE_RTOL, _close, paired_metrics,
                      path_level_decomposition, portfolio_shapley)
 from .uncertainty import (MARGINAL_NOTE, incremental_distribution, paired_bootstrap,
@@ -125,7 +126,7 @@ def compare_outcomes(baseline, alternatives, labels=None, settings=None, attribu
                                      portfolio_shapley=portfolio_shapley(ga, gb, lvl)) for lvl in LEVELS},
             uncertainty=unc,
             incremental_loss_distribution={lvl: incremental_distribution(
-                va[f'{lvl}_loss'], vb[f'{lvl}_loss'], conf, thr) for lvl in LEVELS})
+                va[f'{lvl}_loss'], vb[f'{lvl}_loss'], conf, thr, det, identical) for lvl in LEVELS})
         if 'economic_loss' in s:
             entry['economic_loss'] = _economic(baseline, alt, s['economic_loss'], conf, thr, det,
                                                identical, k, bonf)
@@ -133,13 +134,18 @@ def compare_outcomes(baseline, alternatives, labels=None, settings=None, attribu
             if not side['attribution_eligible']:
                 raise ValueError(f'{side["label"]}: attribution is only defined for a pure contractual '
                                  f'change of the same contract ({side.get("attribution_note")})')
+            problems = attribution_problems(attributions[side['label']], baseline, alt, side, s, metrics)
+            if problems:
+                raise ComparisonRefused([f'{side["label"]}: attribution does not belong to this '
+                                         f'comparison: {x}' for x in problems])
             entry['attribution'] = attributions[side['label']]
         entries.append(entry)
     seed = s['bootstrap_seed'] if s['bootstrap_seed'] is not None else basis['seed']
     if det:
         boot = undefined('deterministic_sample')
     else:
-        b = paired_bootstrap(vectors_of(baseline), vecs_b, seed, s, labels)
+        b = paired_bootstrap(vectors_of(baseline), vecs_b, seed, s, labels,
+                             identical=[e['kind'] == 'identical' for e in entries])
         b.pop('marginal_resample_means')
         boot = value(b)
     meta = baseline.metadata

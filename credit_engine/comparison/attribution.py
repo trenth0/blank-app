@@ -38,9 +38,14 @@ from math import factorial
 from ..contracts.changes import ChangeRequest, ContractChangeError, apply_change
 from ..contracts.hashing import canonical_json, sha256
 from ..contracts.schema import ContractValidationError, flatten
-from ..contracts.adapter import InvalidAcknowledgementError
-from ..contracts.adapter import UnsupportedContractError
+from ..contracts.adapter import (InvalidAcknowledgementError, UnsupportedContractError,
+                                 evaluation_scope, execution_problems, resolved_dependencies)
+from ..economics import path_set_economic_fingerprint
+from .. import MODEL_VERSION
 from ..risk import evaluate_contract_outcomes
+from ..risk.decisions import RISK_METHODOLOGY_VERSION
+from .binding import (ATTRIBUTION_FORMAT, ATTRIBUTION_METHODOLOGY_VERSION, attribution_fingerprint,
+                      attribution_settings, execution_identity_digest, outcome_vector_fingerprint)
 from .uncertainty import difference_stats
 
 MAX_SHAPLEY_GROUPS = 6
@@ -195,7 +200,8 @@ def attribute(baseline, groups, path_set, alternative=None, settings=None,
         raise AttributionError([f'{len(subsets)} contract evaluations would be needed '
                                 f'(> max_evaluations = {max_evaluations}); reduce or group changes'])
     meta = path_set.metadata
-    cache, table = {}, []
+    economic_fp = path_set_economic_fingerprint(path_set)
+    cache, table, versions = {}, [], {}
     for i, subset in enumerate(subsets):
         names = [groups[k].id for k in subset]
         if progress:
@@ -207,11 +213,27 @@ def attribute(baseline, groups, path_set, alternative=None, settings=None,
             row['reason'] = f'not a valid contract version: {exc}'
             table.append(row)
             continue
-        key = sha256(canonical_json(dict(
-            terms=version.terms_fingerprint, inputs=meta['input_fingerprint'],
-            arrays=meta['path_set_fingerprint'],
-            covenants=acknowledge_unexecuted_covenants)))
         row['terms_fingerprint'] = version.terms_fingerprint
+        row['version_fingerprint'] = version.version_fingerprint
+        # R01: every subset passes the execution gate on its OWN version and the path set's
+        # economic inputs, whatever any other subset did; dependencies are never acknowledged.
+        try:
+            problems, _, _ = execution_problems(version, acknowledge_unexecuted_covenants, False,
+                                                economic_fp)
+        except (ContractValidationError, InvalidAcknowledgementError) as exc:
+            problems = [str(exc)]
+        if problems:
+            row['reason'] = _gate_reason('; '.join(problems))
+            table.append(row)
+            continue
+        # The evaluation identity binds the complete version (terms AND dependency resolutions
+        # and provenance), the economic inputs, the verified paths, all versions and settings.
+        key = sha256(canonical_json(dict(
+            version=version.version_fingerprint, terms=version.terms_fingerprint,
+            economic=economic_fp, inputs=meta['input_fingerprint'],
+            arrays=meta['path_set_fingerprint'], covenants=acknowledge_unexecuted_covenants,
+            dependencies_acknowledged=False, engine=MODEL_VERSION,
+            risk=RISK_METHODOLOGY_VERSION, paths=meta['methodology_version'])))
         row['evaluation_fingerprint'] = key
         if key not in cache:
             try:
@@ -219,18 +241,15 @@ def attribute(baseline, groups, path_set, alternative=None, settings=None,
                     path_set, version, acknowledge_unexecuted_covenants=acknowledge_unexecuted_covenants,
                     acknowledge_dependencies=False)          # V6-D10: never acknowledged here
             except (UnsupportedContractError, InvalidAcknowledgementError) as exc:
-                cache[key] = exc
+                row['reason'] = _gate_reason('; '.join(getattr(exc, 'reasons', [str(exc)])))
+                table.append(row)
+                continue
         result = cache[key]
-        if isinstance(result, Exception):
-            msg = '; '.join(getattr(result, 'reasons', [str(result)]))
-            if 'open dependencies' in msg:
-                msg = ('opens an economic dependency that is not resolved for these economic inputs '
-                       '(V6-D10: infeasible for pure contractual attribution): ' + msg)
-            row['reason'] = msg
-        else:
-            row['feasible'] = True
-            row['outcome_set_fingerprint'] = result.set_fingerprint
-            row['evaluation_scope'] = result.metadata['contract']['evaluation_scope']
+        _check_evaluation(result, version, economic_fp, meta)
+        row['feasible'] = True
+        row['outcome_set_fingerprint'] = result.set_fingerprint
+        row['evaluation_scope'] = result.metadata['contract']['evaluation_scope']
+        versions[_subset_key(subset)] = version
         table.append(row)
     if progress:
         progress(len(subsets), len(subsets), None)
@@ -243,11 +262,15 @@ def attribute(baseline, groups, path_set, alternative=None, settings=None,
     for need, what in ((empty, 'the baseline'), (all_key, 'the full change set')):
         if need not in outs:
             raise AttributionError([f'{what} is not feasible: {rows[need].get("reason")}'])
-    full_version = _build(baseline, groups, full)
-    reproduces = alternative is None or full_version.terms_fingerprint == alternative.terms_fingerprint
-    if not reproduces:
-        raise AttributionError(['applying every change group to the baseline does not reproduce the '
-                                'alternative contract terms (terms fingerprints differ)'])
+    full_version = versions[all_key]
+    reproduces = True
+    if alternative is not None:
+        reasons = _alternative_problems(baseline, full_version, alternative,
+                                        acknowledge_unexecuted_covenants, economic_fp)
+        if reasons:
+            raise AttributionError(reasons)
+    else:
+        reproduces = None
 
     conf, thr = s['confidence'], s['rare_event_threshold']
     det = outs[empty].metadata['deterministic_sample']
@@ -266,7 +289,7 @@ def attribute(baseline, groups, path_set, alternative=None, settings=None,
                                operations=[c.operation for c in g.changes]) for g in groups],
                   method=('exact_shapley' if shapley_mode else 'one_at_a_time_with_interaction_residual'),
                   evaluations=len(subsets), feasibility=table,
-                  reproduces_alternative=reproduces if alternative is not None else None,
+                  reproduces_alternative=reproduces,
                   interaction_note=INTERACTION_NOTE)
     for level in ('lender', 'borrower'):
         v0, vall = vec(empty, level), vec(all_key, level)
@@ -302,7 +325,95 @@ def attribute(baseline, groups, path_set, alternative=None, settings=None,
             else dict(value=None, reason=f'more than {MAX_SHAPLEY_GROUPS} change groups: exact Shapley not '
                                          'computed (V6-D1); see one-at-a-time effects and interaction residual')
         result[level] = lvl
+    result['format'] = ATTRIBUTION_FORMAT
+    result['basis'] = _basis(baseline, groups, outs, empty, all_key, full_version, alternative, meta,
+                             economic_fp, acknowledge_unexecuted_covenants, s)
+    result['fingerprint'] = attribution_fingerprint(result)
     return result
+
+
+def _gate_reason(msg):
+    if 'open dependencies' in msg:
+        return ('opens an economic dependency that is not resolved for these economic inputs '
+                '(V6-D10: infeasible for pure contractual attribution): ' + msg)
+    return msg
+
+
+def _check_evaluation(result, version, economic_fp, meta):
+    """An evaluation (possibly reused from the cache) must be of exactly this version."""
+    c = result.metadata['contract']
+    got = (c['version_fingerprint'], c['terms_fingerprint'], result.metadata['economic_inputs_fingerprint'],
+           result.metadata['path_set']['path_set_fingerprint'], c['acknowledgements']['dependencies'])
+    want = (version.version_fingerprint, version.terms_fingerprint, economic_fp,
+            meta['path_set_fingerprint'], False)
+    if got != want:
+        raise AttributionError(['internal consistency failure: an evaluation does not belong to the '
+                                'contract version it was attributed to; refusing to continue'])
+
+
+def _alternative_problems(baseline, full_version, alternative, ack_cov, economic_fp):
+    """The full change set must reproduce the intended alternative: same contract, same
+    terms, executable on its own, same evaluation scope and resolved-dependency basis."""
+    p = []
+    if alternative.contract_id != baseline.contract_id or full_version.contract_id != baseline.contract_id:
+        p.append('the alternative belongs to a different contract id than the baseline; attribution '
+                 'is only defined within one contract')
+    if full_version.terms_fingerprint != alternative.terms_fingerprint:
+        p.append('applying every change group to the baseline does not reproduce the alternative '
+                 'contract terms (terms fingerprints differ)')
+    try:
+        problems, notes, deps = execution_problems(alternative, ack_cov, False, economic_fp)
+    except (ContractValidationError, InvalidAcknowledgementError) as exc:
+        problems, notes, deps = [str(exc)], [], []
+    if problems:
+        p.append('the alternative is not executable for these economic inputs without '
+                 'acknowledgements: ' + '; '.join(problems))
+    else:
+        _, fnotes, fdeps = execution_problems(full_version, ack_cov, False, economic_fp)
+        if evaluation_scope(notes, deps) != evaluation_scope(fnotes, fdeps):
+            p.append('the alternative and the full change set differ in evaluation scope')
+        ident = lambda v: sorted((r['kind'], r['method'], r.get('assumption') or '')
+                                 for r in resolved_dependencies(v, economic_fp))
+        if ident(alternative) != ident(full_version):
+            p.append('the alternative and the full change set differ in resolved economic '
+                     'dependencies (kind, method or documented assumption)')
+    return p
+
+
+def _basis(baseline, groups, outs, empty, all_key, full_version, alternative, meta, economic_fp,
+           ack_cov, s):
+    import dataclasses
+    b0, b1 = outs[empty], outs[all_key]
+    m0 = b0.metadata
+    return dict(
+        methodology_version=ATTRIBUTION_METHODOLOGY_VERSION,
+        versions=dict(outcome_format=m0['format_version'], risk_methodology=m0['risk_methodology_version'],
+                      engine_model=m0['engine_model_version'],
+                      paths_methodology=meta['methodology_version']),
+        path_set=dict(path_set_fingerprint=meta['path_set_fingerprint'],
+                      input_fingerprint=meta['input_fingerprint'], seed=meta['seed'],
+                      path_count=meta['path_count']),
+        economic_inputs_fingerprint=economic_fp,
+        acknowledgements=dict(unexecuted_covenants=ack_cov, dependencies=False),
+        settings=attribution_settings(s),
+        groups_fingerprint=sha256(canonical_json([
+            dict(id=g.id, documentation=g.documentation,
+                 changes=[dataclasses.asdict(c) for c in g.changes]) for g in groups])),
+        baseline=dict(contract_id=baseline.contract_id, contract_version=baseline.version_number,
+                      version_fingerprint=baseline.version_fingerprint,
+                      terms_fingerprint=baseline.terms_fingerprint,
+                      outcome_set_fingerprint=b0.set_fingerprint,
+                      execution_identity_digest=execution_identity_digest(m0['contract']),
+                      outcome_vector_fingerprint=outcome_vector_fingerprint(b0)),
+        alternative=dict(contract_id=full_version.contract_id,
+                         terms_fingerprint=full_version.terms_fingerprint,
+                         evaluation_scope=b1.metadata['contract']['evaluation_scope'],
+                         full_set_version_fingerprint=full_version.version_fingerprint,
+                         supplied_alternative_version_fingerprint=(
+                             alternative.version_fingerprint if alternative is not None else None),
+                         full_set_outcome_set_fingerprint=b1.set_fingerprint,
+                         execution_identity_digest=execution_identity_digest(b1.metadata['contract']),
+                         outcome_vector_fingerprint=outcome_vector_fingerprint(b1)))
 
 
 def _sequential(full, groups, outs, rows, vec, level, stats):

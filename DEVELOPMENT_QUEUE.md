@@ -119,7 +119,7 @@ Exclusions: V0.6+ (only a validation demonstration of the paired comparison), AI
 
 ## V06-COMPARE — Paired contract comparisons and incremental credit-risk attribution (V0.6)
 
-Status: Ready for Review on dev/v0.6-compare (all sub-steps V0.6.0–V0.6.6 complete; PR open for ChatGPT review and owner merge; never merge automatically).
+Status: Ready for Review on dev/v0.6-compare (all sub-steps V0.6.0–V0.6.6 complete; PR #10 open for ChatGPT review and owner merge; never merge automatically). Correction cycle 1 of 3 (V06-R01..R03) applied; awaiting re-review.
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~16:33 UTC ("Begin V06-COMPARE"), after the PR #9 merge. All seven sub-steps V0.6.0–V0.6.6 are authorized within the scope below. Design: docs/V06_COMPARISON_PROPOSAL.md. Decisions V6-D1–D11 are approved as recorded in DECISIONS.md.
 Dependency: V05-RISK merged (PR #9). Canonical branch: dev/v0.6-compare. Lock and checkpoint protocol: HANDOFF.md. Three-correction-cycle limit applies.
 

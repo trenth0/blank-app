@@ -135,6 +135,8 @@ def difference_stats(d, confidence, threshold, deterministic=False, identical=Fa
         z = z_for(confidence)
         out['interval'] = value(dict(lower=mean - z * se, upper=mean + z * se, method='normal',
                                      confidence=confidence))
+        if se <= 0:
+            flags.append('zero_width_interval_not_certainty')
         if bonferroni and family_size > 1:
             adj = 1 - (1 - confidence) / family_size
             za = z_for(adj)
@@ -143,6 +145,8 @@ def difference_stats(d, confidence, threshold, deterministic=False, identical=Fa
                                                     family_size=family_size))
     if changed == 0:
         flags.append('zero_observed_differences_not_proof_of_zero_effect')
+        out['note'] = ('no path changed materially in this stochastic sample: the zero standard error '
+                       'is a sample result, not certainty of a zero population difference')
     out['flags'] = flags
     return out
 
@@ -205,7 +209,14 @@ def paired_frequency(table, confidence, threshold, deterministic=False, identica
     return out
 
 
-def incremental_distribution(a, b, confidence, threshold):
+def incremental_distribution(a, b, confidence, threshold, deterministic=False, identical=False):
+    """Distribution of per-path differences d = b - a (alternative minus baseline).
+
+    Special cases (V6-D2, review V06-R03): `identical` configurations are zero by
+    construction and `deterministic` samples (zero volatility for every stochastic factor)
+    carry a known difference; neither has a sampling interval or rare-event flags.
+    Stochastic samples keep the Wilson interval and flag few changed paths, few increases
+    (rare events) and zero observed differences, which are not proof of a zero effect."""
     n = len(a)
     d = [y - x for x, y in zip(a, b)]
     srt = sorted(d)
@@ -220,17 +231,39 @@ def incremental_distribution(a, b, confidence, threshold):
     if width > 0:
         for v in d:
             counts[min(int((v - lo) / width), bins - 1)] += 1
-    tail_flags = []
-    if len(inc) < max(k, threshold):
-        tail_flags.append('unreliable_insufficient_loss_increases')
+    changed = len(inc) + len(dec)
+    flags, tail_flags, prob = [], [], dict(estimate=len(inc) / n)
+    if identical:
+        state = 'identical_configuration'
+        prob.update(interval=undefined('identical_comparison'),
+                    note='identical configurations: zero by construction')
+    elif deterministic:
+        state = 'deterministic_sample'
+        prob.update(interval=undefined('deterministic_sample'),
+                    note='zero-volatility sample: a known deterministic difference, not a sample estimate')
+    else:
+        state = 'stochastic_sample'
+        prob['interval'] = wilson(len(inc), n, z_for(confidence))
+        if n < 2:
+            flags.append('single_path_sample')
+        if changed < threshold:
+            flags.append('unreliable_few_changed_paths')
+        if len(inc) < threshold:
+            flags.append('unreliable_rare_increases')
+        if changed == 0:
+            flags.append('zero_observed_differences_not_proof_of_zero_effect')
+        if len(inc) < max(k, threshold):
+            tail_flags.append('unreliable_insufficient_loss_increases')
+    prob['flags'] = [f for f in flags if f != 'unreliable_few_changed_paths']
     return dict(
+        state=state, flags=flags,
+        quantile_flags=[f for f in flags if f != 'unreliable_rare_increases'],
         paths=n, increased=len(inc), decreased=len(dec), unchanged=n - len(inc) - len(dec),
         mean=sum(d) / n, median=quantile(srt, 0.5),
         quantiles={str(q): quantile(srt, q) for q in (0.01, 0.05) + QUANTILES[1:-1] + (0.95, 0.99)},
         mean_increase_where_increased=(value(sum(inc) / len(inc)) if inc else undefined('no_increases')),
         mean_decrease_where_decreased=(value(sum(dec) / len(dec)) if dec else undefined('no_decreases')),
-        probability_of_increase=dict(estimate=len(inc) / n,
-                                     interval=wilson(len(inc), n, z_for(confidence))),
+        probability_of_increase=prob,
         histogram=(value(dict(bin_edges=[lo + i * width for i in range(bins + 1)], counts=counts))
                    if width > 0 else undefined('all_differences_equal')),
         worst_1pct_mean_increase=dict(
@@ -240,7 +273,7 @@ def incremental_distribution(a, b, confidence, threshold):
             flags=tail_flags, label=TAIL_LABEL))
 
 
-def paired_bootstrap(vectors_baseline, vectors_alternatives, seed, settings, labels):
+def paired_bootstrap(vectors_baseline, vectors_alternatives, seed, settings, labels, identical=None):
     """Shared-index paired bootstrap of ΔEL (lender, borrower) and ΔPD for every alternative.
     Returns per-alternative intervals plus the marginal resample means (for the V0.5
     consistency check)."""
@@ -259,8 +292,14 @@ def paired_bootstrap(vectors_baseline, vectors_alternatives, seed, settings, lab
                 st[k][sl] = arr[k][idx].sum(1) / n
     out = {}
     thr = settings['rare_event_threshold']
-    for label, st, arr in zip(labels, stats[1:], arrays[1:]):
+    identical = list(identical) if identical is not None else [False] * len(labels)
+    for label, st, arr, same in zip(labels, stats[1:], arrays[1:], identical):
         res = {}
+        if same:      # structurally identical: zero by construction, no sampling interval
+            for name in ('lender_expected_loss', 'borrower_expected_loss', 'borrower_default_frequency'):
+                res[name] = undefined('identical_comparison')
+            out[label] = res
+            continue
         for k, name in (('lender', 'lender_expected_loss'), ('borrower', 'borrower_expected_loss'),
                         ('pd', 'borrower_default_frequency')):
             diff = st[k] - stats[0][k]
@@ -269,6 +308,8 @@ def paired_bootstrap(vectors_baseline, vectors_alternatives, seed, settings, lab
             flags = ['zero_width_not_certainty'] if hi - lo <= 0 else []
             if changed < thr:
                 flags.append('unreliable_few_changed_paths')
+            if changed == 0:
+                flags.append('zero_observed_differences_not_proof_of_zero_effect')
             res[name] = value(dict(lower=float(lo), upper=float(hi), method='paired bootstrap '
                                    'percentile (shared path indices)', confidence=conf,
                                    paths_changed=changed, flags=flags))

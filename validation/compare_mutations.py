@@ -13,7 +13,9 @@ import tempfile
 
 root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent.parent)
 TESTS = ['tests.test_comparison_core', 'tests.test_comparison_stats', 'tests.test_comparison_attribution',
-         'tests.test_comparison_output', 'tests.test_comparison_validation']
+         'tests.test_comparison_output', 'tests.test_comparison_validation',
+         'tests.test_comparison_review1']
+R1 = ['tests.test_comparison_review1']
 M = [
     # ---- V6-D2 paired SE / normal interval
     ('uncertainty.py', "    se = _sd(d) / math.sqrt(n)\n    out['standard_error'] = value(se)",
@@ -53,15 +55,45 @@ M = [
     ('attribution.py', "    if infeasible:\n        return dict(value=None,", "    if False:\n        return dict(value=None,"),
     ('attribution.py', "                    acknowledge_dependencies=False)          # V6-D10: never acknowledged here",
      "                    acknowledge_dependencies=True)"),
-    ('attribution.py', "    reproduces = alternative is None or full_version.terms_fingerprint == alternative.terms_fingerprint",
-     "    reproduces = True"),
+    ('attribution.py', "    if full_version.terms_fingerprint != alternative.terms_fingerprint:\n        p.append('applying every",
+     "    if False:\n        p.append('applying every"),
     ('attribution.py', "        if overlap:", "        if False:"),
     # ---- V0.6.5 output integrity
     ('output.py', "    if not isinstance(fp, dict) or fp.get('comparison') != sha256(canonical_json(body)):",
      "    if not isinstance(fp, dict):"),
+    # ---- correction cycle 1 (V06-R01..R03): checked by tests.test_comparison_review1
+    ('attribution.py', "            version=version.version_fingerprint, terms=version.terms_fingerprint,",
+     "            version=version.terms_fingerprint, terms=version.terms_fingerprint,", R1),          # terms-only cache identity
+    ('attribution.py', "    if got != want:\n        raise AttributionError(['internal consistency", "    if False:\n        raise AttributionError(['internal consistency", R1),
+    ('attribution.py', "    if problems:\n        p.append('the alternative is not executable", "    if False:\n        p.append('the alternative is not executable", R1),
+    ('attribution.py', "        if ident(alternative) != ident(full_version):", "        if False:", R1),
+    ('attribution.py', "    if alternative.contract_id != baseline.contract_id or full_version.contract_id != baseline.contract_id:",
+     "    if False:", R1),
+    ('output.py', "            if problems:\n                raise ComparisonRefused(", "            if False:\n                raise ComparisonRefused(", R1),
+    ('binding.py', "    if att.get('fingerprint') != attribution_fingerprint(att):", "    if False:", R1),
+    ('binding.py', "    _expect(p, 'baseline version fingerprint', base.get('version_fingerprint'), bc['version_fingerprint'])", "    pass", R1),
+    ('binding.py', "    _expect(p, 'alternative terms fingerprint', alt_b.get('terms_fingerprint'), ac['terms_fingerprint'])", "    pass", R1),
+    ('binding.py', "    _expect(p, 'verified path set fingerprint', b.get('path_set', {}).get('path_set_fingerprint'),\n            bm['path_set']['path_set_fingerprint'])", "    pass", R1),
+    ('binding.py', "    _expect(p, 'economic inputs (baseline)', b.get('economic_inputs_fingerprint'),\n            bm['economic_inputs_fingerprint'])", "    pass", R1),
+    ('binding.py', "    _expect(p, 'attribution settings', b.get('settings'), attribution_settings(settings))", "    pass", R1),
+    ('binding.py', "        if total is None or not _close(total, delta, RECONCILE_RTOL):", "        if False:", R1),
+    ('uncertainty.py', "    if identical:\n        state = 'identical_configuration'", "    if False:\n        state = 'identical_configuration'", R1),
+    ('uncertainty.py', "    elif deterministic:\n        state = 'deterministic_sample'", "    elif False:\n        state = 'deterministic_sample'", R1),
+    ('uncertainty.py', "        if len(inc) < threshold:\n            flags.append('unreliable_rare_increases')", "        if False:\n            flags.append('unreliable_rare_increases')", R1),
+    ('uncertainty.py', "        if changed == 0:\n            flags.append('zero_observed_differences_not_proof_of_zero_effect')\n        if len(inc)",
+     "        if False:\n            flags.append('zero_observed_differences_not_proof_of_zero_effect')\n        if len(inc)", R1),
+    ('uncertainty.py', "        if same:      # structurally identical", "        if False:      # structurally identical", R1),
+    ('uncertainty.py', "        if se <= 0:\n            flags.append('zero_width_interval_not_certainty')", "        if False:\n            flags.append('zero_width_interval_not_certainty')", R1),
+    ('uncertainty.py', "            if changed == 0:\n                flags.append('zero_observed_differences_not_proof_of_zero_effect')\n            res[name]",
+     "            if False:\n                flags.append('zero_observed_differences_not_proof_of_zero_effect')\n            res[name]", R1),
 ]
 failures = 0
-for fname, old, new in M:
+# `python validation/compare_mutations.py <root> new` runs only the correction-cycle-1 entries
+# (and the one entry whose pattern was updated) instead of the whole list.
+FILTER_NEW = len(sys.argv) > 2 and sys.argv[2] == 'new'
+if FILTER_NEW:
+    M = [m for m in M if len(m) > 3 or 'applying every' in m[1]]
+for fname, old, new, *only in M:
     with tempfile.TemporaryDirectory() as tmp:
         dst = pathlib.Path(tmp) / 'r'
         shutil.copytree(root, dst, ignore=shutil.ignore_patterns('.git', '__pycache__', 'outputs'))
@@ -72,7 +104,7 @@ for fname, old, new in M:
             failures += 1
             continue
         f.write_text(s.replace(old, new, 1))
-        r = subprocess.run([sys.executable, '-m', 'unittest', *TESTS], cwd=dst, capture_output=True, text=True)
+        r = subprocess.run([sys.executable, '-m', 'unittest', *(only[0] if only else TESTS)], cwd=dst, capture_output=True, text=True)
         failures += r.returncode == 0
         print('DETECTED' if r.returncode else 'SURVIVED', fname, new.strip()[:70].replace('\n', ' '))
 print(f'{len(M) - failures}/{len(M)} mutations detected')
