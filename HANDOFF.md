@@ -21,8 +21,8 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V065-TIME tranche I (T0–T2) — Ready for Review on dev/v0.65-tranche-1; tranche I PR open. Approved 2026-12-13 ~23:02 UTC; decisions in DECISIONS.md. Tranches II–III NOT approved.
-- Delivered: credit_engine/timing/ (calendar.py T0; contract_time.py, time_grid.py, errors.py T1; operating.py, history.py, taxes.py T2); METHODOLOGY §16; CONTRACT_SCHEMA §9; README row; pyproject package entry.
-- Design choice for review: V065-CONTRACT-3 timing terms are a separate document bound to the base contract version fingerprint (not a new version of the base schema), so legacy contracts, fingerprints and execution are untouched and no migration path exists. The time_grid block is likewise separate from the V0.3 assumptions.
-- Tests: 521 (436 existing unchanged + 85 new) on Python 3.10, 3.12, 3.13 locally; CI on the PR head.
-- Exact next action: wait for `CHATGPT REVIEW | <head SHA>`. FIX_REQUIRED → correct only documented in-scope defects (max three cycles). Do not start T3–T7, V0.7, K1–K7, migration, instalments or business-day calendars. Claude never merges.
+- Task ID and status: V065-TIME tranche I (T0–T2) — Ready for Review on dev/v0.65-tranche-1, PR #12, correction cycle 1 of 3 applied (TI-R01, TI-R02, TI-R03). Tranches II–III NOT approved.
+- Owner decision (2026-12-13 ~23:43 UTC): retain the separate contract timing document and time_grid input, subject to the identity and binding corrections of the review (now applied).
+- Cycle 1 summary: canonical immutable storage and verify() for TimeGrid, ContractTiming (combined fingerprint with base version and terms), OperatingAllocation (full-content fingerprint incl. tax rates, stocks, fiscal mapping), TimingAssessment and TaxResult; aggregation refuses other grids; tax cache removed, strict deduction/settings validation on every call, provisional horizon NOL separated from finalized NOL; adequacy covers reporting release dates, reset observation dates, cash-sweep timing, restricted availability (refused) and resolved PIK schedules. METHODOLOGY §16 updated.
+- Tests: 545 (436 legacy unchanged + 109 timing; 5 existing timing tests updated where behaviour deliberately changed). Python 3.10 and 3.13 locally; CI on the PR head.
+- Exact next action: wait for `CHATGPT REVIEW | <head SHA>`. FIX_REQUIRED → correct only documented in-scope defects (cycles used: 1 of 3). No merge, no tranche II/III, no schema migration. Claude never merges.

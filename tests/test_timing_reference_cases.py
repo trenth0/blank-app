@@ -25,11 +25,12 @@ from credit_engine.timing.errors import (StaleTaxResultError, TimingRefusal,
                                          TimingValidationError, UndefinedMetricError)
 from credit_engine.timing.history import observations, trailing_measure
 from credit_engine.timing.operating import allocate_scenario
-from credit_engine.timing.taxes import TaxResultCache, compute_annual_taxes
+from credit_engine.timing.taxes import compute_annual_taxes
 from credit_engine.timing.time_grid import TimeGrid
 
 from tests.test_timing_operating import close, custom, grid, t4_setup
-from tests.timing_helpers import base_version, time_grid_block, timing_document
+from tests.timing_helpers import (aligned_timing_document, base_version, time_grid_block,
+                                  timing_document)
 
 D = dt.date
 NOL20 = dict(mode='carryforward', opening_balance=20.0, utilization_cap_pct=0.5, expiry_years=None)
@@ -180,8 +181,10 @@ def check_operating_clock_adequacy():
     seasonal = TimeGrid(time_grid_block(ledger_period_months=3, operating=dict(seasonality=dict(
         revenue=dict(granularity='monthly', weights=[1 / 12] * 12)))))
     v = base_version()
+    plain = TimeGrid(time_grid_block(ledger_period_months=3))
+    assess_timing(ContractTiming(aligned_timing_document(v), v), plain)      # control passes
     try:
-        assess_timing(ContractTiming(timing_document(v), v), seasonal)
+        assess_timing(ContractTiming(aligned_timing_document(v), v), seasonal)
     except TimingRefusal:
         return
     raise AssertionError('monthly operating inputs accepted on a quarterly ledger')
@@ -191,12 +194,11 @@ def check_no_stale_tax_reuse():
     g = grid(horizon_end_date='2029-01-01')
     alloc = allocate_scenario(custom(tax_loss=NOL20), 'base', g)
     s = build_tax_loss(NOL20)
-    cache = TaxResultCache()
-    r1 = cache.get_or_compute(alloc, s, {2027: 20.0, 2028: 20.0}, g)
-    r2 = cache.get_or_compute(alloc, s, {2027: 30.0, 2028: 25.0}, g)
+    r1 = compute_annual_taxes(alloc, s, {2027: 20.0, 2028: 20.0}, g)
+    r2 = compute_annual_taxes(alloc, s, {2027: 30.0, 2028: 25.0}, g)
     assert r1.total_taxes_paid() != r2.total_taxes_paid(), 'tax result reused across deductions'
     try:
-        r1.verify_for(alloc, {2027: 30.0, 2028: 25.0}, s)
+        r1.verify_for(alloc, s, {2027: 30.0, 2028: 25.0}, g)
     except StaleTaxResultError:
         return
     raise AssertionError('stale tax result accepted')

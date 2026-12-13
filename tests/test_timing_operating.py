@@ -15,7 +15,8 @@ from credit_engine.timing.errors import (OperatingInputError, StaleTaxResultErro
                                          TimingRefusal, TimingValidationError, UndefinedMetricError)
 from credit_engine.timing.history import observations, trailing_measure
 from credit_engine.timing.operating import aggregate_to_grid, allocate_scenario
-from credit_engine.timing.taxes import TaxResultCache, compute_annual_taxes
+from credit_engine.timing import taxes as timing_taxes
+from credit_engine.timing.taxes import compute_annual_taxes
 from credit_engine.timing.time_grid import TimeGrid
 
 from tests.timing_helpers import assumptions, time_grid_block
@@ -477,16 +478,11 @@ class TestTaxes(unittest.TestCase):
         r2 = compute_annual_taxes(alloc, s, {2027: 30.0, 2028: 25.0}, g)
         self.assertNotEqual(r1.total_taxes_paid(), r2.total_taxes_paid())
         with self.assertRaises(StaleTaxResultError):
-            r1.verify_for(alloc, {2027: 30.0, 2028: 25.0}, s)
+            r1.verify_for(alloc, s, {2027: 30.0, 2028: 25.0}, g)
         with self.assertRaises(StaleTaxResultError):
-            r1.verify_for(alloc, {2027: 20.0, 2028: 20.0}, build_tax_loss(None))
-        r1.verify_for(alloc, {'2027': 20.0, '2028': 20.0}, s)
-        cache = TaxResultCache()
-        c1 = cache.get_or_compute(alloc, s, {2027: 20.0, 2028: 20.0}, g)
-        c2 = cache.get_or_compute(alloc, s, {2027: 30.0, 2028: 25.0}, g)
-        self.assertEqual(len(cache), 2)
-        self.assertEqual(c1.fingerprint, r1.fingerprint)
-        self.assertEqual(c2.fingerprint, r2.fingerprint)
+            r1.verify_for(alloc, build_tax_loss(None), {2027: 20.0, 2028: 20.0}, g)
+        r1.verify_for(alloc, s, {'2027': 20.0, '2028': 20.0}, g)
+        self.assertFalse(hasattr(timing_taxes, 'TaxResultCache'))     # no shared tax cache
 
     def test_invalid_deductions_and_grid_mismatch(self):
         g = grid(horizon_end_date='2029-01-01')

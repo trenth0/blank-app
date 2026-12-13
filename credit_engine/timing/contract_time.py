@@ -23,20 +23,24 @@ and `require_subannual_execution` always raises: the dated debt engine is tranch
 which is not approved.
 """
 import copy
+import datetime as _dt
 import re
 
-from ..contracts.hashing import canonical_json, sha256
 from .calendar import (DAY_COUNTS, FREQUENCY_MONTHS, ROLL_RULES, STUB_KINDS, UNSPECIFIED_DAY_COUNTS,
-                       Clock, TimingError, fiscal_year_label, grid_adequacy, parse_date,
-                       schedule_dates)
-from .errors import SubannualExecutionUnavailable, TimingRefusal, TimingValidationError
+                       Clock, TimingError, fiscal_year_label, grid_adequacy, grid_boundaries,
+                       parse_date, schedule_dates)
+from .errors import (IdentityMismatchError, SubannualExecutionUnavailable, TimingRefusal,
+                     TimingValidationError)
+from .identity import canonical, fingerprint, load, readonly
 from .history import validate_contract_stated
 from .operating import operating_granularity_months
 
 TIMING_SCHEMA = 'V065-CONTRACT-3'
 SHA256 = re.compile(r'^[0-9a-f]{64}$')
 TOP_KEYS = {'timing_schema_version', 'contract_id', 'base_version_fingerprint', 'calendar',
-            'facilities', 'reporting', 'pre_history', 'event_order', 'accepted_conventions'}
+            'facilities', 'reporting', 'cash_sweep', 'pre_history', 'event_order',
+            'accepted_conventions'}
+SWEEP_TIMING_KEYS = ('measurement_frequency_months', 'payment_lag_days')
 TOP_REQUIRED = {'timing_schema_version', 'contract_id', 'base_version_fingerprint', 'calendar',
                 'facilities', 'reporting'}
 BUSINESS_DAY_ADJUSTMENTS = ('unadjusted', 'following', 'modified_following', 'preceding')
@@ -51,6 +55,12 @@ UNSUPPORTED_REASON = {
                                'does not exist (TD23); never presented as exact execution',
     'holiday_calendar': 'holiday calendars are not supported (TD23)',
 }
+# Restricted borrowing availability observes metrics on annual dates (F2 'prior_year_end',
+# limit schedules by forecast year). Their subannual observation dates and meaning depend
+# on unapproved decisions (TD26-TD27 and future covenant decisions): fail closed.
+AVAILABILITY_UNSUPPORTED = ('restricted borrowing availability ({kind}) has no approved subannual '
+                            'observation clock (deferred to tranche II decisions TD26-TD27); '
+                            'refused rather than mapped')
 # exact variants that may refine an under-specified day count stated in an agreement
 DAY_COUNT_REFINEMENTS = {'30/360': ('30E/360_ISDA', '30/360_BOND_BASIS'),
                          '30E/360': ('30E/360_ISDA',), 'ACT/365': ('ACT/365F',), 'ACT/ACT': ()}
@@ -107,7 +117,7 @@ def _value_problems(path, value):
     elif key == 'convention':
         if value not in RESET_CONVENTIONS:
             errors.append(f'{path}: must be one of {RESET_CONVENTIONS}, got {value!r}')
-    elif key in ('lookback_days', 'lag_days'):
+    elif key in ('lookback_days', 'lag_days', 'payment_lag_days'):
         if not (isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 366):
             errors.append(f'{path}: must be a whole number of calendar days 0..366, got {value!r}')
     elif key == 'measurement_frequency_months':
@@ -135,9 +145,19 @@ def _facility_requirements(base_facility):
                 amortization=amort_any, pik=pik)
 
 
+def sweep_active(base_terms):
+    sw = base_terms.get('cash_sweep', {})
+    return sw.get('method', 'none') != 'none' and (sw.get('pct', 0) > 0
+                                                   or bool(sw.get('leverage_step_downs')))
+
+
 def term_catalogue(doc, base_terms):
     """Every timing term as (path, value, kind) with kind 'required' | 'deferred' |
-    'calendar'. `base_terms` are the normalized terms of the base contract."""
+    'calendar'. `base_terms` are the normalized terms of the base contract. Terms that
+    exist only because of another resolved term (e.g. a PIK schedule when the rule -
+    stated or accepted by convention - is 'schedule') are included after resolution."""
+    conv = {c.get('term'): c.get('value') for c in doc.get('accepted_conventions', [])
+            if isinstance(c, dict)}
     out = [('/calendar/business_day_adjustment',
             doc['calendar'].get('business_day_adjustment'), 'calendar'),
            ('/calendar/holiday_calendar', doc['calendar'].get('holiday_calendar', None),
@@ -145,6 +165,9 @@ def term_catalogue(doc, base_terms):
            ('/reporting/measurement_frequency_months',
             doc['reporting'].get('measurement_frequency_months'), 'required'),
            ('/reporting/lag_days', doc['reporting'].get('lag_days'), 'required')]
+    if sweep_active(base_terms):           # timing semantics deferred (TD28): data only
+        sw = doc.get('cash_sweep') if isinstance(doc.get('cash_sweep'), dict) else {}
+        out += [(f'/cash_sweep/{k}', sw.get(k), 'deferred') for k in SWEEP_TIMING_KEYS]
     facilities = doc['facilities']
     for bf in base_terms['facilities']:
         fid = bf['id']
@@ -169,7 +192,9 @@ def term_catalogue(doc, base_terms):
         if req['pik']:
             pk = f.get('pik_capitalization') if isinstance(f.get('pik_capitalization'), dict) else {}
             out.append((f'{p}/pik_capitalization/rule', pk.get('rule'), 'deferred'))
-            if pk.get('rule') == 'schedule':
+            rule = pk.get('rule') if pk.get('rule') is not None \
+                else conv.get(f'{p}/pik_capitalization/rule')
+            if rule == 'schedule':
                 out += [(path, v, 'deferred') for path, v in
                         _schedule_terms(f'{p}/pik_capitalization/schedule', pk.get('schedule'))]
     return out
@@ -242,6 +267,12 @@ def normalize_timing_document(doc, base_version):
             pk = f.get('pik_capitalization')
             if pk is not None and (not isinstance(pk, dict) or set(pk) - {'rule', 'schedule'}):
                 errors.append(f'facilities/{fid}/pik_capitalization has unknown fields')
+    sw = doc.get('cash_sweep')
+    if sw is not None:
+        if not isinstance(sw, dict) or set(sw) - set(SWEEP_TIMING_KEYS):
+            errors.append(f'cash_sweep must be an object with fields {SWEEP_TIMING_KEYS}')
+        elif not sweep_active(base_version.terms):
+            errors.append('cash_sweep: the base contract has no active cash sweep')
     errors += validate_contract_stated(doc.get('pre_history', []))
     eo = doc.get('event_order')
     if eo is not None and not (isinstance(eo, list) and sorted(eo) == sorted(EVENT_PHASES)
@@ -295,17 +326,48 @@ def normalize_timing_document(doc, base_version):
 
 
 class ContractTiming:
-    """Validated, immutable timing terms bound to one base contract version."""
+    """Validated, immutable timing terms bound to one base contract version. The
+    normalized document and the base terms are stored as canonical JSON text; reads
+    return fresh copies. `fingerprint` identifies the timing document (which names the
+    base version fingerprint); `combined_fingerprint` binds it to the base contract's
+    version and terms fingerprints."""
 
     def __init__(self, doc, base_version):
         normalized = normalize_timing_document(doc, base_version)
-        object.__setattr__(self, '_doc', normalized)
-        object.__setattr__(self, '_base_terms', copy.deepcopy(base_version.terms))
+        object.__setattr__(self, '_text', canonical(normalized))
+        object.__setattr__(self, '_base_text', canonical(base_version.terms))
         object.__setattr__(self, 'base_version_fingerprint', base_version.version_fingerprint)
-        object.__setattr__(self, 'fingerprint', sha256(canonical_json(normalized)))
+        object.__setattr__(self, 'base_terms_fingerprint', base_version.terms_fingerprint)
+        object.__setattr__(self, 'fingerprint', fingerprint(normalized))
+        object.__setattr__(self, 'combined_fingerprint', fingerprint(dict(
+            timing=self.fingerprint, base_version=self.base_version_fingerprint,
+            base_terms=self.base_terms_fingerprint)))
 
     def __setattr__(self, name, value):
         raise AttributeError('ContractTiming is immutable')
+
+    def __delattr__(self, name):
+        raise AttributeError('ContractTiming is immutable')
+
+    @property
+    def _doc(self):
+        return load(self._text)
+
+    @property
+    def _base_terms(self):
+        return load(self._base_text)
+
+    def verify(self, base_version=None):
+        """Re-derive the fingerprints; optionally check the binding to `base_version`."""
+        if fingerprint(self._doc) != self.fingerprint or \
+                self._doc['base_version_fingerprint'] != self.base_version_fingerprint:
+            raise IdentityMismatchError('timing document content does not match its fingerprint')
+        if base_version is not None and (
+                base_version.version_fingerprint != self.base_version_fingerprint
+                or base_version.terms_fingerprint != self.base_terms_fingerprint
+                or canonical(base_version.terms) != self._base_text):
+            raise IdentityMismatchError('timing terms are bound to a different contract version')
+        return self
 
     def document(self):
         return copy.deepcopy(self._doc)
@@ -316,9 +378,10 @@ class ContractTiming:
 
     def resolved(self):
         """{path: (value, disposition, kind)} after applying accepted conventions."""
-        conv = {c['term']: c for c in self._doc.get('accepted_conventions', [])}
+        doc = self._doc
+        conv = {c['term']: c for c in doc.get('accepted_conventions', [])}
         out = {}
-        for path, value, kind in term_catalogue(self._doc, self._base_terms):
+        for path, value, kind in term_catalogue(doc, self._base_terms):
             if path in conv:
                 out[path] = (conv[path]['value'], 'accepted_convention', kind)
             elif path == '/calendar/holiday_calendar':
@@ -334,76 +397,147 @@ class ContractTiming:
                 out[path] = (value, 'deferred_data_only', kind)
             else:
                 out[path] = (value, 'contractual', kind)
-        if self._doc.get('event_order') is not None:
-            out['/event_order'] = (list(self._doc['event_order']), 'deferred_data_only', 'deferred')
+        if doc.get('event_order') is not None:
+            out['/event_order'] = (list(doc['event_order']), 'deferred_data_only', 'deferred')
         return out
 
 
 # ------------------------------------------------------------------ assessment
 class TimingAssessment:
-    """Outcome of the fail-closed gate. Never executable."""
+    """Outcome of the fail-closed gate. Never executable. Immutable: tuples and a
+    read-only basis; `verify()` re-derives the fingerprint from the content."""
     subannual_executable = False
 
     def __init__(self, status, problems, missing, unsupported, deferred, conventions,
                  adequacy_reasons, legacy_mapping_notes, basis):
-        self.status = status                    # 'representation_complete' |
-        self.problems = tuple(problems)         # 'partial_contract_illustration' | 'refused'
-        self.missing = tuple(missing)
-        self.unsupported = tuple(unsupported)
-        self.deferred_data_only = tuple(deferred)
-        self.conventions_in_force = tuple(conventions)
-        self.adequacy_reasons = tuple(adequacy_reasons)
-        self.legacy_mapping_notes = tuple(legacy_mapping_notes)
-        self.not_executable_reason = NOT_EXECUTABLE
-        self.basis = dict(basis)
-        self.fingerprint = sha256(canonical_json(dict(
-            status=status, problems=list(problems), basis=basis)))
+        values = dict(status=status, problems=tuple(problems), missing=tuple(missing),
+                      unsupported=tuple(unsupported), deferred_data_only=tuple(deferred),
+                      conventions_in_force=tuple(conventions),
+                      adequacy_reasons=tuple(adequacy_reasons),
+                      legacy_mapping_notes=tuple(legacy_mapping_notes),
+                      not_executable_reason=NOT_EXECUTABLE, basis=readonly(basis))
+        for k, v in values.items():
+            object.__setattr__(self, k, v)
+        object.__setattr__(self, 'fingerprint', self._derive())
+
+    def _derive(self):
+        return fingerprint(dict(
+            status=self.status, problems=list(self.problems), missing=list(self.missing),
+            unsupported=list(self.unsupported), deferred=list(self.deferred_data_only),
+            conventions=list(self.conventions_in_force), adequacy=list(self.adequacy_reasons),
+            notes=list(self.legacy_mapping_notes), basis=dict(self.basis)))
 
     def __setattr__(self, name, value):
-        if name in self.__dict__ or name == 'subannual_executable':
-            raise AttributeError('TimingAssessment is immutable')
-        object.__setattr__(self, name, value)
+        raise AttributeError('TimingAssessment is immutable')
+
+    def __delattr__(self, name):
+        raise AttributeError('TimingAssessment is immutable')
+
+    def verify(self, timing=None, time_grid=None):
+        if self._derive() != self.fingerprint or self.subannual_executable is not False:
+            raise IdentityMismatchError('assessment content does not match its fingerprint')
+        if timing is not None and self.basis['timing'] != timing.combined_fingerprint:
+            raise IdentityMismatchError('assessment belongs to different timing terms')
+        if time_grid is not None and self.basis['time_grid'] != time_grid.fingerprint:
+            raise IdentityMismatchError('assessment belongs to a different time grid')
+        return self
+
+
+def _period_end_dates(time_grid, months):
+    """Last days of the fiscal-year-aligned periods of `months` ending inside the
+    horizon (e.g. quarter-end measurement dates)."""
+    span_end = time_grid.horizon_end
+    starts = grid_boundaries(time_grid.closing, span_end, months, time_grid.fiscal_year_end_month)
+    return [d - _dt.timedelta(days=1) for d in starts]
+
+
+def _within(dates, time_grid):
+    return tuple(d for d in dates if time_grid.closing <= d < time_grid.horizon_end)
+
+
+def availability_problems(base_facility):
+    """Restricted borrowing availability has no approved subannual observation clock."""
+    ba = base_facility.get('borrowing_availability', {}).get('type', 'full_commitment')
+    if ba == 'full_commitment':
+        return []
+    return [f'/facilities/{base_facility["id"]}/borrowing_availability: '
+            + AVAILABILITY_UNSUPPORTED.format(kind=ba)]
 
 
 def contract_clocks(timing, time_grid):
-    """Material clocks implied by the timing terms (for the adequacy gate)."""
+    """Material clocks implied by the timing terms and the bound base contract (for the
+    adequacy gate). Returns (clocks, problems). Clocks whose dates cannot be derived
+    from what is stated are reported as problems (fail closed), never assumed."""
     res = timing.resolved()
+    base = timing._base_terms
     clocks, problems = [], []
-    span_start, span_end = time_grid.closing, time_grid.horizon_end
-    for bf in timing._base_terms['facilities']:
+    for bf in base['facilities']:
         fid = bf['id']
         p = f'/facilities/{fid}'
         fund, mat = res[f'{p}/funding_date'][0], res[f'{p}/maturity_date'][0]
-        dated = tuple(parse_date(d) for d in (fund, mat) if d is not None
-                      and span_start <= parse_date(d) < span_end)
+        dated = _within([parse_date(d) for d in (fund, mat) if d is not None], time_grid)
         clocks.append(Clock(f'{fid} funding/maturity', 'dated_event', None, dated))
+        schedules = {}
         for blk, kind in (('interest_payment', 'interest_payment'), ('fee_payment', 'fee_payment'),
                           ('amortization', 'amortization'),
                           ('pik_capitalization/schedule', 'pik_capitalisation')):
-            keys = {k: res.get(f'{p}/{blk}/{k}', (None,))[0] for k in SCHEDULE_KEYS}
             if f'{p}/{blk}/frequency_months' not in res:
                 continue
+            keys = {k: res.get(f'{p}/{blk}/{k}', (None,))[0] for k in SCHEDULE_KEYS}
             freq = keys['frequency_months']
-            dates = ()
+            dates = None
             if None not in (freq, fund, mat, keys['roll'], keys['first_stub'], keys['final_stub']):
                 try:
-                    all_dates = schedule_dates(fund, mat, freq, anchor=keys['anchor'],
-                                               roll=keys['roll'], first_stub=keys['first_stub'],
-                                               final_stub=keys['final_stub'])
-                    dates = tuple(d for d in all_dates if span_start <= d < span_end)
+                    dates = schedule_dates(fund, mat, freq, anchor=keys['anchor'],
+                                           roll=keys['roll'], first_stub=keys['first_stub'],
+                                           final_stub=keys['final_stub'])
                 except TimingError as e:
                     problems.append(f'{p}/{blk}: schedule cannot be generated: {e}')
-            clocks.append(Clock(f'{fid} {blk}', kind, freq, dates))
-        rf = res[f'{p}/rate_reset/frequency_months'][0]
+            schedules[blk] = dates
+            clocks.append(Clock(f'{fid} {blk}', kind, freq, _within(dates or [], time_grid)))
+        # rate-reset observation dates (TD12 semantics deferred; dates derived only when the
+        # stated terms determine them)
+        rf, conv = res[f'{p}/rate_reset/frequency_months'][0], res[f'{p}/rate_reset/convention'][0]
+        lookback = res[f'{p}/rate_reset/lookback_days'][0]
+        ip_freq = res[f'{p}/interest_payment/frequency_months'][0]
+        ip_dates = schedules.get('interest_payment')
         if rf is not None:
-            clocks.append(Clock(f'{fid} rate reset', 'rate_reset', rf))
-        if f'{p}/pik_capitalization/rule' in res and \
-                res[f'{p}/pik_capitalization/rule'][0] == 'interest_payment_dates':
-            freq = res[f'{p}/interest_payment/frequency_months'][0]
-            clocks.append(Clock(f'{fid} pik capitalisation', 'pik_capitalisation', freq))
-    mf = res['/reporting/measurement_frequency_months'][0]
+            obs = ()
+            if None in (conv, lookback):
+                pass                                    # reported as missing terms
+            elif rf != ip_freq:
+                problems.append(f'{p}/rate_reset: reset observation dates cannot be derived (reset '
+                                f'every {rf} months, interest periods every {ip_freq}); a separate '
+                                'reset schedule is not representable before TD12 - refused')
+            elif ip_dates:
+                bounds = ip_dates[:-1] if conv == 'in_advance' else ip_dates[1:]
+                obs = _within([d - _dt.timedelta(days=lookback) for d in bounds], time_grid)
+            clocks.append(Clock(f'{fid} rate reset observation', 'rate_reset_observation', rf, obs))
+        # PIK capitalisation on interest payment dates (rule stated or accepted)
+        pik_rule = res.get(f'{p}/pik_capitalization/rule', (None,))[0]
+        if pik_rule == 'interest_payment_dates':
+            clocks.append(Clock(f'{fid} pik capitalisation', 'pik_capitalisation', ip_freq,
+                                _within(ip_dates or [], time_grid)))
+        # restricted borrowing availability: no approved subannual observation clock
+        problems += availability_problems(bf)
+    # reporting: measurement dates and release (availability) dates
+    mf, lag = res['/reporting/measurement_frequency_months'][0], res['/reporting/lag_days'][0]
     if mf is not None:
-        clocks.append(Clock('reporting', 'statement_measurement', mf))
+        measured = _period_end_dates(time_grid, mf)
+        clocks.append(Clock('reporting measurement', 'statement_measurement', mf, tuple(measured)))
+        if lag is not None:
+            released = _within([d + _dt.timedelta(days=lag) for d in measured], time_grid)
+            clocks.append(Clock('reporting release', 'statement_release', None, released))
+    # cash sweep (TD28 semantics deferred): measurement and payment dates
+    if sweep_active(base):
+        sf = res['/cash_sweep/measurement_frequency_months'][0]
+        slag = res['/cash_sweep/payment_lag_days'][0]
+        if sf is not None:
+            measured = _period_end_dates(time_grid, sf)
+            clocks.append(Clock('cash sweep measurement', 'sweep_measurement', sf, tuple(measured)))
+            if slag is not None:
+                paid = _within([d + _dt.timedelta(days=slag) for d in measured], time_grid)
+                clocks.append(Clock('cash sweep payment', 'sweep_payment', None, paid))
     g = operating_granularity_months(time_grid.operating)
     if g:
         clocks.append(Clock('operating inputs', 'operating_input', g))
@@ -439,6 +573,8 @@ def assess_timing(timing, time_grid, acknowledge_partial_illustration=False):
     if type(acknowledge_partial_illustration) is not bool:
         raise TypeError('acknowledge_partial_illustration must be the boolean True or False, '
                         f'got {acknowledge_partial_illustration!r}')
+    timing.verify()
+    time_grid.verify()
     res = timing.resolved()
     missing = [p for p, (v, d, k) in res.items() if d == 'missing']
     unsupported = [f'{p} = {v!r}: {UNSUPPORTED_REASON.get(p.rsplit("/", 1)[-1], "unsupported")}'
@@ -462,8 +598,8 @@ def assess_timing(timing, time_grid, acknowledge_partial_illustration=False):
     ok, adequacy = grid_adequacy(time_grid.ledger_period_months, clocks,
                                  time_grid.fiscal_year_end_month)
     problems += [f'grid inadequate: {r}' for r in adequacy]
-    basis = dict(timing=timing.fingerprint, base_contract=timing.base_version_fingerprint,
-                 time_grid=time_grid.fingerprint,
+    basis = dict(timing=timing.combined_fingerprint, base_contract=timing.base_version_fingerprint,
+                 base_terms=timing.base_terms_fingerprint, time_grid=time_grid.fingerprint,
                  acknowledge_partial_illustration=acknowledge_partial_illustration)
     if problems and not acknowledge_partial_illustration:
         raise TimingRefusal(problems)

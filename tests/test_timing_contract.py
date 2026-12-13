@@ -16,7 +16,8 @@ from credit_engine.timing.time_grid import TimeGrid, combined_economic_fingerpri
 from credit_engine.validation import AssumptionError, validate_assumptions
 from credit_engine.economics import assumptions_economic_fingerprint
 
-from tests.timing_helpers import assumptions, base_version, edited, time_grid_block, timing_document
+from tests.timing_helpers import (aligned_timing_document, assumptions, base_version, edited,
+                                  time_grid_block, timing_document)
 
 
 def grid(**kw):
@@ -53,7 +54,8 @@ class TestCompleteRepresentationIsNeverExecutable(unittest.TestCase):
         self.assertFalse(TimingAssessment.subannual_executable)
 
     def test_quarterly_grid_adequate_for_quarter_end_terms(self):
-        self.assertEqual(assess_timing(timing(), grid(ledger_period_months=3)).status,
+        self.assertEqual(assess_timing(timing(aligned_timing_document()),
+                                       grid(ledger_period_months=3)).status,
                          'representation_complete')
 
 
@@ -218,8 +220,10 @@ class TestUnsupportedTerms(unittest.TestCase):
 
 class TestGridAdequacy(unittest.TestCase):
     def test_monthly_interest_on_quarterly_grid_refused(self):
-        doc = edited(timing_document(), lambda d: d['facilities']['revolver']['interest_payment']
-                     .update(frequency_months=1))
+        def monthly(d):
+            d['facilities']['revolver']['interest_payment']['frequency_months'] = 1
+            d['facilities']['revolver']['rate_reset']['frequency_months'] = 1
+        doc = edited(aligned_timing_document(), monthly)
         self.assertEqual(assess_timing(timing(doc), grid()).status, 'representation_complete')
         with self.assertRaises(TimingRefusal) as cm:
             assess_timing(timing(doc), grid(ledger_period_months=3))
@@ -245,16 +249,19 @@ class TestGridAdequacy(unittest.TestCase):
             revenue=dict(granularity='monthly', weights=[1 / 12] * 12))))
         with self.assertRaises(TimingRefusal):
             assess_timing(timing(), TimeGrid(seasonal))
-        doc = edited(timing_document(), lambda d: d['reporting'].update(measurement_frequency_months=1))
-        with self.assertRaises(TimingRefusal):
+        doc = edited(aligned_timing_document(),
+                     lambda d: d['reporting'].update(measurement_frequency_months=1))
+        with self.assertRaises(TimingRefusal) as cm:
             assess_timing(timing(doc), grid(ledger_period_months=3))
+        self.assertIn('reporting measurement', ' '.join(cm.exception.reasons))
 
     def test_reset_and_fee_clocks_count(self):
         for blk in ('rate_reset', 'fee_payment'):
-            doc = edited(timing_document(),
+            doc = edited(aligned_timing_document(),
                          lambda d: d['facilities']['revolver'][blk].update(frequency_months=1))
-            with self.subTest(blk=blk), self.assertRaises(TimingRefusal):
+            with self.subTest(blk=blk), self.assertRaises(TimingRefusal) as cm:
                 assess_timing(timing(doc), grid(ledger_period_months=3))
+            self.assertIn('finer than the 3-month ledger', ' '.join(cm.exception.reasons))
 
     def test_undeclared_stub_and_funding_mismatch_refused(self):
         doc = edited(timing_document(), lambda d: d['facilities']['revolver']['interest_payment']

@@ -54,7 +54,17 @@ def timing_document(version=None, closing='2027-01-01'):
     return dict(timing_schema_version='V065-CONTRACT-3', contract_id=v.contract_id,
                 base_version_fingerprint=v.version_fingerprint,
                 calendar=dict(business_day_adjustment='unadjusted', holiday_calendar=None),
-                facilities=fac, reporting=dict(measurement_frequency_months=3, lag_days=45))
+                facilities=fac, reporting=dict(measurement_frequency_months=3, lag_days=45),
+                cash_sweep=dict(measurement_frequency_months=12, payment_lag_days=90))
+
+
+def aligned_timing_document(version=None, closing='2027-01-01'):
+    """Control: every clock on quarter-end dates (statements released and sweeps paid on
+    the measurement date), so a quarterly ledger is adequate."""
+    d = timing_document(version, closing)
+    d['reporting']['lag_days'] = 0
+    d['cash_sweep']['payment_lag_days'] = 0
+    return d
 
 
 def edited(doc, fn):

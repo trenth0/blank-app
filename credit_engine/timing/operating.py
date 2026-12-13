@@ -33,10 +33,10 @@ import math
 from dataclasses import dataclass
 from fractions import Fraction
 
-from ..contracts.hashing import canonical_json, sha256
-from .calendar import (Clock, Period, accounting_grid, fiscal_year_period, grid_adequacy,
-                       month_ownership, next_month_start)
-from .errors import OperatingInputError, TimingRefusal
+from .calendar import (Clock, Period, accounting_grid, coverage_problems, fiscal_year_period,
+                       grid_adequacy, month_ownership, next_month_start)
+from .errors import IdentityMismatchError, OperatingInputError, TimingRefusal
+from .identity import fingerprint, readonly
 
 FLOW_VARIABLES = ('revenue', 'maintenance_capex', 'growth_capex', 'working_capital_investment',
                   'other_operating_cash_costs')
@@ -190,21 +190,58 @@ class FiscalYearRecord:
 
 class OperatingAllocation:
     """Financing-independent operating flows for one scenario on one time grid.
-    Immutable; safe to share across contract structures (it contains no taxes)."""
+
+    Immutable: records are frozen dataclasses in tuples, `basis` and `carried_stocks`
+    are read-only views. The fingerprint covers EVERY financially material value: the
+    monthly records, the fiscal-year records (fiscal-year mapping, stubs, annual values,
+    owned totals and shares, annual cash tax rates, margins), the carried cash stocks,
+    the conventions and the basis (time-grid fingerprint, economic inputs). It contains
+    no taxes, so it may be shared across contract structures; consumers call verify()."""
 
     def __init__(self, months, years, carried_stocks, conventions, basis):
         object.__setattr__(self, 'months', tuple(months))
         object.__setattr__(self, 'years', tuple(years))
-        object.__setattr__(self, 'carried_stocks', dict(carried_stocks))
+        object.__setattr__(self, 'carried_stocks', readonly(carried_stocks))
         object.__setattr__(self, 'conventions', tuple(conventions))
-        object.__setattr__(self, 'basis', dict(basis))
-        object.__setattr__(self, 'fingerprint', sha256(canonical_json(dict(
-            basis=basis, months=[[m.month_start.isoformat(), m.owned.start.isoformat(),
-                                  m.owned.end.isoformat(), [[k, repr(v)] for k, v in m.values]]
-                                 for m in self.months]))))
+        object.__setattr__(self, 'basis', readonly(basis))
+        object.__setattr__(self, 'fingerprint', self._derive())
+
+    def _derive(self):
+        def per(p):
+            return [p.start.isoformat(), p.end.isoformat()]
+        return fingerprint(dict(
+            basis=dict(self.basis), carried_stocks={k: repr(v) for k, v in
+                                                     self.carried_stocks.items()},
+            conventions=list(self.conventions),
+            months=[[m.fiscal_year, m.forecast_year, m.fiscal_month, m.month_start.isoformat(),
+                     per(m.owned), str(m.owned_fraction), [[k, repr(v)] for k, v in m.values]]
+                    for m in self.months],
+            years=[[y.fiscal_year, y.forecast_year, per(y.period), per(y.owned), y.stub,
+                    [[k, repr(v)] for k, v in y.annual], [[k, repr(v)] for k, v in y.owned_totals],
+                    [[k, repr(v)] for k, v in y.owned_shares], repr(y.cash_tax_rate),
+                    repr(y.ebitda_margin)] for y in self.years]))
 
     def __setattr__(self, name, value):
         raise AttributeError('OperatingAllocation is immutable')
+
+    def __delattr__(self, name):
+        raise AttributeError('OperatingAllocation is immutable')
+
+    def verify(self, time_grid=None):
+        """Re-derive the fingerprint; optionally require the allocation's own time grid."""
+        if self._derive() != self.fingerprint:
+            raise IdentityMismatchError('operating allocation content does not match its '
+                                        'fingerprint')
+        if time_grid is not None:
+            time_grid.verify()
+            if self.basis.get('time_grid') != time_grid.fingerprint:
+                raise IdentityMismatchError('operating allocation was built on a different time '
+                                            'grid')
+            problems = coverage_problems([m.owned for m in self.months], time_grid.span)
+            if problems:
+                raise IdentityMismatchError('operating allocation does not cover the time grid '
+                                            'exactly: ' + '; '.join(problems))
+        return self
 
     def series(self, name):
         """(Period, value) records for one variable (for trailing measures)."""
@@ -368,10 +405,13 @@ def allocate_operating(path_years, time_grid, opening_cash, minimum_cash, basis=
         raise OperatingInputError(errors)
     conventions.add('opening and minimum cash carried as stocks (not allocated)')
     return OperatingAllocation(months, years,
-                               dict(opening_cash=opening_cash, minimum_cash=minimum_cash,
+                               dict(opening_cash=float(opening_cash),
+                                    minimum_cash=float(minimum_cash),
                                     opening_cash_date=time_grid.closing.isoformat()),
                                sorted(conventions),
-                               dict(basis or {}, time_grid=time_grid.fingerprint))
+                               dict(basis or {}, time_grid=time_grid.fingerprint,
+                                    fiscal_year_end_month=fye,
+                                    fiscal_years=','.join(map(str, fiscal_years))))
 
 
 def allocate_scenario(assumptions, scenario_name, time_grid):
@@ -398,6 +438,7 @@ def aggregate_to_grid(allocation, time_grid, acknowledge_partial_illustration=Fa
     acknowledged as a partial illustration (the literal True)."""
     if type(acknowledge_partial_illustration) is not bool:
         raise TypeError('acknowledge_partial_illustration must be True or False')
+    allocation.verify(time_grid)          # same grid, exact coverage (no silent zero rows)
     g = operating_granularity_months(time_grid.operating)
     ok, reasons = grid_adequacy(time_grid.ledger_period_months,
                                 [Clock('operating', 'operating_input', g)] if g else [],
@@ -409,8 +450,9 @@ def aggregate_to_grid(allocation, time_grid, acknowledge_partial_illustration=Fa
     rows = []
     for lp in grid:
         inside = [m for m in allocation.months if lp.period.intersect(m.owned)]
-        assert all(lp.period.start <= m.owned.start and m.owned.end <= lp.period.end
-                   for m in inside)
+        if not inside or coverage_problems([m.owned for m in inside], lp.period):
+            raise IdentityMismatchError(f'ledger period {lp.period.start}..{lp.period.end} is not '
+                                        'covered exactly by the allocation')
         rows.append(dict(index=lp.index, start=lp.period.start, end=lp.period.end,
                          kind=lp.kind, fiscal_year=lp.fiscal_year,
                          **{k: sum(m.value(k) for m in inside) for k in ALL_FLOWS}))

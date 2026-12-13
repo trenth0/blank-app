@@ -16,8 +16,9 @@ import datetime as _dt
 import math
 
 from ..contracts.hashing import canonical_json, sha256
+from .identity import canonical, fingerprint, load
 from .calendar import GRID_MONTHS, Period, TimingError, fiscal_year_label, parse_date
-from .errors import TimingValidationError
+from .errors import IdentityMismatchError, TimingValidationError
 
 TIME_GRID_SCHEMA = 'V065-TIME-GRID-1'
 ACCRUAL_CONVENTIONS = ('start_inclusive_end_exclusive',)
@@ -41,18 +42,32 @@ def _num(v):
 
 
 class TimeGrid:
-    """Validated, immutable view of a time_grid block."""
+    """Validated, immutable time_grid block. The normalized block is stored as canonical
+    JSON text; every accessor returns a fresh copy. The fingerprint covers every field
+    (dates, fiscal-year mapping, ledger, conventions, operating inputs, history)."""
 
     def __init__(self, block):
         normalized = normalize_time_grid(block)
-        object.__setattr__(self, '_block', normalized)
-        object.__setattr__(self, 'fingerprint', sha256(canonical_json(normalized)))
+        object.__setattr__(self, '_text', canonical(normalized))
+        object.__setattr__(self, 'fingerprint', fingerprint(normalized))
 
     def __setattr__(self, name, value):
         raise AttributeError('TimeGrid is immutable')
 
+    def __delattr__(self, name):
+        raise AttributeError('TimeGrid is immutable')
+
+    @property
+    def _block(self):
+        return load(self._text)
+
     def block(self):
-        return copy.deepcopy(self._block)
+        return self._block
+
+    def verify(self):
+        if fingerprint(self._block) != self.fingerprint:
+            raise IdentityMismatchError('time grid content does not match its fingerprint')
+        return self
 
     @property
     def closing(self):

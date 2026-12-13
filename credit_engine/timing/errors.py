@@ -43,3 +43,9 @@ class TaxInputError(ValueError):
 
 class StaleTaxResultError(ValueError):
     """A tax result was reused with financing deductions or inputs it was not computed for."""
+
+
+class IdentityMismatchError(ValueError):
+    """An object was combined with inputs other than the ones its fingerprint binds (e.g.
+    an operating allocation aggregated on a different time grid), or its content no
+    longer matches its fingerprint."""
