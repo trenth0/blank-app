@@ -75,7 +75,7 @@ Exclusions:
 
 | ID | Version | Objective | Status | Dependency / gate |
 |---|---|---|---|---|
-| V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss (proposal: docs/V05_RISK_PROPOSAL.md) | Draft | V042 merged; F1, F6 and the proposal §9 choices approved; F2 strongly recommended first |
+| V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss (proposals: docs/V05_IMPLEMENTATION_PROPOSAL.md, building on docs/V05_RISK_PROPOSAL.md) | Draft | V042 merged; owner decisions F1, F2, F6, V5-S1, V5-S2, V5-N, V5-P1, H1–H9 (proposal §12) |
 | V06-COMPARE | V0.6 | Deal versioning and paired financing comparisons on identical paths | Draft | V05-RISK |
 | V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **time-resolution decision** (see below) |
 | V08-INTERVENE | V0.8 | Conditional lender interventions and negotiated amendments | Draft | V07 |

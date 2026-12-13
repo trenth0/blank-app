@@ -77,6 +77,10 @@ PIK is capitalised unless a restriction applies, and then that year's PIK is pai
 
 When a policy is implemented, a new test must run these cases through the engine, for the adopted K-options, and match them to 1e-10. The refusal test for that policy is then replaced, not deleted silently.
 
+## Proposed implementation order
+
+See docs/V05_IMPLEMENTATION_PROPOSAL.md §14. In summary: shared infrastructure, then term-loan toggles on an analyst election schedule, then term-loan cash fallback, then metric-conditioned toggles, then revolver within-commitment PIK (after F2), then outside-commitment PIK, then behavioural elections (V0.8). This is a proposal only.
+
 ## Implementation outline (for the future milestone)
 
 1. Add a per-facility `interest_policy` object to the V0.3 facility terms (default `scheduled`, which is today's behaviour). Today's results must stay bit-identical, and every existing test keeps passing.

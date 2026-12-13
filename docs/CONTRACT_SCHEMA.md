@@ -34,7 +34,7 @@ from credit_engine.contracts import (ContractVersion, financing_to_contract, con
 
 ### Facilities (`terms.facilities[]`, order preserved)
 
-**Order matters.** Revolvers are drawn in listed order (Q7), so facility order is part of the terms fingerprint. Covenants are sorted by id because their order has no economic meaning.
+**Order matters.** Revolvers are drawn in listed order (Q7), so facility order is part of the terms fingerprint. It is also an explicit term path, `/terms/facility_order` (the list of ids), that appears in every diff and change log, can carry provenance, and can only be changed by `replace_structure` (V042-R02). Covenants are sorted by id because their order has no economic meaning.
 
 | Field | Notes | V0.3 field |
 |---|---|---|
@@ -50,7 +50,7 @@ from credit_engine.contracts import (ContractVersion, financing_to_contract, con
 | `maturity_year` | | same |
 | `fees.commitment_fee` (revolvers), `fees.origination_fee_pct`, `fees.amendment_fee_pct` | origination/amendment fees > 0 are unsupported | `commitment_fee` |
 | `sweep_eligible` | | same |
-| `borrowing_availability.type` | `full_commitment` (supported), `borrowing_base`, `draw_stop_conditions` (unsupported, F2) | — |
+| `borrowing_availability` | `{type: full_commitment}` (supported; **takes no parameters**), `{type: borrowing_base, advance_rate, base_metric, cap?}`, `{type: draw_stop_conditions, draw_stop_condition, value?}`. These are revolvers only. The last two are unsupported (F2). Each type accepts only its own parameters from closed registries (V042-R01) | — |
 | `replacement` | `lender_share`; revolvers also `renew`, `commitment`, `spread`, `commitment_fee`, `term_years` | `replacement` |
 
 ### Structure-level terms
@@ -80,7 +80,7 @@ All of these come from closed registries. **No formulas, expressions or code fro
 - `consequences`: `notify_only`, `pricing_step_up`, `borrowing_block`, `cash_sweep_increase`, `default_interest`, `event_of_default`.
 - `negotiated_remedies` (potential, never automatic): `waiver`, `waiver_with_fee`, `covenant_reset`, `pricing_amendment`, `maturity_extension`, `additional_collateral`, `equity_cure`.
 
-**Execution today.** Covenants are not executed. Evaluating a contract that has covenants needs `acknowledge_unexecuted_covenants=True`, and the trace lists them. Time resolution is reported explicitly: the engine is annual, so `quarterly`/`semi_annual`/`monthly` tests and grace or cure periods under a year are flagged as **not representable**. Annual results are never treated as equivalent to them.
+**Execution today.** Covenants are not executed. Evaluating a contract that has covenants needs `acknowledge_unexecuted_covenants=True` (the literal boolean), and the trace lists them. If any is contractual, the trace marks the run `partial_contract_illustration` (§8). Time resolution is reported explicitly: the engine is annual, so `quarterly`/`semi_annual`/`monthly` tests and grace or cure periods under a year are flagged as **not representable**. Annual results are never treated as equivalent to them.
 
 ## 6. Fingerprints and immutability
 
@@ -101,7 +101,7 @@ All of these come from closed registries. **No formulas, expressions or code fro
 
 Every change needs a `reason` and `requested_by`. It produces a new child version (number + 1, parent fingerprint, change-log entry with changed paths) and a `ChangeResult` with the before/after **diff**. The original version is untouched.
 
-- **Stray-change guard:** any changed path outside the operation's declared target is refused. A planted leak is tested.
+- **Stray-change guard:** any changed path outside the operation's declared target is refused, including a change to `/terms/facility_order`. Planted leaks and silent reorders are tested. A deliberate reorder through `replace_structure` is disclosed in the diff and in the change log as `facility_order_change`.
 - **Only `/terms` is addressable.** Operating forecasts, scenarios and saved path sets can't be reached by a change. Tests confirm the path-set fingerprint and the assumptions are unchanged.
 - **Dependencies:** a change to funded debt or origination fees adds an open `sources_and_uses` dependency. Opening cash, sources and uses, and saved paths are **not** silently changed. Execution then needs `acknowledge_dependencies=True`, and the trace records it.
 - **Origination vs amendment:** `context="origination"` revises the deal before closing. `context="amendment"` needs `effective_year` and records a contractual amendment during the simulated investment. Amendment versions are stored but **not executable** until V0.8, and an origination change can't be stacked on an amendment.
@@ -110,6 +110,10 @@ Every change needs a `reason` and `requested_by`. It produces a new child versio
 
 ## 8. Adapter and traceability (`adapter.py`)
 
+**Fail-closed execution coverage (V042-R01).** Every leaf of the normalized terms must fall into one of four groups: executed by the adapter; descriptive (labels); executable only at a neutral value (reference rate = scenario rate, supported interest policy, zero origination or amendment fees, `full_commitment`, no sweep step-downs); or covenants (gated by acknowledgement). Anything else is refused with `refused rather than ignored`, including fields added to the schema later.
+
+**Acknowledgements (V042-R03)** must be the literal `True` or `False`. Strings, numbers, `None`, NumPy booleans and objects raise `InvalidAcknowledgementError` at every public boundary.
+
 `financing_to_contract(financing, contract_id, forecast_years)` converts V0.3 inputs (`pik_rate > 0` → `scheduled_pik`). `contract_to_financing(version, forecast_years, acknowledge_unexecuted_covenants=False, acknowledge_dependencies=False)` returns V0.3 financing for supported terms. It re-validates with `validate_financing` as defence in depth. Round trips are exact (tested on all shipped structures and 150 random structures).
 
-`forecast_contract(assumptions, scenario, version, …)` and `evaluate_contract_path(path_set, path_id, version, …)` return `(ModelResult, trace)`. Results are **identical** to the direct V0.3 calls. The trace links the result to `contract_id`, contract version and schema, the terms, version and provenance fingerprints, engine `MODEL_VERSION`, acknowledgements, unexecuted covenants and acknowledged dependencies. It also includes the economic-input fingerprint (deterministic), or the path methodology version, input fingerprint and path-set fingerprint (stochastic).
+`forecast_contract(assumptions, scenario, version, …)` and `evaluate_contract_path(path_set, path_id, version, …)` return `(ModelResult, trace)`. Results are **identical** to the direct V0.3 calls. The trace begins with `evaluation_scope`: `all_contract_terms_executed`, or `partial_contract_illustration` when a contractual covenant is not executed or an open dependency was acknowledged rather than resolved (owner clarification C7). It also gives `scope_limitations`. The trace links the result to `contract_id`, contract version and schema, the terms, version and provenance fingerprints, engine `MODEL_VERSION`, acknowledgements, unexecuted covenants and acknowledged dependencies. It also includes the economic-input fingerprint (deterministic), or the path methodology version, input fingerprint and path-set fingerprint (stochastic).
