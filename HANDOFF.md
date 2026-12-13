@@ -32,7 +32,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
     - Wilson intervals, standard errors, bootstrap on SeedSequence(seed, spawn_key=(2,)) (paths.generator.STREAM_BOOTSTRAP), percentile intervals with flags (unreliable_few_events uses LOSS events for EL/LGD and defaults for PD/conditional EAD; zero_width_not_certainty), convergence and batch means, rare-event warnings, deterministic-sample suppression;
     - summarize_risk: labels, scope notice, fingerprints, settings validation.
   - Tests: tests/test_risk_aggregate.py, tests/risk_helpers.py, tests/risk_reference.py (independent reference implementation). validation/risk_mutations.py: 10/10 planted defects detected. DECISIONS.md: F1/F2/F6 and V0.5 reporting approvals recorded.
-- Tests run and actual results: 247/247 on Python 3.13 (246 also on 3.12 before the final settings-guard test).
+- Tests run and actual results: 250/250 on Python 3.13 (246/246 on 3.12 before the last four tests were added); validation/risk_mutations.py 10/10.
 - Exact next action: V0.5.2 (F1 tax-loss carryforward), following the implementation notes below. Then V0.5.3 → V0.5.4 → V0.5.5 → V0.5.6, one checkpoint each.
 
 ### Implementation notes for V0.5.2–V0.5.6 (routine choices consistent with the approvals; follow unless a genuinely new methodology question appears)
