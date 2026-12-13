@@ -21,8 +21,14 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V06-COMPARE — In Progress (sub-step V0.6.0 next).
-- Branch: dev/v0.6-compare (from main eea0b47). Lock: .agent/LOCK (manual session).
-- Completed: baseline verified (343/343 on main eea0b47); queue updated (V05 complete; V06 approved scope); DECISIONS V6-D1–D11 recorded.
-- Exact next action: V0.6.0 — credit_engine/comparison/basis.py: comparison_basis(baseline OutcomeSet, alternatives, settings) built on risk.compare.classify_comparison, with multi-alternative support, scope retention and refusal reasons; tests.
-- PR URL: none yet.
+- Task ID and status: V06-COMPARE — In Progress. V0.6.0–V0.6.2 complete (checkpoint).
+- Branch: dev/v0.6-compare. Lock: .agent/LOCK (manual session).
+- Completed:
+  - risk/uncertainty.bootstrap_index_chunks: the single source of bootstrap indices (V6-D5). V0.5 bootstrap output is byte-identical before and after (checked at B = 100, 1000, 3001).
+  - credit_engine/comparison/: basis.py (multi-alternative admissibility on top of risk.compare; every refusal reason; kinds; contract relation; attribution eligibility; partial scope retained) and paired.py (lender-first Δ metrics reconciled to the V0.5 aggregates; borrower and lender migration with timing and type; path-level decomposition with exposure/LGD split and zero-EAD disclosure; portfolio Shapley across PD × conditional EAD × LGD, null with a reason).
+  - tests/comparison_helpers.py; tests/test_comparison_core.py (R1 hand numbers, R3, R5, R6, R8, antisymmetry, refusals, partial scope).
+- V6-D3 reference values verified (to be used in V0.6.3 tests):
+  - Newcombe paired hybrid score with Newcombe's corrected phi; Wilson limits per margin. CAMIS example r=20, s=15, t=6, u=5 → D = 0.19565, (0.002602, 0.369943).
+  - ratesci moverpairci x = c(1, 1, 7, 12), corc = TRUE → (−0.5069, −0.0256); without the phi correction (MOVER-W) → (−0.5017, −0.0361).
+- Tests run and actual results: 355/355 (Python 3.13).
+- Exact next action: V0.6.3 credit_engine/comparison/uncertainty.py: paired SE and normal interval (≥ 20 materially changed paths), Newcombe (formula above), shared-index paired bootstrap via bootstrap_index_chunks, Bonferroni option, deterministic and identical handling, incremental distribution with the worst-1% mean (k = ceil(0.01 N) largest Δ; value-based, so ties don't matter).
