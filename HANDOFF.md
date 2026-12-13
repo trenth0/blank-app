@@ -21,16 +21,11 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V06-COMPARE — In Progress. V0.6.0–V0.6.5 complete with tests (checkpoint). Next: V0.6.6.
+- Task ID and status: V06-COMPARE — In Progress. V0.6.0–V0.6.5 complete; V0.6.6 validation code complete (checkpoint). Remaining: docs, full checks, PR.
 - Branch: dev/v0.6-compare. Lock: .agent/LOCK (manual session).
-- Completed since c15363e:
-  - Tests: tests/test_comparison_stats.py (Newcombe published references CAMIS and ratesci, the V6-D3 required cases, 300 random tables vs a plain implementation, paired SE, Bonferroni, tail convention, bootstrap marginals equal to V0.5, deterministic and N = 1), tests/test_comparison_attribution.py (R2 Shapley math, symmetry and null change, engine Shapley/OAT/residual/pairwise/reproduction, R7 infeasible subset reported, V6-D10 refusal, > 6 groups → OAT and cap, refusals), tests/test_comparison_output.py (document layout, save/load tamper, groups JSON, demo six checks, CLI).
-  - attribution.groups_from_json; simulate.py compare; examples/compare/demo.py + README (all six demonstrations hold at 400 and 2000 paths).
-- Known limitation found: a change request cannot upgrade a V042-CONTRACT-1 document to V05-CONTRACT-2, so V0.5 availability types can only be introduced into a contract that is already V2. Contract-layer behaviour, unchanged; to be documented.
-- Tests run and actual results: 387/387 (Python 3.13).
-- Exact next action: V0.6.6:
-  - tests/comparison_reference.py (independent plain implementation) and ≥ 200 randomized synthetic pairs, plus engine pairs;
-  - validation/coverage_v06.py (seeded coverage experiments for paired ΔEL normal/bootstrap and Newcombe ΔPD in regular, rare and degenerate populations; report actual coverage with MC SE; no tuning) → docs/V06_VALIDATION.md;
-  - validation/compare_mutations.py;
-  - METHODOLOGY §15, CONTRACT_SCHEMA note, README, TASKS, queue;
-  - full suites on 3.10/3.12/3.13, CI, PR, release the lock.
+- Completed since 92c8698:
+  - tests/comparison_reference.py (independent plain implementation incl. the closed-form 3-factor Shapley) and tests/test_comparison_validation.py (250 random synthetic pairs + engine pairs on 3 anchors and 2 structures, antisymmetry, migration identities, multi-alternative = independent pairs, regular-population coverage diagnostic).
+  - validation/coverage_v06.py: seeded coverage. N=2000 regular: normal 93.7%, bootstrap 94.3%, Newcombe 95.7%. N=500: normal 92.0% (finite-sample skew, converges with N; not tuned). Rare: normal interval withheld in 99.9% of runs, bootstrap 80.7% (flagged unreliable), Newcombe 99.8%. Degenerate: no normal interval; bootstrap zero width (flagged).
+  - validation/compare_mutations.py: 21/21. Two gaps found and closed: a lender-frequency Δ sign test, and a shared-index bootstrap recomputation test (the first pairing mutation was harmless and was replaced).
+- Tests run and actual results: 390/390 (Python 3.13).
+- Exact next action: docs (METHODOLOGY §15, docs/V06_VALIDATION.md, README, TASKS, queue Ready for Review; note the contract schema-upgrade limitation and the group-local dependency binding); full suites 3.10/3.12/3.13; risk 44/44 and contract 29/29 harnesses; V0.2 equivalence; demo at 10,000 paths; push; PR; CI; release lock.

@@ -93,6 +93,10 @@ class TestEdgeCases(unittest.TestCase):
         self.assertEqual(m['borrower_migration']['table'], dict(n00=1, n01=0, n10=0, n11=2))
         self.assertEqual(m['lender']['exposed_at_default_frequency']['migration'], dict(n00=1, n01=2, n10=0, n11=0))
         self.assertEqual(m['lender']['loss_positive_frequency']['migration'], dict(n00=2, n01=1, n10=0, n11=0))
+        self.assertAlmostEqual(m['lender']['exposed_at_default_frequency']['delta'], 2 / 3)
+        self.assertAlmostEqual(m['lender']['loss_positive_frequency']['delta'], 1 / 3)
+        self.assertEqual((m['lender']['exposed_at_default_frequency']['baseline'],
+                          m['lender']['exposed_at_default_frequency']['alternative']), (0.0, 2 / 3))
         self.assertAlmostEqual(m['lender']['expected_loss']['delta'], 0.25 * 50 / 3)
         self.assertEqual(m['borrower']['expected_loss']['delta'], 0.0)
 

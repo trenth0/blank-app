@@ -1,0 +1,79 @@
+"""Planted-defect (mutation) checks for the V0.6 comparison layer.
+
+Each mutation weakens one calculation or protection in a temporary copy of the
+repository; the comparison test modules must then fail (DETECTED).
+
+    python validation/compare_mutations.py [repo_root]
+"""
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+
+root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent.parent)
+TESTS = ['tests.test_comparison_core', 'tests.test_comparison_stats', 'tests.test_comparison_attribution',
+         'tests.test_comparison_output', 'tests.test_comparison_validation']
+M = [
+    # ---- V6-D2 paired SE / normal interval
+    ('uncertainty.py', "    se = _sd(d) / math.sqrt(n)\n    out['standard_error'] = value(se)",
+     "    se = 2 * _sd(d) / math.sqrt(n)\n    out['standard_error'] = value(se)"),               # wrong SE
+    ('uncertainty.py', "    if changed < threshold:\n        flags.append('unreliable_few_changed_paths')\n        out['interval'] = undefined(",
+     "    if False:\n        flags.append('unreliable_few_changed_paths')\n        out['interval'] = undefined("),  # rule ignored
+    # ---- V6-D3 Newcombe
+    ('uncertainty.py', "        c = b - n / 2 if b > n / 2 else (0.0 if b >= 0 else b)", "        c = b"),  # no phi correction
+    ('uncertainty.py', "    lower = d - math.sqrt(max(0.0, (p1 - l1) ** 2 - 2 * phi * (p1 - l1) * (u2 - p2) + (u2 - p2) ** 2))",
+     "    lower = l1 - u2"),                                                                   # marginal Wilson difference
+    ('uncertainty.py', "    upper = d + math.sqrt(max(0.0, (p2 - l2) ** 2 - 2 * phi * (p2 - l2) * (u1 - p1) + (u1 - p1) ** 2))",
+     "    upper = d + math.sqrt(max(0.0, (p1 - l1) ** 2 - 2 * phi * (p1 - l1) * (u2 - p2) + (u2 - p2) ** 2))"),  # symmetric upper
+    # ---- V6-D5 shared bootstrap indices
+    ('uncertainty.py', "            for k in ('lender', 'borrower', 'pd'):\n                st[k][sl] = arr[k][idx].sum(1) / n",
+     "            for k in ('lender', 'borrower', 'pd'):\n                st[k][sl] = arr[k][idx[::-1] if st is not stats[0] else idx].sum(1) / n"),  # pairing broken
+    # ---- V6-D7 Bonferroni
+    ('uncertainty.py', "            adj = 1 - (1 - confidence) / family_size\n            za = z_for(adj)",
+     "            adj = confidence\n            za = z_for(adj)"),
+    # ---- V6-D9 tail
+    ('uncertainty.py', "    k = max(1, math.ceil(TAIL_FRACTION * n))", "    k = max(1, int(TAIL_FRACTION * n))"),
+    # ---- V0.6.1 migration / paired estimators
+    ('paired.py', "                              delta=(t['n01'] - t['n10']) / n, migration=t)",
+     "                              delta=(t['n10'] - t['n01']) / n, migration=t)"),
+    ('paired.py', "        if da and db:\n            timing['earlier' if yb < ya else 'same_year' if yb == ya else 'later'] += 1",
+     "        if da and db:\n            timing['later' if yb < ya else 'same_year' if yb == ya else 'earlier'] += 1"),
+    # ---- V0.6.2 decompositions
+    ('paired.py', "            avoided -= la[i]", "            avoided += la[i]"),
+    ('paired.py', "            exposure += (eb - ea) * (ra + rb) / 2\n            lgd += (rb - ra) * (ea + eb) / 2",
+     "            exposure += (eb - ea) * ra\n            lgd += (rb - ra) * (ea + eb) / 2"),
+    ('paired.py', "            phi[k] += (prod(cur) - before) / 6", "            phi[k] += (prod(cur) - before) / 3"),
+    # ---- V0.6.0 basis
+    ('basis.py', "        side['attribution_eligible'] = (pair['kind'] == PURE_CONTRACT and",
+     "        side['attribution_eligible'] = (True and"),
+    ('basis.py', "    partial = any(s['evaluation_scope'] != COMPLETE for s in sides)", "    partial = False"),
+    # ---- V0.6.4 attribution
+    ('attribution.py', "            w = factorial(r) * factorial(K - r - 1) / factorial(K)", "            w = 1 / K"),
+    ('attribution.py', "    if infeasible:\n        return dict(value=None,", "    if False:\n        return dict(value=None,"),
+    ('attribution.py', "                    acknowledge_dependencies=False)          # V6-D10: never acknowledged here",
+     "                    acknowledge_dependencies=True)"),
+    ('attribution.py', "    reproduces = alternative is None or full_version.terms_fingerprint == alternative.terms_fingerprint",
+     "    reproduces = True"),
+    ('attribution.py', "        if overlap:", "        if False:"),
+    # ---- V0.6.5 output integrity
+    ('output.py', "    if not isinstance(fp, dict) or fp.get('comparison') != sha256(canonical_json(body)):",
+     "    if not isinstance(fp, dict):"),
+]
+failures = 0
+for fname, old, new in M:
+    with tempfile.TemporaryDirectory() as tmp:
+        dst = pathlib.Path(tmp) / 'r'
+        shutil.copytree(root, dst, ignore=shutil.ignore_patterns('.git', '__pycache__', 'outputs'))
+        f = dst / 'credit_engine' / 'comparison' / fname
+        s = f.read_text()
+        if old not in s:
+            print('PATTERN MISSING', fname, old[:70])
+            failures += 1
+            continue
+        f.write_text(s.replace(old, new, 1))
+        r = subprocess.run([sys.executable, '-m', 'unittest', *TESTS], cwd=dst, capture_output=True, text=True)
+        failures += r.returncode == 0
+        print('DETECTED' if r.returncode else 'SURVIVED', fname, new.strip()[:70].replace('\n', ' '))
+print(f'{len(M) - failures}/{len(M)} mutations detected')
+sys.exit(1 if failures else 0)

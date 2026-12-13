@@ -183,6 +183,21 @@ class TestEngineComparisons(unittest.TestCase):
             self.assertAlmostEqual(lo, v05['intervals']['lender_el']['value']['lower'], places=12)
             self.assertAlmostEqual(hi, v05['intervals']['lender_el']['value']['upper'], places=12)
 
+    def test_paired_bootstrap_uses_the_same_indices_for_both_sides(self):
+        from credit_engine.risk.uncertainty import bootstrap_index_chunks
+        s = validate_comparison_settings(dict(bootstrap_resamples=300))
+        seed = self.ps.metadata['seed']
+        b = paired_bootstrap(vectors(self.A), [vectors(self.B)], seed, s, ['alt'])
+        la = np.array([o.lender_claim_loss for o in self.A.outcomes])
+        lb = np.array([o.lender_claim_loss for o in self.B.outcomes])
+        n = len(la)
+        diffs = np.concatenate([(lb[idx].sum(1) - la[idx].sum(1)) / n
+                                for _, idx in bootstrap_index_chunks(seed, n, 300)])
+        lo, hi = np.quantile(diffs, [0.025, 0.975])
+        got = b['intervals']['alt']['lender_expected_loss']['value']
+        self.assertAlmostEqual(got['lower'], lo, places=12)
+        self.assertAlmostEqual(got['upper'], hi, places=12)
+
     def test_comparison_document_uncertainty(self):
         doc = compare_outcomes(self.A, [self.B, self.A], ['wider', 'same'],
                                dict(bootstrap_resamples=300, bonferroni=True))
