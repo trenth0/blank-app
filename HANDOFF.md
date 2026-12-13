@@ -21,14 +21,13 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V06-COMPARE — Ready for Review (all sub-steps V0.6.0–V0.6.6 complete). PR open for ChatGPT review and owner merge; never merge automatically. Three-correction-cycle limit applies.
+- Task ID and status: V06-COMPARE — Ready for Review, correction cycle 1 of 3 applied (ChatGPT review of 43b62f5: V06-R01, R02, R03). PR #10 awaits re-review and owner merge; never merge automatically. Three-correction-cycle limit applies (cycles used: 1).
 - Branch: dev/v0.6-compare. PR: https://github.com/trenth0/blank-app/pull/10
-- Lock: RELEASED by the manual session after a green CI run on 765258f (run 49139747261: 3.10, 3.12, 3.13 and clean-install succeeded; the 3.12 log shows 391 tests). The branch is free.
-- Completed: credit_engine/comparison/ (basis, paired, uncertainty, attribution, output), simulate.py compare, examples/compare demo (six demonstrations hold at 400, 2,000 and 10,000 paths; demo 1 was revised to a structural case after a 10,000-path run showed the earlier example was not robust), docs: METHODOLOGY §15, docs/V06_VALIDATION.md, README, DECISIONS (implementation conventions), queue, TASKS.
-- Tests run and actual results:
-  - 391/391 on Python 3.13, 3.12 and 3.10;
-  - mutation harnesses: compare 21/21, risk 44/44, contract 29/29;
-  - V0.2 equivalence 3621 values / 0 mismatches; model.py runs;
-  - coverage experiments as in docs/V06_VALIDATION.md.
-- Known limitations: a change request cannot upgrade a V042-CONTRACT-1 contract to V05-CONTRACT-2; the normal ΔEL interval under-covers in small skewed samples (disclosed); rare-event bootstrap under-covers (flagged).
-- Exact next action: wait for `CHATGPT REVIEW | <head SHA>` on the V0.6 PR. FIX_REQUIRED → correct only documented in-scope defects (cycle 1 of 3). READY_FOR_OWNER_REVIEW → owner merge. Do not start V0.7 or later.
+- Lock: RELEASED after green CI on ecf3d4d (run 49144385413, all four jobs). The branch is free.
+- Cycle 1 changes (no new financial assumption; no schema-upgrade feature):
+  - R01: each attribution subset passes the execution gate on its own version; cache identity uses the full version fingerprint, economic inputs, paths, versions and acknowledgements; reused evaluations are checked; the full change set must reproduce the alternative's contract id, terms, executability, scope and documented dependency basis; dependencies never acknowledged.
+  - R02: `V06-ATTRIBUTION-1` with basis + fingerprint (credit_engine/comparison/binding.py); compare_outcomes refuses unbound, mismatched, swapped, edited or non-reconciling attributions (library and CLI).
+  - R03: identical (structural zero), deterministic (known difference) and stochastic coincident states handled consistently in paired means, frequencies, incremental distribution and bootstrap; rare-increase, few-changed-path, single-path and zero-width flags.
+- Tests run and actual results: 426/426 on Python 3.13, 3.12 and 3.10 (391 earlier tests unchanged + 35 new in tests/test_comparison_review1.py); compare_mutations new entries 21/21; full original 21 were not re-run (their patterns and tests are unchanged except one updated pattern, which is detected); model.py runs. Coverage campaign and demo numbers not repeated: no estimator or interval changed.
+- Known limitations: a change request cannot upgrade a V042-CONTRACT-1 contract to V05-CONTRACT-2; the normal ΔEL interval under-covers in small skewed samples (disclosed); rare-event bootstrap under-covers (flagged); attribution binding prevents accidental mismatches and edits, it is not authentication.
+- Exact next action: wait for `CHATGPT REVIEW | <head SHA>`. FIX_REQUIRED → correct only documented in-scope defects (cycle 2 of 3). READY_FOR_OWNER_REVIEW → owner merge. Do not start V0.7 or later.
