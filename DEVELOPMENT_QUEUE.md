@@ -119,7 +119,7 @@ Exclusions: V0.6+ (only a validation demonstration of the paired comparison), AI
 
 ## V06-COMPARE — Paired contract comparisons and incremental credit-risk attribution (V0.6)
 
-Status: Ready for Review on dev/v0.6-compare (all sub-steps V0.6.0–V0.6.6 complete; PR #10 open for ChatGPT review and owner merge; never merge automatically). Correction cycle 1 of 3 (V06-R01..R03) applied; awaiting re-review.
+Status: Complete — merged by the owner via PR #10 (merge commit c269dff3bd11e2f1fb113b40b821995981bf47ba). ChatGPT final review READY_FOR_OWNER_REVIEW (PR #10 comment 7678471102) after correction cycles 1–2 (V06-R01..R04 resolved). Test baseline on main: 436.
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~16:33 UTC ("Begin V06-COMPARE"), after the PR #9 merge. All seven sub-steps V0.6.0–V0.6.6 are authorized within the scope below. Design: docs/V06_COMPARISON_PROPOSAL.md. Decisions V6-D1–D11 are approved as recorded in DECISIONS.md.
 Dependency: V05-RISK merged (PR #9). Canonical branch: dev/v0.6-compare. Lock and checkpoint protocol: HANDOFF.md. Three-correction-cycle limit applies.
 
@@ -158,8 +158,9 @@ Exclusions:
 | ID | Version | Objective | Status | Dependency / gate |
 |---|---|---|---|---|
 | V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **Complete** (PR #9, eea0b47) | V042 merged |
-| V06-COMPARE | V0.6 | Paired contract comparisons and incremental credit-risk attribution (docs/V06_COMPARISON_PROPOSAL.md) | **Ready for Review** (approved 2026-12-13; see section above) | V05-RISK merged |
-| V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **time-resolution decision** (see below) |
+| V06-COMPARE | V0.6 | Paired contract comparisons and incremental credit-risk attribution (docs/V06_COMPARISON_PROPOSAL.md) | **Complete** (PR #10, c269dff) | V05-RISK merged |
+| V065-TIME | V0.6.5 | Subannual financial engine and contractual time architecture (docs/V065_TIME_ARCHITECTURE_PROPOSAL.md, docs/V065_FINANCIAL_REFERENCE_CASES.md, docs/V065_IMPLEMENTATION_PROPOSAL.md) | **Draft — design proposal only; implementation NOT approved** (awaiting ChatGPT architectural review and owner decisions TD1–TD33) | V06 merged; owner approval per tranche |
+| V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **V065-TIME tranches I–II merged** (or an explicit owner decision to accept annual-only covenants) |
 | V08-INTERVENE | V0.8 | Conditional lender interventions and negotiated amendments | Draft | V07 |
 | V09-RETURNS | V0.9 | Lender IRR and comparative risk-adjusted economics | Draft | V08; F6 dated recovery cash flows |
 | V010-API | V0.10 | Stable backend API and agent integration interface | Draft | V09 (could start earlier, see below) |
@@ -168,9 +169,15 @@ Exclusions:
 | V12-NEGOTIATE | V1.2 | Advanced negotiation assistance and constrained optimization | Draft | V11 |
 
 **Proposed sequencing adjustments** (agent proposals, not approved):
-1. **Time resolution before V0.7.** Quarterly covenant tests and short cure periods can't be represented faithfully by the annual engine. Add a sub-period engine milestone (e.g. V0.6.5), or explicitly accept annual-only covenants in V0.7.
+1. **Time resolution before V0.7.** Quarterly covenant tests and short cure periods can't be represented faithfully by the annual engine. A sub-period design proposal now exists (V065-TIME, documentation only, three approval tranches; implementation unapproved). The owner must either approve it (after ChatGPT review) or explicitly accept annual-only covenants in V0.7.
 2. **F2 before or within V0.5.** Revolver availability in distress drives payment-default timing, so it should be decided before relying on V0.5 default frequencies.
 3. **Draft API earlier.** A read-only API surface (V0.10 draft) could start after V0.6, so System B integration design isn't blocked until V0.9. The V0.10 stability guarantee would stay last.
 4. **Contract-PIK policies.** A small milestone after V0.5 could implement the contract-governed PIK policies specified in docs/PIK_POLICIES_SPEC.md (owner decision R1 future direction).
 
 Future task specs are proposals until separately reviewed and approved by the owner. Do not treat merging one completed milestone as authorization for an unapproved next one.
+
+## V065-TIME — Subannual financial engine and contractual time architecture (V0.6.5) — PROPOSAL
+
+Status: Draft. Design and proposal only; **implementation is not approved.** Branch dev/v0.65-time-proposal, documentation-only PR.
+Deliverables: docs/V065_TIME_ARCHITECTURE_PROPOSAL.md (architecture, 33 owner decisions TD1–TD33), docs/V065_FINANCIAL_REFERENCE_CASES.md (T1–T14), docs/V065_IMPLEMENTATION_PROPOSAL.md (blocks T0–T7 in three tranches).
+Recommendation: monthly ledger plus exact-date event scheduler with three separate clocks (economic, debt accounting, contractual event), legacy annual engine retained as a separate mode. Gate: ChatGPT independent architectural review, then explicit owner approval; nothing in V0.7+ may start from this proposal.
