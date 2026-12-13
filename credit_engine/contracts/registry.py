@@ -41,8 +41,25 @@ CAPITALIZATION_RESTRICTIONS = ('commitment_exhausted', 'leverage_above', 'not_sp
 
 # ------------------------------------------------------------ other provisions
 REFERENCE_RATES = {'scenario_reference_rate': True}          # True = executable
-BORROWING_AVAILABILITY = {'full_commitment': True, 'borrowing_base': False,
-                          'draw_stop_conditions': False}     # F2 open
+# Borrowing availability (F2 open). Each type declares exactly which parameters it
+# takes; anything else is invalid. full_commitment takes NONE: a draw stop or a
+# borrowing base must be submitted as its own (unsupported) type, never attached to
+# full_commitment where the engine would ignore it (review finding V042-R01).
+BORROWING_AVAILABILITY = {
+    'full_commitment': dict(supported=True, required=(), optional=()),
+    'borrowing_base': dict(supported=False, required=('advance_rate', 'base_metric'),
+                           optional=('cap',)),
+    'draw_stop_conditions': dict(supported=False, required=('draw_stop_condition',),
+                                 optional=('value',)),
+}
+BASE_METRICS = ('eligible_receivables', 'eligible_inventory', 'revenue', 'ebitda')
+DRAW_STOP_CONDITIONS = {            # condition -> required parameters
+    'leverage_above': ('value',),
+    'interest_coverage_below': ('value',),
+    'liquidity_below': ('value',),
+    'covenant_breach': (),
+    'event_of_default': (),
+}
 SWEEP_METHODS = ('excess_cash_flow', 'cash_balance', 'none')
 MATURITY_FUNDING_METHODS = ('refinancing_first', 'cash_first', 'specified_cash')
 SHORTFALL_TREATMENTS = ('all_or_nothing', 'partial_closing')

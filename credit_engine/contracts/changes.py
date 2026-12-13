@@ -21,12 +21,18 @@ Operations:
   set_interest_provision(facility_id, interest)     replace the interest block (e.g. PIK)
   add_covenant(covenant) / remove_covenant(covenant_id)
   set_covenant_threshold(covenant_id, threshold)
-  replace_structure(terms)                          replace the complete deal structure
+  replace_structure(terms)                          replace the complete deal structure;
+                                                    the only way to change facility order
+
+Facility order (revolver draw order, Q7) appears in every diff as
+'/terms/facility_order'. A targeted operation that would change it is refused by the
+stray-change guard; a deliberate reorder through replace_structure is disclosed in
+the diff and in the change log as 'facility_order_change' (V042-R02).
 """
 from dataclasses import dataclass, field as dc_field
 from typing import Any
 
-from .schema import ContractValidationError, flatten, resolve
+from .schema import FACILITY_ORDER_PATH, ContractValidationError, flatten, resolve
 from .version import ContractVersion
 
 OPERATIONS = ('set_facility_term', 'set_interest_provision', 'add_covenant', 'remove_covenant',
@@ -184,6 +190,9 @@ def apply_change(version, change):
         version=n, operation=change.operation, target=prefix, reason=change.reason,
         requested_by=change.requested_by, context=change.context,
         effective_year=change.effective_year, changed_paths=changed_paths))
+    if FACILITY_ORDER_PATH in changed_paths:      # draw order is economic (Q7, V042-R02)
+        ver['change_log'][-1]['facility_order_change'] = dict(
+            before=before_flat.get(FACILITY_ORDER_PATH), after=after_flat.get(FACILITY_ORDER_PATH))
     ver['open_dependencies'] = ver['open_dependencies'] + dependencies
     # Provenance stays attached to the source document; records for changed terms are
     # kept but marked superseded. Overrides of changed terms are superseded by the change.

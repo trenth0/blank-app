@@ -181,14 +181,9 @@ def _facility(v, f, label):
                                        fees.get('amendment_fee_pct', 0.0), 0, 1, hi_open=True))
     out['sweep_eligible'] = v.boolean(f'{label} sweep_eligible', f.get('sweep_eligible', True))
 
-    ba = f.get('borrowing_availability', {'type': 'full_commitment'})
-    if v.keys(f'{label} borrowing_availability', ba, {'type'},
-              {'advance_rate', 'base_metric', 'draw_stop_condition', 'value'}):
-        btype = v.choice(f'{label} borrowing_availability type', ba.get('type'),
-                         tuple(reg.BORROWING_AVAILABILITY))
-        if btype and btype != 'full_commitment' and ftype != 'revolver':
-            v.errors.append(f'{label}: borrowing availability rules apply to revolvers only')
-        out['borrowing_availability'] = copy.deepcopy(ba)
+    out['borrowing_availability'] = _availability(
+        v, f.get('borrowing_availability', {'type': 'full_commitment'}), ftype,
+        f'{label} borrowing_availability')
 
     rp = f.get('replacement', {})
     if v.keys(f'{label} replacement', rp, set(),
@@ -209,6 +204,50 @@ def _facility(v, f, label):
                                          hi_open=k != 'commitment'))
                 norm[k] = val
         out['replacement'] = norm
+    return out
+
+
+def _availability(v, ba, ftype, label):
+    """Type-specific parameters only (V042-R01). Returns the normalized block."""
+    if not isinstance(ba, dict):
+        v.errors.append(f'{label} must be an object')
+        return None
+    btype = v.choice(f'{label} type', ba.get('type'), tuple(reg.BORROWING_AVAILABILITY))
+    if btype is None:
+        return None
+    spec = reg.BORROWING_AVAILABILITY[btype]
+    extra = sorted(set(ba) - {'type'} - set(spec['required']) - set(spec['optional']))
+    if extra:
+        hint = (' (full_commitment takes no parameters: a draw stop or borrowing base must be '
+                'submitted as its own availability type, which is unsupported until F2)'
+                if btype == 'full_commitment' else '')
+        v.errors.append(f'{label}: {", ".join(repr(k) for k in extra)} not allowed for type '
+                        f'{btype}{hint}')
+    for k in spec['required']:
+        if k not in ba:
+            v.errors.append(f'{label}: type {btype} needs {k!r}')
+    if btype != 'full_commitment' and ftype != 'revolver':
+        v.errors.append(f'{label}: borrowing availability rules apply to revolvers only')
+    out = dict(type=btype)
+    if btype == 'borrowing_base':
+        out['advance_rate'] = v.number(f'{label} advance_rate', ba.get('advance_rate'), 0, 1,
+                                       lo_open=True)
+        out['base_metric'] = v.choice(f'{label} base_metric', ba.get('base_metric'),
+                                      reg.BASE_METRICS)
+        if 'cap' in ba:
+            out['cap'] = v.number(f'{label} cap', ba['cap'], 0, 1e12)
+    elif btype == 'draw_stop_conditions':
+        cond = v.choice(f'{label} draw_stop_condition', ba.get('draw_stop_condition'),
+                        tuple(reg.DRAW_STOP_CONDITIONS))
+        out['draw_stop_condition'] = cond
+        if cond is not None:
+            needs_value = 'value' in reg.DRAW_STOP_CONDITIONS[cond]
+            if needs_value and 'value' not in ba:
+                v.errors.append(f'{label}: draw_stop_condition {cond} needs "value"')
+            elif not needs_value and 'value' in ba:
+                v.errors.append(f'{label}: draw_stop_condition {cond} takes no "value"')
+            if needs_value and 'value' in ba:
+                out['value'] = v.number(f'{label} value', ba['value'], 0, 1e6)
     return out
 
 
@@ -466,6 +505,11 @@ def resolve(terms, path):
     Facilities and covenants are addressed by id. Returns (found, value)."""
     if not isinstance(path, str) or not path.startswith('/terms/'):
         return False, None
+    if path == FACILITY_ORDER_PATH:
+        facilities = terms.get('facilities') if isinstance(terms, dict) else None
+        if not isinstance(facilities, list):
+            return False, None
+        return True, [f.get('id') for f in facilities if isinstance(f, dict)]
     node = terms
     parts = path[len('/terms/'):].split('/')
     i = 0
@@ -485,10 +529,21 @@ def resolve(terms, path):
     return True, node
 
 
+FACILITY_ORDER_PATH = '/terms/facility_order'
+
+
 def flatten(obj, prefix='/terms'):
-    """{path: leaf value} with facilities and covenants keyed by id (for diffs)."""
+    """{path: leaf value} with facilities and covenants keyed by id (for diffs).
+
+    Facility ORDER is financially meaningful (revolvers are drawn in listed order,
+    Q7), so the terms level also gets an explicit '/terms/facility_order' leaf: the
+    list of facility ids in order. A reorder therefore shows in every diff, change log
+    and stray-change check (V042-R02). Covenant order has no economic meaning."""
     out = {}
     if isinstance(obj, dict):
+        if prefix == '/terms' and isinstance(obj.get('facilities'), list):
+            out[FACILITY_ORDER_PATH] = [f.get('id') for f in obj['facilities']
+                                        if isinstance(f, dict)]
         for k, val in obj.items():
             if k in ('facilities', 'covenants') and isinstance(val, list):
                 for item in val:
@@ -652,7 +707,8 @@ def unsupported_terms(normalized):
                            'sources and uses at origination)')
         if f['fees']['amendment_fee_pct'] > 0:
             reasons.append(f'facility {fid}: amendment fees are not modeled (V0.8)')
-        if not reg.BORROWING_AVAILABILITY.get(f['borrowing_availability']['type'], False):
+        if not reg.BORROWING_AVAILABILITY[f['borrowing_availability']['type']]['supported'] or \
+                f['borrowing_availability'] != {'type': 'full_commitment'}:
             reasons.append(f'facility {fid}: borrowing availability '
                            f'{f["borrowing_availability"]["type"]} is not supported (open decision F2)')
     if terms['cash_sweep']['leverage_step_downs']:

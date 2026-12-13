@@ -21,10 +21,9 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V042-CONTRACTS — Ready for Review (PR open; awaiting ChatGPT review and owner approval; never merge automatically).
-- Branch: dev/v0.4.2-contract-schema. Prior checkpoint commit: ffcb150.
-- Lock: RELEASED after PR #8 submission and a green CI run (f5acc8a). The branch is free; any next session must acquire a new lock.
-- PR URL: https://github.com/trenth0/blank-app/pull/8 (CI success on 3.10, 3.12, 3.13 and clean-install).
-- Completed since ffcb150: docs/CONTRACT_SCHEMA.md, docs/PIK_POLICIES_SPEC.md (K1–K7 open, hand-calculated cases in tests/reference/pik_policy_cases.json verified by an independent calculator), docs/CONTRACT_EXECUTION_ARCHITECTURE.md (proposal), METHODOLOGY §13, DECISIONS C1–C6 (implemented conventions) and K1–K7 (open), README, TASKS, queue status. Packaging fix: credit_engine.contracts added to pyproject (it would have been missing from clean installs) + guard test; version 0.4.2.
-- Tests run and actual results: 191/191 on Python 3.13, 3.12 and 3.10; model.py runs; V0.2 equivalence 3621 values / 0 mismatches; clean venv install imports credit_engine.contracts; 8/8 planted contract-gate defects detected.
-- Exact next action: await `CHATGPT REVIEW | <SHA>` on the PR and respond per protocol (max 3 correction cycles), or owner instructions. Do not start V0.5.
+- Task ID and status: V042-CONTRACTS — In Progress (ChatGPT review correction cycle 1 of 3; review FIX_REQUIRED on b4f606d: V042-R01, R02, R03).
+- Branch: dev/v0.4.2-contract-schema. PR: https://github.com/trenth0/blank-app/pull/8.
+- Lock execution ID / timestamp: see .agent/LOCK (re-acquired 2026-12-13T05:11Z for this cycle).
+- Completed: R01 (borrowing availability parameters type-specific; full_commitment takes none; fail-closed execution-coverage guard in the adapter refuses any term leaf that is not executed, descriptive or at a neutral value). R02 (explicit '/terms/facility_order' leaf in flatten/resolve; reorder shows in diffs, change log 'facility_order_change', stray guard, provenance). R03 (acknowledgements must be literal booleans, InvalidAcknowledgementError; traces carry evaluation_scope COMPLETE/PARTIAL with scope_limitations).
+- Tests run and actual results: 216/216 (Python 3.13). validation/contract_mutations.py: 22/22 planted defects detected.
+- Exact next action: V0.5 implementation proposal (docs/V05_IMPLEMENTATION_PROPOSAL.md) and PIK sequencing; docs; Python 3.10/3.12; CI; CLAUDE RESPONSE; release lock.

@@ -153,7 +153,7 @@ class TestUnsupportedExecutionRefused(unittest.TestCase):
             with self.subTest(fragment):
                 self.assertRefused(with_terms(minimal(), edit), fragment)
         rev = synthetic_document()
-        rev['terms']['facilities'][0]['borrowing_availability'] = dict(type='borrowing_base',
+        rev['terms']['facilities'][0]['borrowing_availability'] = dict(type='borrowing_base', base_metric='eligible_receivables',
                                                                        advance_rate=0.8)
         self.assertRefused(rev, 'open decision F2', acknowledge_unexecuted_covenants=True)
 
