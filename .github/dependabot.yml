@@ -1,6 +1,5 @@
-# Keeps uv.lock fresh so the committed lock (and the Community Cloud demo, which
-# deploys from it) tracks current Streamlit and its dependencies. All updates are
-# batched into one daily PR to keep the noise down for a template repo.
+# Keeps uv.lock current for the backend (NumPy) and the optional dashboard extra
+# (Streamlit). Updates are batched into one PR; the Tests workflow checks each one.
 version: 2
 updates:
   - package-ecosystem: "uv"

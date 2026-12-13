@@ -20,17 +20,17 @@ Note for scheduled runs: the scheduled task's own prompt was written for V04-PAT
 
 ## Latest checkpoint
 
-- Task ID and status: V041-INTEGRITY — In Progress (checkpoint 2: V04-I01, V04-I02).
+- Task ID and status: V041-INTEGRITY — In Progress (checkpoint 3: V04-I04).
 - Branch: dev/v0.4.1-path-integrity (created from main 9e6b824).
-- Prior checkpoint commit: 8a86df4 (checkpoint 1: coordination docs, P1/P2).
+- Prior checkpoint commit: 46af0fc (checkpoint 2: manifest, full load verification, immutable path sets).
 - Lock execution ID / timestamp: see .agent/LOCK.
-- Completed since checkpoint 1:
-  - V04-I01: credit_engine/paths/pathset.py rewritten. A versioned manifest.json (V041-MANIFEST-1) binds the input fingerprint, path-set fingerprint, array shapes/dtypes and SHA-256 of metadata.json/paths.npz (+ diagnostics.json); a binding fingerprint covers the manifest. load() fails closed listing every problem: manifest version/binding, file hashes, methodology/schema versions, redundant metadata (path_count, seed, horizon, factor order), recomputed input fingerprint, stored company/scenario re-validated with V0.3 rules and settings with V0.4 rules, anchors re-derived, array names/dtypes/shapes/finite values/clip flags, canonical path IDs, path-set fingerprint, and every array re-derived from stored innovations + inputs (rtol 1e-12). V0.4 sets without a manifest are rejected with a regenerate message.
-  - V04-I02: PathSet keeps a private canonical-JSON snapshot (metadata property returns copies); arrays live on immutable byte buffers (cannot be made writeable) behind a read-only mapping; evaluation uses the private snapshot; generate() copies inputs. Full verification at load, save and evaluate_paths() batch start/end; single-path evaluate_path() does not re-hash.
-  - generator.py refactored: paths_from_innovations() shared by generation and verification (generation unchanged: example fingerprint 488ee440ecd7... identical to V0.4).
-  - validation.py: validate_company() and validate_scenario() extracted (no rule changes).
-  - tests/test_paths_integrity.py (17 tests). Two existing tests updated only for the new manifest.json file in the expected file list.
-- Tests run and actual results: 134/134 pass locally (Python 3.13.18, NumPy 2.5.3).
-- Outstanding risks / decisions: hashes cannot detect a deliberate full rewrite of inputs that do not shape the paths (e.g. opening cash, recovery multiple) with every hash recomputed — documented limitation, as noted by the reviewer.
-- Exact next action: V04-I04 — rewrite pyproject.toml (credit-workflow-backend, requires-python >=3.10, numpy dependency, optional [dashboard] extra with streamlit), .python-version -> 3.12, regenerate/handle uv.lock, CI clean-install job (pip install . in a fresh venv), dependabot config check; verify clean install locally in a fresh venv.
+- Completed since checkpoint 2 (V04-I04):
+  - pyproject.toml replaced: name credit-workflow-backend 0.4.1, requires-python >=3.10, core dependency numpy>=1.26,<3, optional extra [dashboard] = streamlit (Streamlit files kept), setuptools>=77 build with SPDX license "Apache-2.0" (no deprecation warnings), packages credit_engine + credit_engine.paths, modules model + simulate.
+  - .python-version 3.12; uv.lock regenerated (requires-python >=3.10); devcontainer image Python 3.12 and `uv sync --extra dashboard`; dependabot comment updated (ecosystem uv unchanged); .github/CODEOWNERS removed (it assigned the external team @streamlit/community-cloud).
+  - requirements.txt mirrors the core dependency (tests/test_environment.py enforces agreement, supported versions, Streamlit only as extra).
+  - CI: tests.yml installs `pip install .`; new clean-install job (fresh venv, install package, run both CLIs outside the repo, run the suite); run-model.yml installs `pip install .`.
+  - Local clean-environment check: fresh Python 3.12.13 venv, `pip install .` (NumPy 2.5.5 only), imports and both CLIs work from /tmp, full suite passes; `[dashboard]` extra resolves (dry run).
+- Tests run and actual results: 139/139 pass locally (Python 3.13.18, NumPy 2.5.3); 139/139 in the clean 3.12 venv.
+- Outstanding risks / decisions: dependabot PR #1 targets the old template lock and is now obsolete (owner may close it). CODEOWNERS removal reported for owner awareness.
+- Exact next action: stress-test campaign — write validation/stress_campaign.py (seeded configs: horizons, revenue vol low/med/high, persistence, +/0/- correlations, singular matrices, negative margins, extreme valid rates, several financing structures incl. multiple facilities/maturities/priorities/recovery settings, zero-vol equivalence; plus invalid-input cases); run >=100 configs x 1,000 paths; record results in docs/VALIDATION_V041.md; minimal reproductions + regression tests for any defects.
 - PR URL: none yet.
