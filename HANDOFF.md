@@ -21,10 +21,11 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V042-CONTRACTS — In Progress (checkpoint 1: vision, queue, roadmap, audit).
+- Task ID and status: V042-CONTRACTS — In Progress (checkpoint 2: contract package).
 - Branch: dev/v0.4.2-contract-schema (created from main 885b4fa).
-- Prior checkpoint commit: ecd9a4b (lock acquisition).
+- Prior checkpoint commit: 5325e14 (vision, queue, roadmap, audit).
 - Lock execution ID / timestamp: see .agent/LOCK.
-- Completed: baseline 149/149 on main 885b4fa (local, Python 3.13.18). PRODUCT_VISION.md: two-system design, boundary rules, contract-driven execution categories. DEVELOPMENT_QUEUE.md: V041 Complete; V042-CONTRACTS scope; roadmap V0.5–V1.2 as Draft, with proposed sequencing adjustments (not approved). TASKS.md roadmap. DECISIONS.md R1 wording (term-loan PIK preserved). docs/ARCHITECTURE_AUDIT_V042.md.
-- Exact next action: implement credit_engine/contracts/ — schema validation (registries for interest policies, covenant metrics/conditions/actions, timing), immutable ContractVersion with fingerprints and parent links, provenance/issues/overrides, change requests with diffs and dependencies, adapter contract<->financing, evaluation trace; then tests and docs (CONTRACT_SCHEMA.md, PIK_POLICIES_SPEC.md, CONTRACT_EXECUTION_ARCHITECTURE.md).
+- Completed since 5325e14: credit_engine/contracts/ — registry.py (interest policies incl. 4 unsupported PIK variants; covenant metrics/operators/frequencies/conditions/consequences/remedies; borrowing availability; reference rates), schema.py (validation + normalization V042-CONTRACT-1; invalid vs unsupported vs supported; term paths; provenance/issues/overrides; facility ORDER preserved because draw order is financially meaningful), version.py (immutable ContractVersion; terms/provenance/version fingerprints; lineage check), changes.py (typed change requests; diffs; stray-change guard; origination vs amendment; sources-and-uses dependencies; provenance superseded, never deleted), adapter.py (financing <-> contract; execution gate; deterministic and stochastic evaluation with trace records).
+- Tests run and actual results: existing 149/149 pass. Smoke check: shipped financing -> contract -> financing gives identical FinancingStructure; base/downside/severe rows and facility rows identical through forecast_contract.
+- Exact next action: synthetic credit agreement + deal sheet (examples/contracts/), contract tests (schema, legacy conversion, exact equivalence deterministic + stochastic, invalid/contradictory/unsupported, immutability, change requests, operating-path preservation, provenance, fingerprints, ambiguity rejection, unsupported execution, randomized round trips, planted defects); then docs CONTRACT_SCHEMA.md, PIK_POLICIES_SPEC.md, CONTRACT_EXECUTION_ARCHITECTURE.md; PR.
 - PR URL: none yet.
