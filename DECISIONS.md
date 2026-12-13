@@ -34,6 +34,8 @@ Source: docs/METHODOLOGY.md section 11 and TASKS.md on merged V0.3. The owner re
 | V6-D10 | A change that opens an economic dependency is infeasible for pure contractual attribution unless the dependency is explicitly resolved for the evaluation. Opening cash, sources and uses, forecasts and other economic inputs are never silently altered. A refusal explains why. |
 | V6-D11 | Pairwise interaction estimates with paired SEs and intervals where appropriate. A small or insignificant interaction does not prove independence; changes are never classified as isolated on that basis. The possibility of higher-order interactions is disclosed. |
 
+V0.6 implementation conventions (routine; within the approvals above): a material path difference is |d_i| > 1e-9 USD m (the engine tolerance); attribution subsets are applied in canonical group order and groups must change disjoint terms; a `resolve_dependency` without an id binds to the dependency raised by the immediately preceding change in its group; `max_evaluations` defaults to 64; the coverage diagnostic is asserted for the regular population at N = 2000, and the smaller-sample under-coverage is disclosed (docs/V06_VALIDATION.md).
+
 ## V0.5 decisions (APPROVED by the owner, 2026-12-13 ~05:42 UTC, "Begin V05-RISK")
 
 | ID | Approved treatment | Implementation |

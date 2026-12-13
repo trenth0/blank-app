@@ -51,6 +51,17 @@ python examples/risk/demo.py --paths 10000    # two contract versions on the sam
 
 `risk` evaluates every path of a verified path set under a contract version and reports, at borrower, lender and facility level: annual and cumulative proxy-default frequencies, exposure at default, exposure-weighted LGD and nominal expected loss (with the EL = PD × EAD × LGD identity checked), Wilson intervals, standard errors, a seeded bootstrap and convergence diagnostics. Optional: discounted economic loss (F6). New economic inputs: tax-loss carryforward (F1). New contract terms: revolver borrowing-limit schedules and prior-year metric draw stops (F2, contract schema `V05-CONTRACT-2`). Every result is labelled model-implied, uncalibrated and horizon-limited, and partial-contract illustrations carry a prominent notice. See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) §3.1, §3.2 and §14 and [examples/risk/README.md](examples/risk/README.md).
 
+## Paired contract comparisons (V0.6)
+
+`python simulate.py compare --path-set DIR --baseline BASE.json --alternative NAME=ALT.json [--attribution NAME=GROUPS.json]` compares financing structures on the **same verified paths**. It reports:
+- lender-first ΔEL, ΔPD and other paired differences, with default migration (new, avoided and common defaults);
+- two exact ΔEL decompositions;
+- paired uncertainty (paired SE, Newcombe, shared-index bootstrap);
+- incremental-loss distributions;
+- for pure contractual changes, attribution to individual provisions (one-at-a-time, interactions, exact Shapley for up to 6 changes).
+
+Combined contract and economic-input changes are labelled, never attributed to the contract alone. Demo: `python examples/compare/demo.py`. Methodology: docs/METHODOLOGY.md §15; validation: docs/V06_VALIDATION.md. Results are model-implied, uncalibrated and horizon-limited.
+
 ## Run in the cloud
 
 Every pull request automatically runs the full test suite on Python 3.10, 3.12 and 3.13, plus a clean-install check (the **Tests** workflow).
@@ -91,6 +102,7 @@ Any operating input can be one number (used for every year) or a list with one v
 | `credit_engine/risk/` | Per-path outcomes, risk aggregation, uncertainty, economic loss (F6) and comparison classification (V0.5) |
 | `examples/` | An alternative financing structure, the V0.2 inputs, and example simulation settings |
 | `simulate.py`, `credit_engine/paths/` | Stochastic path generation, storage, diagnostics and single-path evaluation (V0.4) |
+| `credit_engine/comparison/` | Paired comparisons and attribution (V0.6) |
 | `credit_engine/contracts/` | Contract schema, versions, change requests, dependency resolution and adapter (V0.4.2, V0.5) |
 | `examples/risk/` | V0.5 demo: economic inputs with a tax-loss carryforward, a contract with a revolver draw stop, risk settings |
 | `benchmarks/` | Benchmark script for path generation and evaluation |

@@ -21,11 +21,14 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V06-COMPARE — In Progress. V0.6.0–V0.6.5 complete; V0.6.6 validation code complete (checkpoint). Remaining: docs, full checks, PR.
-- Branch: dev/v0.6-compare. Lock: .agent/LOCK (manual session).
-- Completed since 92c8698:
-  - tests/comparison_reference.py (independent plain implementation incl. the closed-form 3-factor Shapley) and tests/test_comparison_validation.py (250 random synthetic pairs + engine pairs on 3 anchors and 2 structures, antisymmetry, migration identities, multi-alternative = independent pairs, regular-population coverage diagnostic).
-  - validation/coverage_v06.py: seeded coverage. N=2000 regular: normal 93.7%, bootstrap 94.3%, Newcombe 95.7%. N=500: normal 92.0% (finite-sample skew, converges with N; not tuned). Rare: normal interval withheld in 99.9% of runs, bootstrap 80.7% (flagged unreliable), Newcombe 99.8%. Degenerate: no normal interval; bootstrap zero width (flagged).
-  - validation/compare_mutations.py: 21/21. Two gaps found and closed: a lender-frequency Δ sign test, and a shared-index bootstrap recomputation test (the first pairing mutation was harmless and was replaced).
-- Tests run and actual results: 390/390 (Python 3.13).
-- Exact next action: docs (METHODOLOGY §15, docs/V06_VALIDATION.md, README, TASKS, queue Ready for Review; note the contract schema-upgrade limitation and the group-local dependency binding); full suites 3.10/3.12/3.13; risk 44/44 and contract 29/29 harnesses; V0.2 equivalence; demo at 10,000 paths; push; PR; CI; release lock.
+- Task ID and status: V06-COMPARE — Ready for Review (all sub-steps V0.6.0–V0.6.6 complete). PR open for ChatGPT review and owner merge; never merge automatically. Three-correction-cycle limit applies.
+- Branch: dev/v0.6-compare. PR: see the PR URL below.
+- Lock: released after PR submission and a green CI run (see the lock-release commit). Any next session must acquire a new lock.
+- Completed: credit_engine/comparison/ (basis, paired, uncertainty, attribution, output), simulate.py compare, examples/compare demo (six demonstrations hold at 400, 2,000 and 10,000 paths; demo 1 was revised to a structural case after a 10,000-path run showed the earlier example was not robust), docs: METHODOLOGY §15, docs/V06_VALIDATION.md, README, DECISIONS (implementation conventions), queue, TASKS.
+- Tests run and actual results:
+  - 391/391 on Python 3.13, 3.12 and 3.10;
+  - mutation harnesses: compare 21/21, risk 44/44, contract 29/29;
+  - V0.2 equivalence 3621 values / 0 mismatches; model.py runs;
+  - coverage experiments as in docs/V06_VALIDATION.md.
+- Known limitations: a change request cannot upgrade a V042-CONTRACT-1 contract to V05-CONTRACT-2; the normal ΔEL interval under-covers in small skewed samples (disclosed); rare-event bootstrap under-covers (flagged).
+- Exact next action: wait for `CHATGPT REVIEW | <head SHA>` on the V0.6 PR. FIX_REQUIRED → correct only documented in-scope defects (cycle 1 of 3). READY_FOR_OWNER_REVIEW → owner merge. Do not start V0.7 or later.

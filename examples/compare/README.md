@@ -4,8 +4,8 @@
 
 It checks six demonstrations and writes `outputs/compare_demo/comparison.json` (format `V06-COMPARISON-1`) and `demo_report.json`:
 
-1. identical PD, different EL (faster first-lien amortization);
-2. lower lender loss with unchanged borrower PD (revolver junior in recovery);
+1. identical PD, different EL: the second lien is made pari passu with the first lien in recovery. Ranking cannot change cash flows, so default paths are identical by construction, while the lender's recovery is diluted;
+2. lower lender loss while borrower PD does not fall (faster first-lien amortization);
 3. interacting provisions (pairwise interactions);
 4. exact Shapley attribution (spread, amortization, sweep);
 5. a combined contract and economic-input comparison (upsize with reconciled sources and uses), labelled combined and never attributed to the contract alone;

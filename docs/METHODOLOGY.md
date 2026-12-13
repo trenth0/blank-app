@@ -708,3 +708,51 @@ The same formulas apply to the lender's share. **No double counting:** EAD conta
 - **existing recovery identities (V05-R03b):** per facility, principal at default ≤ EAD, recovery ≤ EAD, and principal loss = max(0, principal at default − recovery) (principal first). Facility recoveries must equal the absolute-priority / pro-rata allocation of the recorded distributable value (`facilities.allocate`, as used by `recovery.distribute`). Opening borrower and lender exposure must be finite and non-negative, with borrower ≥ lender (the EL% denominators). These are checks of the existing waterfall, not a new recovery model.
 
 Hashes do not authenticate where a file came from. Adversarial validation: docs/V05_ADVERSARIAL_VALIDATION.md. Paired-comparison design (not implemented): docs/V06_COMPARISON_PROPOSAL.md.
+
+## 15. Paired contract comparisons and attribution (V06-COMPARE)
+
+Code: `credit_engine/comparison/` (basis, paired, uncertainty, attribution, output). CLI: `python simulate.py compare`. Demo: `examples/compare/demo.py`. Decisions V6-D1–D11 (DECISIONS.md). Every result is **model-implied, uncalibrated and horizon-limited**. A paired difference is the model's response to a change in terms under synthetic assumptions, not a forecast of real-world risk reduction.
+
+**Basis (V0.6.0; V6-D4, V6-D6).**
+- A baseline and K ≥ 1 alternatives are compared on the **same verified paths**. Each pair must pass the V0.5 pairing rules: identical arrays and ordered path ids; identical outcome, risk, engine and path methodology versions, horizon and N; equal path-set input fingerprints when economic inputs are equal, and recorded derivation lineage when they differ. Every refusal reason is listed.
+- Each alternative is classified as `pure_contract`, `contract_and_economic_input`, `economic_input` or `identical`. Only a pure contractual change of the **same contract id** is eligible for attribution. A different contract id is a competing structure: total difference only.
+- If any side is a partial-contract illustration, the whole comparison is labelled partial and keeps every side's limitations.
+- Risk settings are applied identically to all sides within one run.
+
+**Paired estimators and migration (V0.6.1; V6-D8: lender first, borrower alongside).** With d_i = L_i^B − L_i^A on the shared paths:
+- ΔEL = mean(d) and must equal EL_B − EL_A from the V0.5 aggregates (relative 1e-12, else an internal error).
+- ΔPD = (n01 − n10)/N from the borrower migration table: n00 common survivors, n01 new defaults, n10 avoided defaults, n11 common defaults. Common defaults are split by timing (earlier, same year, later; year-shift histogram) and by type change.
+- Separate migration tables cover lender exposure at default and lender loss-positive events.
+- Δ conditional EAD and Δ LGD_EW are differences of the V0.5 ratio estimators, null with a reason if either side is undefined. They are not path-paired, because the default sets differ.
+- Optional F6 economic-loss differences are given only under one shared F6 setting, reconciled to the V0.5 economic-loss results.
+
+**Decompositions (V0.6.2).** Two exact views, kept distinctly labelled:
+- **Path level (primary):** ΔEL = new-default effect + avoided-default effect + common-default severity effect. Severity splits exactly into an exposure effect (EAD^B − EAD^A)(ℓ^A + ℓ^B)/2 and an LGD effect (ℓ^B − ℓ^A)(EAD^A + EAD^B)/2, with ℓ = L/EAD. Where EAD = 0, ℓ = 0 is an internal convention only (never an observed LGD); such paths are counted and disclosed.
+- **Portfolio Shapley (secondary):** EL = PD × conditional EAD × LGD_EW on each side, split by the Shapley rule over all 6 orderings. Null with a reason if either side has no defaults or zero exposure.
+- The two views answer different questions and can have opposite signs (reference R1).
+
+**Uncertainty (V0.6.3).** Sampling uncertainty only; no calibration or adaptive stopping.
+- **ΔEL (V6-D2):** paired SE = sd(d)/√N, with the hypothetical independent-sample SE and the correlation alongside. The normal interval is given only when ≥ 20 paths change materially (|d_i| > 1e-9 USD m); otherwise it is flagged `unreliable_few_changed_paths`. Zero observed differences are not proof of zero effect.
+- **ΔPD and other paired frequencies (V6-D3):** Newcombe (1998) method 10. With table r (both), s (alternative only), t (baseline only), u (neither); p1 = (r+s)/N, p2 = (r+t)/N; Wilson limits (l1,u1), (l2,u2):
+  - φ = 0 if any margin is 0; otherwise φ = C/√((r+s)(t+u)(r+t)(s+u)), with B = ru − st and C = B − N/2 if B > N/2, 0 if 0 ≤ B ≤ N/2, B if B < 0.
+  - lower = D − √((p1−l1)² − 2φ(p1−l1)(u2−p2) + (u2−p2)²); upper = D + √((p2−l2)² − 2φ(p2−l2)(u1−p1) + (u1−p1)²).
+  - It reproduces published values (CAMIS 20/15/6/5 → 0.002602 to 0.369943; ratesci 1/1/7/12 → −0.5069 to −0.0256).
+- **Paired bootstrap (V6-D5):** `risk.uncertainty.bootstrap_index_chunks` (spawn key 2), with the same indices applied to the baseline and every alternative, so the marginals equal the V0.5 bootstrap. A zero width is flagged.
+- **Multiple alternatives (V6-D7):** marginal intervals, disclosed as not simultaneous. Optional Bonferroni over the family of K alternative-vs-baseline comparisons of one statistic.
+- **Tail (V6-D9):** the mean of the k = ⌈0.01 N⌉ largest d_i. This is value-based, so ties don't matter. It is flagged when fewer than max(k, 20) paths increase. Descriptive only: not capital, a calibrated expected shortfall or a limit.
+- **Special cases:** identical configurations are zero by construction. Deterministic (all-zero volatility) samples suppress intervals.
+
+**Attribution (V0.6.4; V6-D1, V6-D10, V6-D11).**
+- **Change groups:** a single change, or several dependent changes grouped with explicit documentation. Groups must change disjoint terms, so that application commutes; `replace_structure` is attributable only alone; only origination changes are attributable.
+- **Subsets:** each subset is built from the baseline through `apply_change` in canonical group order and evaluated through `evaluate_contract_outcomes` on the same verified paths, cached by a complete evaluation fingerprint (terms, path-set inputs, arrays, acknowledgements).
+- **Infeasible subsets** (invalid contract, unsupported term, unresolved economic dependency; dependency acknowledgements are never accepted here) are reported and never skipped or substituted. A dependent change may be grouped with its resolution: inside a group, a `resolve_dependency` with no explicit id binds to the dependency raised by the change immediately before it.
+- **Results:** total (the full set must reproduce the alternative's terms fingerprint), one-at-a-time effects, the interaction residual (total − Σ OAT), pairwise interactions, and a sequential increment shown as an order-dependent illustration only.
+- **Exact Shapley** for K ≤ 6 when every subset is feasible: efficiency is checked path by path, and symmetry and null change hold by construction. For K > 6: OAT plus residual; pairwise only within `max_evaluations` (default 64).
+- **Uncertainty:** every component is a linear combination of per-path losses, so it gets a paired SE and the V6-D2 interval rule.
+- **Interactions:** no change is ever labelled isolated. A small interaction does not prove independence, and higher-order interactions may exist.
+
+**Output (V0.6.5).** `V06-COMPARISON-1` JSON (`output.py` docstring), with lender-first metrics, migration, decompositions, uncertainty, incremental-loss distributions, optional economic loss and attribution, bootstrap, decision records and its own fingerprint. Save and load verify format, methodology version and fingerprint. Consumers (future dashboard or agent) display these numbers and never compute them.
+
+**Validation (V0.6.6).** See docs/V06_VALIDATION.md.
+
+**Known limitation.** A change request cannot move a `V042-CONTRACT-1` document to `V05-CONTRACT-2`, so V0.5 availability types can only be introduced into contracts that are already V2 (contract-layer behaviour, unchanged).

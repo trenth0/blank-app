@@ -5,11 +5,13 @@ examples/risk/economic_inputs.json), plus one DERIVED path set (same arrays, rec
 opening cash) for the combined contract + economic-input example. Baseline contract:
 examples/risk/contract_v1.json.
 
-  1. identical PD, different EL      faster first-lien amortization: no path changes
-                                      default status, yet expected loss changes
-  2. lender loss down, PD unchanged  revolver made junior in recovery: the lender's
-                                      first-lien share recovers more; borrower defaults
-                                      and borrower EL unchanged
+  1. identical PD, different EL      second lien made pari passu with the first lien in
+                                      recovery: recovery ranking cannot change cash flows,
+                                      so default paths are identical BY CONSTRUCTION, yet
+                                      the lender's first-lien loss rises (diluted recovery)
+  2. lender loss down, PD not down   faster first-lien amortization: the lender's
+                                      expected loss falls while the borrower's default
+                                      frequency does not fall (it can rise slightly)
   3. interacting provisions          pairwise interactions among spread, amortization and
                                       sweep changes
   4. exact Shapley attribution        the same three change groups
@@ -91,8 +93,8 @@ def run(paths=10000, output=None, resamples=1000):
 
     amort = apply_change(v1, term('first_lien_tl', 'amortization/pct_of_original_per_year', 0.05,
                                   'First-lien amortization 5% a year')).after
-    junior_rcf = apply_change(v1, term('revolver', 'ranking/recovery_priority', 2,
-                                       'Revolver ranks behind the first lien in recovery')).after
+    pari_2l = apply_change(v1, term('second_lien_tl', 'ranking/recovery_priority', 1,
+                                    'Second lien ranks pari passu with the first lien in recovery')).after
     groups = package_groups()
     package = _build(v1, groups, [0, 1, 2])
     cash = ps.metadata['inputs']['company']['opening_cash']
@@ -103,9 +105,9 @@ def run(paths=10000, output=None, resamples=1000):
                                        'economic_inputs_reconciled')], [0])
 
     base = evaluate_contract_outcomes(ps, v1)
-    alts = [evaluate_contract_outcomes(ps, amort), evaluate_contract_outcomes(ps, junior_rcf),
+    alts = [evaluate_contract_outcomes(ps, amort), evaluate_contract_outcomes(ps, pari_2l),
             evaluate_contract_outcomes(ps, package), evaluate_contract_outcomes(derived, upsized)]
-    labels = ['amortization_5pct', 'revolver_junior_in_recovery', 'package', 'upsize_reconciled']
+    labels = ['amortization_5pct', 'second_lien_pari_passu', 'package', 'upsize_reconciled']
     att = attribute(v1, groups, ps, alternative=package, settings=settings)
     doc = compare_outcomes(base, alts, labels, settings, {'package': att})
 
@@ -124,19 +126,22 @@ def run(paths=10000, output=None, resamples=1000):
 
     e = {x['label']: x for x in doc['alternatives']}
     m = lambda lab, lvl, key: e[lab]['metrics'][lvl][key]['delta']  # noqa: E731
-    mig = e['amortization_5pct']['migration']['table']
+    mig = e['second_lien_pari_passu']['migration']['table']
     L = att['lender']
     checks = dict(
         identical_pd_different_el=dict(
-            holds=mig['n01'] == 0 and mig['n10'] == 0 and abs(m('amortization_5pct', 'borrower', 'expected_loss')) > 1e-6,
+            holds=(mig['n01'] == 0 and mig['n10'] == 0 and
+                   abs(m('second_lien_pari_passu', 'lender', 'expected_loss')) > 1e-6),
             new_defaults=mig['n01'], avoided_defaults=mig['n10'],
-            borrower_delta_el=m('amortization_5pct', 'borrower', 'expected_loss')),
-        lender_loss_down_pd_unchanged=dict(
-            holds=(m('revolver_junior_in_recovery', 'lender', 'expected_loss') < 0 and
-                   m('revolver_junior_in_recovery', 'borrower', 'default_frequency') == 0),
-            lender_delta_el=m('revolver_junior_in_recovery', 'lender', 'expected_loss'),
-            borrower_delta_pd=m('revolver_junior_in_recovery', 'borrower', 'default_frequency'),
-            borrower_delta_el=m('revolver_junior_in_recovery', 'borrower', 'expected_loss')),
+            lender_delta_el=m('second_lien_pari_passu', 'lender', 'expected_loss'),
+            borrower_delta_el=m('second_lien_pari_passu', 'borrower', 'expected_loss')),
+        lender_loss_down_pd_not_down=dict(
+            holds=(m('amortization_5pct', 'lender', 'expected_loss') < 0 and
+                   m('amortization_5pct', 'borrower', 'default_frequency') >= 0),
+            lender_delta_el=m('amortization_5pct', 'lender', 'expected_loss'),
+            borrower_delta_pd=m('amortization_5pct', 'borrower', 'default_frequency'),
+            new_defaults=e['amortization_5pct']['migration']['table']['n01'],
+            avoided_defaults=e['amortization_5pct']['migration']['table']['n10']),
         interacting_provisions=dict(
             holds=any(abs(v['estimate'] or 0) > 1e-6 for v in L['pairwise_interactions'].values()),
             pairwise_lender={k: v['estimate'] for k, v in L['pairwise_interactions'].items()},
