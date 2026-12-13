@@ -634,6 +634,12 @@ python benchmarks/benchmark_paths.py [--sizes 100 1000 10000] [--output FILE]
 
 Measured benchmark results are in docs/BENCHMARKS.md.
 
+### 12.10 Derived path sets and comparison kinds (V0.5.4)
+
+`derive_path_set(path_set, changes, reason, analyst)` (`credit_engine/paths/derive.py`) reuses a verified path set's arrays when only economic inputs that do **not** enter path generation change: `company.opening_cash`, `company.minimum_cash`, `company.tax_loss_carryforward`, `scenario.recovery` and `scenario.market.refinancing`. Anything else is refused. Before building, it proves the generation inputs are identical (opening revenue, settings including seed and path count, and anchors re-derived from the new inputs). The derived set keeps the parent's path-set fingerprint (byte-identical arrays), gets a new input fingerprint and stores `lineage` = {parent input and path-set fingerprints, changes, reason, analyst, parent lineage}. It is then verified in full like any path set, and lineage consistency is checked on every construction and load. Nothing is regenerated silently; the parent is not modified.
+
+`classify_comparison(a, b)` (`credit_engine/risk/compare.py`) refuses to pair outcome sets on different arrays and otherwise labels the comparison `pure_contract` (same economic inputs, different terms), `contract_and_economic_input`, `economic_input` or `identical`. Paired comparison statistics are V0.6 (not approved).
+
 ## 13. Contract layer (V042-CONTRACTS)
 
 The contract schema (`credit_engine/contracts/`, reference: docs/CONTRACT_SCHEMA.md) is an **interface**, not new financial methodology. It changes no calculation.

@@ -253,6 +253,8 @@ class PathSet:
         expected_ids = tuple(path_id(i) for i in range(n))
         if self.path_ids != expected_ids:
             p.append(f'path ids are not the canonical sequence P000001..{path_id(n - 1)}')
+        from .derive import lineage_problems        # V0.5.4 derived path sets
+        p.extend(lineage_problems(meta))
         return p
 
     def integrity_problems(self):
