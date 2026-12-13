@@ -1,64 +1,64 @@
 # V065-TIME — Financial reference cases T1–T14 (proposal)
 
-**Status: proposal. Nothing here is implemented.** These cases specify what a future subannual engine must reproduce. Every expected number was recomputed independently by script (exact rational arithmetic where the case is exactly representable) before being written; the cases will become reference tests in the first implementation block that needs them (`tests/reference/`, as `docs/PIK_POLICIES_SPEC.md` did for PIK).
+**Status: proposal, revision 1 (review cycle 1). Nothing here is implemented.** These cases specify what a future subannual engine must reproduce. Every expected number was recomputed independently by script (exact rational arithmetic where the case is exactly representable) before being written; the cases will become reference tests in the first implementation block that needs them (`tests/reference/`, as `docs/PIK_POLICIES_SPEC.md` did for PIK).
 
 Synthetic data only. Units: USD millions; rates are decimals. Dates are ISO; periods are half-open `[start, end)`.
 
-**Conventions assumed (each tied to a decision in `docs/V065_TIME_ARCHITECTURE_PROPOSAL.md` §13).** Unless a case says otherwise: 30/360 day count (so a month accrues `rate/12`), because it makes the hand arithmetic exact (TD13 is open; the ACT/360 variants are given where they matter); interest accrues on the balance actually outstanding (TD14); interest is paid in arrears on the last day of each month and, on the same date, **interest is paid before principal** (existing decision Q6); revolver draws and obligations are tested against cash at the payment date (TD15, TD27); a default is the first date an obligation is not paid in full (TD19, no grace). A case that depends on an unresolved convention says so under "Depends on".
+**Conventions assumed (each tied to a decision in `docs/V065_TIME_ARCHITECTURE_PROPOSAL.md` §13).** Unless a case says otherwise: accrual periods are `[S, E)` — from and including the start date to but excluding the end date, payable on E; a balance funded on D accrues for D, a balance repaid on D does not (TD34, architecture §3.5); day counts are named exactly (30E/360 ISDA, ACT/360, ACT/365F; TD13) and chosen so that hand arithmetic is exact; interest accrues on the balance actually outstanding (TD14); on a payment date the phase order of architecture §7.2 applies (obligations, then funding sources, then payments with interest before principal — decision Q6 — then default checks; TD18); a payment default is the first date an obligation remains unpaid, with no grace (TD19, a model proxy). Every convention not stated by the (synthetic) contract is assumed to have been **explicitly accepted** by the analyst for the case. A case that depends on an unresolved convention says so under "Depends on". Each case also names the tranche whose block turns it into an executable test.
 
 Every case has: assumptions, event sequence, expected values, formulas, validation criteria and **tests that must fail**. A test that must fail is an alternative (wrong) computation that the reference expected value must *reject*; it guards against a plausible but wrong implementation.
 
 ---
 
-## T1 — Twelve-month loan, monthly interest, quarterly amortization
+## T1 — Twelve-month loan, monthly interest, quarterly amortization (tranche II, T4a; day counts in T0)
 
-**Depends on:** TD13, TD14. **Assumptions.** Term loan 120 funded 2027-01-01, matures 2027-12-31 (month 12 end). Reference rate 4% flat, floor 0, spread 5% → 9% all-in. 30/360. Interest paid monthly in arrears. Principal installments of 6 (5% of original) on the last day of months 3, 6 and 9; the remaining principal is repaid at maturity (month 12). No default.
+**Depends on:** TD13, TD14, TD34. **Assumptions.** Term loan 120 funded **2026-12-31**, matures **2027-12-31**. Reference 4 % flat, floor 0, spread 5 % → 9 %. Day count **30E/360 (ISDA)**. Interest periods `[last day of previous month, last day of month)`, payable on each month-end (anchor = month end, EOM rule). Principal instalments of 6 on 2027-03-31, 06-30 and 09-30; remaining principal at maturity. No default.
 
-**Event sequence per month `m`:** close accrual → pay interest → (months 3, 6, 9) pay 6 principal → (month 12) pay the installment and the remaining balance.
+**Day counts.** Under 30E/360 (ISDA) every period between consecutive month-ends is 30 days (31 → 30; end of February → 30 because it is not the termination date; the final period to the 2027-12-31 termination date has D2 = 31 → 30). So each period's interest is `balance × 0.09 × 30/360 = balance × 0.0075`. A repayment on 31 March does not accrue for 31 March: the period `[28 Feb, 31 Mar)` accrues on 120 and `[31 Mar, 30 Apr)` on 114.
 
-| Month | Balance accruing | Interest `bal × 0.09/12` | Principal paid | Closing balance |
+| Payment date | Balance accruing | Interest | Principal paid | Balance after |
 |---|---|---|---|---|
-| 1 | 120 | 0.9000 | 0 | 120 |
-| 2 | 120 | 0.9000 | 0 | 120 |
-| 3 | 120 | 0.9000 | 6 | 114 |
-| 4 | 114 | 0.8550 | 0 | 114 |
-| 5 | 114 | 0.8550 | 0 | 114 |
-| 6 | 114 | 0.8550 | 6 | 108 |
-| 7 | 108 | 0.8100 | 0 | 108 |
-| 8 | 108 | 0.8100 | 0 | 108 |
-| 9 | 108 | 0.8100 | 6 | 102 |
-| 10 | 102 | 0.7650 | 0 | 102 |
-| 11 | 102 | 0.7650 | 0 | 102 |
-| 12 | 102 | 0.7650 | 102 (6 installment + 96 balloon) | 0 |
+| 2027-01-31 | 120 | 0.9000 | 0 | 120 |
+| 2027-02-28 | 120 | 0.9000 | 0 | 120 |
+| 2027-03-31 | 120 | 0.9000 | 6 | 114 |
+| 2027-04-30 | 114 | 0.8550 | 0 | 114 |
+| 2027-05-31 | 114 | 0.8550 | 0 | 114 |
+| 2027-06-30 | 114 | 0.8550 | 6 | 108 |
+| 2027-07-31 | 108 | 0.8100 | 0 | 108 |
+| 2027-08-31 | 108 | 0.8100 | 0 | 108 |
+| 2027-09-30 | 108 | 0.8100 | 6 | 102 |
+| 2027-10-31 | 102 | 0.7650 | 0 | 102 |
+| 2027-11-30 | 102 | 0.7650 | 0 | 102 |
+| 2027-12-31 | 102 | 0.7650 | 102 | 0 |
 
-Totals: **interest 9.99**, principal 120, cash paid 129.99. **Formula:** `I_m = B_{m-1} · (max(ref, floor) + spread) / 12`.
+Totals: **interest 9.99**, principal 120, cash paid 129.99.
 
-**Reconciliation to the annual engine.** The annual engine charges interest on the *opening* balance: `120 × 0.09 = 10.80`. The difference −0.81 equals `0.09 × (6×9/12 + 6×6/12 + 6×3/12)` = `0.09 × 9 = 0.81`: the interest saved by intra-year amortization. This is a *legitimate* difference, not a defect.
+**Reconciliation to the annual engine.** Legacy charges interest on the opening balance: `120 × 0.09 = 10.80`. The difference 0.81 = `0.09 × (6×9 + 6×6 + 6×3)/12` is the interest saved by intra-year amortisation — a *legitimate* difference.
 
-**Validation.** Σ principal = 120; closing balance after month 12 = 0; interest total 9.99 ± 1e-12; every month's accrual = payment (no accrued remainder); cash paid = interest + principal each month.
+**Validation.** Σ principal = 120; final balance 0; interest 9.99 ± 1e-12; every owned day accrued exactly once (365 days 2026-12-31…2027-12-30).
 
-**Must fail.** (a) An engine that accrues on opening-year balance (10.80). (b) Paying principal before interest on the same date changes nothing here (accrual is on prior balances), so this case does *not* test Q6; T14 does. (c) Treating the month-12 installment as 96 (dropping the 6) — closing balance would be 6 not 0.
+**Must fail.** (a) Opening-year-balance accrual (10.80). (b) 30/360 Bond Basis or ACT/360 silently substituted for 30E/360 (the February period would then not be 30 days). (c) Accruing 31 March on 120 *and* on 114 (double-counted day) or on neither (missing day).
 
 ---
 
-## T2 — Floating-rate loan with reset dates and a rate floor
+## T2 — Floating-rate loan with reset dates and a rate floor (tranche II, T4a)
 
-**Depends on:** TD12, TD13. **Assumptions.** Principal 100 constant; spread 5.5%; reference-rate **floor 3.5%** applies to the reference rate; resets quarterly **in advance** on 2027-01-01, 04-01, 07-01, 10-01 with observed reference rates 4.0%, 4.5%, 3.0%, 5.0%. Interest paid monthly in arrears.
+**Depends on:** TD12, TD13, TD34. **Assumptions.** Principal 100 constant; spread 5.5 %; floor 3.5 % on the reference rate; quarterly interest periods `[2027-01-01, 04-01)`, `[04-01, 07-01)`, `[07-01, 10-01)`, `[10-01, 2028-01-01)`, payable on each period end; rate set **in advance** with observation on the period start date (lookback 0): observed 4.0 %, 4.5 %, 3.0 %, 5.0 %.
 
-| Quarter | Observed ref | Floored ref `max(ref, 3.5%)` | All-in | 30/360 quarter interest | Monthly payment |
-|---|---|---|---|---|---|
-| Q1 | 4.0% | 4.0% | 9.5% | 2.3750 | 0.791667 |
-| Q2 | 4.5% | 4.5% | 10.0% | 2.5000 | 0.833333 |
-| Q3 | 3.0% | **3.5%** | 9.0% | 2.2500 | 0.750000 |
-| Q4 | 5.0% | 5.0% | 10.5% | 2.6250 | 0.875000 |
+| Period | Observed ref | Floored | All-in | 30E/360 (90 days) | ACT/360 days | ACT/360 interest |
+|---|---|---|---|---|---|---|
+| Q1 | 4.0 % | 4.0 % | 9.5 % | 2.3750 | 90 | 2.375000 |
+| Q2 | 4.5 % | 4.5 % | 10.0 % | 2.5000 | 91 | 2.527778 |
+| Q3 | 3.0 % | **3.5 %** | 9.0 % | 2.2500 | 92 | 2.300000 |
+| Q4 | 5.0 % | 5.0 % | 10.5 % | 2.6250 | 92 | 2.683333 |
 
-**Total, 30/360: 9.75.**
+**Totals:** 30E/360 **9.75**; ACT/360 **9.886111** (+1.40 %).
 
-**ACT/360 variant (calendar 2027, quarter lengths 90, 91, 92, 92 days):** `100 × all-in × days/360` = 2.375000, 2.527778, 2.300000, 2.683333 → **9.886111** (+1.40 % versus 30/360).
+**In-arrears variant (causality check).** If the contract fixes the rate at the period end (observation = E), the obligation is computed at P4 on E; any read of that period's rate before E must return `not_yet_observed`. With the same observed values assigned to the period ends the totals are unchanged here; the test is that no earlier event (e.g. a draw on 2027-02-15) can read the Q1 rate.
 
-**Validation.** The floor is applied to the *reference* rate before adding the spread; Q3's all-in is 9.0 %, not 8.5 %; the rate is fixed for the whole interest period at the reset date (a mid-quarter path move changes nothing until the next reset).
+**Validation.** Floor applied to the reference rate; the rate is fixed for the whole period at observation; day-count variant named.
 
-**Must fail.** (a) An engine that ignores the floor: Q3 = 2.125, total **9.625** ≠ 9.75. (b) An engine that uses the *observed* rate at payment date instead of the reset-date rate. (c) A floor applied to the all-in rate (here equivalent to no floor, since every all-in rate exceeds 3.5 %): total 9.625 ≠ 9.75.
+**Must fail.** (a) Ignoring the floor: total 9.625. (b) Using the reference value on the payment date instead of the observation date. (c) Floor applied to the all-in rate (here equivalent to no floor): 9.625. (d) An in-arrears implementation that exposes the period rate before its observation date.
 
 ---
 
@@ -101,17 +101,21 @@ Totals: **interest 9.99**, principal 120, cash paid 129.99. **Formula:** `I_m = 
 
 ---
 
-## T5 — Stub-period acquisition closing
+## T5 — Stub-period acquisition closing (tranche I, T0/T2; interest part tranche II, T4a)
 
-**Depends on:** TD4, TD13, TD33. **Assumptions.** Fiscal year = calendar year. Closing 2027-03-18. Annual 2027 EBITDA anchor 60.0 (full fiscal year). Term loan 100 at 9% all-in funded at closing, ACT/360, interest paid on the last day of each month in arrears.
+**Depends on:** TD4, TD13, TD33, TD34, TD38. **Assumptions.** Fiscal year = calendar year. Closing **2027-03-18**. Annual 2027 EBITDA anchor 60.0 (full fiscal year). Term loan 100 at 9 %, ACT/360, funded at closing, interest payable on each month-end.
 
-**Operating stub.** Days owned `[2027-03-18, 2028-01-01)` = 14 (March) + 30 + 31 + 30 + 31 + 31 + 30 + 31 + 30 + 31 = **289** days of 365. Share `289/365 = 0.791781`; stub-year EBITDA `60 × 289/365 = 47.506849`. Monthly day-weighted allocation: March `60 × 14/365 = 2.301370`; April `60 × 30/365 = 4.931507`; … each remaining month by its day count; they re-sum to 47.506849.
+**T5a — uniform day-weighted allocation.** Owned days `[2027-03-18, 2028-01-01)` = 14 (March 18–31) + 275 = **289** of 365. Owned EBITDA `60 × 289/365 = 47.506849`; March `60 × 14/365 = 2.301370`; other months by day count; they re-sum to 47.506849.
 
-**Debt stub.** First interest period `[03-18, 04-01)` = **14 days**; interest `100 × 0.09 × 14/360 = 0.350000` paid on 2027-03-31. Second period (April) `100 × 0.09 × 30/360 = 0.75`.
+**T5b — analyst seasonality.** Monthly weights (Jan…Dec) 0.05, 0.05, 0.06, 0.07, 0.08, 0.08, 0.09, 0.09, 0.09, 0.10, 0.11, 0.13 (Σ = 1). March is partially owned: `o_3 = 14/31`. Owned share = `0.06 × 14/31 + (0.07 + … + 0.13) = 0.027097 + 0.84 = 0.867097`; owned EBITDA `60 × 0.867097 = 52.025806`.
 
-**Validation.** Σ allocated EBITDA = 47.506849 ± 1e-9; the *annual anchors* are still the full-year 2027 values (the same annual path set serves the stub year); the annual NOL cap and tax treatment of the stub year are as decided in TD33.
+**T5c — stub-year NOL (F1 unchanged).** Opening NOL 20 (one vintage), utilisation cap 50 %, tax rate 25 %, stub fiscal-year taxable income 10 (after the supplied financing deductions). Limit `0.5 × 10 = 5`; NOL used **5**; taxable after NOL 5; tax **1.25**, paid 2027-12-31; NOL remaining **15**. The 2027 stub counts as one fiscal year for vintage expiry (TD38).
 
-**Must fail.** (a) Nine-twelfths (45.0) or ten-twelfths (50.0) of the annual EBITDA. (b) A 30-day first interest period. (c) Allocating the *full* annual anchor of 60 to the stub year.
+**Debt stub.** Under `[S, E)` (TD34) the first interest period is `[03-18, 03-31)` = **13 days**: `100 × 0.09 × 13/360 = 0.325`, paid 2027-03-31. The next period `[03-31, 04-30)` = 30 days: 0.75. (31 March accrues in the second period.) If the contract instead states "accrual through and including the payment date", the first period is 14 days (0.35) and every later period shifts consistently — accepted only as a contract term or whole-run convention.
+
+**Validation.** Annual anchors stay the full-year 2027 values; Σ allocated owned flows equal the owned share to 1e-9; every owned day accrued once.
+
+**Must fail.** (a) 9/12 or 10/12 of the annual EBITDA (45.0 or 50.0). (b) The full anchor 60 for the stub year. (c) T5b computed with the day fraction (47.506849) or with **both** owned weights and the day fraction (`60 × 0.867097 × 289/365 = 41.193036`). (d) T5c with the cap prorated again by 289/365: NOL used 3.958904, tax 1.510274, NOL remaining 16.041096 — double reduction. (e) A first interest period that counts 31 March both in the stub and in April, or in neither.
 
 ---
 
@@ -136,37 +140,39 @@ Worked months: M1 fee `50 × 0.005/12 = 0.020833`; cash `5 − 4 − 0.020833 = 
 
 ---
 
-## T7 — Maturity occurring before the end of a financial year
+## T7 — Maturity before the fiscal year-end (tranche II, T4b)
 
-**Depends on:** TD26. **Assumptions.** Fiscal year = calendar year. Facility A: 80 matures **2027-09-30**; no other debt; cash after the September interest payment 30.0; minimum cash 5.0; market `max_leverage 4.0x`, `min_interest_coverage 2.0`, refinancing at 9% all-in; reporting lag 45 days so the last EBITDA *available* on 2027-09-30 is the TTM to 2027-06-30 (available 2027-08-14), **22.0**. `refinancing_first` funding order.
+**Depends on:** TD26, TD36. **Assumptions.** Fiscal year = calendar year. Facility A: 80 matures **2027-09-30**; no other debt; live cash after the September interest payment 30.0; minimum cash 5.0; market `max_leverage 4.0x`, `min_interest_coverage 2.0`, refinancing at 9 %; reporting lag 45 days (contract term), so the last **released** LTM EBITDA on 2027-09-30 is the LTM to 2027-06-30 (released 2027-08-14): **22.0**. `refinancing_first` funding order.
 
-**Case 7a — market open.** Capacity by leverage `4.0 × 22 = 88`; by coverage `22 / 2.0 / 0.09 = 122.2`; binding capacity 88 ≥ 80. Refinance 80 on 2027-09-30; cash unchanged at 30.0. Original lender exits on that date (if its replacement share is 0).
+**T7a — market open.** Capacity `min(4.0 × 22, 22 / 2.0 / 0.09) = min(88, 122.2) = 88 ≥ 80`. Refinance on 2027-09-30 (P5); cash unchanged at 30.0.
 
-**Case 7b — market closed.** Cash above minimum 25.0 < 80: shortfall **55.0**; **maturity default on 2027-09-30** (not 2027-12-31).
+**T7b — market closed.** Cash above minimum 25.0 < 80: shortfall **55.0**; **maturity default 2027-09-30** (P8), not 2027-12-31.
 
-**Annual-engine contrast.** Maturity falls in the 2027 row and is tested on the year-end state; a borrower whose Q4 cash recovery brings year-end cash above the due amount would not show a default, although the maturity default on 09-30 had already occurred.
+**T7c — missing history.** Closing 2027-04-01, no pre-closing history, no contract pre-history rule, no accepted fallback: on 2027-09-30 no LTM is released (two post-closing quarters, only one of them released). Refinancing capacity is **refused** with reason `insufficient_history` (in an accepted partial illustration the path is counted as `refinancing_undetermined`). With an explicitly accepted, labelled analyst fallback "LTM to 2027-06-30 = 21.0" (e.g. from pre-closing management accounts supplied at quarterly granularity), capacity = 84 ≥ 80 and the run is labelled `analyst_history_fallback`.
 
-**Validation.** `default_date = 2027-09-30`; shortfall 55.0; capacity inputs reference only information with availability date ≤ 2027-09-30.
+**Annual-engine contrast.** Legacy tests the maturity on the year-end state with full-year EBITDA (legacy semantics, allowed only in the annual-equivalent configuration).
 
-**Must fail.** (a) Using the full-year 2027 EBITDA (30.0 → capacity 120) — not available on 09-30 (look-ahead). (b) Testing the maturity at 2027-12-31. (c) Using the Sep-30 TTM (not yet available).
+**Must fail.** (a) Full-year 2027 EBITDA (look-ahead). (b) Maturity tested at 2027-12-31. (c) Using the Sep-30 LTM (not yet released). (d) T7c treated as capacity 0, as refinanced, or as "no default" without a recorded reason.
 
 ---
 
-## T8 — Midyear default with accrued unpaid interest and facility-specific recovery
+## T8 — Midyear default with accrued unpaid interest and facility-specific recovery (tranche III, T5)
 
-**Depends on:** TD19, TD20, TD21. **Assumptions.** First lien 100 at 9% (lender share **40 %**, recovery priority 1); second lien 50 at 11 % (lender share 0, priority 2). 30/360, interest paid monthly in arrears. The borrower cannot pay the July interest on **2027-07-31** and defaults that day (earlier payments were made). Recovery: last available LTM EBITDA at default **18.0**, multiple 6.0, restructuring cost 5 %, cash above minimum 0, priority claims 2.0.
+**Depends on:** TD19, TD20, TD21, TD22, TD37, TD40. **Assumptions.** First lien 100 at 9 % (lender share **40 %**, priority 1); second lien 50 at 11 % (lender share 0, priority 2); 30E/360 monthly interest periods ending on month-ends. The borrower cannot pay the interest due **2027-07-31**; earlier payments were made; it defaults that day (no grace; a model proxy). Under `[S, E)` the July period `[06-30, 07-31)` is 30 days and 31 July itself accrues in the next period, so nothing beyond the due amount has accrued at the default date. Recovery: last released LTM EBITDA at default **18.0**, multiple 6.0, restructuring cost 5 %, cash above minimum 0, priority claims 2.0. Analysis (closing) date 2027-01-01.
 
-**Claims.** Unpaid July interest: first lien `100 × 0.09/12 = 0.75`; second lien `50 × 0.11/12 = 0.458333`. (No accrual after 07-31 because the default date is the payment date.) Claim: first lien **100.75**, second lien **50.458333**.
+**Claims (TD20 — labelled model assumption: principal + accrued unpaid interest and fees through the default date; no PIK here).** First lien `100 + 0.75 = 100.75`; second lien `50 + 0.458333 = 50.458333`. Both claims are measured on the same default date (TD40).
 
-**Distributable value.** `18 × 6 × (1 − 0.05) = 102.6`; less priority claims 2.0 → **100.6**.
+**Value.** `18 × 6 × 0.95 = 102.6`; less priority claims 2.0 → **100.6** distributable, capped at total claims (151.208333; not binding).
 
-**Waterfall.** First lien receives `min(100.75, 100.6) = 100.6` (recovery rate 0.998511); second lien **0**.
+**Waterfall.** First lien **100.6** (rate 0.998511); second lien **0**.
 
-**Lender (40 % of the first lien).** EAD `0.4 × 100.75 = 40.30`; recovery `0.4 × 100.6 = 40.24`; claim loss **0.06**; principal `40.0`, recovery 40.24 ≥ 40 → principal loss **0** (recoveries apply to principal first). The lender event is therefore **loss-positive on claim loss, with zero principal loss**. The borrower default, lender exposure at default and lender loss-positive flags are all true and distinct.
+**Lender (40 % of first lien).** EAD **40.30**; recovery **40.24**; claim loss **0.06**; principal loss **0** — loss-positive on claim loss with zero principal loss. Borrower default, lender EAD and lender loss-positive flags are all true and distinct.
 
-**Validation.** Σ recoveries = 100.6 = distributable value; second lien lender exposure 0 (lender holds no position); claim = principal + unpaid interest.
+**T8c — missing history.** If the default occurred before any LTM is released and no history, contract rule or accepted fallback exists, recovery valuation is **refused** (`insufficient_history`); the default still counts in PD, the loss is `undetermined` and counted, never 0 and never full recovery.
 
-**Must fail.** (a) Recording the claim as principal only (100): lender claim loss 0.0 and no loss-positive event. (b) Valuing recovery on the *Dec-2027* forecast EBITDA (not yet available). (c) Allocating recovery pro rata between the two liens.
+**T8d — dated recovery and discounting.** Recovery delay 12 months → receipt **2028-07-31**. Discount year fraction ACT/365F (independent of the 30E/360 loan day count): default→receipt 366 days (includes 2028-02-29) → **1.002740**; analysis→receipt 577 days → **1.580822**. At the fixed F6 rate 10 %: lender recovery PV at default date `40.24 / 1.10^1.002740 = 36.572267`; at the analysis date `40.24 / 1.10^1.580822 = 34.611746`. If the horizon ended 2027-12-31, the default (inside the horizon) is counted and the 2028 receipt is retained and dated.
+
+**Must fail.** (a) Claim = principal only (lender claim loss 0, no loss-positive event). (b) Valuation on future (Dec-2027) EBITDA. (c) Pro rata allocation across liens. (d) Discounting with the loan's 30E/360 fraction or 365 days ignoring the leap day. (e) Dropping post-horizon receipts or excluding the default.
 
 ---
 
@@ -203,19 +209,21 @@ Worked months: M1 fee `50 × 0.005/12 = 0.020833`; cash `5 − 4 − 0.020833 = 
 
 ---
 
-## T11 — Tax-loss carryforward across subannual periods with annual reconciliation
+## T11 — Tax losses across subannual periods with annual reconciliation (tranche I, T2)
 
-**Depends on:** TD16, TD17. **Assumptions.** Tax rate 25 %; opening NOL 20; utilisation cap 50 % of positive annual taxable income; quarterly taxable income: Q1 −10, Q2 +5, Q3 +15, Q4 +20 (annual **+30**).
+**Depends on:** TD16, TD17. **Assumptions.** Tax rate 25 %; opening NOL 20; cap 50 % of positive annual taxable income; quarterly taxable income (after supplied financing deductions): −10, +5, +15, +20 (annual **+30**). Payment: single amount at fiscal year-end (TD16).
 
-**Annual determination (recommended; F1 unchanged).** NOL used `min(20, 0.5 × 30) = 15`; taxable after NOL 15; tax `3.75`; NOL closing `20 − 15 = 5`. (The Q1 loss nets inside the fiscal year before the cap applies.)
+**Annual determination (F1 unchanged).** NOL used `min(20, 0.5 × 30) = 15`; tax **3.75**, paid 2027-12-31; NOL closing **5**. The Q1 loss nets within the fiscal year before the cap applies.
 
-**Instalment view (YTD true-up, optional TD16 variant).** Year-to-date taxable income: −10, −5, +10, +30. Cumulative tax: 0, 0, `0.25 × (10 − min(20, 5)) = 1.25`, `3.75`. Instalments: 0, 0, **1.25**, **2.50**; total **3.75 = annual tax** ✓.
+**Rejected: cap per quarter.** Q2 uses 2.5 (tax 0.625), Q3 7.5 (1.875), Q4 10 (2.50): tax **5.00**, NOL closing **10** — not F1.
 
-**Rejected alternative (cap applied per quarter).** Q1: loss, NOL → 30. Q2: used `min(30, 2.5) = 2.5`, tax 0.625. Q3: used 7.5, tax 1.875. Q4: used 10, tax 2.50. Total tax **5.00**, NOL closing **10**: differs from the annual determination, so it is not acceptable under F1.
+**T11b — why instalments are deferred (not in tranche I).** With falling income (opening NOL 0; quarterly taxable income +20, +10, −15, −5; annual +10), year-to-date tax is 5.0, 7.5, 3.75, 2.5, so YTD-true-up instalments would be 5.0, 2.5, **−3.75, −1.25**. Without refunds the borrower pays **7.5** against an annual liability of **2.5** — an overpayment of 5.0 that needs a separate credit or receivable policy. A rising-income example cannot prove reconciliation. Instalments therefore need their own approval and policy.
 
-**Validation.** Annual tax = 3.75 and annual NOL closing = 5 in every implementation; instalments (if used) sum to the annual tax; NOL never negative; no refund (an instalment is never negative).
+**Financing dependence.** The taxable income above is *after* financing deductions. Different structures (or different debt timing) change the deductions and therefore the tax; tests in T2 supply the deductions as fixed inputs, and taxes are never cached across structures.
 
-**Must fail.** (a) Per-quarter application (tax 5.00). (b) Instalments that sum to 3.75 only by allowing a negative (refund) instalment. (c) Losing the Q1 loss because it occurs in a loss quarter.
+**Validation.** Annual tax 3.75, NOL closing 5; no negative tax payment.
+
+**Must fail.** (a) Per-quarter cap (5.00). (b) Any instalment scheme in tranche I. (c) Reusing a cached tax amount when the financing deductions change.
 
 ---
 
@@ -240,9 +248,9 @@ Worked months: M1 fee `50 × 0.005/12 = 0.020833`; cash `5 − 4 − 0.020833 = 
 
 ---
 
-## T13 — Contractual test, notice and cure deadline on different dates
+## T13 — Test, notice and cure dates differ (timing fixture only; tranche II scheduler)
 
-**Depends on:** TD7 (availability), TD19. **Assumptions (dates are calendar days).** Maintenance covenant: maximum debt / TTM EBITDA 4.25x, tested on delivery of the compliance certificate, due **45 days** after each quarter end. Cure period 30 days from the notice; notice due within **6 days** of breach identification. Measurement **2027-06-30**: debt 400, TTM EBITDA 90 → leverage **4.444 > 4.25**.
+**Depends on:** TD7, TD19, TD23. This is a **timing fixture**: it checks dates, availability and the no-look-ahead read, not covenant logic (V0.7). Periods are in calendar days and stated by the contract as such; business-day periods would be refused (TD23). **Assumptions (dates are calendar days).** Maintenance covenant: maximum debt / TTM EBITDA 4.25x, tested on delivery of the compliance certificate, due **45 days** after each quarter end. Cure period 30 days from the notice; notice due within **6 days** of breach identification. Measurement **2027-06-30**: debt 400, TTM EBITDA 90 → leverage **4.444 > 4.25**.
 
 | Step | Date |
 |---|---|
@@ -250,20 +258,21 @@ Worked months: M1 fee `50 × 0.005/12 = 0.020833`; cash `5 − 4 − 0.020833 = 
 | Information availability date | 2027-08-14 (`06-30 + 45`) |
 | Testing date | 2027-08-14 |
 | Breach identification | 2027-08-14 |
-| Notice date | 2027-08-20 (`+ 6`) |
-| Cure deadline | 2027-09-19 (`08-20 + 30`) |
-| Lender rights become available (if uncured) | 2027-09-20 |
+| Notice: contractual deadline | 2027-08-20 (`+ 6`) |
+| Notice: actual delivery | input; here assumed delivered 2027-08-18 (if unknown, the cure start is `undetermined`, never assumed = deadline) |
+| Cure deadline (contract: 30 days from actual notice) | 2027-09-17 (`08-18 + 30`) |
+| Lender rights become available (if uncured) | 2027-09-18 |
 | Next interest payment | 2027-09-30, **paid in full → no payment default** |
 
 **Validation.** All dates differ; availability ≥ measurement; testing ≥ availability; notice ≥ breach; the test reads only snapshots with `availability ≤ 2027-08-14` (so it cannot use July EBITDA, available 2027-09-14); a breach creates a *record and a right*, never a payment default; no right is exercised without an explicit policy (V0.8).
 
-**Must fail.** (a) Computing the cure deadline from the measurement date (2027-07-30). (b) A test on 08-14 that uses 2027-07-31 EBITDA (look-ahead). (c) Recording a payment default on 2027-08-14 or 2027-09-20.
+**Must fail.** (a) Cure deadline from the measurement date (2027-07-30) or from the notice deadline when an earlier actual delivery is given (2027-09-19). (b) A test on 08-14 using 2027-07-31 statements (look-ahead). (c) A payment default on 2027-08-14 or 2027-09-18. (d) Actual delivery silently set equal to the deadline.
 
 ---
 
 ## T14 — Same-day events whose order changes the financial outcome
 
-**Depends on:** TD18. **T14a (draw vs payment).** On 2027-06-30: cash 4.0; minimum cash 2.0; interest due 3.0; scheduled principal due 5.0; undrawn revolver availability 10.0.
+**Depends on:** TD18. T14b is a **timing fixture** (no covenant logic). **T14a (draw vs payment).** On 2027-06-30: cash 4.0; minimum cash 2.0; interest due 3.0; scheduled principal due 5.0; undrawn revolver availability 10.0.
 
 | Order | Result |
 |---|---|
@@ -277,18 +286,33 @@ Worked months: M1 fee `50 × 0.005/12 = 0.020833`; cash `5 − 4 − 0.020833 = 
 | Measure **before** the payment | `100 / 25 = 4.00` | breach |
 | Measure **after** the payment | `90 / 25 = 3.60` | no breach |
 
-**Expected behaviour.** The engine applies the order key (contract-specified if the agreement says so, otherwise the documented analyst convention), records the *source* of the ordering, and reports the group as `ordering_dependent` when a permuted order changes the outcome (here both groups do). It never silently chooses without disclosure.
+**Expected behaviour.** The engine applies the phase DAG (architecture §7.2: obligations P4, funding P5, payments P6, defaults P8) — contract-specified if the agreement says so, otherwise the explicitly accepted analyst convention — records the source of the ordering, and runs the sensitivity diagnostic over **feasible** orders only (an obligation is always computed before it is funded or paid; payments always precede the default check). Both groups are reported `ordering_sensitive`. Under the default DAG, T14a gives the draw-first result (no default). If the analyst has not accepted the convention and the contract is silent, the run is refused.
 
 **Validation.** The result of each order is reproduced exactly under an explicit `event_order` override; the diagnostic flags both groups; the default-convention result carries `analyst_convention` in `conventions_in_force`.
 
-**Must fail.** (a) An engine whose result changes with the *input listing order* of same-date events. (b) An engine that reports no ordering sensitivity for T14a or T14b. (c) An engine that silently treats the convention as contract-specified.
+**Must fail.** (a) An engine whose result changes with the *input listing order* of same-date events. (b) An engine that reports no ordering sensitivity for T14a or T14b. (c) An engine that silently treats the convention as contract-specified. (d) A sensitivity diagnostic that "permutes" into an infeasible order (e.g. a default check before payments).
 
 ---
 
 ## Cross-case validation requirements
 
-1. **Annual-equivalent configuration (L1).** With one 12-month ledger period, year-end payments, opening-balance accrual, annual taxes and annual events, the new engine must reproduce the legacy engine to 1e-9 on `assumptions.json` and on randomized structures (the validation device of TD24). Any mismatch is a defect of the new engine.
-2. **Reconciliation.** Each ledger period: `closing cash = opening cash + operating flow − taxes − capex − interest − fees − principal ± draws/repayments ± sweeps ± funding − unfunded`; debt roll-forward; accrued-interest roll-forward (`opening + accrual − paid = closing`); annual re-sums of every allocated flow equal the annual assumptions to 1e-9.
-3. **Look-ahead guard.** A mutation that reads current state instead of the availability-filtered snapshot must fail T7, T8 and T13.
-4. **Determinism.** Same inputs and seed give bit-identical outcomes for 1, 2 and 4 workers; audit on/off gives identical financial numbers.
-5. **Resolution adequacy.** A contract with monthly interest evaluated on a quarterly ledger is refused (or labelled a partial illustration); T1 on a quarterly grid must therefore be refused.
+1. **Annual-equivalent configuration (validation only).** One 12-month period per fiscal year, closing at fiscal-year start, opening-balance accrual, year-end payments, the **legacy phase map**, annual taxes with legacy deductions, PIK at year-end, refinancing on same-year full-year EBITDA and recovery on default-year EBITDA (legacy semantics) must reproduce the legacy engine to 1e-9 — staged: T4a term-loan-only structures; T4b full debt mechanics; T5/T6 outcomes, recovery and risk. It must never mix released LTM with future full-year EBITDA.
+2. **Reconciliation** each ledger period: cash roll-forward (opening + operating flow − taxes − capex − interest − fees − principal ± draws/repayments ± sweeps ± funding − unfunded = closing); debt, accrued-interest and accrued-PIK roll-forwards; allocated flows re-sum to annual assumptions (1e-9). Taxes reconcile across resolutions only when financing deductions are identical.
+3. **Day coverage:** each owned day accrued exactly once (T0 invariant).
+4. **Look-ahead:** a mutation reading current statements instead of released snapshots must fail T7, T8 and T13; perturbing future realised months (annual totals fixed) must not change earlier decisions.
+5. **Determinism:** identical results for 1, 2, 4 workers within one supported environment; audit on/off identical financial numbers.
+6. **Adequacy:** T1 on a quarterly grid is refused (monthly payment clock finer than the grid), or runs only as an explicitly accepted partial illustration.
+7. **Caching:** a cached tax or NOL value reused across structures with different financing deductions must be detected (T11 must-fail c).
+
+## Index: cases by tranche
+
+| Tranche | Block | Cases |
+|---|---|---|
+| I | T0 | T1 and T2 day counts, T5 day ownership and stub periods |
+| I | T2 | T4, T5a–c, T9, T11 |
+| II | T3 | T9 (with shocks), T12 (paths) |
+| II | T4a | T1, T2, T3, T5 (interest), T14 |
+| II | T4b | T6, T7, T10 (mechanics), T14a |
+| II | scheduler fixtures | T13 |
+| III | T5 | T3 (dated outcome), T8, T10 |
+| III | T6 | T12 |
