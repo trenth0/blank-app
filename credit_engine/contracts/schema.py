@@ -1,4 +1,9 @@
-"""Contract schema V042-CONTRACT-1: validation and normalization.
+"""Contract schema V042-CONTRACT-1 / V05-CONTRACT-2: validation and normalization.
+
+V05-CONTRACT-2 adds the executable borrowing-availability types limit_schedule
+and metric_draw_stop (decision F2, V0.5.3) and dependency resolutions
+(open_dependencies[].resolution, V0.5.4). Everything else is identical, and
+V042-CONTRACT-1 documents normalize exactly as before (same fingerprints).
 
 A contract document has four parts, kept strictly separate:
 
@@ -28,12 +33,15 @@ import re
 
 from . import registry as reg
 
-CONTRACT_SCHEMA_VERSION = 'V042-CONTRACT-1'
+CONTRACT_SCHEMA_VERSION = 'V042-CONTRACT-1'     # default for converted V0.3 financing
+CONTRACT_SCHEMA_V2 = 'V05-CONTRACT-2'
+CONTRACT_SCHEMA_VERSIONS = (CONTRACT_SCHEMA_VERSION, CONTRACT_SCHEMA_V2)
 ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$')
 FACILITY_ID = re.compile(r'^[A-Za-z0-9_-]+$')   # must stay valid as a V0.3 facility id
 SHA256 = re.compile(r'^[0-9a-f]{64}$')
 TOP_KEYS = {'contract_schema_version', 'contract_id', 'version', 'terms', 'documents',
             'provenance', 'issues', 'overrides'}
+RESOLUTION_METHODS = ('economic_inputs_reconciled', 'documented_assumption')
 DOCUMENT_TYPES = ('credit_agreement', 'deal_sheet', 'amendment', 'term_sheet', 'other')
 
 
@@ -57,8 +65,9 @@ def _int(v):
 class _V:
     """Collects errors while reading a nested JSON object."""
 
-    def __init__(self):
+    def __init__(self, schema=CONTRACT_SCHEMA_VERSION):
         self.errors = []
+        self.schema = schema
 
     def keys(self, label, obj, required, optional=()):
         if not isinstance(obj, dict):
@@ -216,6 +225,10 @@ def _availability(v, ba, ftype, label):
     if btype is None:
         return None
     spec = reg.BORROWING_AVAILABILITY[btype]
+    if CONTRACT_SCHEMA_VERSIONS.index(v.schema) < CONTRACT_SCHEMA_VERSIONS.index(spec['min_schema']):
+        v.errors.append(f'{label}: type {btype} requires contract_schema_version '
+                        f'"{spec["min_schema"]}"')
+        return None
     extra = sorted(set(ba) - {'type'} - set(spec['required']) - set(spec['optional']))
     if extra:
         hint = (' (full_commitment takes no parameters: a draw stop or borrowing base must be '
@@ -248,7 +261,80 @@ def _availability(v, ba, ftype, label):
                 v.errors.append(f'{label}: draw_stop_condition {cond} takes no "value"')
             if needs_value and 'value' in ba:
                 out['value'] = v.number(f'{label} value', ba['value'], 0, 1e6)
+    elif btype == 'limit_schedule':
+        out['limit'] = _limit(v, f'{label} limit', ba.get('limit'))
+        out['deficiency_treatment'] = v.choice(f'{label} deficiency_treatment',
+                                               ba.get('deficiency_treatment'),
+                                               tuple(reg.DEFICIENCY_TREATMENTS))
+    elif btype == 'metric_draw_stop':
+        cond = ba.get('condition')
+        if v.keys(f'{label} condition', cond, {'metric', 'operator', 'threshold'}):
+            out['condition'] = dict(
+                metric=v.choice(f'{label} condition metric', cond.get('metric'),
+                                tuple(reg.DRAW_STOP_METRICS)),
+                operator=v.choice(f'{label} condition operator', cond.get('operator'),
+                                  reg.OPERATORS),
+                threshold=v.number(f'{label} condition threshold', cond.get('threshold'),
+                                   -1e9, 1e9))
+        out['observation'] = v.choice(f'{label} observation', ba.get('observation'),
+                                      reg.DRAW_STOP_OBSERVATIONS)
+        first = ba.get('first_year')
+        if v.keys(f'{label} first_year', first, {'treatment'}, {'value'}):
+            treatment = v.choice(f'{label} first_year treatment', first.get('treatment'),
+                                 reg.FIRST_YEAR_TREATMENTS)
+            out['first_year'] = dict(treatment=treatment)
+            if treatment == 'opening_value':
+                if 'value' not in first:
+                    v.errors.append(f'{label} first_year: opening_value needs "value"')
+                else:
+                    out['first_year']['value'] = v.number(f'{label} first_year value',
+                                                          first['value'], -1e9, 1e9)
+            elif 'value' in first:
+                v.errors.append(f'{label} first_year: "value" applies only to opening_value')
+        out['undefined_metric_treatment'] = v.choice(
+            f'{label} undefined_metric_treatment', ba.get('undefined_metric_treatment'),
+            reg.UNDEFINED_METRIC_TREATMENTS)
     return out
+
+
+def _resolution(v, label, r):
+    """A dependency resolution (V0.5.4): how the economic inputs were reconciled with
+    the contract, tied to the economic-input fingerprint it was made for."""
+    if v.schema != CONTRACT_SCHEMA_V2:
+        v.errors.append(f'{label}: dependency resolutions require contract_schema_version '
+                        f'"{CONTRACT_SCHEMA_V2}"')
+        return
+    if not v.keys(label, r, {'method', 'economic_inputs_fingerprint', 'analyst', 'reason'},
+                  {'assumption'}):
+        return
+    method = v.choice(f'{label} method', r.get('method'), RESOLUTION_METHODS)
+    fp = r.get('economic_inputs_fingerprint')
+    if not (isinstance(fp, str) and SHA256.match(fp)):
+        v.errors.append(f'{label}: economic_inputs_fingerprint must be a SHA-256 hex digest')
+    v.text(f'{label} analyst', r.get('analyst'), allow_empty=False)
+    v.text(f'{label} reason', r.get('reason'), allow_empty=False)
+    if method == 'documented_assumption':
+        v.text(f'{label} assumption (required for documented_assumption)',
+               r.get('assumption'), allow_empty=False)
+    elif 'assumption' in r:
+        v.errors.append(f'{label}: "assumption" applies only to documented_assumption')
+
+
+def dependency_resolved(dep, economic_inputs_fingerprint):
+    """True only if the dependency carries a resolution made for EXACTLY these
+    economic inputs (a resolution for other inputs does not carry over)."""
+    r = dep.get('resolution')
+    return (r is not None and economic_inputs_fingerprint is not None
+            and r['economic_inputs_fingerprint'] == economic_inputs_fingerprint)
+
+
+def _limit(v, label, x):
+    """A borrowing limit: one number, or a list of yearly numbers (all >= 0)."""
+    if isinstance(x, list):
+        if not x:
+            v.errors.append(f'{label} must not be an empty list')
+        return [v.number(f'{label} year {i + 1}', item, 0, 1e12) for i, item in enumerate(x)]
+    return v.number(label, x, 0, 1e12)
 
 
 def _interest(v, i, ftype, label):
@@ -558,12 +644,15 @@ def flatten(obj, prefix='/terms'):
 # ------------------------------------------------------------------ document
 def normalize_document(doc):
     """Validate a full contract document; return the normalized copy or raise."""
-    v = _V()
+    v = _V(doc.get('contract_schema_version') if isinstance(doc, dict) and
+           doc.get('contract_schema_version') in CONTRACT_SCHEMA_VERSIONS
+           else CONTRACT_SCHEMA_VERSION)
     if not v.keys('contract', doc, {'contract_schema_version', 'contract_id', 'version', 'terms'},
                   TOP_KEYS - {'contract_schema_version', 'contract_id', 'version', 'terms'}):
         raise ContractValidationError(v.errors)
-    if doc.get('contract_schema_version') != CONTRACT_SCHEMA_VERSION:
-        v.errors.append(f'contract_schema_version must be "{CONTRACT_SCHEMA_VERSION}"')
+    if doc.get('contract_schema_version') not in CONTRACT_SCHEMA_VERSIONS:
+        v.errors.append('contract_schema_version must be one of '
+                        + ', '.join(f'"{x}"' for x in CONTRACT_SCHEMA_VERSIONS))
     cid = doc.get('contract_id')
     if not (isinstance(cid, str) and ID.match(cid)):
         v.errors.append(f'contract_id must be a short identifier, got {cid!r}')
@@ -593,7 +682,9 @@ def normalize_document(doc):
         version['change_log'] = copy.deepcopy(ver.get('change_log', []))
         version['open_dependencies'] = copy.deepcopy(ver.get('open_dependencies', []))
         for n, dep in enumerate(version['open_dependencies']):
-            v.keys(f'open_dependencies[{n}]', dep, {'id', 'kind', 'description'}, {'change'})
+            if v.keys(f'open_dependencies[{n}]', dep, {'id', 'kind', 'description'},
+                      {'change', 'resolution'}) and 'resolution' in dep:
+                _resolution(v, f'open_dependencies[{n}] resolution', dep['resolution'])
     terms, _ = normalize_terms(doc.get('terms', {}), v)
 
     documents = doc.get('documents', [])
@@ -677,7 +768,7 @@ def normalize_document(doc):
                                     f'equal the override value {o.get("value")!r}')
     if v.errors:
         raise ContractValidationError(v.errors)
-    return dict(contract_schema_version=CONTRACT_SCHEMA_VERSION, contract_id=cid,
+    return dict(contract_schema_version=v.schema, contract_id=cid,
                 version=version, terms=terms,
                 documents=sorted(copy.deepcopy(documents), key=lambda d: d['document_id']),
                 provenance=sorted(copy.deepcopy(provenance), key=lambda p: p['id']),
@@ -707,10 +798,7 @@ def unsupported_terms(normalized):
                            'sources and uses at origination)')
         if f['fees']['amendment_fee_pct'] > 0:
             reasons.append(f'facility {fid}: amendment fees are not modeled (V0.8)')
-        if not reg.BORROWING_AVAILABILITY[f['borrowing_availability']['type']]['supported'] or \
-                f['borrowing_availability'] != {'type': 'full_commitment'}:
-            reasons.append(f'facility {fid}: borrowing availability '
-                           f'{f["borrowing_availability"]["type"]} is not supported (open decision F2)')
+        reasons.extend(_availability_reasons(f))
     if terms['cash_sweep']['leverage_step_downs']:
         reasons.append('cash sweep leverage step-downs are not supported')
     if normalized['version']['context'] == 'amendment':
@@ -721,6 +809,28 @@ def unsupported_terms(normalized):
         if issue['status'] == 'open' and issue['material']:
             reasons.append(f'open material {issue["kind"]} issue {issue["id"]} at '
                            f'{issue["term_path"]}: {issue["description"]}')
+    return reasons
+
+
+def _availability_reasons(f):
+    """Why a facility's borrowing availability cannot be executed (empty = executable)."""
+    fid, ba = f['id'], f['borrowing_availability']
+    btype = ba['type']
+    if not reg.BORROWING_AVAILABILITY[btype]['supported']:
+        return [f'facility {fid}: borrowing availability {btype} is not supported (borrowing '
+                'bases, collateral eligibility and covenant-linked draw stops are outside the '
+                'approved F2 scope)']
+    reasons = []
+    if btype == 'limit_schedule' and not reg.DEFICIENCY_TREATMENTS[ba['deficiency_treatment']]:
+        reasons.append(f'facility {fid}: deficiency treatment {ba["deficiency_treatment"]} is '
+                       'not supported (only no_new_draws_only; mandatory prepayments are not '
+                       'modelled)')
+    if btype == 'metric_draw_stop' and not reg.DRAW_STOP_METRICS[ba['condition']['metric']]:
+        reasons.append(f'facility {fid}: draw-stop metric {ba["condition"]["metric"]} is not '
+                       'supported (liquidity includes availability itself: circular)')
+    if btype != 'full_commitment' and f['replacement'].get('renew'):
+        reasons.append(f'facility {fid}: renewal of a revolver with restricted availability is '
+                       'not supported (the replacement\'s availability would be unspecified)')
     return reasons
 
 

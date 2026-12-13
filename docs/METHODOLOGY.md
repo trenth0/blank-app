@@ -36,6 +36,7 @@ An input marked **"or yearly list"** accepts either one number (used for every y
 | `company.opening_revenue` | Year-0 revenue | > 0 |
 | `company.opening_cash` | Year-0 cash | ≥ 0 |
 | `company.minimum_cash` | Operating cash the borrower must keep. Drives revolver draws and liquidity warnings, and is never swept | ≥ 0 |
+| `company.tax_loss_carryforward` | Optional tax-loss (NOL) settings, decision F1 (§3.1). Absent = `legacy_none` | object |
 
 ### Scenario operating forecast (`scenarios.<name>.operating`)
 
@@ -124,12 +125,12 @@ For each year:
    - PIK interest = opening principal × PIK rate;
    - commitment fee = (commitment − opening drawn) × fee;
    - scheduled amortisation = min(opening principal, amortisation % × original principal), until the facility's maturity.
-3. **Taxes** = max(0, EBITDA − other cash costs − tax D&A − cash interest − fees − PIK) × tax rate. There are no loss carryforwards.
+3. **Taxes.** Taxable income = EBITDA − other cash costs − tax D&A − cash interest − fees − PIK. Taxes = max(0, taxable income − NOL used) × tax rate. In `legacy_none` mode (the default when no tax-loss block is given), NOL used is always 0, which is exactly the V0.3 rule. See §3.1.
 4. **CFADS** = EBITDA − other cash costs − taxes − maintenance capex − growth capex − working capital.
    **Free cash flow** = CFADS − cash interest − fees.
    **Excess cash flow (ECF)** = free cash flow − scheduled amortisation.
 5. **Mandatory debt service** = cash interest + fees + scheduled amortisation.
-6. **Revolver draws** (year-end), in the order the revolvers are listed, to bring cash back to the minimum, limited to undrawn commitment. A revolver can't be drawn after its maturity or once closed.
+6. **Revolver draws** (year-end), in the order the revolvers are listed, to bring cash back to the minimum, limited to each revolver's **draw capacity**: the undrawn commitment, or less under an availability rule (§3.2). A revolver can't be drawn after its maturity or once closed.
 7. **Payment default test.** If cash is still below zero:
    - Cash available is used first for operating spending (CFADS), then **all interest and fees, before any scheduled principal** (decision Q6), each in `repayment_priority` order (pro rata within a priority). `repayment_priority` governs payments while the borrower operates; `recovery_priority` governs only the default waterfall. The two are independent inputs.
    - What can't be paid is recorded as **unpaid interest** and **unpaid amortisation**. Unpaid amortisation stays in principal; obligations are never silently reduced.
@@ -141,6 +142,48 @@ For each year:
 12. **Recovery waterfall** if a default occurred (§7). The path then stops.
 
 Everything happens at **year-end**, so there is no intra-year view. A mid-year cash crunch that recovers by year-end isn't detected.
+
+### 3.1 Tax-loss carryforward (decision F1, V0.5.2; `credit_engine/taxes.py`)
+
+Tax assumptions are **economic inputs** (company block), not contract terms. They are synthetic, jurisdiction-neutral modelling assumptions, not tax advice.
+
+| Mode | Block | Meaning |
+|---|---|---|
+| Legacy | absent, or `{"mode": "legacy_none"}` | No carryforward. Results are identical to V0.3, bit for bit. An absent block is **not** filled in, so existing path-set input fingerprints do not change. |
+| Indefinite | `{"mode": "carryforward", "opening_balance": x ≥ 0, "utilization_cap_pct": 0 < c ≤ 1, "expiry_years": null}` | Losses never expire. |
+| With expiry | `{"mode": "carryforward", "utilization_cap_pct": c, "expiry_years": n ≥ 1, "opening_vintages": [{"generated_year": v ≤ 0, "amount": a ≥ 0}], "utilization_order": "oldest_first"}` | A loss generated in year v can be used in years v+1 … v+n and expires at the end of year v+n, after that year's use. `opening_balance` is not allowed here: expiry needs the year each loss arose. Opening vintages that expired before year 1, and duplicate years, are rejected. |
+
+Each year, on the path's own history (state starts from the opening settings on every path):
+
+```
+NOL used        = min(NOL available, c × max(0, taxable income))   oldest vintage first
+taxable after NOL = taxable income − NOL used
+taxes           = max(0, taxable after NOL) × tax rate
+NOL generated   = max(0, −taxable income)           (a new vintage for this year)
+NOL closing     = NOL opening + generated − used − expired
+```
+
+No refunds and no carryback. Interest-deductibility limits and PIK tax timing are deferred (PIK is deducted when accrued, K7). Output rows add `tax_loss_mode`, `nol_opening`, `nol_generated`, `nol_used`, `nol_expired`, `nol_closing` and `taxable_income_after_nol` (zeros and taxable income in legacy mode).
+
+Worked example (tests/test_tax_loss.py): taxable income 50, opening NOL 30, cap 50%: NOL used = min(30, 25) = 25; at 25% tax, taxes = 25 × 25% = 6.25 instead of 12.5; closing NOL 5.
+
+### 3.2 Revolver borrowing availability (decision F2, V0.5.3; `credit_engine/availability.py`)
+
+Optional `availability` block on a revolver (financing terms, Layer B). It limits **new draws only**. Commitment, effective borrowing limit, incremental draw capacity and outstanding balance are kept separate. A lower availability never cancels the commitment and never repays outstanding debt. The commitment fee is still charged on commitment − principal.
+
+| Type | Block | Draw capacity in year t |
+|---|---|---|
+| Full commitment (default) | absent, or `{"type": "full_commitment"}` | max(0, commitment − outstanding): the V0.3 rule, bit for bit |
+| Borrowing-limit schedule | `{"type": "limit_schedule", "limit": x or one per year, "deficiency_treatment": "no_new_draws_only"}` | max(0, min(commitment, limit_t) − outstanding). Outstanding above the limit only blocks new draws |
+| Metric draw stop | `{"type": "draw_stop", "condition": {"metric", "operator", "threshold"}, "observation": "prior_year_end", "first_year": {...}, "undefined_metric_treatment": ...}` | 0 if the condition is TRUE on the metric at the end of year t−1, else max(0, commitment − outstanding) |
+
+Draw-stop details:
+- **Metrics:** `gross_leverage` and `net_leverage` (undefined if EBITDA ≤ 0), `interest_coverage` (undefined if cash interest + fees = 0), `minimum_cash` (year-end cash) and `minimum_ebitda` (EBITDA), as defined in the contract registry. `minimum_liquidity` is excluded because liquidity includes availability itself (circular).
+- **No look-ahead:** only the prior year-end row is read.
+- **Year 1** has no modelled prior year-end, so the contract must say what applies: `{"treatment": "opening_value", "value": v}` (the metric at the opening balance sheet), `block_new_draws` or `permit_new_draws`.
+- **Undefined metric:** `undefined_metric_treatment` is required (`block_new_draws` or `permit_new_draws`).
+
+Not supported (rejected): borrowing bases, collateral eligibility, covenant-linked draw stops, mandatory prepayments, and any other deficiency treatment. Revenue or EBITDA is never used in place of eligible collateral. Renewal (`replacement.renew`) of a revolver with restricted availability is rejected, because the replacement's availability would be unspecified. **Liquidity labelling (PR #9 review note; no methodology change).** `available_liquidity` and `undrawn_commitments` remain **commitment-based** (cash + undrawn commitment). Under a borrowing limit or draw stop they **overstate usable funds** and must not be read as liquidity the borrower can actually draw. The year's actual new-draw capacity is reported separately as `draw_capacity` (and `draws_stopped`), consolidated and per revolver. Rows add `draw_capacity` and `draws_stopped` (consolidated) and `availability_type`, `borrowing_limit`, `draw_capacity` and `draws_stopped` (per revolver).
 
 ### Reconciliation (checked on every run)
 
@@ -159,6 +202,10 @@ facility closing principal = opening + draw + PIK + funding − amortisation pai
 debt = sum of facilities; opening balances = prior closing balances;
 no negative balances; revolver ≤ commitment; recoveries 0–100%;
 a closed facility has no principal and no exposure at default
+NOL opening = prior closing; NOL closing = opening + generated − used − expired;
+NOL used ≤ opening and ≤ cap × positive taxable income; taxable after NOL = taxable − used
+revolver draw ≤ draw capacity ≤ max(0, borrowing limit − opening principal);
+no draw when draws are stopped; borrowing limit ≤ commitment
 ```
 
 ## 4. Borrower status and default definitions
@@ -375,12 +422,12 @@ These were reviewed for this update. No complex new assumption was introduced fo
 
 | # | Issue | Why it matters | Current simplification |
 |---|---|---|---|
-| F1 | **Tax losses (D4)** | Stochastic paths will often include loss years. Without loss carryforwards, taxes are overstated after losses, which reduces cash and raises default frequency | No loss carryforwards; interest and PIK fully deductible when accrued; no deductibility cap |
-| F2 | **Revolver availability in distress (D11)** | Real revolvers are limited by borrowing bases, springing covenants and draw-stop conditions. The model lets the revolver be drawn to its commitment in any condition, which overstates liquidity and understates payment defaults | Always available up to the commitment; links to covenants (V0.7) |
+| F1 | **Tax losses (D4)** — **decided 2026-12-13, implemented in V0.5.2 (§3.1)** | Stochastic paths will often include loss years. Without loss carryforwards, taxes are overstated after losses, which reduces cash and raises default frequency | Configurable carryforward; `legacy_none` keeps the V0.3 rule. Still deferred: interest-deductibility caps and PIK tax timing |
+| F2 | **Revolver availability in distress (D11)** | Real revolvers are limited by borrowing bases, springing covenants and draw-stop conditions. The model lets the revolver be drawn to its commitment in any condition, which overstates liquidity and understates payment defaults | **Decided 2026-12-13, implemented in V0.5.3 (§3.2)**: full commitment, limit schedules and prior-year metric draw stops. Borrowing bases and covenant-linked draw stops still unsupported (V0.7) |
 | F3 | **Termed-out revolvers** | A drawn revolver that isn't renewed can't be refinanced into a term loan, so a maturity default can occur even with spare term-loan capacity. This affects the shipped downside scenario | Only renewal or cash can resolve a revolver maturity |
 | F4 | **Renewal is a deal input, not scenario-specific** | `replacement.renew` sits in Layer B and applies in every scenario; only `market.refinancing.available` varies by scenario. A bank that renews in the base case but not the downside can't be expressed except by closing the whole market | One renewal assumption per facility |
 | F5 | **Replacement terms and rank in a partial closing** | New money funding into a borrower that is defaulting on its remaining maturities would normally demand priority, or not fund at all. The model gives it the rank of the facility it replaces | Same rank; same floor; market spread; no fees or OID |
-| F6 | **Recovery timing and discounting** | Recoveries are treated as received in the default year at face value. This matters for expected loss and is essential for lender IRR (V0.9) | No workout period; no discounting |
+| F6 | **Recovery timing and discounting** | Recoveries are treated as received in the default year at face value. This matters for expected loss and is essential for lender IRR (V0.9) | **Decided 2026-12-13.** Nominal loss stays primary (no delay, no discounting); optional discounted economic loss implemented in V0.5.5 (§14.1). Dated recovery cash flows and floating discount rates deferred |
 | F7 | **Coverage test (Q4)** | Applies the refinancing rate to all debt, including debt that isn't maturing at its own rate | Simplification; small effect unless rates differ widely |
 
 ### Lower-priority choices (documented, no change)
@@ -587,15 +634,77 @@ python benchmarks/benchmark_paths.py [--sizes 100 1000 10000] [--output FILE]
 
 Measured benchmark results are in docs/BENCHMARKS.md.
 
+### 12.10 Derived path sets and comparison kinds (V0.5.4)
+
+`derive_path_set(path_set, changes, reason, analyst)` (`credit_engine/paths/derive.py`) reuses a verified path set's arrays when only economic inputs that do **not** enter path generation change: `company.opening_cash`, `company.minimum_cash`, `company.tax_loss_carryforward`, `scenario.recovery` and `scenario.market.refinancing`. Anything else is refused. Before building, it proves the generation inputs are identical (opening revenue, settings including seed and path count, and anchors re-derived from the new inputs). The derived set keeps the parent's path-set fingerprint (byte-identical arrays), gets a new input fingerprint and stores `lineage` = {parent input and path-set fingerprints, changes, reason, analyst, parent lineage}. It is then verified in full like any path set, and lineage consistency is checked on every construction and load. Nothing is regenerated silently; the parent is not modified.
+
+`classify_comparison(a, b)` (`credit_engine/risk/compare.py`) refuses to pair outcome sets on different arrays and otherwise labels the comparison `pure_contract` (same economic inputs, different terms), `contract_and_economic_input`, `economic_input` or `identical`. Paired comparison statistics are V0.6 (not approved).
+
 ## 13. Contract layer (V042-CONTRACTS)
 
 The contract schema (`credit_engine/contracts/`, reference: docs/CONTRACT_SCHEMA.md) is an **interface**, not new financial methodology. It changes no calculation.
 
 - **Equivalence.** For supported terms, `contract_to_financing` produces the V0.3 financing block field for field, and the engine runs unchanged. `forecast_contract` and `evaluate_contract_path` give results identical to `forecast` and `evaluate_path`: all rows and facility rows are equal, not merely close. Tests cover every shipped scenario for the shipped, unitranche and V0.2 example structures, 25 stochastic paths under two structures, and 150 random structures.
 - **Supported terms** are those the engine already executes: cash-pay interest, term-loan scheduled PIK, the scenario reference rate, floors, amortisation, commitment fees, sweeps, maturity funding, replacements and lender participation.
-- **Represented but refused** (never approximated): revolver PIK (R1); toggle, within-commitment, outside-commitment and cash-fallback PIK (docs/PIK_POLICIES_SPEC.md, decisions K1–K7); other benchmarks; origination and amendment fees; borrowing bases and draw stops (F2); sweep step-downs; amendment versions (V0.8); and open material missing, ambiguous or unsupported issues.
+- **Represented but refused** (never approximated): revolver PIK (R1); toggle, within-commitment, outside-commitment and cash-fallback PIK (docs/PIK_POLICIES_SPEC.md, decisions K1–K7); other benchmarks; origination and amendment fees; borrowing bases, old-style `draw_stop_conditions`, mandatory-prepayment or unspecified deficiency treatments, liquidity draw stops and renewal of restricted revolvers (outside the approved F2 scope; `limit_schedule` and `metric_draw_stop` in schema `V05-CONTRACT-2` ARE executed, §3.2); sweep step-downs; amendment versions (V0.8); and open material missing, ambiguous or unsupported issues.
 - **Covenants** are represented but not executed (V0.7 at the earliest). Evaluating a contract with covenants requires an explicit acknowledgement (the literal boolean True), which is recorded in the trace. A run that leaves out a contractual covenant, or relies on an acknowledged but unresolved dependency, is labelled `partial_contract_illustration` (C7): it is not a complete contract-sensitive underwriting result. Sub-annual tests and cure periods under a year are reported as not representable by the annual engine.
 - **Change requests** alter only `/terms`. Operating forecasts, scenarios and saved path sets are out of reach. A change to funded debt raises an explicit sources-and-uses dependency and does not alter opening cash. Execution then requires acknowledging the dependency.
 - **Fail-closed coverage.** The adapter refuses any term it does not execute, rather than ignoring it (V042-R01). Facility order is an explicit term, `/terms/facility_order`, and is audited in every change (V042-R02).
 - **Traceability.** Each contract evaluation returns a trace linking contract id and version, the terms, version and provenance fingerprints, the engine model version, and either the economic-input fingerprint or the path methodology version and path-set fingerprints.
 - Execution design for covenants, rights and interventions: docs/CONTRACT_EXECUTION_ARCHITECTURE.md (proposal).
+
+## 14. Credit risk aggregation (V05-RISK)
+
+Code: `credit_engine/risk/` (outcomes, outcome_set, aggregate, uncertainty, report, compare, discount). CLI: `python simulate.py risk`. Every result is **model-implied, uncalibrated and horizon-limited**: a simulated frequency under stated synthetic assumptions, not a probability of default, a rating or a forecast.
+
+### 14.0 Pipeline and definitions (V0.5.0–V0.5.1)
+
+1. `evaluate_contract_outcomes(path_set, contract_version, acknowledgements)` runs every path of a **verified** path set through the contract execution gate (§13) and the V0.3 engine, and extracts one `PathOutcome` per path (`outcomes.py`, a pure function of the engine rows; nothing is re-estimated). The result is an immutable, fingerprinted `OutcomeSet` carrying the contract trace, economic-input, path-set, methodology and decision records.
+2. `summarize_risk(outcomes, settings)` aggregates.
+
+Per path: **default** = first payment or maturity proxy default (no covenant defaults before V0.7; the path stops there; no cures). **EAD** = drawn principal (incl. capitalised PIK and unpaid principal) + unpaid cash interest and fees at the default year-end; undrawn commitments are not exposure. **Nominal claim loss** = EAD − recovery; **principal loss** applies recoveries to principal first. Lender amounts = lender share × facility amounts; a lender repaid before the default has no exposure, and participation in a replacement facility is a new investment.
+
+With N paths, D = paths with a borrower default by the horizon T (zero-EAD defaults included) and E = paths where the lender is exposed at the default:
+
+```
+annual default frequency   d_t  = #{default in t} / N        cumulative PD_t = #{default by t} / N
+conditional annual rate    h_t  = #{default in t} / #{no default before t}      (borrower only)
+conditional EAD            Σ_D EAD / |D|
+exposure-weighted LGD      Σ_D loss / Σ_D EAD         simple mean LGD (transparency only)
+expected loss (primary)    EL = Σ_all paths loss / N  = PD_T × conditional EAD × LGD_EW
+```
+
+The identity is checked (relative tolerance 1e-10) whenever total default exposure > 0. Lender metrics are reported on D and on E, with loss-positive events counted separately. Undefined statistics are `{value: null, reason: code}`, never 0. Lender hazard is deferred (the annual engine cannot place intra-year exits and entries). Results are also broken down by facility, by original vs replacement cohort, and by lender exit and repayment.
+
+**Uncertainty** (sampling uncertainty given the assumptions only): Wilson intervals for frequencies (with the zero-default upper bound), Monte Carlo standard errors, a seeded bootstrap by path on the reserved random stream (SeedSequence spawn key 2), percentile intervals flagged when there are few events or a zero-width interval, convergence (running estimates and batch means) and rare-event warnings. A zero-volatility path set is reported as a deterministic result, not a sample. No adaptive stopping, importance sampling or calibration.
+
+**Scope.** A run that leaves out a contractual covenant or relies on an acknowledged but unresolved economic dependency is a `partial_contract_illustration` and its summary carries a prominent notice (C7). A dependency counts as resolved only for the exact economic inputs it was resolved for (§13, V0.5.4). Each summary records the fingerprints of the contract version, terms, provenance, economic inputs, path-set inputs and arrays, outcomes and risk settings, plus the decisions and open conventions in force (F3–F5, F7, K1–K7).
+
+**Comparisons.** Paired comparisons use identical verified arrays; `classify_comparison` distinguishes pure-contract from economic-input changes (§12.10).
+
+### 14.1 Optional discounted economic loss (decision F6, V0.5.5; `credit_engine/risk/discount.py`)
+
+Nominal expected loss remains the **primary** measure. `summarize_risk(outcomes, {"economic_loss": {"recovery_delay_years": δ, "discount_rate": r}})` adds an economic view. δ ≥ 0 and the fixed annual rate 0 ≤ r ≤ 1 are analyst assumptions, not calibrated or market data. For each path with a borrower default in year τ, with EAD and nominal recovery R unchanged from the recovery waterfall:
+
+```
+PV recovery at default          R_PV = R / (1 + r)^δ
+economic loss at default        L_D  = EAD − R_PV            (≥ nominal loss EAD − R)
+PV at the analysis date (t = 0) L_0  = L_D / (1 + r)^τ
+economic LGD (exposure-weighted) = Σ_D L_D / Σ_D EAD
+expected economic loss at default = Σ L_D / N = PD × conditional EAD × economic LGD   (checked)
+expected PV economic loss         = Σ L_0 / N
+```
+
+The same formulas apply to the lender's share. **No double counting:** EAD contains only unpaid interest accrued before the default year-end, and no post-default interest is added, so discounting is the only allowance for the workout period. One recovery date per default and one fixed rate: dated recovery cash flows and floating contractual discount rates are deferred (needed for lender IRR, V0.9). Hand example: EAD 100, R 60, δ 2, r 10% → R_PV 49.587, L_D 50.413 (economic LGD 50.41% vs nominal 40%); default at τ = 3 → L_0 = 37.88.
+
+**Outcome boundary (V05-R03 and Block 4).** Every OutcomeSet construction and load runs fail-closed semantic checks before hashing:
+- structure: non-empty set, canonical ordered ids, supported versions;
+- timing: default timing and censoring at the horizon;
+- amounts: finite and non-negative; claim loss = EAD − recovery at path, facility and lender levels; lender amounts = share × facility amounts; facility totals equal path totals;
+- recovery waterfall: recovery ≤ distributable value, with equality when there is a loss;
+- lender exit, replacement entry and funding derived from the facilities;
+- facility cohort, created and closed years consistent; no exposure on a repaid facility;
+- set level: lender opening exposure equals the metadata, and contractual facility attributes are identical across paths.
+- **existing recovery identities (V05-R03b):** per facility, principal at default ≤ EAD, recovery ≤ EAD, and principal loss = max(0, principal at default − recovery) (principal first). Facility recoveries must equal the absolute-priority / pro-rata allocation of the recorded distributable value (`facilities.allocate`, as used by `recovery.distribute`). Opening borrower and lender exposure must be finite and non-negative, with borrower ≥ lender (the EL% denominators). These are checks of the existing waterfall, not a new recovery model.
+
+Hashes do not authenticate where a file came from. Adversarial validation: docs/V05_ADVERSARIAL_VALIDATION.md. Paired-comparison design (not implemented): docs/V06_COMPARISON_PROPOSAL.md.

@@ -41,17 +41,37 @@ CAPITALIZATION_RESTRICTIONS = ('commitment_exhausted', 'leverage_above', 'not_sp
 
 # ------------------------------------------------------------ other provisions
 REFERENCE_RATES = {'scenario_reference_rate': True}          # True = executable
-# Borrowing availability (F2 open). Each type declares exactly which parameters it
-# takes; anything else is invalid. full_commitment takes NONE: a draw stop or a
-# borrowing base must be submitted as its own (unsupported) type, never attached to
+# Borrowing availability (F2, approved for V0.5). Each type declares exactly which
+# parameters it takes; anything else is invalid. full_commitment takes NONE: a draw
+# stop or a borrowing base must be submitted as its own type, never attached to
 # full_commitment where the engine would ignore it (review finding V042-R01).
+# `min_schema`: the contract schema version that introduced the type.
 BORROWING_AVAILABILITY = {
-    'full_commitment': dict(supported=True, required=(), optional=()),
+    'full_commitment': dict(supported=True, required=(), optional=(),
+                            min_schema='V042-CONTRACT-1'),
     'borrowing_base': dict(supported=False, required=('advance_rate', 'base_metric'),
-                           optional=('cap',)),
+                           optional=('cap',), min_schema='V042-CONTRACT-1'),
     'draw_stop_conditions': dict(supported=False, required=('draw_stop_condition',),
-                                 optional=('value',)),
+                                 optional=('value',), min_schema='V042-CONTRACT-1'),
+    # V0.5.3 (F2): executable, mapped to credit_engine/availability.py
+    'limit_schedule': dict(supported=True, required=('limit', 'deficiency_treatment'),
+                           optional=(), min_schema='V05-CONTRACT-2'),
+    'metric_draw_stop': dict(supported=True,
+                             required=('condition', 'observation', 'first_year',
+                                       'undefined_metric_treatment'),
+                             optional=(), min_schema='V05-CONTRACT-2'),
 }
+# What happens when outstanding exceeds the borrowing limit. Only the first is
+# executable; the others are represented faithfully and refused.
+DEFICIENCY_TREATMENTS = {'no_new_draws_only': True, 'mandatory_prepayment': False,
+                         'not_specified': False}
+DRAW_STOP_OBSERVATIONS = ('prior_year_end',)
+FIRST_YEAR_TREATMENTS = ('opening_value', 'block_new_draws', 'permit_new_draws')
+UNDEFINED_METRIC_TREATMENTS = ('block_new_draws', 'permit_new_draws')
+# Metrics a metric draw stop may reference (subset of METRICS). minimum_liquidity is
+# represented but refused: liquidity includes availability itself (circular).
+DRAW_STOP_METRICS = {'gross_leverage': True, 'net_leverage': True, 'interest_coverage': True,
+                     'minimum_cash': True, 'minimum_ebitda': True, 'minimum_liquidity': False}
 BASE_METRICS = ('eligible_receivables', 'eligible_inventory', 'revenue', 'ebitda')
 DRAW_STOP_CONDITIONS = {            # condition -> required parameters
     'leverage_above': ('value',),

@@ -1,0 +1,164 @@
+{
+  "contract_id": "demo-risk-001",
+  "contract_schema_version": "V05-CONTRACT-2",
+  "documents": [],
+  "issues": [],
+  "overrides": [],
+  "provenance": [],
+  "terms": {
+    "cash_sweep": {
+      "leverage_step_downs": [],
+      "method": "excess_cash_flow",
+      "pct": 0.5
+    },
+    "covenants": [],
+    "facilities": [
+      {
+        "amortization": {
+          "pct_of_original_per_year": 0.0
+        },
+        "borrowing_availability": {
+          "condition": {
+            "metric": "gross_leverage",
+            "operator": ">",
+            "threshold": 6.0
+          },
+          "first_year": {
+            "treatment": "permit_new_draws"
+          },
+          "observation": "prior_year_end",
+          "type": "metric_draw_stop",
+          "undefined_metric_treatment": "block_new_draws"
+        },
+        "fees": {
+          "amendment_fee_pct": 0.0,
+          "commitment_fee": 0.00375,
+          "origination_fee_pct": 0.0
+        },
+        "id": "revolver",
+        "interest": {
+          "cash_spread": 0.04,
+          "pik_rate": 0.0,
+          "policy": "cash_pay_only",
+          "rate_floor": 0.0,
+          "reference_rate": "scenario_reference_rate"
+        },
+        "label": "Super senior revolving credit facility",
+        "lender_participation": 0.0,
+        "maturity_year": 5,
+        "principal": {
+          "commitment": 25.0,
+          "opening_funded": 0.0
+        },
+        "ranking": {
+          "recovery_priority": 1,
+          "repayment_priority": 1,
+          "seniority_label": ""
+        },
+        "replacement": {
+          "commitment": null,
+          "commitment_fee": null,
+          "lender_share": 0.0,
+          "renew": false,
+          "spread": null,
+          "term_years": null
+        },
+        "sweep_eligible": true,
+        "type": "revolver"
+      },
+      {
+        "amortization": {
+          "pct_of_original_per_year": 0.01
+        },
+        "borrowing_availability": {
+          "type": "full_commitment"
+        },
+        "fees": {
+          "amendment_fee_pct": 0.0,
+          "commitment_fee": 0.0,
+          "origination_fee_pct": 0.0
+        },
+        "id": "first_lien_tl",
+        "interest": {
+          "cash_spread": 0.045,
+          "pik_rate": 0.0,
+          "policy": "cash_pay_only",
+          "rate_floor": 0.005,
+          "reference_rate": "scenario_reference_rate"
+        },
+        "label": "First lien term loan",
+        "lender_participation": 0.1,
+        "maturity_year": 6,
+        "principal": {
+          "commitment": null,
+          "opening_funded": 200.0
+        },
+        "ranking": {
+          "recovery_priority": 1,
+          "repayment_priority": 2,
+          "seniority_label": ""
+        },
+        "replacement": {
+          "lender_share": 0.0
+        },
+        "sweep_eligible": true,
+        "type": "term_loan"
+      },
+      {
+        "amortization": {
+          "pct_of_original_per_year": 0.0
+        },
+        "borrowing_availability": {
+          "type": "full_commitment"
+        },
+        "fees": {
+          "amendment_fee_pct": 0.0,
+          "commitment_fee": 0.0,
+          "origination_fee_pct": 0.0
+        },
+        "id": "second_lien_tl",
+        "interest": {
+          "cash_spread": 0.065,
+          "pik_rate": 0.02,
+          "policy": "scheduled_pik",
+          "rate_floor": 0.005,
+          "reference_rate": "scenario_reference_rate"
+        },
+        "label": "Second lien term loan (cash + PIK)",
+        "lender_participation": 0.0,
+        "maturity_year": 7,
+        "principal": {
+          "commitment": null,
+          "opening_funded": 50.0
+        },
+        "ranking": {
+          "recovery_priority": 2,
+          "repayment_priority": 3,
+          "seniority_label": ""
+        },
+        "replacement": {
+          "lender_share": 0.0
+        },
+        "sweep_eligible": false,
+        "type": "term_loan"
+      }
+    ],
+    "maturity_funding": {
+      "cash_contribution": 0.0,
+      "method": "refinancing_first"
+    },
+    "maturity_shortfall_treatment": "all_or_nothing",
+    "revolver_cash_management": {
+      "repay_from_excess_cash": true
+    }
+  },
+  "version": {
+    "change_log": [],
+    "context": "origination",
+    "description": "Synthetic demo contract: revolver draws stop when prior year-end gross leverage > 6.0x; no renewal",
+    "effective_year": null,
+    "number": 1,
+    "open_dependencies": [],
+    "parent_version_fingerprint": null
+  }
+}

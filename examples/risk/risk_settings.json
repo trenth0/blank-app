@@ -1,0 +1,7 @@
+{
+  "bootstrap_resamples": 200,
+  "economic_loss": {
+    "recovery_delay_years": 1.5,
+    "discount_rate": 0.1
+  }
+}

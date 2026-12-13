@@ -4,9 +4,12 @@ Order of events within each year (full detail in docs/METHODOLOGY.md §3):
 
  1. Interest, commitment fees, PIK and scheduled amortisation are calculated
     on OPENING balances.
- 2. Taxes, then CFADS = EBITDA - other cash costs - taxes - capex - working capital.
+ 2. Taxes (after any tax-loss carryforward, F1: credit_engine/taxes.py), then
+    CFADS = EBITDA - other cash costs - taxes - capex - working capital.
  3. Mandatory cash debt service = cash interest + fees + scheduled amortisation.
- 4. Revolvers are drawn (year-end) to restore minimum cash, up to commitment.
+ 4. Revolvers are drawn (year-end) to restore minimum cash, up to each
+    revolver's draw capacity: commitment, or a lower borrowing limit, or zero
+    under a draw stop tested on the PRIOR year-end (F2: credit_engine/availability.py).
  5. If cash is still negative -> PAYMENT DEFAULT. Available cash pays interest
     and fees first, then scheduled amortisation, each by repayment priority;
     the rest is recorded as unpaid (never silently waived).
@@ -25,12 +28,15 @@ default and not probabilities.
 """
 from dataclasses import dataclass
 
+from .availability import draw_capacity
 from .facilities import (TOLERANCE, allocate, can_be_replaced, make_replacement,
                          opening_states, replacement_commitment)
 from .inputs import (FUND_CASH_FIRST, FUND_SPECIFIED_CASH, SHORTFALL_PARTIAL_CLOSING,
                      SWEEP_CASH_BALANCE, SWEEP_EXCESS_CASH_FLOW, TERM_LOAN)
 from .recovery import distribute, distributable_value, enterprise_value
 from .refinancing import refinancing_capacity
+from .taxes import apply_year as apply_tax_year
+from .taxes import opening_state as opening_tax_state
 
 PERFORMING = 'performing'
 LIQUIDITY_WARNING = 'liquidity_warning'
@@ -62,10 +68,12 @@ def run_structure(scenario, company, structure):
     """Run one scenario (Layer A) through one financing structure (Layer B)."""
     states = opening_states(structure)
     cash = company.opening_cash
+    tax_state = opening_tax_state(company.tax_loss)   # per path: never shared
     rows, facility_rows = [], []
     for year_inputs in scenario.path:
-        row, f_rows, states, cash = step_year(states, cash, year_inputs, company,
-                                              structure, scenario)
+        row, f_rows, states, cash, tax_state = step_year(states, cash, year_inputs, company,
+                                                         structure, scenario, tax_state,
+                                                         rows[-1] if rows else None)
         rows.append(row)
         facility_rows.extend(f_rows)
         if row['default_proxy']:
@@ -73,8 +81,11 @@ def run_structure(scenario, company, structure):
     return ModelResult(scenario.name, rows, facility_rows)
 
 
-def step_year(prev_states, opening_cash, y, company, structure, scenario):
-    """Model one year. Returns (row, facility rows, closing states, closing cash)."""
+def step_year(prev_states, opening_cash, y, company, structure, scenario, tax_state=(),
+              prior_row=None):
+    """Model one year. Returns (row, facility rows, closing states, closing cash,
+    closing tax-loss state). `prior_row` is the previous year's consolidated row
+    (None in year 1); draw stops read only that row."""
     t, market = y.year, scenario.market
     states = [s.copy() for s in prev_states]
     live = [s for s in states if not s.closed]
@@ -100,7 +111,8 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
     # 2. Taxes and CFADS
     taxable_income = (y.ebitda - y.other_operating_cash_costs - y.tax_d_and_a
                       - cash_interest - fees - pik)
-    taxes = max(0.0, taxable_income) * y.cash_tax_rate
+    taxes, nol, tax_state = apply_tax_year(company.tax_loss, tax_state, t, taxable_income,
+                                           y.cash_tax_rate)
     capex = y.maintenance_capex + y.growth_capex
     cfads = (y.ebitda - y.other_operating_cash_costs - taxes - capex
              - y.working_capital_investment)
@@ -111,9 +123,11 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
     cash_after_mandatory = opening_cash + free_cash_flow - amort_due
     need = max(0.0, company.minimum_cash - cash_after_mandatory)
     draws = 0.0
+    avail = {s.id: draw_capacity(s.terms.availability, s.commitment, s.principal, t, prior_row)
+             for s in live if s.is_revolver and t <= s.terms.maturity_year}
     for s in live:
-        if s.is_revolver and t <= s.terms.maturity_year and need - draws > TOLERANCE:
-            d = min(need - draws, max(0.0, s.commitment - s.principal))
+        if s.id in avail and need - draws > TOLERANCE:
+            d = min(need - draws, avail[s.id][1])
             flows[s.id]['draw'] = d
             s.principal += d
             draws += d
@@ -217,7 +231,7 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
         recoveries, residual = distribute(dist_value, claims)
 
     facility_rows = [_facility_row(t, s, flows[s.id], opening_principal[s.id],
-                                   recoveries.get(s.id, {})) for s in states]
+                                   recoveries.get(s.id, {}), avail.get(s.id)) for s in states]
     debt = sum(s.principal for s in states)
     undrawn = sum(max(0.0, s.commitment - s.principal)
                   for s in states if s.is_revolver and not s.closed)
@@ -239,11 +253,14 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
         # Cash flow
         opening_cash=opening_cash, opening_debt=opening_debt,
         cash_interest=cash_interest, commitment_fees=fees, pik_interest=pik,
-        taxable_income=taxable_income, cash_taxes=taxes, cfads=cfads,
+        taxable_income=taxable_income, tax_loss_mode=company.tax_loss.mode, **nol,
+        cash_taxes=taxes, cfads=cfads,
         free_cash_flow=free_cash_flow, excess_cash_flow=excess_cash_flow,
         # Principal flows
         scheduled_amortization=amort_due, amortization_paid=total('amortization_paid'),
         revolver_draw=draws, revolver_paydown=total('revolver_paydown'),
+        draw_capacity=sum(a[1] for a in avail.values()),
+        draws_stopped=any(a[2] for a in avail.values()),
         sweep_method=structure.sweep_method, sweep_target=sweep_target,
         mandatory_prepayment=(total('sweep_repayment')
                               if structure.sweep_method == SWEEP_EXCESS_CASH_FLOW else 0.0),
@@ -291,7 +308,7 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
         lender_loss=sum_rec('lender_claim_loss'),
         lender_principal_loss=sum_rec('lender_principal_loss'),
     )
-    return row, facility_rows, states, cash
+    return row, facility_rows, states, cash, tax_state
 
 
 def _resolve_maturities(maturing, live, flows, cash, t, y, company, structure, market,
@@ -356,7 +373,7 @@ def _resolve_maturities(maturing, live, flows, cash, t, y, company, structure, m
     return cash, capacity, gap
 
 
-def _facility_row(t, s, fl, opening, rec):
+def _facility_row(t, s, fl, opening, rec, avail=None):
     share = s.terms.lender_share
     interest_paid = fl['cash_interest'] + fl['commitment_fee'] - fl['unpaid_interest']
     principal_received = sum(fl[k] for k in PRINCIPAL_RECEIVED)
@@ -368,6 +385,10 @@ def _facility_row(t, s, fl, opening, rec):
         recovery_priority=s.terms.recovery_priority, lender_share=share,
         cash_spread=s.terms.cash_spread, maturity_year=s.terms.maturity_year,
         opening_principal=opening, **fl,
+        availability_type=s.terms.availability.type if s.is_revolver else None,
+        borrowing_limit=avail[0] if avail else None,
+        draw_capacity=avail[1] if avail else None,
+        draws_stopped=avail[2] if avail else None,
         closing_principal=s.principal, commitment=s.commitment, closed=s.closed,
         lender_exposure=s.principal * share,
         lender_amount_funded=funded * share,

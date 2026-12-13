@@ -11,6 +11,9 @@ Consolidated, every year:
                 - maturities repaid by refinancing
   replacement funding = maturities repaid by refinancing (proceeds never sit in cash)
   debt = sum of facility principals; opening balances = prior closing balances
+  tax losses (F1): NOL closing = opening + generated - used - expired;
+      opening = prior closing; used <= opening and <= cap x positive taxable
+      income; taxable income after NOL = taxable income - used
 
 Per facility, every year:
   closing principal = opening principal + draw + PIK + funding - amortisation paid
@@ -18,6 +21,9 @@ Per facility, every year:
                       - maturity repaid by refinancing
   (a replacement facility starts at zero in the year it is created)
   no negative balances; revolver principal <= commitment; recovery 0-100%
+  borrowing availability (F2): draw <= draw capacity; no draw when draws are
+      stopped; capacity <= max(0, effective limit - opening principal);
+      effective limit <= commitment
 
 model.py refuses to write outputs for any scenario that fails a check.
 """
@@ -39,6 +45,8 @@ def reconciliation_errors(result, company, structure, tol=CHECK_TOLERANCE):
 
     prev_cash = company.opening_cash
     prev_principal = {f.id: f.opening_principal for f in structure.facilities}
+    tax_loss = company.tax_loss
+    prev_nol = sum(a for _, a in tax_loss.opening_vintages)
     for r in result.rows:
         y = r['year']
         sweep = r['mandatory_prepayment'] + r['voluntary_prepayment']
@@ -62,6 +70,18 @@ def reconciliation_errors(result, company, structure, tol=CHECK_TOLERANCE):
               r['maturity_repaid_from_cash'] + r['refinanced_principal'] + r['maturity_unpaid'])
         check(f'year {y} debt = sum of facilities', r['debt'],
               sum(f['closing_principal'] for f in by_year[y]))
+        check(f'year {y} NOL opening', r['nol_opening'], prev_nol)
+        check(f'year {y} NOL roll-forward', r['nol_closing'],
+              r['nol_opening'] + r['nol_generated'] - r['nol_used'] - r['nol_expired'])
+        check(f'year {y} taxable income after NOL', r['taxable_income_after_nol'],
+              r['taxable_income'] - r['nol_used'])
+        if r['nol_used'] > min(r['nol_opening'], tax_loss.utilization_cap_pct
+                               * max(0.0, r['taxable_income'])) + tol:
+            errors.append(f'year {y}: NOL used {r["nol_used"]:.6f} exceeds the available '
+                          'balance or the utilization cap')
+        if min(r['nol_generated'], r['nol_used'], r['nol_expired'], r['nol_closing']) < -tol:
+            errors.append(f'year {y}: negative NOL amount')
+        prev_nol = r['nol_closing']
         if r['cash'] < -tol:
             errors.append(f'year {y}: negative cash {r["cash"]:.6f}')
         if r['recovery'] is not None and not -tol <= r['recovery'] <= 1 + tol:
@@ -85,6 +105,19 @@ def reconciliation_errors(result, company, structure, tol=CHECK_TOLERANCE):
                 errors.append(f'{label}: principal above commitment')
             if f['recovery'] is not None and not -tol <= f['recovery'] <= 1 + tol:
                 errors.append(f'{label}: recovery outside 0-100%')
+            if f['draw_capacity'] is not None:
+                if f['draw'] > f['draw_capacity'] + tol:
+                    errors.append(f'{label}: draw {f["draw"]:.6f} exceeds draw capacity '
+                                  f'{f["draw_capacity"]:.6f}')
+                if f['draws_stopped'] and f['draw'] > tol:
+                    errors.append(f'{label}: drawn although new draws were stopped')
+                if f['draw_capacity'] > max(0.0, f['borrowing_limit']
+                                            - f['opening_principal']) + tol:
+                    errors.append(f'{label}: draw capacity above the borrowing limit')
+                if f['borrowing_limit'] > f['commitment'] + tol and not f['closed']:
+                    errors.append(f'{label}: borrowing limit above the commitment')
+            elif f['draw'] > tol:
+                errors.append(f'{label}: draw without a draw capacity')
             prev_principal[f['facility_id']] = f['closing_principal']
         prev_cash = r['cash']
     return errors

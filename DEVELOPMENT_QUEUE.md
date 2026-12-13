@@ -48,7 +48,7 @@ Exclusions: V0.5 (PD/EAD/LGD/EL aggregation), ML, empirical calibration, covenan
 
 ## V042-CONTRACTS — Contract schema and rule architecture (V0.4.2)
 
-Status: Ready for Review on dev/v0.4.2-contract-schema (PR pending owner review; do not merge without owner approval).
+Status: Complete — merged by the owner via PR #8 (merge commit cb13a67, 2026-12-13T05:39Z). ChatGPT final review READY_FOR_OWNER_REVIEW (PR #8 comment 7666724888).
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~04:47 UTC (product-vision expansion, "New approved milestone: V042-CONTRACTS"), effective after the PR #7 merge (done 04:46 UTC).
 Dependency: V041-INTEGRITY merged (PR #7).
 Canonical branch: dev/v0.4.2-contract-schema. Lock and checkpoint protocol: HANDOFF.md.
@@ -71,12 +71,58 @@ Exclusions:
 - no covenant execution;
 - no paid services and no confidential data.
 
+## V05-RISK — Contract-sensitive stochastic credit risk engine (V0.5)
+
+Status: Ready for Review — all sub-steps V0.5.0–V0.5.6 complete on dev/v0.5-risk; PR open for ChatGPT review and owner merge (see HANDOFF.md).
+Approval: owner instruction in a manual Claude session, 2026-12-13 ~05:42 UTC ("Begin V05-RISK"), after the PR #8 merge. All seven sub-steps V0.5.0–V0.5.6 are authorized within the scope below.
+Dependency: V042-CONTRACTS merged (PR #8). Canonical branch: dev/v0.5-risk. Lock and checkpoint protocol: HANDOFF.md.
+
+Approved methodology (recorded in DECISIONS.md):
+- **F1 net operating losses:** explicit legacy mode (no carryforward); opening balance; path-specific accumulation and use; configurable annual utilization cap; indefinite carryforward; optional expiry only with explicitly specified and validated vintage mechanics. No refunds or carryback. Legacy results preserved exactly. Interest-deductibility limits and PIK tax timing deferred. Tax assumptions are economic inputs, not contract terms.
+- **F2 borrowing availability:** full commitment; explicit annual borrowing-limit schedules; metric-based draw stops only where the metric, observation timing and opening-period information are explicit. Commitment, effective limit or incremental availability, and outstanding balance are kept separate. A lower availability never cancels or repays outstanding debt. An explicit no-new-draws-only deficiency treatment is supported. Unsupported: mandatory prepayments, complex borrowing bases, collateral eligibility, and covenant-linked draw restrictions. Revenue or EBITDA must not be used in place of eligible collateral. No look-ahead. Undefined or missing metrics need an explicit treatment. Treatment follows each contract.
+- **F6 recovery timing:** nominal EL is primary; optional discounted economic loss uses an analyst recovery delay and a fixed discount rate (discounted recovery at default; PV of modelled loss at the analysis date). No double-counted post-default interest. Floating contractual discount rates and dated recovery cash flows deferred.
+- F3, F4, F5, F7 and K1–K7 stay open. Current conventions are preserved and disclosed in results.
+
+Approved reporting:
+- annual and cumulative borrower proxy-default frequencies; first default timing and type;
+- lender exposure at borrower default; separate loss-positive lender events;
+- conditional EAD, including zero-EAD borrower defaults; exposure-weighted LGD; simple mean LGD;
+- nominal claim and principal loss; EL over all paths, with EL = Σ losses / N = PD × conditional mean EAD × LGD_EW reconciled whenever total default exposure > 0;
+- facility, borrower and lender levels; original and replacement cohorts; lender exit and repayment;
+- horizon-limited results; nulls with reason codes. Lender hazard is deferred if the annual model can't support its denominator.
+
+Uncertainty:
+- 10,000 paths as an adjustable starting configuration;
+- Wilson intervals, Monte Carlo standard errors, seeded bootstrap on the reserved stream (spawn key 2);
+- event counts, convergence diagnostics, rare-event warnings, zero-default limits;
+- deterministic zero-volatility results distinguished from sampling.
+
+No adaptive stopping, importance sampling or calibration. Every output is labelled model-implied and uncalibrated.
+
+Contract integration:
+- runs through ContractVersion, preserving the contract, terms, economic-input, path-set, methodology and risk-settings fingerprints and the decision records;
+- acknowledged partial-contract illustrations are allowed, prominently labelled;
+- complete evaluations require dependencies resolved by reconciled economic inputs or a documented analyst assumption tied to contract and economic-input versions;
+- derived verified path sets with unchanged arrays only for economic changes that provably don't alter generation, with lineage recorded; no silent regeneration;
+- pure contract comparisons are distinguished from combined contract and economic-input comparisons.
+
+Sub-steps (each an independently tested checkpoint):
+- V0.5.0 PathOutcome extraction and immutable OutcomeSet.
+- V0.5.1 Nominal risk aggregation and statistical uncertainty. Results before F1 and F2 are labelled development results.
+- V0.5.2 Configurable NOL carryforward.
+- V0.5.3 Contractual borrowing availability mechanics.
+- V0.5.4 Economic dependency resolution and verified path reuse.
+- V0.5.5 Optional discounted economic loss.
+- V0.5.6 Integrated validation: independent reference calculation, hand examples, randomized stress and mutation tests, convergence. Demo: a synthetic contract run, plus altered supported terms on the same verified paths.
+
+Exclusions: V0.6+ (only a validation demonstration of the paired comparison), AI agent, dashboard, paid services, confidential data, automatic merge, new financial methodology beyond the above. If a genuinely new methodology question arises, stop the affected part, document it, and continue independent approved work.
+
 ## Roadmap (proposals; each needs separate owner approval)
 
 | ID | Version | Objective | Status | Dependency / gate |
 |---|---|---|---|---|
-| V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss (proposals: docs/V05_IMPLEMENTATION_PROPOSAL.md, building on docs/V05_RISK_PROPOSAL.md) | Draft | V042 merged; owner decisions F1, F2, F6, V5-S1, V5-S2, V5-N, V5-P1, H1–H9 (proposal §12) |
-| V06-COMPARE | V0.6 | Deal versioning and paired financing comparisons on identical paths | Draft | V05-RISK |
+| V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss (proposals: docs/V05_IMPLEMENTATION_PROPOSAL.md, building on docs/V05_RISK_PROPOSAL.md) | **Ready for Review** (approved 2026-12-13; see section above) | V042 merged |
+| V06-COMPARE | V0.6 | Deal versioning and paired financing comparisons on identical paths (proposal: docs/V06_COMPARISON_PROPOSAL.md; decisions V6-D1–D11 pending) | Draft — not authorized | V05-RISK merged; owner approval of the proposal |
 | V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **time-resolution decision** (see below) |
 | V08-INTERVENE | V0.8 | Conditional lender interventions and negotiated amendments | Draft | V07 |
 | V09-RETURNS | V0.9 | Lender IRR and comparative risk-adjusted economics | Draft | V08; F6 dated recovery cash flows |

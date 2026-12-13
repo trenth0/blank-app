@@ -2,9 +2,9 @@
 
 An independent, educational prototype for transparent cash-flow underwriting, deal structuring and scenario testing.
 
-- **Version:** V0.3, deterministic.
+- **Version:** V0.5: deterministic V0.3 engine, stochastic paths (V0.4), contract schema (V0.4.2) and contract-sensitive risk aggregation (V0.5).
 - **Data:** a synthetic borrower only.
-- **Status:** not calibrated or validated for investment decisions. Default flags are rule-based proxies, not calibrated probabilities of default or credit ratings.
+- **Status:** not calibrated or validated for investment decisions. Default flags are rule-based proxies, and simulated default frequencies and losses are model-implied under stated assumptions: they are not calibrated probabilities of default or credit ratings.
 
 ## Run locally or in GitHub Codespaces
 
@@ -39,7 +39,17 @@ python simulate.py evaluate --path-set outputs/paths/base_1000 --path-id P000001
 
 `generate` creates reproducible revenue, EBITDA margin and reference-rate paths around the analyst's forecast, using your seed, volatilities, correlations and persistence. It saves them with diagnostics. The paths don't depend on any financing structure, so the same saved set can be evaluated under any structure.
 
-No risk statistics such as default probability or expected loss are produced yet. See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) §12 and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) §12 and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
+
+## Contract-sensitive credit risk (V0.5)
+
+```sh
+python simulate.py risk --path-set outputs/paths/base_1000 --contract examples/risk/contract_v1.json \
+    --settings examples/risk/risk_settings.json
+python examples/risk/demo.py --paths 10000    # two contract versions on the same verified paths
+```
+
+`risk` evaluates every path of a verified path set under a contract version and reports, at borrower, lender and facility level: annual and cumulative proxy-default frequencies, exposure at default, exposure-weighted LGD and nominal expected loss (with the EL = PD × EAD × LGD identity checked), Wilson intervals, standard errors, a seeded bootstrap and convergence diagnostics. Optional: discounted economic loss (F6). New economic inputs: tax-loss carryforward (F1). New contract terms: revolver borrowing-limit schedules and prior-year metric draw stops (F2, contract schema `V05-CONTRACT-2`). Every result is labelled model-implied, uncalibrated and horizon-limited, and partial-contract illustrations carry a prominent notice. See [docs/METHODOLOGY.md](docs/METHODOLOGY.md) §3.1, §3.2 and §14 and [examples/risk/README.md](examples/risk/README.md).
 
 ## Run in the cloud
 
@@ -53,9 +63,9 @@ To run the model itself, in GitHub open **Actions → Run credit model → Run w
 
 | Part | Layer | What you set |
 |---|---|---|
-| `company` | Operating | Opening revenue, opening cash, minimum operating cash |
+| `company` | Operating | Opening revenue, opening cash, minimum operating cash, optional tax-loss carryforward (F1) |
 | `scenarios.<name>` | Operating and market | Year-by-year growth, margins, maintenance and growth capex, working capital, taxes, other cash costs; reference rates; refinancing market; recovery valuation |
-| `financing` | Deal terms | The cash sweep method; how maturities are funded (refinancing first, cash first or a set cash amount) and what happens if they can't be fully refinanced; and each debt facility: amount, pricing, floor, PIK, amortisation, maturity, fees, priorities, lender share, and assumptions for its replacement (our lender's share of it, and revolver renewal) |
+| `financing` | Deal terms | The cash sweep method; how maturities are funded (refinancing first, cash first or a set cash amount) and what happens if they can't be fully refinanced; and each debt facility: amount, pricing, floor, PIK, amortisation, maturity, fees, priorities, lender share, revolver borrowing availability (F2), and assumptions for its replacement (our lender's share of it, and revolver renewal) |
 
 Any operating input can be one number (used for every year) or a list with one value per year. [docs/METHODOLOGY.md](docs/METHODOLOGY.md) §2 lists every input and its valid range.
 
@@ -77,13 +87,16 @@ Any operating input can be one number (used for every year) or a list with one v
 | `credit_engine/refinancing.py` | Refinancing capacity (leverage and interest coverage) |
 | `credit_engine/recovery.py` | Enterprise value and the creditor recovery waterfall |
 | `credit_engine/reconciliation.py` | Checks that cash and debt add up every year, in total and per facility |
+| `credit_engine/taxes.py`, `credit_engine/availability.py` | Tax-loss carryforward (F1) and revolver borrowing availability (F2) |
+| `credit_engine/risk/` | Per-path outcomes, risk aggregation, uncertainty, economic loss (F6) and comparison classification (V0.5) |
 | `examples/` | An alternative financing structure, the V0.2 inputs, and example simulation settings |
 | `simulate.py`, `credit_engine/paths/` | Stochastic path generation, storage, diagnostics and single-path evaluation (V0.4) |
-| `credit_engine/contracts/` | Contract schema, versions, change requests and adapter (V0.4.2) |
+| `credit_engine/contracts/` | Contract schema, versions, change requests, dependency resolution and adapter (V0.4.2, V0.5) |
+| `examples/risk/` | V0.5 demo: economic inputs with a tax-loss carryforward, a contract with a revolver draw stop, risk settings |
 | `benchmarks/` | Benchmark script for path generation and evaluation |
 | `pyproject.toml` | Package definition: Python 3.10+, NumPy; optional `dashboard` extra (Streamlit) |
 | `requirements.txt` | The same core dependency for `pip install -r` (kept in sync by a test) |
-| `validation/` | Stress-testing campaign (run outside CI; results in docs/VALIDATION_V041.md) |
+| `validation/` | Stress-testing campaign and planted-defect (mutation) checks for contracts and risk (run outside CI) |
 | `tests/` | Automated tests: hand-calculated examples, edge cases, randomized checks |
 | `docs/METHODOLOGY.md` | **Every formula, timing convention, assumption, limitation and open question** |
 | `docs/MODEL_REVIEW_V0.2.md` | V0.2 review findings |

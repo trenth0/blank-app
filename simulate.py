@@ -10,8 +10,14 @@ Evaluate one path through the V0.3 financing engine (any structure, same path):
     python simulate.py evaluate --path-set outputs/paths/base_1000 --path-id P000001 \\
         [--financing assumptions.json | examples/financing_unitranche.json] [--output DIR]
 
-Outputs are synthetic and illustrative. No aggregate default, loss or return
-statistics are produced (not yet approved; see DEVELOPMENT_QUEUE.md V05-RISK).
+Contract-sensitive credit risk over a whole verified path set (V05-RISK):
+
+    python simulate.py risk --path-set outputs/paths/base_1000 \
+        --contract examples/risk/contract_v1.json [--settings examples/risk/risk_settings.json] \
+        [--acknowledge-unexecuted-covenants] [--acknowledge-dependencies] [--output DIR]
+
+Outputs are synthetic and illustrative: model-implied, uncalibrated, horizon-limited
+estimates under stated assumptions, NOT probabilities of default or ratings.
 """
 import argparse
 import csv
@@ -70,6 +76,34 @@ def cmd_evaluate(args):
     return 0
 
 
+def cmd_risk(args):
+    from credit_engine.contracts import ContractVersion
+    from credit_engine.risk import evaluate_contract_outcomes, summarize_risk
+    path_set = load(args.path_set)
+    version = ContractVersion(json.loads(Path(args.contract).read_text()))
+    settings = json.loads(Path(args.settings).read_text()) if args.settings else None
+    outcomes = evaluate_contract_outcomes(
+        path_set, version, acknowledge_unexecuted_covenants=bool(args.acknowledge_unexecuted_covenants),
+        acknowledge_dependencies=bool(args.acknowledge_dependencies))
+    summary = summarize_risk(outcomes, settings)
+    out = Path(args.output or Path(args.path_set) / f'risk_{version.contract_id}_v{version.version_number}')
+    out.mkdir(parents=True, exist_ok=True)
+    (out / 'risk_summary.json').write_text(json.dumps(summary, indent=2, sort_keys=True) + '\n')
+    outcomes.save(out / 'outcomes.json')
+    b, l = summary['nominal']['borrower'], summary['nominal']['lender']
+    print(json.dumps(dict(
+        output=str(out), label=summary['label'], result_status=summary['result_status'],
+        evaluation_scope=summary['scope']['evaluation_scope'], notice=summary['scope']['notice'],
+        path_count=summary['nominal']['path_count'],
+        horizon_years=summary['nominal']['horizon_years'],
+        borrower_horizon_default_frequency=b['horizon_default_frequency'],
+        borrower_expected_loss=b['expected_loss'], lender_expected_loss=l['expected_loss'],
+        economic_loss=summary.get('economic_loss', {}).get('borrower', {}).get(
+            'expected_pv_economic_loss'),
+        fingerprints=summary['fingerprints']), indent=2))
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = parser.add_subparsers(dest='command', required=True)
@@ -85,14 +119,25 @@ def main(argv=None):
     e.add_argument('--path-id', required=True)
     e.add_argument('--financing', default='assumptions.json')
     e.add_argument('--output')
+    r = sub.add_parser('risk', help='contract-sensitive risk over a verified path set (V0.5)')
+    r.add_argument('--path-set', required=True)
+    r.add_argument('--contract', required=True)
+    r.add_argument('--settings')
+    r.add_argument('--acknowledge-unexecuted-covenants', action='store_true')
+    r.add_argument('--acknowledge-dependencies', action='store_true')
+    r.add_argument('--output')
     args = parser.parse_args(argv)
+    from credit_engine.contracts import ContractValidationError
+    from credit_engine.contracts.adapter import UnsupportedContractError
+    from credit_engine.risk import RiskSettingsError
     try:
-        return cmd_generate(args) if args.command == 'generate' else cmd_evaluate(args)
+        return dict(generate=cmd_generate, evaluate=cmd_evaluate, risk=cmd_risk)[args.command](args)
     except FileNotFoundError as exc:
         print(f'Error: file not found: {exc.filename}', file=sys.stderr)
     except json.JSONDecodeError as exc:
         print(f'Error: invalid JSON: {exc}', file=sys.stderr)
-    except (AssumptionError, PathSetError, ReconciliationError) as exc:
+    except (AssumptionError, PathSetError, ReconciliationError, ContractValidationError,
+            UnsupportedContractError, RiskSettingsError) as exc:
         print(f'Error: {exc}', file=sys.stderr)
     return 1
 

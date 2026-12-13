@@ -18,14 +18,20 @@ Field mapping (contract term -> V0.3 financing facility):
     maturity_year, sweep_eligible           -> same names
     fees.commitment_fee (revolvers)         -> commitment_fee
     replacement.*                           -> replacement.* (None values omitted)
+    borrowing_availability (V05-CONTRACT-2, F2):
+        full_commitment                     -> no availability block (V0.3 rule)
+        limit_schedule                      -> availability type limit_schedule
+        metric_draw_stop                    -> availability type draw_stop
     terms.cash_sweep.method / pct           -> cash_sweep
     terms.revolver_cash_management.repay_from_excess_cash -> repay_revolver_from_excess_cash
     terms.maturity_funding, maturity_shortfall_treatment  -> same names
 
 EXECUTION GATE (contract_to_financing refuses, listing every reason):
     unsupported interest policies (incl. revolver PIK, decision R1); benchmarks other than
-    the scenario reference rate; origination or amendment fees > 0; borrowing bases or
-    draw stops (F2); sweep step-downs; amendment versions (mid-investment changes, V0.8);
+    the scenario reference rate; origination or amendment fees > 0; borrowing bases,
+    old-style draw_stop_conditions, mandatory-prepayment or unspecified deficiency
+    treatments, liquidity draw stops and renewal of restricted revolvers (F2 scope);
+    sweep step-downs; amendment versions (mid-investment changes, V0.8);
     open MATERIAL missing/ambiguous/unsupported issues.
     In addition, every leaf of the terms must be listed in the execution-coverage
     tables below (executed, descriptive, or executable only at a neutral value);
@@ -43,9 +49,9 @@ path set without modifying it.
 import re
 
 from .. import MODEL_VERSION, forecast, prepare_assumptions
-from .hashing import canonical_json, sha256
+from ..economics import assumptions_economic_fingerprint
 from ..validation import validate_financing
-from .schema import CONTRACT_SCHEMA_VERSION, flatten
+from .schema import CONTRACT_SCHEMA_V2, CONTRACT_SCHEMA_VERSION, dependency_resolved, flatten
 from .version import ContractVersion
 
 
@@ -89,6 +95,9 @@ def financing_to_contract(financing, contract_id, forecast_years, description=''
             replacement=replacement)
         if is_rev:
             facility['fees'] = dict(commitment_fee=f.get('commitment_fee', 0.0))
+        availability = _contract_availability(f.get('availability'))
+        if availability is not None:
+            facility['borrowing_availability'] = availability
         facilities.append(facility)
     funding = financing.get('maturity_funding', {})
     terms = dict(
@@ -100,11 +109,37 @@ def financing_to_contract(financing, contract_id, forecast_years, description=''
         maturity_funding=dict(method=funding.get('method', 'refinancing_first'),
                               cash_contribution=funding.get('cash_contribution', 0.0)),
         maturity_shortfall_treatment=financing.get('maturity_shortfall_treatment', 'all_or_nothing'))
+    restricted = any('borrowing_availability' in f for f in facilities)
     return ContractVersion(dict(
-        contract_schema_version=CONTRACT_SCHEMA_VERSION, contract_id=contract_id,
+        contract_schema_version=CONTRACT_SCHEMA_V2 if restricted else CONTRACT_SCHEMA_VERSION,
+        contract_id=contract_id,
         version=dict(number=1, context='origination',
                      description=description or 'Converted from V0.3 financing inputs'),
         terms=terms))
+
+
+def _contract_availability(block):
+    """Engine availability block -> contract borrowing_availability (None = full)."""
+    if block is None or block['type'] == 'full_commitment':
+        return None
+    if block['type'] == 'limit_schedule':
+        return dict(type='limit_schedule', limit=block['limit'],
+                    deficiency_treatment=block['deficiency_treatment'])
+    return dict(type='metric_draw_stop', condition=dict(block['condition']),
+                observation=block['observation'], first_year=dict(block['first_year']),
+                undefined_metric_treatment=block['undefined_metric_treatment'])
+
+
+def _engine_availability(ba):
+    """Contract borrowing_availability -> engine availability block (None = full)."""
+    if ba['type'] == 'full_commitment':
+        return None
+    if ba['type'] == 'limit_schedule':
+        return dict(type='limit_schedule', limit=ba['limit'],
+                    deficiency_treatment=ba['deficiency_treatment'])
+    return dict(type='draw_stop', condition=dict(ba['condition']),
+                observation=ba['observation'], first_year=dict(ba['first_year']),
+                undefined_metric_treatment=ba['undefined_metric_treatment'])
 
 
 class InvalidAcknowledgementError(TypeError):
@@ -133,6 +168,10 @@ EXECUTED = tuple(re.compile(p) for p in (
     _F + r'amortization/pct_of_original_per_year$',
     _F + r'fees/commitment_fee$',
     _F + r'replacement/(lender_share|renew|commitment|spread|commitment_fee|term_years)$',
+    _F + r'borrowing_availability/(limit|limit/\d+|deficiency_treatment|observation|'
+         r'undefined_metric_treatment)$',
+    _F + r'borrowing_availability/condition/(metric|operator|threshold)$',
+    _F + r'borrowing_availability/first_year/(treatment|value)$',
     r'/terms/facility_order$',
     r'/terms/cash_sweep/(method|pct)$',
     r'/terms/revolver_cash_management/repay_from_excess_cash$',
@@ -148,8 +187,9 @@ NEUTRAL = tuple((re.compile(p), ok, why) for p, ok, why in (   # executable only
      'interest policy not executed'),
     (_F + r'fees/(origination_fee_pct|amendment_fee_pct)$', lambda x: x == 0,
      'fee is not modeled'),
-    (_F + r'borrowing_availability/type$', lambda x: x == 'full_commitment',
-     'borrowing restriction not executed (F2)'),
+    (_F + r'borrowing_availability/type$',
+     lambda x: x in ('full_commitment', 'limit_schedule', 'metric_draw_stop'),
+     'borrowing restriction not executed (outside the approved F2 scope)'),
     (r'/terms/cash_sweep/leverage_step_downs$', lambda x: x == [],
      'sweep step-downs not executed'),
 ))
@@ -171,8 +211,24 @@ def execution_coverage_problems(terms):
     return problems
 
 
+def unresolved_dependencies(version, economic_inputs_fingerprint=None):
+    """Open dependencies not resolved for THESE economic inputs (V0.5.4)."""
+    return [d for d in version.open_dependencies
+            if not dependency_resolved(d, economic_inputs_fingerprint)]
+
+
+def resolved_dependencies(version, economic_inputs_fingerprint=None):
+    out = []
+    for d in version.open_dependencies:
+        if dependency_resolved(d, economic_inputs_fingerprint):
+            r = d['resolution']
+            out.append(dict(id=d['id'], kind=d['kind'], method=r['method'], analyst=r['analyst'],
+                            reason=r['reason'], assumption=r.get('assumption')))
+    return out
+
+
 def execution_problems(version, acknowledge_unexecuted_covenants=False,
-                       acknowledge_dependencies=False):
+                       acknowledge_dependencies=False, economic_inputs_fingerprint=None):
     _ack('acknowledge_unexecuted_covenants', acknowledge_unexecuted_covenants)
     _ack('acknowledge_dependencies', acknowledge_dependencies)
     version.require_valid()
@@ -186,19 +242,22 @@ def execution_problems(version, acknowledge_unexecuted_covenants=False,
                         f'({", ".join(n["covenant_id"] for n in notes)}); pass '
                         'acknowledge_unexecuted_covenants=True to run a labelled '
                         'partial-contract illustration without covenant mechanics')
-    deps = version.open_dependencies
+    deps = unresolved_dependencies(version, economic_inputs_fingerprint)
     if deps and acknowledge_dependencies is not True:
-        problems.append(f'open dependencies {[d["id"] for d in deps]} must be reviewed; pass '
-                        'acknowledge_dependencies=True to run a labelled partial-contract '
-                        'illustration with the economic inputs unchanged')
+        problems.append(f'open dependencies {[d["id"] for d in deps]} are not resolved for these '
+                        'economic inputs; resolve them (resolve_dependency, bound to the '
+                        'economic-input fingerprint) or pass acknowledge_dependencies=True to '
+                        'run a labelled partial-contract illustration with the economic inputs '
+                        'unchanged')
     return problems, notes, deps
 
 
 def contract_to_financing(version, forecast_years, acknowledge_unexecuted_covenants=False,
-                          acknowledge_dependencies=False):
-    """The V0.3 financing block for the SUPPORTED terms of a contract, or raise."""
+                          acknowledge_dependencies=False, economic_inputs_fingerprint=None):
+    """The V0.3 financing block for the SUPPORTED terms of a contract, or raise.
+    Dependencies count as resolved only for `economic_inputs_fingerprint`."""
     problems, _, _ = execution_problems(version, acknowledge_unexecuted_covenants,
-                                        acknowledge_dependencies)
+                                        acknowledge_dependencies, economic_inputs_fingerprint)
     if problems:
         raise UnsupportedContractError(problems)
     terms = version.terms
@@ -217,6 +276,9 @@ def contract_to_financing(version, forecast_years, acknowledge_unexecuted_covena
         if is_rev:
             out['commitment'] = f['principal']['commitment']
             out['commitment_fee'] = f['fees']['commitment_fee']
+            availability = _engine_availability(f['borrowing_availability'])
+            if availability is not None:
+                out['availability'] = availability
         else:
             out['amortization_pct'] = f['amortization']['pct_of_original_per_year']
         facilities.append(out)
@@ -258,12 +320,25 @@ def evaluation_scope(notes, deps):
     return (PARTIAL if contractual or deps else COMPLETE), limitations
 
 
-def _trace(version, notes, deps, acks, extra):
+def evaluation_trace(version, acknowledge_unexecuted_covenants=False,
+                     acknowledge_dependencies=False, **extra):
+    """Trace record for an evaluation that has already passed the execution gate
+    (used by the V0.5 risk engine for whole path sets)."""
+    fp = extra.get('economic_inputs_fingerprint')
+    _, notes, deps = execution_problems(version, True, True, fp)
+    return _trace(version, notes, deps,
+                  dict(unexecuted_covenants=_ack('acknowledge_unexecuted_covenants',
+                                                 acknowledge_unexecuted_covenants),
+                       dependencies=_ack('acknowledge_dependencies', acknowledge_dependencies)),
+                  extra, resolved_dependencies(version, fp))
+
+
+def _trace(version, notes, deps, acks, extra, resolved=()):
     scope, limitations = evaluation_scope(notes, deps)
     return dict(
         evaluation_scope=scope, scope_limitations=limitations,
         contract_id=version.contract_id, contract_version=version.version_number,
-        contract_schema_version=CONTRACT_SCHEMA_VERSION,
+        contract_schema_version=version.document()['contract_schema_version'],
         terms_fingerprint=version.terms_fingerprint,
         version_fingerprint=version.version_fingerprint,
         provenance_fingerprint=version.provenance_fingerprint,
@@ -271,6 +346,7 @@ def _trace(version, notes, deps, acks, extra):
         acknowledgements=acks,
         unexecuted_covenants=[n['covenant_id'] for n in notes],
         acknowledged_dependencies=[d['id'] for d in deps],
+        resolved_dependencies=list(resolved),
         **extra)
 
 
@@ -278,28 +354,30 @@ def forecast_contract(assumptions, scenario_name, version, acknowledge_unexecute
                       acknowledge_dependencies=False):
     """Deterministic V0.3 forecast under a contract. Returns (ModelResult, trace)."""
     a = prepare_assumptions(assumptions)
+    fp = assumptions_economic_fingerprint(a, scenario_name)
     financing = contract_to_financing(version, a['forecast_years'],
-                                      acknowledge_unexecuted_covenants, acknowledge_dependencies)
-    _, notes, deps = execution_problems(version, True, True)
+                                      acknowledge_unexecuted_covenants, acknowledge_dependencies, fp)
+    _, notes, deps = execution_problems(version, True, True, fp)
     result = forecast(a, scenario_name, financing=financing)
-    economic = dict(forecast_years=a['forecast_years'], company=a['company'],
-                    scenario=a['scenarios'][scenario_name])
     trace = _trace(version, notes, deps,
                    dict(unexecuted_covenants=acknowledge_unexecuted_covenants,
                         dependencies=acknowledge_dependencies),
                    dict(mode='deterministic', scenario=scenario_name,
-                        economic_inputs_fingerprint=sha256(canonical_json(economic))))
+                        economic_inputs_fingerprint=fp),
+                   resolved_dependencies(version, fp))
     return result, trace
 
 
 def evaluate_contract_path(path_set, path_id, version, acknowledge_unexecuted_covenants=False,
                            acknowledge_dependencies=False):
     """One verified stochastic path under a contract. Returns (ModelResult, trace)."""
+    from ..economics import path_set_economic_fingerprint
     from ..paths import evaluate_path
     path_set.require_verified()
+    fp = path_set_economic_fingerprint(path_set)
     financing = contract_to_financing(version, path_set.forecast_years,
-                                      acknowledge_unexecuted_covenants, acknowledge_dependencies)
-    _, notes, deps = execution_problems(version, True, True)
+                                      acknowledge_unexecuted_covenants, acknowledge_dependencies, fp)
+    _, notes, deps = execution_problems(version, True, True, fp)
     result = evaluate_path(path_set, path_id, financing)
     meta = path_set.metadata
     trace = _trace(version, notes, deps,
@@ -308,5 +386,7 @@ def evaluate_contract_path(path_set, path_id, version, acknowledge_unexecuted_co
                    dict(mode='stochastic_path', path_id=path_id,
                         paths_methodology_version=meta['methodology_version'],
                         path_set_input_fingerprint=meta['input_fingerprint'],
-                        path_set_fingerprint=meta['path_set_fingerprint']))
+                        path_set_fingerprint=meta['path_set_fingerprint'],
+                        economic_inputs_fingerprint=fp),
+                   resolved_dependencies(version, fp))
     return result, trace

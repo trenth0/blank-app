@@ -52,8 +52,8 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 | V0.3 | Modular financing and recovery engine, with Q1–Q6 decisions | Complete (PR #4) |
 | V0.4 | Analyst-anchored stochastic forecasts (V04-PATHS) | Complete (PR #6) |
 | V0.4.1 | Backend integrity, validation and reliability (V041-INTEGRITY) | Complete (PR #7) |
-| V0.4.2 | Contract schema and rule architecture (V042-CONTRACTS) | **Ready for review** (review cycle 1 corrections) |
-| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | Draft (needs F1/F6 and other approvals) |
+| V0.4.2 | Contract schema and rule architecture (V042-CONTRACTS) | Complete (PR #8) |
+| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **In Progress** (V0.5.0–V0.5.6 done; PR for review) |
 | V0.6 | Deal versioning and paired financing comparisons | Draft |
 | V0.7 | Executable covenant rules and conditional contractual rights | Draft |
 | V0.8 | Conditional lender interventions and negotiated amendments | Draft |
@@ -135,5 +135,49 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - docs/V05_IMPLEMENTATION_PROPOSAL.md (proposal only), including the PIK policy sequence.
 - validation/contract_mutations.py: 22/22 planted defects detected.
 - Tests: 191 -> 216.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.0–V0.5.1)
+- V0.5.0: per-path outcome extraction (borrower, lender, cohorts, exits) and an immutable, fingerprinted OutcomeSet built through the contract gate.
+- V0.5.1: nominal aggregation with reason-coded nulls and EL identity checks; Wilson intervals, standard errors, bootstrap on stream key 2, convergence, rare-event flags; risk summary with scope notice and fingerprints. Results are labelled development results until F1/F2 are integrated.
+- Independent reference implementation; validation/risk_mutations.py 10/10.
+- Tests: 216 -> 250.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.2)
+- V0.5.2 (F1): configurable tax-loss carryforward (credit_engine/taxes.py): legacy_none (bit-identical to V0.3), indefinite carryforward with opening balance, or vintage expiry (oldest first); annual utilization cap; no refunds or carryback; NOL roll-forward reconciled every year. METHODOLOGY §3.1.
+- Tests: 250 -> 264. Legacy identity: 312 cases, 0 differences.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.3 part 1)
+- F2 engine: revolver availability (full commitment, borrowing-limit schedules with no-new-draws-only deficiency, metric draw stops on the prior year-end with explicit first-year and undefined-metric treatments). Outstanding debt is never cancelled or repaid by these rules. METHODOLOGY §3.2.
+- Tests: 264 -> 279. Legacy identity unchanged.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.3 part 2)
+- Contract schema V05-CONTRACT-2: executable limit_schedule and metric_draw_stop availability; V042-CONTRACT-1 documents and fingerprints unchanged; unsupported variants refused. Risk results now carry the V0.5 status (F1 and F2 integrated).
+- Tests: 279 -> 287. Contract mutations 29/29; risk mutations 10/10.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.4)
+- Dependency resolution (schema -2 `resolve_dependency`), bound to the economic-input fingerprint; complete evaluations need every dependency resolved for the inputs used.
+- Derived verified path sets with lineage (same arrays, non-generating economic changes only) and comparison classification (pure contract vs economic changes; no pairing across different arrays).
+- Tests: 287 -> 299. Contract mutations 29/29.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.5)
+- F6: optional discounted economic loss (analyst recovery delay, fixed discount rate); nominal EL remains primary. METHODOLOGY §14.1.
+- Tests: 299 -> 306.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.6, milestone ready for review)
+- Integrated validation: 27 risk/F1/F2/F6/derivation mutations and 29 contract mutations all detected; 300 seeded randomized V0.5 cases; hand-calculated references.
+- `simulate.py risk` CLI; examples/risk demo (10,000 paths; two contract versions on one verified path set; pure-contract comparison).
+- Docs: METHODOLOGY §3.1, §3.2, §12.10, §14; CONTRACT_SCHEMA (V05-CONTRACT-2); README.
+- Tests: 306 -> 309, passing on Python 3.10, 3.12 and 3.13.
+
+## Checkpoint: 2026-12-13 (V05-RISK review follow-up, Blocks 4–5)
+- ChatGPT FIX_REQUIRED on 1b32c50 (V05-R01..R03): fixed by the scheduled agent (9929703), and the corrections reviewed by the manual session.
+- Block 4 adversarial validation: no defects in look-ahead, NOL, availability, discounting or aggregation. The corruption fuzz found outcome-boundary gaps, now closed with checks validated on 600 engine cases; 4 impossible synthetic fixtures corrected. validation/risk_mutations.py 39/39.
+- Block 5: docs/V06_COMPARISON_PROPOSAL.md (design only; decisions V6-D1–D11 for the owner).
+- Tests: 322 -> 332.
+
+## Checkpoint: 2026-12-13 (V05-RISK review correction cycle 2: V05-R03b)
+- The outcome boundary enforces the existing recovery identities: principal-first loss, per-facility principal and recovery bounds, and absolute-priority / pro-rata allocation recomputed from the recorded EAD, priority and distributable value. Opening exposure metadata must be finite and non-negative, with borrower >= lender.
+- Verified exact on 1,153 random engine defaults before enforcement. The fixture builder now uses the principal-first formula.
+- Tests: 332 -> 343; validation/risk_mutations.py 44/44.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.
