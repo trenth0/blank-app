@@ -73,7 +73,7 @@ Exclusions:
 
 ## V05-RISK — Contract-sensitive stochastic credit risk engine (V0.5)
 
-Status: In Progress on dev/v0.5-risk — V0.5.0–V0.5.5 complete; next V0.5.6 (see HANDOFF.md).
+Status: Ready for Review — all sub-steps V0.5.0–V0.5.6 complete on dev/v0.5-risk; PR open for ChatGPT review and owner merge (see HANDOFF.md).
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~05:42 UTC ("Begin V05-RISK"), after the PR #8 merge. All seven sub-steps V0.5.0–V0.5.6 are authorized within the scope below.
 Dependency: V042-CONTRACTS merged (PR #8). Canonical branch: dev/v0.5-risk. Lock and checkpoint protocol: HANDOFF.md.
 
@@ -121,7 +121,7 @@ Exclusions: V0.6+ (only a validation demonstration of the paired comparison), AI
 
 | ID | Version | Objective | Status | Dependency / gate |
 |---|---|---|---|---|
-| V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss (proposals: docs/V05_IMPLEMENTATION_PROPOSAL.md, building on docs/V05_RISK_PROPOSAL.md) | **In Progress** (approved 2026-12-13; see section above) | V042 merged |
+| V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss (proposals: docs/V05_IMPLEMENTATION_PROPOSAL.md, building on docs/V05_RISK_PROPOSAL.md) | **Ready for Review** (approved 2026-12-13; see section above) | V042 merged |
 | V06-COMPARE | V0.6 | Deal versioning and paired financing comparisons on identical paths | Draft | V05-RISK |
 | V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **time-resolution decision** (see below) |
 | V08-INTERVENE | V0.8 | Conditional lender interventions and negotiated amendments | Draft | V07 |

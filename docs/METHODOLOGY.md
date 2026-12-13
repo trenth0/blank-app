@@ -655,7 +655,32 @@ The contract schema (`credit_engine/contracts/`, reference: docs/CONTRACT_SCHEMA
 
 ## 14. Credit risk aggregation (V05-RISK)
 
-The full definitions of the nominal risk metrics (V0.5.1) are completed in V0.5.6. Code: `credit_engine/risk/` (outcomes, outcome_set, aggregate, uncertainty, report, compare, discount). All results are model-implied, uncalibrated and horizon-limited.
+Code: `credit_engine/risk/` (outcomes, outcome_set, aggregate, uncertainty, report, compare, discount). CLI: `python simulate.py risk`. Every result is **model-implied, uncalibrated and horizon-limited**: a simulated frequency under stated synthetic assumptions, not a probability of default, a rating or a forecast.
+
+### 14.0 Pipeline and definitions (V0.5.0–V0.5.1)
+
+1. `evaluate_contract_outcomes(path_set, contract_version, acknowledgements)` runs every path of a **verified** path set through the contract execution gate (§13) and the V0.3 engine, and extracts one `PathOutcome` per path (`outcomes.py`, a pure function of the engine rows; nothing is re-estimated). The result is an immutable, fingerprinted `OutcomeSet` carrying the contract trace, economic-input, path-set, methodology and decision records.
+2. `summarize_risk(outcomes, settings)` aggregates.
+
+Per path: **default** = first payment or maturity proxy default (no covenant defaults before V0.7; the path stops there; no cures). **EAD** = drawn principal (incl. capitalised PIK and unpaid principal) + unpaid cash interest and fees at the default year-end; undrawn commitments are not exposure. **Nominal claim loss** = EAD − recovery; **principal loss** applies recoveries to principal first. Lender amounts = lender share × facility amounts; a lender repaid before the default has no exposure, and participation in a replacement facility is a new investment.
+
+With N paths, D = paths with a borrower default by the horizon T (zero-EAD defaults included) and E = paths where the lender is exposed at the default:
+
+```
+annual default frequency   d_t  = #{default in t} / N        cumulative PD_t = #{default by t} / N
+conditional annual rate    h_t  = #{default in t} / #{no default before t}      (borrower only)
+conditional EAD            Σ_D EAD / |D|
+exposure-weighted LGD      Σ_D loss / Σ_D EAD         simple mean LGD (transparency only)
+expected loss (primary)    EL = Σ_all paths loss / N  = PD_T × conditional EAD × LGD_EW
+```
+
+The identity is checked (relative tolerance 1e-10) whenever total default exposure > 0. Lender metrics are reported on D and on E, with loss-positive events counted separately. Undefined statistics are `{value: null, reason: code}`, never 0. Lender hazard is deferred (the annual engine cannot place intra-year exits and entries). Results are also broken down by facility, by original vs replacement cohort, and by lender exit and repayment.
+
+**Uncertainty** (sampling uncertainty given the assumptions only): Wilson intervals for frequencies (with the zero-default upper bound), Monte Carlo standard errors, a seeded bootstrap by path on the reserved random stream (SeedSequence spawn key 2), percentile intervals flagged when there are few events or a zero-width interval, convergence (running estimates and batch means) and rare-event warnings. A zero-volatility path set is reported as a deterministic result, not a sample. No adaptive stopping, importance sampling or calibration.
+
+**Scope.** A run that leaves out a contractual covenant or relies on an acknowledged but unresolved economic dependency is a `partial_contract_illustration` and its summary carries a prominent notice (C7). A dependency counts as resolved only for the exact economic inputs it was resolved for (§13, V0.5.4). Each summary records the fingerprints of the contract version, terms, provenance, economic inputs, path-set inputs and arrays, outcomes and risk settings, plus the decisions and open conventions in force (F3–F5, F7, K1–K7).
+
+**Comparisons.** Paired comparisons use identical verified arrays; `classify_comparison` distinguishes pure-contract from economic-input changes (§12.10).
 
 ### 14.1 Optional discounted economic loss (decision F6, V0.5.5; `credit_engine/risk/discount.py`)
 

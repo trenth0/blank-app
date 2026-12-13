@@ -53,7 +53,7 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 | V0.4 | Analyst-anchored stochastic forecasts (V04-PATHS) | Complete (PR #6) |
 | V0.4.1 | Backend integrity, validation and reliability (V041-INTEGRITY) | Complete (PR #7) |
 | V0.4.2 | Contract schema and rule architecture (V042-CONTRACTS) | Complete (PR #8) |
-| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **In Progress** (V0.5.0–V0.5.5 done; dev/v0.5-risk) |
+| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **In Progress** (V0.5.0–V0.5.6 done; PR for review) |
 | V0.6 | Deal versioning and paired financing comparisons | Draft |
 | V0.7 | Executable covenant rules and conditional contractual rights | Draft |
 | V0.8 | Conditional lender interventions and negotiated amendments | Draft |
@@ -162,5 +162,11 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 ## Checkpoint: 2026-12-13 (V05-RISK V0.5.5)
 - F6: optional discounted economic loss (analyst recovery delay, fixed discount rate); nominal EL remains primary. METHODOLOGY §14.1.
 - Tests: 299 -> 306.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.6, milestone ready for review)
+- Integrated validation: 27 risk/F1/F2/F6/derivation mutations and 29 contract mutations all detected; 300 seeded randomized V0.5 cases; hand-calculated references.
+- `simulate.py risk` CLI; examples/risk demo (10,000 paths; two contract versions on one verified path set; pure-contract comparison).
+- Docs: METHODOLOGY §3.1, §3.2, §12.10, §14; CONTRACT_SCHEMA (V05-CONTRACT-2); README.
+- Tests: 306 -> 309, passing on Python 3.10, 3.12 and 3.13.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.
