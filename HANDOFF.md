@@ -18,16 +18,14 @@ Known issues: F1–F7 in DECISIONS.md (unchanged; not approved). No aggregate ri
 
 ## Latest checkpoint
 
-- Task ID and status: V04-PATHS — In Progress (checkpoint 2).
+- Task ID and status: V04-PATHS — Ready for Review (implementation complete; awaiting ChatGPT review and owner review/merge).
 - Branch: dev/v0.4-stochastic-paths (created from main 45558f6).
-- Prior checkpoint commit: c377dc5 (checkpoint 1: generator, storage, diagnostics, evaluation interface).
-- Lock execution ID / timestamp: see .agent/LOCK (manual-chat-20261213T021033Z-e2032838).
-- Completed since checkpoint 1:
-  - requirements.txt (numpy>=1.26,<3) for credit_engine.paths and tests; deterministic engine still needs no packages.
-  - simulate.py CLI: `generate` (saves npz + metadata + diagnostics; refuses non-empty output dir) and `evaluate` (one path through V0.3 under any financing file; writes CSVs; reconciliation enforced).
-  - Tests: tests/test_paths_generation.py (13), tests/test_paths_statistics.py (12), tests/test_paths_cli.py (2). Fixed a defect found by tests: diagnostics produced NaN instead of an explicit "undefined" for an exactly constant factor.
-  - CI: .github/workflows/tests.yml (pull_request opened/synchronize/reopened/ready_for_review + manual; contents: read; Python 3.10/3.12/3.13; installs requirements.txt; runs all tests and deterministic + 100-path smoke runs). run-model.yml now installs requirements.txt (its test step needs NumPy).
-- Tests run and actual results (local, Python 3.13.18, NumPy 2.5.3): full suite 117 passed (90 prior + 27 new). CI not yet run.
-- Outstanding risks / decisions: example persistence 0.5 and bounds are illustrative placeholders (queue did not specify) — owner to confirm. pyproject.toml/.python-version template mismatch reported, unchanged.
-- Exact next action: write benchmarks/benchmark_paths.py; measure generation vs evaluation for 100, 1,000, 10,000 paths; add docs/METHODOLOGY.md V04-PATHS section, README, TASKS, DECISIONS notes; final test run; set queue status Ready for Review; release lock; open PR.
-- PR URL: none yet.
+- Prior checkpoint commit: 9fe6451 (checkpoint 2: CLI, tests, CI workflow).
+- Lock execution ID / timestamp: manual-chat-20261213T021033Z-e2032838; to be released in the next commit after CI is observed.
+- Completed since checkpoint 2: benchmarks/benchmark_paths.py and measured results (docs/BENCHMARKS.md); docs/METHODOLOGY.md §12 (method, settings, reproducibility, storage, diagnostics, evaluation, CLI); README, PRODUCT_VISION architecture row, TASKS checkpoint; DECISIONS.md P1 (illustrative example persistence/bounds) and P2 (cross-environment reproducibility); queue status Ready for Review.
+- Acceptance criteria (DEVELOPMENT_QUEUE.md V04-PATHS): all prior and new tests pass; paths reproducible and reusable (fingerprints, read-only reuse, prefix-stable IDs, financing-independent); diagnostics and benchmark available; no empirical claims; deterministic CLI unchanged; open decisions documented (F1–F7, P1, P2).
+- Tests run and actual results (LOCAL, this session): 117/117 pass on Python 3.13.18 + NumPy 2.5.3; 117/117 on Python 3.12.13 + NumPy 2.5.5; 117/117 on Python 3.10.20 + NumPy 2.2.6. V0.2 equivalence check 3,621 values / 0 differences. Benchmark (local, 2 cores): generation 0.023 s and evaluation 6.66 s for 10,000 paths, all reconciled. Same path_set_fingerprint across the three NumPy versions locally.
+- CI (independent): pending — Tests workflow runs on the PR; record results in the PR, separately from local results.
+- Outstanding risks / decisions: P1, P2 (DECISIONS.md); F1–F7 unchanged; pyproject.toml/.python-version template mismatch reported, not changed; evaluation speed (~0.67 ms/path) relevant for V05/V06.
+- Exact next action: after the PR's Tests workflow completes, record CI results in the PR, release lock (delete .agent/LOCK) in a final commit, and stop. Then: wait for a `CHATGPT REVIEW | <head SHA>` comment and follow the PR #5 protocol (FIX_REQUIRED → correct within scope; OWNER_DECISION_REQUIRED or READY_FOR_OWNER_REVIEW → stop).
+- PR URL: (filled in after creation)

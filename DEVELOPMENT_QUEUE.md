@@ -6,7 +6,7 @@ Status vocabulary: Draft, Approved, In Progress, Blocked, Ready for Review, Comp
 
 ## V04-PATHS — Analyst-anchored stochastic paths
 
-Status: In Progress on dev/v0.4-stochastic-paths (approved by owner merge of PR #5).
+Status: Ready for Review on dev/v0.4-stochastic-paths (approved by owner merge of PR #5; awaiting independent review and owner merge).
 Dependency: V0.3 merged via PR #4.
 Canonical branch: dev/v0.4-stochastic-paths
 Scope: path generation, storage, diagnostics, and limited deterministic integration tests. No aggregate risk reporting or new financial methodology. Merging this queue authorizes using the existing documented V0.3 conventions for synthetic integration smoke tests only; F1–F7 remain open in DECISIONS.md.

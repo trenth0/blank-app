@@ -400,3 +400,158 @@ Not modeled yet:
 - delayed-draw facilities, OID and upfront fees, call premiums, PIK toggles;
 - covenants and equity cures; sponsor equity contributions; hedging; multiple currencies;
 - lender IRR; and actual borrower data.
+
+## 12. Stochastic operating and market paths (V04-PATHS)
+
+V04-PATHS generates many synthetic operating and market paths around the analyst's deterministic forecast. It stores them so they can be reused unchanged under any financing structure, and runs individual paths through the V0.3 engine.
+
+It **does not** produce default frequencies, PD, EAD/LGD aggregation, expected loss or returns; those are V05-RISK and later, and not yet approved. Every V0.3 convention still applies when a path is evaluated, including open issues F1–F7 (DECISIONS.md).
+
+Code: `credit_engine/paths/`. It needs NumPy (`requirements.txt`); the deterministic engine still needs only the Python standard library.
+
+### 12.1 What is stochastic
+
+Only three factors, in this fixed order:
+1. **revenue level**;
+2. **EBITDA margin**;
+3. **reference interest rate**.
+
+Everything else is derived from them exactly as in the deterministic engine, using the anchor scenario's inputs:
+- EBITDA = revenue × margin;
+- capex, tax D&A and working capital follow from revenue;
+- other costs and the tax rate are unchanged.
+
+Facility spreads, floors and all financing terms stay in the financing inputs. Refinancing-market and recovery assumptions are those of the anchor scenario.
+
+### 12.2 Anchors
+
+The anchors are the anchor scenario's deterministic forecast:
+- expected revenue levels, from opening revenue and the growth inputs;
+- EBITDA margins;
+- reference rates.
+
+Revenue anchors are **expected values, not medians**. Anchors must be positive (revenue) and lie inside the analyst's bounds (margin, rate); otherwise the settings are rejected.
+
+### 12.3 Shocks
+
+For each path and year (t = 1..T):
+
+```
+epsilon[t] ~ independent N(0, I3)                     seeded stream (12.6)
+u[t]       = L · epsilon[t]                           L Lᵀ = C   (analyst correlation matrix)
+Z[1]       = u[1]
+Z[t]       = rho · Z[t−1] + sqrt(1 − rho²) · u[t]     t ≥ 2
+```
+
+- **Distribution:** Z[t] ~ N(0, C) in every year (stationary, unit variance).
+- **Persistence:** the shared `persistence` rho (0 ≤ rho < 1) gives the same persistence to every factor.
+- **No look-ahead:** Z[t] depends only on years ≤ t.
+- **Independence:** paths are independent; factors are correlated within a path.
+- **What correlation means:** C describes the **latent shocks**, not necessarily the transformed values. Clipping and the exponential change realised correlations, which diagnostics report separately.
+
+**Factorization.** L comes from a Cholesky factorization with zero-pivot support, in plain Python (identical on every platform).
+- **Singular (rank-deficient) PSD matrices are supported:** for example, a correlation of 1 makes two shocks identical.
+- **What is rejected:** matrices that aren't symmetric (tolerance 1e-12), don't have a unit diagonal, have coefficients outside [−1, 1], or aren't positive semidefinite. **Nothing is repaired.**
+
+### 12.4 Transforms
+
+```
+revenue[t]        = anchor_R[t] · exp(sigma_R[t] · Z_R[t] − sigma_R[t]² / 2)     ⇒ E[revenue] = anchor
+ebitda_margin[t]  = clip(anchor_M[t] + sigma_M[t] · Z_M[t], margin bounds)       (negative allowed)
+reference_rate[t] = clip(anchor_r[t] + sigma_r[t] · Z_r[t], rate bounds)
+revenue growth[t] = revenue[t] / revenue[t−1] − 1    (year 1: over opening revenue; always defined, revenue > 0)
+```
+
+- **Clipping** at the bounds is recorded per value (−1 low, 0 none, +1 high). It shifts the mean, which is reported as `mean_minus_anchor` together with the clipping shares.
+- **Zero volatility** reproduces the deterministic anchors **exactly**, and so reproduces V0.3 results exactly; this is tested.
+
+### 12.5 Settings (`examples/simulation_example.json`)
+
+| Setting | Meaning | Valid range |
+|---|---|---|
+| `schema_version` | `"V04-PATHS-1"` | — |
+| `description` | Free text (optional) | — |
+| `anchor_scenario` | Scenario in the assumptions file whose forecast is the anchor | existing name |
+| `seed` | Random seed, recorded with the paths | whole number 0 to 2⁶³−1 |
+| `path_count` | Number of paths (100 for debugging, 1,000 quick, 10,000 normal) | 1–100,000 |
+| `volatility.revenue` | Log-volatility (0.10 ≈ 10%), scalar or one per year | 0–2 |
+| `volatility.ebitda_margin` | Margin points (0.04 = 4 percentage points), scalar or yearly | 0–1 |
+| `volatility.reference_rate` | Rate points (0.01 = 100 bp), scalar or yearly | 0–0.5 |
+| `correlation` | 3×3 latent correlation matrix, order (revenue, margin, rate) | symmetric, unit diagonal, PSD |
+| `persistence` | AR(1) rho, shared by all factors | 0 ≤ rho < 1 |
+| `bounds.ebitda_margin` | [lower, upper] clip bounds | lower < upper ≤ 1 |
+| `bounds.reference_rate` | [lower, upper] clip bounds | −1 ≤ lower < upper ≤ 1 |
+
+- The volatility upper limits are input-sanity limits, not economic judgements.
+- **Example values:** volatilities 0.10 / 0.04 / 0.01 and the correlation matrix are the illustrative values from DEVELOPMENT_QUEUE.md. **Persistence 0.5 and the bounds are placeholders chosen for the example**; the queue did not specify them (see DECISIONS.md P1).
+- **Not calibrated:** nothing is calibrated to data.
+
+### 12.6 Reproducibility, IDs and storage
+
+**Random streams.**
+- Path draws come from `PCG64(SeedSequence(seed, spawn_key=(0,)))`, drawn as one array of shape (paths, years, 3) in C order.
+- Spawn key 1 is reserved for future intervention randomness, so adding interventions can never change existing paths.
+
+**Stable IDs.**
+- Path IDs are `P000001`, `P000002`, and so on.
+- Because draws fill in path order, path `P000037` is identical whether 100 or 10,000 paths are generated with the same seed and settings (tested).
+
+**Fingerprints.**
+- `input_fingerprint`: SHA-256 of the canonical JSON of the settings, horizon, company, anchor scenario definition, anchors and methodology version. Financing is excluded by design.
+- `path_set_fingerprint`: SHA-256 of every stored array (dtype, shape and bytes) and the path IDs.
+
+**Storage.** Each path set is one directory, under `outputs/`, which is git-ignored:
+- `paths.npz`: NumPy compressed arrays (innovations, latent shocks, revenue, growth, margin, EBITDA, rate, clipping flags, path IDs). Loaded with `allow_pickle=False`; no pickled objects.
+- `metadata.json`: settings, anchors, anchor scenario, company, seed and stream, versions, fingerprints, and the saving environment.
+- `diagnostics.json`.
+
+**Integrity and reuse.**
+- Loading re-checks the path-set fingerprint and fails on any mismatch.
+- Loaded arrays are read-only.
+- Evaluation draws no random numbers and never modifies the set.
+- Saving refuses a non-empty directory unless told to overwrite.
+
+**Reproducibility limitations.** Regeneration is exact on the same environment: same settings, inputs, NumPy version and platform. Across environments:
+- NumPy does not guarantee that `Generator` methods produce identical streams across NumPy versions.
+- `exp()` and the matrix product may differ in the last bit across CPUs and maths libraries. A regenerated set can then have a different fingerprint even with the same seed.
+
+Observed so far: on one Linux x86_64 machine, the example settings (1,000 paths) gave the same `path_set_fingerprint` under Python 3.10/NumPy 2.2.6, 3.12/NumPy 2.5.5 and 3.13/NumPy 2.5.3. This is evidence, not a guarantee.
+
+The **saved path set is the canonical record**. For comparisons across machines or versions, reuse the saved files, which are verified by fingerprint, rather than regenerating. The NumPy version used is stored in the metadata.
+
+### 12.7 Diagnostics (`diagnostics.json`)
+
+Per year:
+- **revenue:** anchor, mean, median, 5/25/75/95th percentiles, and mean vs anchor (%);
+- **margin and rate:** the same, plus mean shift vs anchor and the shares clipped low or high;
+- **realised spread:** standard deviation of log revenue, margin and rate, against the target volatility;
+- **latent shocks:** standard deviation and correlation;
+- **transformed values:** correlation.
+
+Pooled across years:
+- latent standard deviation and correlation;
+- persistence (lag-1 slope through the origin).
+
+Anything that can't be computed is `null`, with the reason listed under `undefined`: for example, a factor that is constant because its volatility is zero, a single path, or a one-year horizon. Diagnostics describe the paths only; they contain no default or loss statistics.
+
+### 12.8 Evaluating paths through V0.3
+
+`credit_engine.paths.evaluate_path(path_set, path_id, financing)`, or `python simulate.py evaluate`:
+- rebuilds the path's V0.3 operating path;
+- runs it through `run_structure` with the given financing block (from `assumptions.json`, or an alternative such as `examples/financing_unitranche.json`);
+- enforces the V0.3 cash and debt reconciliation (it raises if a check fails);
+- returns the V0.3 result, including recovery fields if that path defaults.
+
+This is **single-path evaluation only**. Results are subject to V0.3 conventions and open issues F1–F7 (for example, no tax loss carryforwards, and face-value recovery in the default year). They are not risk estimates.
+
+### 12.9 Command line
+
+```
+python simulate.py generate --settings examples/simulation_example.json --output outputs/paths/base_1000 \
+       [--assumptions assumptions.json] [--paths N] [--seed S] [--overwrite]
+python simulate.py evaluate --path-set outputs/paths/base_1000 --path-id P000001 \
+       [--financing assumptions.json] [--output DIR]
+python benchmarks/benchmark_paths.py [--sizes 100 1000 10000] [--output FILE]
+```
+
+Measured benchmark results are in docs/BENCHMARKS.md.
