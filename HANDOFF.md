@@ -23,7 +23,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 - Task ID and status: V05-RISK — PR #9 ready for re-review (review correction cycle 2 of 3 complete: V05-R03b). Never merge automatically.
 - Branch: dev/v0.5-risk. PR: https://github.com/trenth0/blank-app/pull/9.
-- Lock: released after this checkpoint's CI check (see the lock-release commit). Any next session must acquire a new lock.
+- Lock: RELEASED by the manual session after a green CI run on ec17e87 (run 49134009820: 3.10, 3.12, 3.13 and clean-install succeeded; the 3.12 log shows 343 tests). The branch is free.
 - Completed (V05-R03b only, per owner instruction; no other changes): risk/outcome_set.py now enforces the EXISTING recovery identities:
   - per facility: principal at default ≤ EAD, recovery ≤ EAD, principal loss = max(0, principal − recovery);
   - per path: facility recoveries = facilities.allocate(distributable value, priority, EAD), the absolute-priority / pro-rata rule of recovery.distribute;
