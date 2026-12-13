@@ -6,7 +6,7 @@ Status vocabulary: Draft, Approved, In Progress, Blocked, Ready for Review, Comp
 
 ## V04-PATHS — Analyst-anchored stochastic paths
 
-Status: Ready for Review on dev/v0.4-stochastic-paths (approved by owner merge of PR #5; awaiting independent review and owner merge).
+Status: Complete — merged by the owner via PR #6 (merge commit 9e6b824, 2026-12-13). Post-merge ChatGPT review (PR #6 comment 7664546071) raised V04-I01..I04, addressed by V041-INTEGRITY below.
 Dependency: V0.3 merged via PR #4.
 Canonical branch: dev/v0.4-stochastic-paths
 Scope: path generation, storage, diagnostics, and limited deterministic integration tests. No aggregate risk reporting or new financial methodology. Merging this queue authorizes using the existing documented V0.3 conventions for synthetic integration smoke tests only; F1–F7 remain open in DECISIONS.md.
@@ -27,11 +27,30 @@ Scope: path generation, storage, diagnostics, and limited deterministic integrat
 
 Acceptance: all prior/new tests pass; paths reproducible and reusable; diagnostics and benchmark available; no unsupported empirical claims; original deterministic functionality preserved; open decisions explicitly documented.
 
+## V041-INTEGRITY — Backend integrity, validation and reliability (V0.4.1)
+
+Status: Ready for Review on dev/v0.4.1-path-integrity, after correction cycle 1 of 3 (ChatGPT FIX_REQUIRED on 5bb1efb: V041-R01, V041-R02 corrected). Awaiting ChatGPT re-review and owner merge. ChatGPT re-review of 6a3a348: OWNER_DECISION_REQUIRED (R01/R02 resolved; R1 only). Owner decided R1 on 2026-12-13: option (a) as a temporary supported-feature limitation (DECISIONS.md). Awaiting owner merge. V0.4.2 not started.
+Approval: owner instruction in a manual Claude session, 2026-12-13 ~03:14 UTC ("I authorize this development milestone"). Same instruction approved P1 and P2 (DECISIONS.md).
+Dependency: V04-PATHS merged (PR #6).
+Canonical branch: dev/v0.4.1-path-integrity. Lock and checkpoint protocol: HANDOFF.md.
+Scope: correct V04-I01..I04 from the PR #6 review; structured synthetic stress-testing campaign; benchmarks. No new financial methodology; F1–F7 stay open; no V0.5 work.
+
+### Requirements
+
+1. **V04-I01 path and metadata integrity.** Verify the canonical input fingerprint on load. A versioned manifest binds input and path-set fingerprints. Validate metadata, array dimensions, schema versions and path identifiers. Clear errors for inconsistent or corrupted saved inputs; detect metadata and arrays from different simulations. Changing stored economic inputs (opening cash, recovery, operating, market...) must not silently change financial results.
+2. **V04-I02 path immutability.** Defensive copies / immutable structures for saved inputs and metadata. Evaluating alternative financing structures cannot modify operating paths or economic assumptions. No full-array verification per path evaluation; validate at the path-set / batch boundary.
+3. **V04-I03 coordination.** Documents reflect GitHub state (V0.4 merged; V0.4.1 current). Update this queue and HANDOFF.md at each checkpoint. Preserve future milestones and their approval gates.
+4. **V04-I04 environment.** Align pyproject.toml, .python-version, requirements and CI with supported backend environments (Python 3.10–3.13). Keep Streamlit files for the future dashboard, but separate UI dependencies from the engine. Verify a clean-environment install.
+5. **Stress-testing campaign** (outside regular CI where large): seeded, documented combinations of horizons; low/medium/high revenue volatility; persistence; positive/zero/negative correlations; singular and invalid matrices; negative EBITDA margins; extreme valid reference rates; multiple facilities and structures; maturities, repayment priorities, recovery assumptions; zero-volatility equivalence. At least 100 configurations × 1,000 paths where practical. Check: every path reconciles; invalid assumptions rejected; no unintended NaN/inf; debt and recovery constraints; alternative structures preserve operating paths; repaid lender investments never lose later; save/reload gives identical evaluation results. Reproduce failures minimally, fix implementation defects, add regression tests. Benchmark and identify bottlenecks without sacrificing accuracy. Never change assumptions or loosen tolerances to pass tests.
+6. **Completion.** Full test suite; independently verify GitHub Actions; document original/final test counts, configurations and paths evaluated, defects found and fixed, limitations, benchmarks, files changed, next steps. One PR for ChatGPT review; never merge automatically.
+
+Exclusions: V0.5 (PD/EAD/LGD/EL aggregation), ML, empirical calibration, covenant interventions, dashboard, paid services, scheduled-task changes.
+
 ## Future tasks (not authorized by this PR)
 
 | ID | Objective | Status | Dependency |
 |---|---|---|---|
-| V05-RISK | First modeled default event; borrower vs investment exposure; conditional EAD/LGD, expected loss and uncertainty | Draft | V04-PATHS merged; F1/F6 and material exposure decisions approved |
+| V05-RISK | First modeled default event; borrower vs investment exposure; conditional EAD/LGD, expected loss and uncertainty. Proposed specification (documentation only, not approved): docs/V05_RISK_PROPOSAL.md | Draft | V04-PATHS merged; F1/F6 and material exposure decisions (proposal §9) approved |
 | V06-COMPARE | Matched path deal structure comparisons, attribution and paired uncertainty | Draft | V05-RISK |
 | V07-COVENANTS | Distinct early warnings, pricing triggers and contractual breaches | Draft | V06-COMPARE; F2 decisions |
 | V08-INTERVENE | Conditional lender interventions, continuation, costs, success/failure, no look-ahead | Draft | V07-COVENANTS |

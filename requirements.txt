@@ -1,5 +1,5 @@
-# Dependencies for the stochastic path engine (credit_engine.paths) and its tests.
-# The deterministic engine (model.py, credit_engine) needs only the Python 3.10+ standard library.
-# Note: pyproject.toml / uv.lock / .python-version are leftovers of the original Streamlit
-# template and are not used by the model (reported to the owner; unchanged).
+# Backend dependencies, kept identical to [project].dependencies in pyproject.toml
+# (a test checks this). Preferred install: `pip install .` (or `pip install .[dashboard]`
+# for the optional Streamlit dashboard extra). The deterministic engine (model.py,
+# credit_engine) needs only the standard library; NumPy is for credit_engine.paths.
 numpy>=1.26,<3

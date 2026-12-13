@@ -18,12 +18,13 @@ except ImportError as exc:  # pragma: no cover
 
 from .config import FACTORS, SCHEMA_VERSION, psd_factor, validate_config
 from .diagnostics import compute as compute_diagnostics
-from .evaluate import ReconciliationError, evaluate_path
+from .evaluate import ReconciliationError, evaluate_path, evaluate_paths
 from .generator import (METHODOLOGY_VERSION, STREAM_INTERVENTIONS, STREAM_PATHS, generate,
                         operating_path, path_id)
-from .pathset import PathSet, PathSetError, load
+from .pathset import MANIFEST_VERSION, PathSet, PathSetError, PathSetIntegrityError, load
 
-__all__ = ['FACTORS', 'METHODOLOGY_VERSION', 'PathSet', 'PathSetError', 'ReconciliationError',
+__all__ = ['FACTORS', 'MANIFEST_VERSION', 'METHODOLOGY_VERSION', 'PathSet', 'PathSetError',
+           'PathSetIntegrityError', 'ReconciliationError', 'evaluate_paths',
            'SCHEMA_VERSION', 'STREAM_INTERVENTIONS', 'STREAM_PATHS', 'compute_diagnostics',
            'evaluate_path', 'generate', 'load', 'operating_path', 'path_id', 'psd_factor',
            'validate_config']

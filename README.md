@@ -8,7 +8,16 @@ An independent, educational prototype for transparent cash-flow underwriting, de
 
 ## Run locally or in GitHub Codespaces
 
-Requires Python 3.10+. No packages or API keys are needed. Run from the repository folder:
+Supports Python 3.10 to 3.13 (3.12 is the default in `.python-version`). No API keys are needed.
+
+Install once from the repository folder:
+
+```sh
+pip install .                # backend: the engine and NumPy for stochastic paths
+pip install ".[dashboard]"   # optional: adds Streamlit for the future dashboard (streamlit_app.py)
+```
+
+The deterministic model itself needs only the standard library. Then run from the repository folder:
 
 ```sh
 python -m unittest -v                     # run all tests
@@ -24,7 +33,6 @@ Every input is checked before the model runs; invalid or impossible values stop 
 ## Stochastic paths (V0.4, needs NumPy)
 
 ```sh
-pip install -r requirements.txt
 python simulate.py generate --settings examples/simulation_example.json --output outputs/paths/base_1000
 python simulate.py evaluate --path-set outputs/paths/base_1000 --path-id P000001 --financing examples/financing_unitranche.json
 ```
@@ -35,7 +43,7 @@ No risk statistics such as default probability or expected loss are produced yet
 
 ## Run in the cloud
 
-Every pull request automatically runs the full test suite (the **Tests** workflow, Python 3.10, 3.12 and 3.13).
+Every pull request automatically runs the full test suite on Python 3.10, 3.12 and 3.13, plus a clean-install check (the **Tests** workflow).
 
 To run the model itself, in GitHub open **Actions → Run credit model → Run workflow**. The workflow tests the model, runs the synthetic example and uploads the outputs as an artifact (kept for 14 days). It is manual-only: no AI calls, scheduled jobs or automatic commits.
 
@@ -68,7 +76,9 @@ Any operating input can be one number (used for every year) or a list with one v
 | `examples/` | An alternative financing structure, the V0.2 inputs, and example simulation settings |
 | `simulate.py`, `credit_engine/paths/` | Stochastic path generation, storage, diagnostics and single-path evaluation (V0.4) |
 | `benchmarks/` | Benchmark script for path generation and evaluation |
-| `requirements.txt` | NumPy, needed only for stochastic paths and their tests |
+| `pyproject.toml` | Package definition: Python 3.10+, NumPy; optional `dashboard` extra (Streamlit) |
+| `requirements.txt` | The same core dependency for `pip install -r` (kept in sync by a test) |
+| `validation/` | Stress-testing campaign (run outside CI; results in docs/VALIDATION_V041.md) |
 | `tests/` | Automated tests: hand-calculated examples, edge cases, randomized checks |
 | `docs/METHODOLOGY.md` | **Every formula, timing convention, assumption, limitation and open question** |
 | `docs/MODEL_REVIEW_V0.2.md` | V0.2 review findings |

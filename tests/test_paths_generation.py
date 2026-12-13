@@ -123,7 +123,7 @@ class TestSaveLoad(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             ps.save(tmp, diagnostics=compute_diagnostics(ps))
             self.assertEqual(sorted(p.name for p in Path(tmp).iterdir()),
-                             ['diagnostics.json', 'metadata.json', 'paths.npz'])
+                             ['diagnostics.json', 'manifest.json', 'metadata.json', 'paths.npz'])
             loaded = load(tmp)
             self.assertEqual(loaded.path_ids, ps.path_ids)
             for name in ps.arrays:

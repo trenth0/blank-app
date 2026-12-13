@@ -30,8 +30,8 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python-version }}
-      - name: Install documented dependencies
-        run: python -m pip install -r requirements.txt
+      - name: Install the backend package (pyproject.toml)
+        run: python -m pip install .
       - name: Record environment
         run: python -c "import sys, platform, numpy; print(sys.version); print(platform.platform()); print('numpy', numpy.__version__)"
       - name: Run all tests
@@ -42,3 +42,31 @@ jobs:
         run: |
           python simulate.py generate --settings examples/simulation_example.json --output ci_outputs/paths --paths 100
           python simulate.py evaluate --path-set ci_outputs/paths --path-id P000001
+
+  clean-install:
+    # Fresh virtual environment, install the package, then run both CLIs from
+    # outside the repository to prove the installed package is self-contained.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version-file: '.python-version'
+      - name: Install into a fresh virtual environment
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/venv/bin/python" -m pip install .
+          "$RUNNER_TEMP/venv/bin/python" -m pip list
+      - name: Run installed CLIs outside the repository
+        working-directory: ${{ runner.temp }}
+        run: |
+          "$RUNNER_TEMP/venv/bin/python" -c "import credit_engine, credit_engine.paths, model, simulate; print(credit_engine.__file__)"
+          "$RUNNER_TEMP/venv/bin/python" -m model --input "$GITHUB_WORKSPACE/assumptions.json" --output out/deterministic
+          "$RUNNER_TEMP/venv/bin/python" -m simulate generate --settings "$GITHUB_WORKSPACE/examples/simulation_example.json" --assumptions "$GITHUB_WORKSPACE/assumptions.json" --output out/paths --paths 100
+          "$RUNNER_TEMP/venv/bin/python" -m simulate evaluate --path-set out/paths --path-id P000100 --financing "$GITHUB_WORKSPACE/examples/financing_unitranche.json"
+      - name: Run the test suite against the installed environment
+        run: '"$RUNNER_TEMP/venv/bin/python" -m unittest'

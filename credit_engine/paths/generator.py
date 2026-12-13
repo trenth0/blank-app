@@ -30,9 +30,9 @@ import math
 
 import numpy as np
 
-from ..inputs import anchor_series, build_path_from_levels
+from ..inputs import anchor_series
 from ..legacy import is_legacy
-from .config import FACTORS, validate_config
+from .config import FACTORS, psd_factor, validate_config
 
 METHODOLOGY_VERSION = 'V04-PATHS-1'
 STREAM_PATHS = 0
@@ -73,58 +73,74 @@ def _yearly(values):
     return np.asarray(values, dtype=np.float64)
 
 
-def generate(assumptions, settings):
-    """Generate a PathSet from prepared V0.3 assumptions and path settings.
+def paths_from_innovations(innovations, settings, anchors, opening_revenue):
+    """All path arrays from standard-normal innovations and a settings record.
 
-    `assumptions` must be a V0.3 dict that has passed prepare_assumptions.
+    Used for generation and, on load, to re-derive every stored array from the
+    stored innovations and inputs (integrity check). `settings` is the stored
+    settings record (volatility lists, correlation, persistence, bounds).
     """
-    from .pathset import PathSet
-    if is_legacy(assumptions):
-        raise ValueError('prepare (upgrade) V0.2 assumptions before generating paths')
-    cfg = validate_config(settings, assumptions)
-    scenario = assumptions['scenarios'][cfg['anchor_scenario']]
-    years, n = assumptions['forecast_years'], cfg['path_count']
-    anchors = anchor_series(assumptions, scenario)
+    eps = np.asarray(innovations, dtype=np.float64)
+    n, years, _ = eps.shape
     a_rev, a_mar, a_rate = (_yearly(anchors[f]) for f in FACTORS)
-    s_rev, s_mar, s_rate = (_yearly(cfg['volatility'][f]) for f in FACTORS)
-    lower = np.asarray(cfg['correlation_factor'], dtype=np.float64)
-    rho = cfg['persistence']
-
-    eps = stream(cfg['seed'], STREAM_PATHS).standard_normal((n, years, 3))
+    s_rev, s_mar, s_rate = (_yearly(settings['volatility'][f]) for f in FACTORS)
+    lower = np.asarray(psd_factor(settings['correlation'])[0], dtype=np.float64)
+    rho = settings['persistence']
     correlated = eps @ lower.T
     z = np.empty_like(correlated)
     z[:, 0, :] = correlated[:, 0, :]
     scale = math.sqrt(1.0 - rho * rho)
     for t in range(1, years):
         z[:, t, :] = rho * z[:, t - 1, :] + scale * correlated[:, t, :]
-
     revenue = a_rev * np.exp(s_rev * z[:, :, 0] - s_rev * s_rev / 2.0)
     raw_margin = a_mar + s_mar * z[:, :, 1]
     raw_rate = a_rate + s_rate * z[:, :, 2]
-    (m_lo, m_hi), (r_lo, r_hi) = cfg['bounds']['ebitda_margin'], cfg['bounds']['reference_rate']
+    (m_lo, m_hi), (r_lo, r_hi) = settings['bounds']['ebitda_margin'], settings['bounds']['reference_rate']
     margin = np.clip(raw_margin, m_lo, m_hi)
     rate = np.clip(raw_rate, r_lo, r_hi)
     margin_clipped = (raw_margin > m_hi).astype(np.int8) - (raw_margin < m_lo).astype(np.int8)
     rate_clipped = (raw_rate > r_hi).astype(np.int8) - (raw_rate < r_lo).astype(np.int8)
-    previous = np.concatenate([np.full((n, 1), float(assumptions['company']['opening_revenue'])),
-                               revenue[:, :-1]], axis=1)
-    arrays = dict(innovations=eps, latent_shocks=z, revenue=revenue,
-                  revenue_growth=revenue / previous - 1.0, ebitda_margin=margin,
-                  ebitda=revenue * margin, reference_rate=rate,
-                  margin_clipped=margin_clipped, rate_clipped=rate_clipped)
-    ids = [path_id(i) for i in range(n)]
+    previous = np.concatenate([np.full((n, 1), float(opening_revenue)), revenue[:, :-1]], axis=1)
+    return dict(innovations=eps, latent_shocks=z, revenue=revenue,
+                revenue_growth=revenue / previous - 1.0, ebitda_margin=margin,
+                ebitda=revenue * margin, reference_rate=rate,
+                margin_clipped=margin_clipped, rate_clipped=rate_clipped)
 
-    inputs_record = dict(
+
+def inputs_record(assumptions, cfg):
+    """The canonical economic inputs of a path set (fingerprinted)."""
+    scenario = assumptions['scenarios'][cfg['anchor_scenario']]
+    anchors = anchor_series(assumptions, scenario)
+    return json.loads(canonical_json(dict(
         methodology_version=METHODOLOGY_VERSION, settings=settings_record(cfg),
-        forecast_years=years, company=assumptions['company'],
+        forecast_years=assumptions['forecast_years'], company=assumptions['company'],
         anchor_scenario=dict(name=cfg['anchor_scenario'], definition=scenario),
-        anchors={f: list(anchors[f]) for f in FACTORS})
+        anchors={f: list(anchors[f]) for f in FACTORS})))
+
+
+def generate(assumptions, settings):
+    """Generate a PathSet from prepared V0.3 assumptions and path settings.
+
+    `assumptions` must be a V0.3 dict that has passed prepare_assumptions.
+    Inputs are copied: later changes to `assumptions` or `settings` cannot
+    affect the path set.
+    """
+    from .pathset import PathSet
+    if is_legacy(assumptions):
+        raise ValueError('prepare (upgrade) V0.2 assumptions before generating paths')
+    cfg = validate_config(settings, assumptions)
+    years, n = assumptions['forecast_years'], cfg['path_count']
+    record = inputs_record(assumptions, cfg)
+    eps = stream(cfg['seed'], STREAM_PATHS).standard_normal((n, years, 3))
+    arrays = paths_from_innovations(eps, record['settings'], record['anchors'],
+                                    record['company']['opening_revenue'])
+    ids = [path_id(i) for i in range(n)]
     metadata = dict(
         methodology_version=METHODOLOGY_VERSION, schema_version=cfg['schema_version'],
         factor_order=list(FACTORS), path_count=n, forecast_years=years,
         seed=cfg['seed'], random_stream=dict(bit_generator='PCG64', seed_sequence_spawn_key=[STREAM_PATHS],
                                              reserved_intervention_spawn_key=[STREAM_INTERVENTIONS]),
-        inputs=inputs_record, input_fingerprint=sha256(canonical_json(inputs_record)),
+        inputs=record, input_fingerprint=sha256(canonical_json(record)),
         path_set_fingerprint=arrays_fingerprint(arrays, ids),
         environment=dict(numpy=np.__version__))
     return PathSet(metadata, arrays, tuple(ids))
@@ -141,12 +157,5 @@ def settings_record(cfg):
 
 
 def operating_path(path_set, index):
-    """Rebuild the V0.3 operating/market path (tuple of PathYear) for one path."""
-    rec = path_set.metadata['inputs']
-    a = dict(forecast_years=rec['forecast_years'], company=rec['company'])
-    scenario = rec['anchor_scenario']['definition']
-    arrays = path_set.arrays
-    return build_path_from_levels(a, scenario,
-                                  [float(x) for x in arrays['revenue'][index]],
-                                  [float(x) for x in arrays['ebitda_margin'][index]],
-                                  [float(x) for x in arrays['reference_rate'][index]])
+    """The V0.3 operating/market path (tuple of PathYear) for path `index`."""
+    return path_set.operating_path(index)

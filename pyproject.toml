@@ -1,12 +1,27 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
 [project]
-name = "blank-app-template"
-version = "0.1.0"
-description = "A simple Streamlit app template."
+name = "credit-workflow-backend"
+version = "0.4.1"
+description = "Private credit underwriting and deal-structuring backend: deterministic financing engine and stochastic operating paths (synthetic, educational prototype)."
 readme = "README.md"
-requires-python = ">=3.14"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+# Core backend. The deterministic engine (model.py, credit_engine) uses only the
+# standard library; NumPy is needed for stochastic paths (credit_engine.paths).
 dependencies = [
+    "numpy>=1.26,<3",
+]
+
+[project.optional-dependencies]
+# Future analyst dashboard only (streamlit_app.py placeholder). Not used by the engine.
+dashboard = [
     "streamlit>=1.61.1",
 ]
 
-[tool.uv]
-package = false
+[tool.setuptools]
+packages = ["credit_engine", "credit_engine.paths"]
+py-modules = ["model", "simulate"]

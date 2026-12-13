@@ -93,14 +93,17 @@ class TestRandomizedInvariants(unittest.TestCase):
                     recovered = sum(f['recovery_value'] or 0.0 for f in final)
                     self.assertAlmostEqual(recovered + last['residual_equity_value'],
                                            last['distributable_value'], places=6)
-                    # absolute priority: a senior tier never recovers a lower % than a junior one
+                    # absolute priority: a junior rank recovers anything only if every
+                    # more senior rank is repaid in full (V0.4.1: strengthened from a
+                    # weaker "senior % >= junior %" check that missed pro-rata errors)
                     tiers = {}
                     for f in final:
                         if f['recovery'] is not None:
                             tiers.setdefault(f['recovery_priority'], []).append(f['recovery'])
                     ranks = sorted(tiers)
-                    for senior, junior in zip(ranks, ranks[1:]):
-                        self.assertGreaterEqual(min(tiers[senior]) + 1e-9, max(tiers[junior]))
+                    for i, senior in enumerate(ranks):
+                        if any(max(tiers[j]) > 1e-9 for j in ranks[i + 1:]):
+                            self.assertGreaterEqual(min(tiers[senior]), 1 - 1e-9)
                     for f in final:
                         if f['exposure_at_default']:
                             self.assertGreaterEqual(f['claim_loss'], -1e-9)
