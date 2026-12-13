@@ -36,6 +36,7 @@ An input marked **"or yearly list"** accepts either one number (used for every y
 | `company.opening_revenue` | Year-0 revenue | > 0 |
 | `company.opening_cash` | Year-0 cash | ≥ 0 |
 | `company.minimum_cash` | Operating cash the borrower must keep. Drives revolver draws and liquidity warnings, and is never swept | ≥ 0 |
+| `company.tax_loss_carryforward` | Optional tax-loss (NOL) settings, decision F1 (§3.1). Absent = `legacy_none` | object |
 
 ### Scenario operating forecast (`scenarios.<name>.operating`)
 
@@ -124,7 +125,7 @@ For each year:
    - PIK interest = opening principal × PIK rate;
    - commitment fee = (commitment − opening drawn) × fee;
    - scheduled amortisation = min(opening principal, amortisation % × original principal), until the facility's maturity.
-3. **Taxes** = max(0, EBITDA − other cash costs − tax D&A − cash interest − fees − PIK) × tax rate. There are no loss carryforwards.
+3. **Taxes.** Taxable income = EBITDA − other cash costs − tax D&A − cash interest − fees − PIK. Taxes = max(0, taxable income − NOL used) × tax rate. In `legacy_none` mode (the default when no tax-loss block is given), NOL used is always 0, which is exactly the V0.3 rule. See §3.1.
 4. **CFADS** = EBITDA − other cash costs − taxes − maintenance capex − growth capex − working capital.
    **Free cash flow** = CFADS − cash interest − fees.
    **Excess cash flow (ECF)** = free cash flow − scheduled amortisation.
@@ -141,6 +142,30 @@ For each year:
 12. **Recovery waterfall** if a default occurred (§7). The path then stops.
 
 Everything happens at **year-end**, so there is no intra-year view. A mid-year cash crunch that recovers by year-end isn't detected.
+
+### 3.1 Tax-loss carryforward (decision F1, V0.5.2; `credit_engine/taxes.py`)
+
+Tax assumptions are **economic inputs** (company block), not contract terms. They are synthetic, jurisdiction-neutral modelling assumptions, not tax advice.
+
+| Mode | Block | Meaning |
+|---|---|---|
+| Legacy | absent, or `{"mode": "legacy_none"}` | No carryforward. Results are identical to V0.3, bit for bit. An absent block is **not** filled in, so existing path-set input fingerprints do not change. |
+| Indefinite | `{"mode": "carryforward", "opening_balance": x ≥ 0, "utilization_cap_pct": 0 < c ≤ 1, "expiry_years": null}` | Losses never expire. |
+| With expiry | `{"mode": "carryforward", "utilization_cap_pct": c, "expiry_years": n ≥ 1, "opening_vintages": [{"generated_year": v ≤ 0, "amount": a ≥ 0}], "utilization_order": "oldest_first"}` | A loss generated in year v can be used in years v+1 … v+n and expires at the end of year v+n, after that year's use. `opening_balance` is not allowed here: expiry needs the year each loss arose. Opening vintages that expired before year 1, and duplicate years, are rejected. |
+
+Each year, on the path's own history (state starts from the opening settings on every path):
+
+```
+NOL used        = min(NOL available, c × max(0, taxable income))   oldest vintage first
+taxable after NOL = taxable income − NOL used
+taxes           = max(0, taxable after NOL) × tax rate
+NOL generated   = max(0, −taxable income)           (a new vintage for this year)
+NOL closing     = NOL opening + generated − used − expired
+```
+
+No refunds and no carryback. Interest-deductibility limits and PIK tax timing are deferred (PIK is deducted when accrued, K7). Output rows add `tax_loss_mode`, `nol_opening`, `nol_generated`, `nol_used`, `nol_expired`, `nol_closing` and `taxable_income_after_nol` (zeros and taxable income in legacy mode).
+
+Worked example (tests/test_tax_loss.py): taxable income 50, opening NOL 30, cap 50%: NOL used = min(30, 25) = 25; at 25% tax, taxes = 25 × 25% = 6.25 instead of 12.5; closing NOL 5.
 
 ### Reconciliation (checked on every run)
 
@@ -159,6 +184,8 @@ facility closing principal = opening + draw + PIK + funding − amortisation pai
 debt = sum of facilities; opening balances = prior closing balances;
 no negative balances; revolver ≤ commitment; recoveries 0–100%;
 a closed facility has no principal and no exposure at default
+NOL opening = prior closing; NOL closing = opening + generated − used − expired;
+NOL used ≤ opening and ≤ cap × positive taxable income; taxable after NOL = taxable − used
 ```
 
 ## 4. Borrower status and default definitions
@@ -375,7 +402,7 @@ These were reviewed for this update. No complex new assumption was introduced fo
 
 | # | Issue | Why it matters | Current simplification |
 |---|---|---|---|
-| F1 | **Tax losses (D4)** | Stochastic paths will often include loss years. Without loss carryforwards, taxes are overstated after losses, which reduces cash and raises default frequency | No loss carryforwards; interest and PIK fully deductible when accrued; no deductibility cap |
+| F1 | **Tax losses (D4)** — **decided 2026-12-13, implemented in V0.5.2 (§3.1)** | Stochastic paths will often include loss years. Without loss carryforwards, taxes are overstated after losses, which reduces cash and raises default frequency | Configurable carryforward; `legacy_none` keeps the V0.3 rule. Still deferred: interest-deductibility caps and PIK tax timing |
 | F2 | **Revolver availability in distress (D11)** | Real revolvers are limited by borrowing bases, springing covenants and draw-stop conditions. The model lets the revolver be drawn to its commitment in any condition, which overstates liquidity and understates payment defaults | Always available up to the commitment; links to covenants (V0.7) |
 | F3 | **Termed-out revolvers** | A drawn revolver that isn't renewed can't be refinanced into a term loan, so a maturity default can occur even with spare term-loan capacity. This affects the shipped downside scenario | Only renewal or cash can resolve a revolver maturity |
 | F4 | **Renewal is a deal input, not scenario-specific** | `replacement.renew` sits in Layer B and applies in every scenario; only `market.refinancing.available` varies by scenario. A bank that renews in the base case but not the downside can't be expressed except by closing the whole market | One renewal assumption per facility |

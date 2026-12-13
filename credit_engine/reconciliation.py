@@ -11,6 +11,9 @@ Consolidated, every year:
                 - maturities repaid by refinancing
   replacement funding = maturities repaid by refinancing (proceeds never sit in cash)
   debt = sum of facility principals; opening balances = prior closing balances
+  tax losses (F1): NOL closing = opening + generated - used - expired;
+      opening = prior closing; used <= opening and <= cap x positive taxable
+      income; taxable income after NOL = taxable income - used
 
 Per facility, every year:
   closing principal = opening principal + draw + PIK + funding - amortisation paid
@@ -39,6 +42,8 @@ def reconciliation_errors(result, company, structure, tol=CHECK_TOLERANCE):
 
     prev_cash = company.opening_cash
     prev_principal = {f.id: f.opening_principal for f in structure.facilities}
+    tax_loss = company.tax_loss
+    prev_nol = sum(a for _, a in tax_loss.opening_vintages)
     for r in result.rows:
         y = r['year']
         sweep = r['mandatory_prepayment'] + r['voluntary_prepayment']
@@ -62,6 +67,18 @@ def reconciliation_errors(result, company, structure, tol=CHECK_TOLERANCE):
               r['maturity_repaid_from_cash'] + r['refinanced_principal'] + r['maturity_unpaid'])
         check(f'year {y} debt = sum of facilities', r['debt'],
               sum(f['closing_principal'] for f in by_year[y]))
+        check(f'year {y} NOL opening', r['nol_opening'], prev_nol)
+        check(f'year {y} NOL roll-forward', r['nol_closing'],
+              r['nol_opening'] + r['nol_generated'] - r['nol_used'] - r['nol_expired'])
+        check(f'year {y} taxable income after NOL', r['taxable_income_after_nol'],
+              r['taxable_income'] - r['nol_used'])
+        if r['nol_used'] > min(r['nol_opening'], tax_loss.utilization_cap_pct
+                               * max(0.0, r['taxable_income'])) + tol:
+            errors.append(f'year {y}: NOL used {r["nol_used"]:.6f} exceeds the available '
+                          'balance or the utilization cap')
+        if min(r['nol_generated'], r['nol_used'], r['nol_expired'], r['nol_closing']) < -tol:
+            errors.append(f'year {y}: negative NOL amount')
+        prev_nol = r['nol_closing']
         if r['cash'] < -tol:
             errors.append(f'year {y}: negative cash {r["cash"]:.6f}')
         if r['recovery'] is not None and not -tol <= r['recovery'] <= 1 + tol:

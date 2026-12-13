@@ -4,7 +4,8 @@ Order of events within each year (full detail in docs/METHODOLOGY.md §3):
 
  1. Interest, commitment fees, PIK and scheduled amortisation are calculated
     on OPENING balances.
- 2. Taxes, then CFADS = EBITDA - other cash costs - taxes - capex - working capital.
+ 2. Taxes (after any tax-loss carryforward, F1: credit_engine/taxes.py), then
+    CFADS = EBITDA - other cash costs - taxes - capex - working capital.
  3. Mandatory cash debt service = cash interest + fees + scheduled amortisation.
  4. Revolvers are drawn (year-end) to restore minimum cash, up to commitment.
  5. If cash is still negative -> PAYMENT DEFAULT. Available cash pays interest
@@ -31,6 +32,8 @@ from .inputs import (FUND_CASH_FIRST, FUND_SPECIFIED_CASH, SHORTFALL_PARTIAL_CLO
                      SWEEP_CASH_BALANCE, SWEEP_EXCESS_CASH_FLOW, TERM_LOAN)
 from .recovery import distribute, distributable_value, enterprise_value
 from .refinancing import refinancing_capacity
+from .taxes import apply_year as apply_tax_year
+from .taxes import opening_state as opening_tax_state
 
 PERFORMING = 'performing'
 LIQUIDITY_WARNING = 'liquidity_warning'
@@ -62,10 +65,11 @@ def run_structure(scenario, company, structure):
     """Run one scenario (Layer A) through one financing structure (Layer B)."""
     states = opening_states(structure)
     cash = company.opening_cash
+    tax_state = opening_tax_state(company.tax_loss)   # per path: never shared
     rows, facility_rows = [], []
     for year_inputs in scenario.path:
-        row, f_rows, states, cash = step_year(states, cash, year_inputs, company,
-                                              structure, scenario)
+        row, f_rows, states, cash, tax_state = step_year(states, cash, year_inputs, company,
+                                                         structure, scenario, tax_state)
         rows.append(row)
         facility_rows.extend(f_rows)
         if row['default_proxy']:
@@ -73,8 +77,9 @@ def run_structure(scenario, company, structure):
     return ModelResult(scenario.name, rows, facility_rows)
 
 
-def step_year(prev_states, opening_cash, y, company, structure, scenario):
-    """Model one year. Returns (row, facility rows, closing states, closing cash)."""
+def step_year(prev_states, opening_cash, y, company, structure, scenario, tax_state=()):
+    """Model one year. Returns (row, facility rows, closing states, closing cash,
+    closing tax-loss state)."""
     t, market = y.year, scenario.market
     states = [s.copy() for s in prev_states]
     live = [s for s in states if not s.closed]
@@ -100,7 +105,8 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
     # 2. Taxes and CFADS
     taxable_income = (y.ebitda - y.other_operating_cash_costs - y.tax_d_and_a
                       - cash_interest - fees - pik)
-    taxes = max(0.0, taxable_income) * y.cash_tax_rate
+    taxes, nol, tax_state = apply_tax_year(company.tax_loss, tax_state, t, taxable_income,
+                                           y.cash_tax_rate)
     capex = y.maintenance_capex + y.growth_capex
     cfads = (y.ebitda - y.other_operating_cash_costs - taxes - capex
              - y.working_capital_investment)
@@ -239,7 +245,8 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
         # Cash flow
         opening_cash=opening_cash, opening_debt=opening_debt,
         cash_interest=cash_interest, commitment_fees=fees, pik_interest=pik,
-        taxable_income=taxable_income, cash_taxes=taxes, cfads=cfads,
+        taxable_income=taxable_income, tax_loss_mode=company.tax_loss.mode, **nol,
+        cash_taxes=taxes, cfads=cfads,
         free_cash_flow=free_cash_flow, excess_cash_flow=excess_cash_flow,
         # Principal flows
         scheduled_amortization=amort_due, amortization_paid=total('amortization_paid'),
@@ -291,7 +298,7 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario):
         lender_loss=sum_rec('lender_claim_loss'),
         lender_principal_loss=sum_rec('lender_principal_loss'),
     )
-    return row, facility_rows, states, cash
+    return row, facility_rows, states, cash, tax_state
 
 
 def _resolve_maturities(maturing, live, flows, cash, t, y, company, structure, market,

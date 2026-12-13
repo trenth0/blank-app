@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 from ..contracts.hashing import canonical_json, sha256
+from ..taxes import tax_loss_mode
 from .outcomes import extract_outcome, outcome_from_record, outcome_record
 
 FORMAT_VERSION = 'V05-OUTCOMES-1'
@@ -148,7 +149,7 @@ def evaluate_contract_outcomes(path_set, version, acknowledge_unexecuted_covenan
     economic_fp = path_set_economic_fingerprint(path_set)
     trace = evaluation_trace(version, acknowledge_unexecuted_covenants, acknowledge_dependencies,
                              mode='stochastic_path_set', economic_inputs_fingerprint=economic_fp)
-    tax_mode = (meta['inputs']['company'].get('tax_loss_carryforward') or {}).get('mode', 'legacy_none')
+    tax_mode = tax_loss_mode(meta['inputs']['company'])
     metadata = dict(
         format_version=FORMAT_VERSION, risk_methodology_version=RISK_METHODOLOGY_VERSION,
         result_status=RESULT_STATUS, label=MODEL_IMPLIED_LABEL,

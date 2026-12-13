@@ -52,8 +52,8 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 | V0.3 | Modular financing and recovery engine, with Q1–Q6 decisions | Complete (PR #4) |
 | V0.4 | Analyst-anchored stochastic forecasts (V04-PATHS) | Complete (PR #6) |
 | V0.4.1 | Backend integrity, validation and reliability (V041-INTEGRITY) | Complete (PR #7) |
-| V0.4.2 | Contract schema and rule architecture (V042-CONTRACTS) | **Ready for review** (review cycle 1 corrections) |
-| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | Draft (needs F1/F6 and other approvals) |
+| V0.4.2 | Contract schema and rule architecture (V042-CONTRACTS) | Complete (PR #8) |
+| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **In Progress** (V0.5.0–V0.5.2 done; dev/v0.5-risk) |
 | V0.6 | Deal versioning and paired financing comparisons | Draft |
 | V0.7 | Executable covenant rules and conditional contractual rights | Draft |
 | V0.8 | Conditional lender interventions and negotiated amendments | Draft |
@@ -141,5 +141,9 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - V0.5.1: nominal aggregation with reason-coded nulls and EL identity checks; Wilson intervals, standard errors, bootstrap on stream key 2, convergence, rare-event flags; risk summary with scope notice and fingerprints. Results are labelled development results until F1/F2 are integrated.
 - Independent reference implementation; validation/risk_mutations.py 10/10.
 - Tests: 216 -> 250.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.2)
+- V0.5.2 (F1): configurable tax-loss carryforward (credit_engine/taxes.py): legacy_none (bit-identical to V0.3), indefinite carryforward with opening balance, or vintage expiry (oldest first); annual utilization cap; no refunds or carryback; NOL roll-forward reconciled every year. METHODOLOGY §3.1.
+- Tests: 250 -> 264. Legacy identity: 312 cases, 0 differences.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

@@ -35,6 +35,20 @@ COMPANY = {
     'opening_revenue': R('num', 0, False),
     'opening_cash': R('num', 0),
     'minimum_cash': R('num', 0),
+    'tax_loss_carryforward': R('dict', required=False),   # F1, credit_engine/taxes.py
+}
+TAX_LOSS_MODES = ('legacy_none', 'carryforward')
+TAX_LOSS = {
+    'mode': R(TAX_LOSS_MODES),
+    'opening_balance': R('num', 0, required=False),
+    'utilization_cap_pct': R('num', 0, False, 1, True, required=False),
+    'expiry_years': R('any', required=False),          # null or whole number >= 1
+    'opening_vintages': R('list', required=False),
+    'utilization_order': R(('oldest_first',), required=False),
+}
+VINTAGE = {
+    'generated_year': R('int', -100, True, 0, True),
+    'amount': R('num', 0),
 }
 CASH_SWEEP = {
     'method': R((SWEEP_EXCESS_CASH_FLOW, SWEEP_CASH_BALANCE, SWEEP_NONE)),
@@ -126,6 +140,8 @@ def _check_value(label, v, rule, years, errors):
         if v not in kind:
             errors.append(f'{label} must be one of {", ".join(kind)}, got {v!r}')
         return
+    if kind == 'any':
+        return
     if kind in ('dict', 'list', 'str', 'bool'):
         expected = {'dict': dict, 'list': list, 'str': str, 'bool': bool}[kind]
         if not isinstance(v, expected):
@@ -195,9 +211,70 @@ def validate_company(company, years, errors=None):
     """Validate a company block. Appends to `errors`, or raises if none given."""
     raise_now = errors is None
     errors = [] if raise_now else errors
-    _check_block('company', company, COMPANY, years, errors)
+    if _check_block('company', company, COMPANY, years, errors) \
+            and 'tax_loss_carryforward' in company:
+        _validate_tax_loss(company['tax_loss_carryforward'], errors)
     if raise_now and errors:
         raise AssumptionError(errors)
+
+
+def _validate_tax_loss(block, errors):
+    """F1 tax-loss settings: every element explicit, nothing defaulted silently."""
+    label = 'company tax_loss_carryforward'
+    if not _check_block(label, block, TAX_LOSS, None, errors) or 'mode' not in block:
+        return
+    present = set(block) - {'mode'}
+    if block['mode'] == 'legacy_none':
+        for key in sorted(present):
+            errors.append(f'{label}: "{key}" does not apply to mode legacy_none')
+        return
+    if block['mode'] != 'carryforward':
+        return
+    if 'utilization_cap_pct' not in block:
+        errors.append(f'{label}: carryforward needs utilization_cap_pct (0 < cap <= 1)')
+    if 'expiry_years' not in block:
+        errors.append(f'{label}: carryforward needs expiry_years (null = indefinite, '
+                      'or a whole number of years)')
+        return
+    n = block['expiry_years']
+    if n is None:
+        if 'opening_balance' not in block:
+            errors.append(f'{label}: indefinite carryforward needs opening_balance (>= 0)')
+        for key in ('opening_vintages', 'utilization_order'):
+            if key in block:
+                errors.append(f'{label}: "{key}" applies only when expiry_years is set; '
+                              'use opening_balance for an indefinite carryforward')
+        return
+    if not isinstance(n, int) or isinstance(n, bool) or not 1 <= n <= 100:
+        errors.append(f'{label}: expiry_years must be null or a whole number from 1 to 100, '
+                      f'got {n!r}')
+        return
+    if 'opening_balance' in block:
+        errors.append(f'{label}: with expiry_years, give opening_vintages instead of '
+                      'opening_balance (expiry needs the year each loss was generated)')
+    if 'utilization_order' not in block:
+        errors.append(f'{label}: with expiry_years, utilization_order "oldest_first" is required')
+    vintages = block.get('opening_vintages')
+    if vintages is None:
+        errors.append(f'{label}: with expiry_years, opening_vintages is required '
+                      '(an empty list if there are no opening losses)')
+        return
+    if not isinstance(vintages, list):
+        return
+    seen = set()
+    for i, v in enumerate(vintages):
+        vlabel = f'{label} opening_vintages #{i + 1}'
+        if not _check_block(vlabel, v, VINTAGE, None, errors):
+            continue
+        g = v.get('generated_year')
+        if not isinstance(g, int) or isinstance(g, bool):
+            continue
+        if g in seen:
+            errors.append(f'{vlabel}: duplicate generated_year {g}')
+        seen.add(g)
+        if g + n < 1:
+            errors.append(f'{vlabel}: a loss generated in year {g} expired at the end of '
+                          f'year {g + n}, before the forecast starts')
 
 
 def validate_scenario(name, s, years, errors=None):

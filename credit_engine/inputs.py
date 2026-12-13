@@ -2,7 +2,8 @@
 PRODUCT_VISION.md:
 
 Layer A - operating forecast and external economic assumptions
-    CompanyStart      opening revenue, cash and the minimum operating cash
+    CompanyStart      opening revenue, cash, the minimum operating cash and the
+                      tax-loss carryforward settings (F1, credit_engine/taxes.py)
     PathYear          one year of the analyst's operating forecast plus the
                       reference interest rate for that year
     RefinancingMarket market conditions for refinancing at maturity
@@ -20,6 +21,8 @@ Layer A. All objects are immutable. Currency is USD millions; rates are
 decimals.
 """
 from dataclasses import dataclass
+
+from .taxes import LEGACY, build_tax_loss
 
 # Facility types
 TERM_LOAN = 'term_loan'
@@ -50,6 +53,7 @@ class CompanyStart:
     opening_revenue: float
     opening_cash: float
     minimum_cash: float  # operating liquidity the borrower must keep
+    tax_loss: object = LEGACY  # taxes.TaxLossSettings (F1); legacy = no carryforward
 
 
 @dataclass(frozen=True)
@@ -154,8 +158,14 @@ def _by_year(value, years):
 
 
 def build_company(a):
-    c = a['company']
-    return CompanyStart(c['opening_revenue'], c['opening_cash'], c['minimum_cash'])
+    return company_from_block(a['company'])
+
+
+def company_from_block(c):
+    """CompanyStart from a validated company block. An absent tax-loss block
+    means legacy (no carryforward); nothing is inserted into the stored block."""
+    return CompanyStart(c['opening_revenue'], c['opening_cash'], c['minimum_cash'],
+                        build_tax_loss(c.get('tax_loss_carryforward')))
 
 
 OPTIONAL_OPERATING = {'growth_capex_reduction_pct': 0.0, 'other_operating_cash_costs': 0.0}

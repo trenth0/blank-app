@@ -53,7 +53,7 @@ from types import MappingProxyType
 
 import numpy as np
 
-from ..inputs import (CompanyStart, anchor_series, build_market, build_path_from_levels,
+from ..inputs import (anchor_series, company_from_block, build_market, build_path_from_levels,
                       build_recovery)
 from ..validation import AssumptionError, validate_company, validate_scenario
 from .config import FACTORS, SCHEMA_VERSION, validate_config
@@ -113,9 +113,7 @@ class PathSet:
         self._years = inputs['forecast_years']
         self._company_inputs = inputs['company']
         self._scenario = inputs['anchor_scenario']['definition']
-        self._company = CompanyStart(inputs['company']['opening_revenue'],
-                                     inputs['company']['opening_cash'],
-                                     inputs['company']['minimum_cash'])
+        self._company = company_from_block(inputs['company'])
         self._market = build_market(self._scenario)
         self._recovery = build_recovery(self._scenario)
         problems = self.integrity_problems()       # full verification (V041-R01)

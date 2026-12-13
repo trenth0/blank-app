@@ -21,19 +21,19 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V05-RISK — In Progress. V0.5.0 and V0.5.1 COMPLETE. Next: V0.5.2.
+- Task ID and status: V05-RISK — In Progress. V0.5.0, V0.5.1 and V0.5.2 COMPLETE. Next: V0.5.3.
 - Branch: dev/v0.5-risk. PR: none yet (open one when V0.5.6 is complete).
-- Lock: RELEASED by the manual session at the end of this checkpoint (owner instruction 2026-12-13 06:30 UTC: hand over to the scheduled development agent). The next run must acquire a new lock.
+- Prior checkpoint SHA: 99e8648 (lock acquisition by this execution; before that 8213f37).
+- Lock: HELD by execution sched-20261213T0748Z-8712410b (scheduled task, session-bound), see .agent/LOCK.
 - Owner coordination note (2026-12-13 06:30 UTC, manual session): "ChatGPT has temporary owner authorization to merge completed, fully reviewed V0.5 work with no unresolved issues and successful independent CI, until 12:30 PM Central on December 13" (= 18:30 UTC). Claude agents never merge. Scheduled agent: work in small, independently tested blocks; push a checkpoint after each; don't repeat completed work or large stress campaigns unnecessarily; no new methodology, paid usage or unapproved features.
 - Completed:
   - V0.5.0: credit_engine/risk/{outcomes,outcome_set,decisions}.py and credit_engine/economics.py; tests/test_risk_outcomes.py.
-  - V0.5.1: credit_engine/risk/{aggregate,uncertainty,report}.py:
-    - nominal metrics with nulls and reason codes; EL identity checks at borrower and lender levels (borrower-default and lender-exposed sets); cohorts, exits, facilities, horizon note;
-    - Wilson intervals, standard errors, bootstrap on SeedSequence(seed, spawn_key=(2,)) (paths.generator.STREAM_BOOTSTRAP), percentile intervals with flags (unreliable_few_events uses LOSS events for EL/LGD and defaults for PD/conditional EAD; zero_width_not_certainty), convergence and batch means, rare-event warnings, deterministic-sample suppression;
-    - summarize_risk: labels, scope notice, fingerprints, settings validation.
-  - Tests: tests/test_risk_aggregate.py, tests/risk_helpers.py, tests/risk_reference.py (independent reference implementation). validation/risk_mutations.py: 10/10 planted defects detected. DECISIONS.md: F1/F2/F6 and V0.5 reporting approvals recorded.
-- Tests run and actual results: 250/250 on Python 3.13 (246/246 on 3.12 before the last four tests were added); validation/risk_mutations.py 10/10.
-- Exact next action: V0.5.2 (F1 tax-loss carryforward), following the implementation notes below. Then V0.5.3 → V0.5.4 → V0.5.5 → V0.5.6, one checkpoint each.
+  - V0.5.1: credit_engine/risk/{aggregate,uncertainty,report}.py (nominal metrics, reason-coded nulls, EL identity checks, Wilson/SE/bootstrap on spawn key 2, convergence, rare-event flags, summarize_risk). tests/test_risk_aggregate.py, tests/risk_helpers.py, tests/risk_reference.py; validation/risk_mutations.py 10/10.
+  - V0.5.2 (F1): credit_engine/taxes.py (legacy_none / carryforward, indefinite or vintage expiry, oldest-first, annual utilization cap, no refunds or carryback). CompanyStart.tax_loss (built by inputs.company_from_block, also used by PathSet; absent block = legacy and is NOT inserted into stored inputs, so fingerprints are unchanged). Waterfall step 2 applies it with per-path state carried by run_structure; rows add tax_loss_mode, nol_opening/generated/used/expired/closing, taxable_income_after_nol. Validation: nested company.tax_loss_carryforward rules (explicit fields, no silent defaults). Reconciliation: NOL roll-forward, opening = prior closing, used ≤ min(opening, cap × positive TI). outcome_set reads the mode via taxes.tax_loss_mode. METHODOLOGY §3.1.
+- Files changed (V0.5.2): credit_engine/{taxes.py (new), inputs.py, waterfall.py, validation.py, reconciliation.py, paths/pathset.py, risk/outcome_set.py}, tests/test_tax_loss.py (new, 14 tests), docs/METHODOLOGY.md, HANDOFF.md, DEVELOPMENT_QUEUE.md, TASKS.md.
+- Tests run and actual results (Python 3.13.18): full suite 264/264 OK. Legacy identity: every row and facility value for all scenarios of assumptions.json and the V0.2 example under the shipped and unitranche structures, plus 300 stochastic paths (seed 7), compared before/after: 312 cases, 0 differences (only the new NOL/mode keys added). python model.py runs.
+- Risks/decisions: none new. RESULT_STATUS in risk/decisions.py stays "development result" until V0.5.3 (F2) lands, per the notes below.
+- Exact next action: V0.5.3 (F2 borrowing availability), following the implementation notes below. Then V0.5.4 → V0.5.5 → V0.5.6, one checkpoint each.
 
 ### Implementation notes for V0.5.2–V0.5.6 (routine choices consistent with the approvals; follow unless a genuinely new methodology question appears)
 
