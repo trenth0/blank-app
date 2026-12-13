@@ -73,7 +73,7 @@ Exclusions:
 
 ## V05-RISK — Contract-sensitive stochastic credit risk engine (V0.5)
 
-Status: In Progress on dev/v0.5-risk — V0.5.0–V0.5.3 complete; next V0.5.4 (see HANDOFF.md).
+Status: In Progress on dev/v0.5-risk — V0.5.0–V0.5.3 complete; V0.5.4 dependency resolution done, verified path reuse next (see HANDOFF.md).
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~05:42 UTC ("Begin V05-RISK"), after the PR #8 merge. All seven sub-steps V0.5.0–V0.5.6 are authorized within the scope below.
 Dependency: V042-CONTRACTS merged (PR #8). Canonical branch: dev/v0.5-risk. Lock and checkpoint protocol: HANDOFF.md.
 

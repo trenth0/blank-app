@@ -51,7 +51,7 @@ import re
 from .. import MODEL_VERSION, forecast, prepare_assumptions
 from ..economics import assumptions_economic_fingerprint
 from ..validation import validate_financing
-from .schema import CONTRACT_SCHEMA_V2, CONTRACT_SCHEMA_VERSION, flatten
+from .schema import CONTRACT_SCHEMA_V2, CONTRACT_SCHEMA_VERSION, dependency_resolved, flatten
 from .version import ContractVersion
 
 
@@ -211,8 +211,24 @@ def execution_coverage_problems(terms):
     return problems
 
 
+def unresolved_dependencies(version, economic_inputs_fingerprint=None):
+    """Open dependencies not resolved for THESE economic inputs (V0.5.4)."""
+    return [d for d in version.open_dependencies
+            if not dependency_resolved(d, economic_inputs_fingerprint)]
+
+
+def resolved_dependencies(version, economic_inputs_fingerprint=None):
+    out = []
+    for d in version.open_dependencies:
+        if dependency_resolved(d, economic_inputs_fingerprint):
+            r = d['resolution']
+            out.append(dict(id=d['id'], kind=d['kind'], method=r['method'], analyst=r['analyst'],
+                            reason=r['reason'], assumption=r.get('assumption')))
+    return out
+
+
 def execution_problems(version, acknowledge_unexecuted_covenants=False,
-                       acknowledge_dependencies=False):
+                       acknowledge_dependencies=False, economic_inputs_fingerprint=None):
     _ack('acknowledge_unexecuted_covenants', acknowledge_unexecuted_covenants)
     _ack('acknowledge_dependencies', acknowledge_dependencies)
     version.require_valid()
@@ -226,19 +242,22 @@ def execution_problems(version, acknowledge_unexecuted_covenants=False,
                         f'({", ".join(n["covenant_id"] for n in notes)}); pass '
                         'acknowledge_unexecuted_covenants=True to run a labelled '
                         'partial-contract illustration without covenant mechanics')
-    deps = version.open_dependencies
+    deps = unresolved_dependencies(version, economic_inputs_fingerprint)
     if deps and acknowledge_dependencies is not True:
-        problems.append(f'open dependencies {[d["id"] for d in deps]} must be reviewed; pass '
-                        'acknowledge_dependencies=True to run a labelled partial-contract '
-                        'illustration with the economic inputs unchanged')
+        problems.append(f'open dependencies {[d["id"] for d in deps]} are not resolved for these '
+                        'economic inputs; resolve them (resolve_dependency, bound to the '
+                        'economic-input fingerprint) or pass acknowledge_dependencies=True to '
+                        'run a labelled partial-contract illustration with the economic inputs '
+                        'unchanged')
     return problems, notes, deps
 
 
 def contract_to_financing(version, forecast_years, acknowledge_unexecuted_covenants=False,
-                          acknowledge_dependencies=False):
-    """The V0.3 financing block for the SUPPORTED terms of a contract, or raise."""
+                          acknowledge_dependencies=False, economic_inputs_fingerprint=None):
+    """The V0.3 financing block for the SUPPORTED terms of a contract, or raise.
+    Dependencies count as resolved only for `economic_inputs_fingerprint`."""
     problems, _, _ = execution_problems(version, acknowledge_unexecuted_covenants,
-                                        acknowledge_dependencies)
+                                        acknowledge_dependencies, economic_inputs_fingerprint)
     if problems:
         raise UnsupportedContractError(problems)
     terms = version.terms
@@ -305,15 +324,16 @@ def evaluation_trace(version, acknowledge_unexecuted_covenants=False,
                      acknowledge_dependencies=False, **extra):
     """Trace record for an evaluation that has already passed the execution gate
     (used by the V0.5 risk engine for whole path sets)."""
-    _, notes, deps = execution_problems(version, True, True)
+    fp = extra.get('economic_inputs_fingerprint')
+    _, notes, deps = execution_problems(version, True, True, fp)
     return _trace(version, notes, deps,
                   dict(unexecuted_covenants=_ack('acknowledge_unexecuted_covenants',
                                                  acknowledge_unexecuted_covenants),
                        dependencies=_ack('acknowledge_dependencies', acknowledge_dependencies)),
-                  extra)
+                  extra, resolved_dependencies(version, fp))
 
 
-def _trace(version, notes, deps, acks, extra):
+def _trace(version, notes, deps, acks, extra, resolved=()):
     scope, limitations = evaluation_scope(notes, deps)
     return dict(
         evaluation_scope=scope, scope_limitations=limitations,
@@ -326,6 +346,7 @@ def _trace(version, notes, deps, acks, extra):
         acknowledgements=acks,
         unexecuted_covenants=[n['covenant_id'] for n in notes],
         acknowledged_dependencies=[d['id'] for d in deps],
+        resolved_dependencies=list(resolved),
         **extra)
 
 
@@ -333,26 +354,30 @@ def forecast_contract(assumptions, scenario_name, version, acknowledge_unexecute
                       acknowledge_dependencies=False):
     """Deterministic V0.3 forecast under a contract. Returns (ModelResult, trace)."""
     a = prepare_assumptions(assumptions)
+    fp = assumptions_economic_fingerprint(a, scenario_name)
     financing = contract_to_financing(version, a['forecast_years'],
-                                      acknowledge_unexecuted_covenants, acknowledge_dependencies)
-    _, notes, deps = execution_problems(version, True, True)
+                                      acknowledge_unexecuted_covenants, acknowledge_dependencies, fp)
+    _, notes, deps = execution_problems(version, True, True, fp)
     result = forecast(a, scenario_name, financing=financing)
     trace = _trace(version, notes, deps,
                    dict(unexecuted_covenants=acknowledge_unexecuted_covenants,
                         dependencies=acknowledge_dependencies),
                    dict(mode='deterministic', scenario=scenario_name,
-                        economic_inputs_fingerprint=assumptions_economic_fingerprint(a, scenario_name)))
+                        economic_inputs_fingerprint=fp),
+                   resolved_dependencies(version, fp))
     return result, trace
 
 
 def evaluate_contract_path(path_set, path_id, version, acknowledge_unexecuted_covenants=False,
                            acknowledge_dependencies=False):
     """One verified stochastic path under a contract. Returns (ModelResult, trace)."""
+    from ..economics import path_set_economic_fingerprint
     from ..paths import evaluate_path
     path_set.require_verified()
+    fp = path_set_economic_fingerprint(path_set)
     financing = contract_to_financing(version, path_set.forecast_years,
-                                      acknowledge_unexecuted_covenants, acknowledge_dependencies)
-    _, notes, deps = execution_problems(version, True, True)
+                                      acknowledge_unexecuted_covenants, acknowledge_dependencies, fp)
+    _, notes, deps = execution_problems(version, True, True, fp)
     result = evaluate_path(path_set, path_id, financing)
     meta = path_set.metadata
     trace = _trace(version, notes, deps,
@@ -361,5 +386,7 @@ def evaluate_contract_path(path_set, path_id, version, acknowledge_unexecuted_co
                    dict(mode='stochastic_path', path_id=path_id,
                         paths_methodology_version=meta['methodology_version'],
                         path_set_input_fingerprint=meta['input_fingerprint'],
-                        path_set_fingerprint=meta['path_set_fingerprint']))
+                        path_set_fingerprint=meta['path_set_fingerprint'],
+                        economic_inputs_fingerprint=fp),
+                   resolved_dependencies(version, fp))
     return result, trace

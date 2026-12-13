@@ -141,12 +141,12 @@ def evaluate_contract_outcomes(path_set, version, acknowledge_unexecuted_covenan
                             decisions_in_force)
     path_set.require_verified()
     years = path_set.forecast_years
+    economic_fp = path_set_economic_fingerprint(path_set)
     financing = contract_to_financing(version, years, acknowledge_unexecuted_covenants,
-                                      acknowledge_dependencies)
+                                      acknowledge_dependencies, economic_fp)
     outcomes = [extract_outcome(pid, result, years)
                 for pid, result in evaluate_paths(path_set, financing)]
     meta = path_set.metadata
-    economic_fp = path_set_economic_fingerprint(path_set)
     trace = evaluation_trace(version, acknowledge_unexecuted_covenants, acknowledge_dependencies,
                              mode='stochastic_path_set', economic_inputs_fingerprint=economic_fp)
     tax_mode = tax_loss_mode(meta['inputs']['company'])

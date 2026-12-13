@@ -23,6 +23,12 @@ Operations:
   set_covenant_threshold(covenant_id, threshold)
   replace_structure(terms)                          replace the complete deal structure;
                                                     the only way to change facility order
+  resolve_dependency(dependency_id, payload)        record how an open economic dependency
+                                                    was resolved (V0.5.4): payload =
+                                                    {method, economic_inputs_fingerprint,
+                                                    analyst, reason, assumption?}. Terms
+                                                    do not change; the version moves to
+                                                    schema V05-CONTRACT-2.
 
 Facility order (revolver draw order, Q7) appears in every diff as
 '/terms/facility_order'. A targeted operation that would change it is refused by the
@@ -32,11 +38,12 @@ the diff and in the change log as 'facility_order_change' (V042-R02).
 from dataclasses import dataclass, field as dc_field
 from typing import Any
 
-from .schema import FACILITY_ORDER_PATH, ContractValidationError, flatten, resolve
+from .schema import (CONTRACT_SCHEMA_V2, FACILITY_ORDER_PATH, ContractValidationError, flatten,
+                     resolve)
 from .version import ContractVersion
 
 OPERATIONS = ('set_facility_term', 'set_interest_provision', 'add_covenant', 'remove_covenant',
-              'set_covenant_threshold', 'replace_structure')
+              'set_covenant_threshold', 'replace_structure', 'resolve_dependency')
 PROTECTED_FACILITY_FIELDS = ('id', 'type')
 SOURCES_AND_USES_FIELDS = ('principal/opening_funded', 'fees/origination_fee_pct')
 
@@ -56,7 +63,8 @@ class ChangeRequest:
     field: Any = None
     value: Any = None
     covenant_id: Any = None
-    payload: Any = dc_field(default=None)  # interest block / covenant / terms
+    payload: Any = dc_field(default=None)  # interest block / covenant / terms / resolution
+    dependency_id: Any = None              # resolve_dependency
 
 
 @dataclass(frozen=True)
@@ -158,6 +166,9 @@ def apply_change(version, change):
         raise ContractChangeError('cannot apply an origination change on top of an amendment; '
                                   'branch from the origination version instead')
 
+    if change.operation == 'resolve_dependency':
+        return _resolve_dependency(version, change)
+
     doc = version.document()
     before_terms = doc['terms']
     new_terms = version.terms
@@ -229,3 +240,40 @@ def apply_change(version, change):
         raise ContractChangeError(f'the change altered terms outside its target {prefix}: {stray}')
     return ChangeResult(before=version, after=after, diff=diff,
                         dependencies=tuple(dependencies), change_kind=change.context)
+
+
+def _resolve_dependency(version, change):
+    """Record a dependency resolution. Contract terms are unchanged (empty diff); the
+    resolution is bound to the economic-input fingerprint it was made for, so it does
+    not carry over to other economic inputs. Analyst identity is recorded, not
+    authenticated (authentication must live outside the document; future work)."""
+    if change.context != 'origination':
+        raise ContractChangeError('dependency resolutions are recorded on origination versions')
+    if not isinstance(change.payload, dict):
+        raise ContractChangeError('resolve_dependency needs a resolution object as payload')
+    doc = version.document()
+    ver = doc['version']
+    match = [d for d in ver['open_dependencies'] if d['id'] == change.dependency_id]
+    if not match:
+        raise ContractChangeError(f'unknown dependency {change.dependency_id!r}')
+    if 'resolution' in match[0]:
+        raise ContractChangeError(f'dependency {change.dependency_id!r} is already resolved; '
+                                  'a new resolution needs a new dependency record')
+    match[0]['resolution'] = dict(change.payload)
+    n = version.version_number + 1
+    doc['contract_schema_version'] = CONTRACT_SCHEMA_V2
+    ver.update(number=n, parent_version_fingerprint=version.version_fingerprint,
+               context='origination', effective_year=None, description=change.reason)
+    ver['change_log'].append(dict(
+        version=n, operation='resolve_dependency',
+        target=f'/version/open_dependencies/{change.dependency_id}', reason=change.reason,
+        requested_by=change.requested_by, context='origination', effective_year=None,
+        changed_paths=[]))
+    try:
+        after = ContractVersion(doc)
+    except ContractValidationError as exc:
+        raise ContractChangeError(f'invalid resolution: {exc.errors}') from None
+    if after.terms_fingerprint != version.terms_fingerprint:
+        raise ContractChangeError('resolving a dependency must not change contract terms')
+    return ChangeResult(before=version, after=after, diff=(), dependencies=(),
+                        change_kind='origination')

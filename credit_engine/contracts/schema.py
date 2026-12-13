@@ -1,8 +1,9 @@
 """Contract schema V042-CONTRACT-1 / V05-CONTRACT-2: validation and normalization.
 
-V05-CONTRACT-2 (V0.5.3) adds the executable borrowing-availability types
-limit_schedule and metric_draw_stop (decision F2). Everything else is identical,
-and V042-CONTRACT-1 documents normalize exactly as before (same fingerprints).
+V05-CONTRACT-2 adds the executable borrowing-availability types limit_schedule
+and metric_draw_stop (decision F2, V0.5.3) and dependency resolutions
+(open_dependencies[].resolution, V0.5.4). Everything else is identical, and
+V042-CONTRACT-1 documents normalize exactly as before (same fingerprints).
 
 A contract document has four parts, kept strictly separate:
 
@@ -40,6 +41,7 @@ FACILITY_ID = re.compile(r'^[A-Za-z0-9_-]+$')   # must stay valid as a V0.3 faci
 SHA256 = re.compile(r'^[0-9a-f]{64}$')
 TOP_KEYS = {'contract_schema_version', 'contract_id', 'version', 'terms', 'documents',
             'provenance', 'issues', 'overrides'}
+RESOLUTION_METHODS = ('economic_inputs_reconciled', 'documented_assumption')
 DOCUMENT_TYPES = ('credit_agreement', 'deal_sheet', 'amendment', 'term_sheet', 'other')
 
 
@@ -293,6 +295,37 @@ def _availability(v, ba, ftype, label):
             f'{label} undefined_metric_treatment', ba.get('undefined_metric_treatment'),
             reg.UNDEFINED_METRIC_TREATMENTS)
     return out
+
+
+def _resolution(v, label, r):
+    """A dependency resolution (V0.5.4): how the economic inputs were reconciled with
+    the contract, tied to the economic-input fingerprint it was made for."""
+    if v.schema != CONTRACT_SCHEMA_V2:
+        v.errors.append(f'{label}: dependency resolutions require contract_schema_version '
+                        f'"{CONTRACT_SCHEMA_V2}"')
+        return
+    if not v.keys(label, r, {'method', 'economic_inputs_fingerprint', 'analyst', 'reason'},
+                  {'assumption'}):
+        return
+    method = v.choice(f'{label} method', r.get('method'), RESOLUTION_METHODS)
+    fp = r.get('economic_inputs_fingerprint')
+    if not (isinstance(fp, str) and SHA256.match(fp)):
+        v.errors.append(f'{label}: economic_inputs_fingerprint must be a SHA-256 hex digest')
+    v.text(f'{label} analyst', r.get('analyst'), allow_empty=False)
+    v.text(f'{label} reason', r.get('reason'), allow_empty=False)
+    if method == 'documented_assumption':
+        v.text(f'{label} assumption (required for documented_assumption)',
+               r.get('assumption'), allow_empty=False)
+    elif 'assumption' in r:
+        v.errors.append(f'{label}: "assumption" applies only to documented_assumption')
+
+
+def dependency_resolved(dep, economic_inputs_fingerprint):
+    """True only if the dependency carries a resolution made for EXACTLY these
+    economic inputs (a resolution for other inputs does not carry over)."""
+    r = dep.get('resolution')
+    return (r is not None and economic_inputs_fingerprint is not None
+            and r['economic_inputs_fingerprint'] == economic_inputs_fingerprint)
 
 
 def _limit(v, label, x):
@@ -649,7 +682,9 @@ def normalize_document(doc):
         version['change_log'] = copy.deepcopy(ver.get('change_log', []))
         version['open_dependencies'] = copy.deepcopy(ver.get('open_dependencies', []))
         for n, dep in enumerate(version['open_dependencies']):
-            v.keys(f'open_dependencies[{n}]', dep, {'id', 'kind', 'description'}, {'change'})
+            if v.keys(f'open_dependencies[{n}]', dep, {'id', 'kind', 'description'},
+                      {'change', 'resolution'}) and 'resolution' in dep:
+                _resolution(v, f'open_dependencies[{n}] resolution', dep['resolution'])
     terms, _ = normalize_terms(doc.get('terms', {}), v)
 
     documents = doc.get('documents', [])
