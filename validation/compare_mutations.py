@@ -14,8 +14,9 @@ import tempfile
 root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__).resolve().parent.parent)
 TESTS = ['tests.test_comparison_core', 'tests.test_comparison_stats', 'tests.test_comparison_attribution',
          'tests.test_comparison_output', 'tests.test_comparison_validation',
-         'tests.test_comparison_review1']
+         'tests.test_comparison_review1', 'tests.test_comparison_conflicts']
 R1 = ['tests.test_comparison_review1']
+R2 = ['tests.test_comparison_conflicts']
 M = [
     # ---- V6-D2 paired SE / normal interval
     ('uncertainty.py', "    se = _sd(d) / math.sqrt(n)\n    out['standard_error'] = value(se)",
@@ -86,6 +87,14 @@ M = [
     ('uncertainty.py', "        if se <= 0:\n            flags.append('zero_width_interval_not_certainty')", "        if False:\n            flags.append('zero_width_interval_not_certainty')", R1),
     ('uncertainty.py', "            if changed == 0:\n                flags.append('zero_observed_differences_not_proof_of_zero_effect')\n            res[name]",
      "            if False:\n                flags.append('zero_observed_differences_not_proof_of_zero_effect')\n            res[name]", R1),
+    # ---- correction cycle 2 (V06-R04): checked by tests.test_comparison_conflicts
+    ('attribution.py', "        if hits:\n            reasons.append", "        if False:\n            reasons.append", R2),
+    ('attribution.py', "for c in g.changes) if t is not None]", "for c in g.changes[-1:]) if t is not None]", R2),
+    ('attribution.py', "    return p[:n] == q[:n]          # equal, or one is a parent of the other", "    return p == q", R2),
+    ('attribution.py', "    if op == 'resolve_dependency':\n        return None", "    if op == 'resolve_dependency':\n        return ()", R2),
+    ('attribution.py', "    return ()           # replace_structure and anything unknown: the whole contract", "    return None", R2),
+    ('attribution.py', "        return ('facilities', ch.facility_id)\n        return ('facilities', ch.facility_id, *ch.field.split('/'))",
+     "        return ('facilities', ch.facility_id, 'x')\n        return ('facilities', ch.facility_id, *ch.field.split('/'))", R2),
 ]
 failures = 0
 # `python validation/compare_mutations.py <root> new` runs only the correction-cycle-1 entries

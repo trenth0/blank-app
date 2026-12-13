@@ -194,6 +194,7 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - R01: every subset passes the gate on its own version; evaluation identity includes the full version fingerprint, economic inputs, paths, versions and acknowledgements; reused evaluations are checked; the full change set must reproduce the alternative's contract id, terms, scope and resolved dependencies.
 - R02: `V06-ATTRIBUTION-1` with a basis and fingerprint; `compare_outcomes` refuses unbound, mismatched, swapped, edited or non-reconciling attributions.
 - R03: identical (structural zero) / deterministic (known difference) / stochastic coincident states separated across paired means, frequencies, incremental distribution and bootstrap; rare-increase, few-changed-path, single-path and zero-width flags.
+- Cycle 2 (V06-R04): typed write-target conflict detection; tests 426 -> 436.
 - Tests: 391 -> 426; compare mutation harness extended with 22 planted defects for these findings.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

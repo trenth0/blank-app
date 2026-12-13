@@ -152,14 +152,63 @@ def _validate_groups(groups):
     return reasons
 
 
+def write_target(ch):
+    """Typed write target of one change request, as path segments, or None for a metadata
+    operation (resolve_dependency records a resolution; it writes no contract term).
+
+    Derived from the request itself, never from applying it, so it exists for every change
+    in a group, including intermediate edits that are later restored and changes in groups
+    that are infeasible on their own. Missing or malformed identifiers widen the target to
+    the enclosing parent (conservative: ambiguity is treated as overlap)."""
+    op = ch.operation
+    if op == 'resolve_dependency':
+        return None
+    if op in ('set_facility_term', 'set_interest_provision'):
+        if not isinstance(ch.facility_id, str) or not ch.facility_id:
+            return ('facilities',)
+        if op == 'set_interest_provision':
+            return ('facilities', ch.facility_id, 'interest')
+        if not isinstance(ch.field, str) or not ch.field:
+            return ('facilities', ch.facility_id)
+        return ('facilities', ch.facility_id, *ch.field.split('/'))
+    if op in ('add_covenant', 'remove_covenant', 'set_covenant_threshold'):
+        cid = (ch.payload.get('id') if op == 'add_covenant' and isinstance(ch.payload, dict)
+               else ch.covenant_id)
+        if not isinstance(cid, str) or not cid:
+            return ('covenants',)
+        return ('covenants', cid) + (('threshold',) if op == 'set_covenant_threshold' else ())
+    return ()           # replace_structure and anything unknown: the whole contract
+
+
+def _overlap(p, q):
+    n = min(len(p), len(q))
+    return p[:n] == q[:n]          # equal, or one is a parent of the other
+
+
 def _conflicts(baseline, groups):
-    """Groups must change disjoint terms, so that applying them commutes."""
-    changed, reasons = {}, []
+    """Groups must write disjoint terms, so that applying them commutes (V6-D1).
+
+    Two layers. (1) Typed write targets of EVERY change in every group (intermediate
+    edits, parent and descendant targets, groups infeasible alone): any overlap between
+    two groups is refused; the remedy is to combine them into one documented group.
+    (2) The net before/after difference of each group that builds on its own, as a
+    second guard for effects outside the typed targets."""
+    reasons = []
+    targets = [[t for t in (write_target(c) for c in g.changes) if t is not None] for g in groups]
+    for j, k in combinations(range(len(groups)), 2):
+        hits = sorted({'/' + '/'.join(p if len(p) <= len(q) else q)
+                       for p in targets[j] for q in targets[k] if _overlap(p, q)})
+        if hits:
+            reasons.append(f'groups {groups[j].id} and {groups[k].id} change the same terms '
+                           f'{hits[:3]} (write targets overlap, including intermediate edits and '
+                           'parent/descendant fields): conflicting changes are order-dependent and '
+                           'cannot be attributed separately; combine them into one documented group')
+    changed = {}
     for k, g in enumerate(groups):
         try:
             v = _build(baseline, groups, [k])
         except (ContractChangeError, ContractValidationError):
-            continue      # infeasible alone; reported by the subset table
+            continue      # infeasible alone; its typed targets were checked above
         before, after = flatten(baseline.terms), flatten(v.terms)
         changed[k] = {p for p in set(before) | set(after) if before.get(p) != after.get(p)}
     for j, k in combinations(sorted(changed), 2):
