@@ -20,7 +20,7 @@ root = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else pathlib.Path(__file__)
 TESTS = ['tests.test_risk_aggregate', 'tests.test_risk_outcomes', 'tests.test_adversarial_v05', 'tests.test_tax_loss',
          'tests.test_availability', 'tests.test_economic_loss', 'tests.test_path_derivation',
          'tests.test_dependency_resolution', 'tests.test_contracts_availability',
-         'tests.test_review_v05']
+         'tests.test_review_v05', 'tests.test_review_v05_r03b']
 M = [
     # LGD averaged by count instead of by exposure
     ('risk/aggregate.py', "    lgd = (undefined(no_def) if k == 0 else\n           _ratio(total_loss, total_ead, 'zero_total_default_exposure'))",
@@ -85,6 +85,17 @@ M = [
     ('risk/outcome_set.py', "    if lender_opening is None or any(not _close(o.lender_opening_exposure, lender_opening)\n                                     for o in outs):",
      "    if False:"),                                                          # opening exposure unchecked
     ('risk/outcome_set.py', "        elif f.ead > CHECK_TOL:", "        elif False:"),                 # closed facility with EAD
+    # ---- V05-R03b: existing recovery identities at the outcome boundary
+    ('risk/outcome_set.py', "    if not _close(f.principal_loss, max(0.0, f.principal_at_default - f.recovery_value)):",
+     "    if False:"),                                                          # principal-first unchecked
+    ('risk/outcome_set.py', "    if o.default_year is not None and not p:\n        p.extend(_allocation_problems(o))",
+     "    if False:\n        p.extend(_allocation_problems(o))"),                  # waterfall allocation unchecked
+    ('risk/outcome_set.py', "    if f.principal_at_default > f.ead + CHECK_TOL * max(1.0, f.ead):\n        p.append('principal at default exceeds EAD')",
+     "    if False:\n        p.append('principal at default exceeds EAD')"),     # facility principal bound
+    ('risk/outcome_set.py', "    if opening['lender'] > opening['borrower'] + CHECK_TOL * max(1.0, opening['borrower']):",
+     "    if False:"),                                                          # lender > borrower opening
+    ('risk/outcome_set.py', "    if not isinstance(opening, dict) or not all(_finite_amount(opening.get(k)) for k in ('borrower', 'lender')):",
+     "    if not isinstance(opening, dict):"),                                  # NaN / negative opening accepted
     # ---- review cycle 1 (V05-R01..R03)
     ('risk/outcome_set.py', "    return all(float(v) == 0.0 for series in vol.values() for v in series)",
      "    return True"),                                      # determinism from realized paths

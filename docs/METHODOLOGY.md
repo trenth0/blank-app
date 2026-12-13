@@ -705,5 +705,6 @@ The same formulas apply to the lender's share. **No double counting:** EAD conta
 - lender exit, replacement entry and funding derived from the facilities;
 - facility cohort, created and closed years consistent; no exposure on a repaid facility;
 - set level: lender opening exposure equals the metadata, and contractual facility attributes are identical across paths.
+- **existing recovery identities (V05-R03b):** per facility, principal at default ≤ EAD, recovery ≤ EAD, and principal loss = max(0, principal at default − recovery) (principal first). Facility recoveries must equal the absolute-priority / pro-rata allocation of the recorded distributable value (`facilities.allocate`, as used by `recovery.distribute`). Opening borrower and lender exposure must be finite and non-negative, with borrower ≥ lender (the EL% denominators). These are checks of the existing waterfall, not a new recovery model.
 
 Hashes do not authenticate where a file came from. Adversarial validation: docs/V05_ADVERSARIAL_VALIDATION.md. Paired-comparison design (not implemented): docs/V06_COMPARISON_PROPOSAL.md.

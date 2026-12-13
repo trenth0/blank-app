@@ -53,6 +53,14 @@ They were corrected, not the checks. The fixture builder now models an exit befo
 
 **Mutation results:** `validation/risk_mutations.py` detects 39/39 planted defects, including 5 new outcome-boundary defects. Two of these initially survived, because a second check masked them or the fuzz did not reach them; targeted tests now isolate them.
 
+## Correction cycle 2 (V05-R03b)
+
+ChatGPT's re-review showed that coordinated multi-field rewrites could still pass. Two examples:
+- principal loss zeroed at facility and path level;
+- recovery shifted from a senior to a junior facility, or split non-pro-rata between pari-passu facilities, with all losses recomputed consistently.
+
+The boundary now enforces the existing identities: principal-first principal loss, the per-facility bounds, and the recorded allocation recomputed with the approved waterfall from the recorded EAD, priority and distributable value. Before enforcing them, the waterfall recomputation reproduced every recorded recovery **exactly** (maximum difference 0.0) on 1,153 random engine defaults, 804 of them with more than one priority tier. Tests: `tests/test_review_v05_r03b.py`. They include hand cases checked against `recovery.distribute`: EAD 110 = 100 principal + 10 interest, recovery 105 → claim loss 5, principal loss 0; a senior/junior case; a pari-passu case. A forged file with recomputed hashes is rejected on load. The synthetic fixture builder now uses the principal-first formula. Mutation harness: 44/44.
+
 ## Limitations
 
 - Hashes and semantic checks detect accidental or inconsistent changes. They do **not** authenticate where a file came from, or catch a deliberate, internally consistent rewrite (stated in `outcome_set.py`).
@@ -63,6 +71,6 @@ They were corrected, not the checks. The fixture builder now models an exit befo
 
 ```
 python -m unittest tests.test_adversarial_v05
-python validation/risk_mutations.py        # expect 39/39
+python validation/risk_mutations.py        # expect 44/44
 python validation/contract_mutations.py    # expect 29/29
 ```

@@ -19,7 +19,8 @@ def outcome(pid, default_year=None, ead=0.0, loss=0.0, share=0.0, horizon=3, plo
     and any later borrower default falls on a second facility in which the lender has
     no share (the only financially consistent reading of an exit before default)."""
     principal = ead if principal is None else principal
-    ploss = min(loss, principal) if ploss is None else ploss
+    # principal first (credit_engine/recovery.py): principal loss = max(0, principal - recovery)
+    ploss = max(0.0, principal - (ead - loss)) if ploss is None else ploss
     d = default_year is not None
     exited = lender_exit is not None and (not d or lender_exit < default_year)
     held = 0.0 if exited else 1.0           # fraction of the default amounts on the lender's facility
@@ -60,9 +61,9 @@ def outcome(pid, default_year=None, ead=0.0, loss=0.0, share=0.0, horizon=3, plo
         facilities=facilities)
 
 
-def outcome_set(outcomes, horizon=3, opening=100.0, lender_opening=None, deterministic=False,
-                seed=7):
-    outcomes = [dataclasses.replace(o, path_id=path_id(i)) for i, o in enumerate(outcomes)]
+def set_metadata(outcomes, horizon=3, opening=100.0, lender_opening=None, deterministic=False,
+                 seed=7):
+    """Metadata for a synthetic set (outcomes already in canonical order)."""
     lender_opening = (sum(o.lender_opening_exposure for o in outcomes[:1])
                       if lender_opening is None else lender_opening)
     meta = dict(format_version=FORMAT_VERSION, risk_methodology_version=RISK_METHODOLOGY_VERSION,
@@ -81,4 +82,11 @@ def outcome_set(outcomes, horizon=3, opening=100.0, lender_opening=None, determi
                 original_facility_maturities={'tl': horizon},
                 opening_exposure=dict(borrower=opening, lender=lender_opening),
                 decisions_in_force=decisions_in_force('legacy_none'))
-    return OutcomeSet(meta, outcomes)
+    return meta
+
+
+def outcome_set(outcomes, horizon=3, opening=100.0, lender_opening=None, deterministic=False,
+                seed=7):
+    outcomes = [dataclasses.replace(o, path_id=path_id(i)) for i, o in enumerate(outcomes)]
+    return OutcomeSet(set_metadata(outcomes, horizon, opening, lender_opening, deterministic, seed),
+                      outcomes)

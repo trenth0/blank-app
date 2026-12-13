@@ -175,4 +175,9 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Block 5: docs/V06_COMPARISON_PROPOSAL.md (design only; decisions V6-D1–D11 for the owner).
 - Tests: 322 -> 332.
 
+## Checkpoint: 2026-12-13 (V05-RISK review correction cycle 2: V05-R03b)
+- The outcome boundary enforces the existing recovery identities: principal-first loss, per-facility principal and recovery bounds, and absolute-priority / pro-rata allocation recomputed from the recorded EAD, priority and distributable value. Opening exposure metadata must be finite and non-negative, with borrower >= lender.
+- Verified exact on 1,153 random engine defaults before enforcement. The fixture builder now uses the principal-first formula.
+- Tests: 332 -> 343; validation/risk_mutations.py 44/44.
+
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

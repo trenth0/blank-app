@@ -21,9 +21,14 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V05-RISK — PR #9 ready for re-review (review correction cycle 1 complete: agent fixes 9929703 for R01–R03, plus owner Blocks 4–5 by the manual session). Never merge automatically.
+- Task ID and status: V05-RISK — PR #9 ready for re-review (review correction cycle 2 of 3 complete: V05-R03b). Never merge automatically.
 - Branch: dev/v0.5-risk. PR: https://github.com/trenth0/blank-app/pull/9.
-- Lock: RELEASED by the manual session after a green CI run on 9a47301 (run 49132060821: 3.10, 3.12, 3.13 and clean-install succeeded; the 3.12 log shows 332 tests). The branch is free.
-- Completed: Block 4 adversarial validation (docs/V05_ADVERSARIAL_VALIDATION.md; tests/test_adversarial_v05.py; outcome-boundary checks in risk/outcome_set.py; 4 fixtures corrected). Block 5 docs/V06_COMPARISON_PROPOSAL.md (design only; V6-D1–D11 pending). METHODOLOGY §14 outcome-boundary note; queue row for V06 points to the proposal (still Draft, not authorized).
-- Tests run and actual results: 332/332 on Python 3.13, 3.12 and 3.10; validation/risk_mutations.py 39/39; validation/contract_mutations.py 29/29; V0.2 equivalence 3621 values / 0 mismatches; model.py runs.
-- Exact next action: wait for `CHATGPT REVIEW | <new head SHA>` on PR #9. FIX_REQUIRED → cycle 2 of 3 (fix only documented in-scope defects). READY_FOR_OWNER_REVIEW → wait for the owner merge (ChatGPT's temporary merge authority ends 18:30 UTC Dec 13). Do not start V0.6: it needs owner approval of the proposal and decisions V6-D1–D11.
+- Lock: released after this checkpoint's CI check (see the lock-release commit). Any next session must acquire a new lock.
+- Completed (V05-R03b only, per owner instruction; no other changes): risk/outcome_set.py now enforces the EXISTING recovery identities:
+  - per facility: principal at default ≤ EAD, recovery ≤ EAD, principal loss = max(0, principal − recovery);
+  - per path: facility recoveries = facilities.allocate(distributable value, priority, EAD), the absolute-priority / pro-rata rule of recovery.distribute;
+  - opening exposure metadata finite and non-negative, borrower ≥ lender.
+
+  Verified exactly on 1,153 random engine defaults (804 multi-tier) before enforcement. tests/risk_helpers.py: principal-first fixture formula and a set_metadata helper. New tests/test_review_v05_r03b.py: hand cases against recovery.distribute (EAD 110/principal 100/recovery 105 → claim loss 5, principal loss 0; senior/junior; pari passu), coordinated multi-field corruptions, a forged file with recomputed hashes, and engine sets unaffected. validation/risk_mutations.py adds 5 mutations. docs/V06_COMPARISON_PROPOSAL.md unchanged (awaiting owner).
+- Tests run and actual results: 343/343 on Python 3.13, 3.12 and 3.10; validation/risk_mutations.py 44/44; validation/contract_mutations.py 29/29; V0.2 equivalence 3621 values / 0 mismatches.
+- Exact next action: wait for `CHATGPT REVIEW | <new head SHA>`. Correction cycle 3 is the LAST allowed; after it, a further FIX_REQUIRED needs human intervention. READY_FOR_OWNER_REVIEW → owner merge (ChatGPT's temporary merge authority ends 18:30 UTC Dec 13). Do not start V0.6.

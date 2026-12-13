@@ -12,7 +12,11 @@ cannot detect a deliberate rewrite with recomputed hashes. Every construction an
 load therefore also runs fail-closed semantic checks (V05-R03,
 outcome_problems): non-empty set, canonical path IDs, supported versions, valid
 default years, types and censoring, finite non-negative amounts, EAD / recovery /
-loss reconciliation, lender shares, and facility totals equal to path totals.
+loss reconciliation, lender shares, and facility totals equal to path totals;
+per facility, principal at default <= EAD and principal loss = max(0, principal -
+recovery) (principal first); facility recoveries equal the existing absolute-priority /
+pro-rata allocation of the recorded distributable value; opening exposure metadata
+finite, non-negative and borrower >= lender (V05-R03b).
 """
 import json
 import math
@@ -182,10 +186,19 @@ STATIC_FACILITY = ('facility_type', 'cohort', 'replaces', 'created_year', 'recov
                    'lender_share')
 
 
+def _finite_amount(x):
+    return not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x) and x >= 0
+
+
 def _set_problems(meta, outs):
     p = []
     opening = meta.get('opening_exposure')
-    lender_opening = opening.get('lender') if isinstance(opening, dict) else None
+    if not isinstance(opening, dict) or not all(_finite_amount(opening.get(k)) for k in ('borrower', 'lender')):
+        return ['opening_exposure must give finite non-negative borrower and lender amounts '
+                '(they are the EL% denominators)']
+    if opening['lender'] > opening['borrower'] + CHECK_TOL * max(1.0, opening['borrower']):
+        p.append('opening lender exposure exceeds opening borrower exposure')
+    lender_opening = opening['lender']
     if lender_opening is None or any(not _close(o.lender_opening_exposure, lender_opening)
                                      for o in outs):
         p.append('lender_opening_exposure must equal metadata opening_exposure.lender on every path')
@@ -263,7 +276,23 @@ def _path_problems(o, horizon):
     for total, field in TOTALS:
         if not _close(getattr(o, total), sum(getattr(f, field) for f in o.facilities)):
             p.append(f'{total} != sum of facility {field}')
+    if o.default_year is not None and not p:
+        p.extend(_allocation_problems(o))
     return p
+
+
+def _allocation_problems(o):
+    """Recorded facility recoveries must equal the EXISTING waterfall applied to the
+    recorded distributable value: paid by recovery_priority (1 first), pro rata to EAD
+    within a priority (credit_engine.facilities.allocate, used by recovery.distribute)."""
+    from ..facilities import allocate
+    if type(o.facilities[0].recovery_priority) is not int:
+        return []                      # reported by the facility checks
+    paid = allocate(o.distributable_value,
+                    [(f.facility_id, f.recovery_priority, f.ead) for f in o.facilities])
+    return [f'facility {f.facility_id}: recovery {f.recovery_value!r} != {paid[f.facility_id]!r} '
+            'under the absolute-priority / pro-rata waterfall'
+            for f in o.facilities if not _close(f.recovery_value, paid[f.facility_id])]
 
 
 def _facility_problems(f, last_year):
@@ -292,6 +321,13 @@ def _facility_problems(f, last_year):
             return p + [f'{k} must be a finite non-negative amount, got {x!r}']
     if not _close(f.claim_loss, f.ead - f.recovery_value):
         p.append('claim loss != EAD - recovery')
+    if f.principal_at_default > f.ead + CHECK_TOL * max(1.0, f.ead):
+        p.append('principal at default exceeds EAD')
+    if f.recovery_value > f.ead + CHECK_TOL * max(1.0, f.ead):
+        p.append('recovery exceeds EAD')
+    # Recoveries are applied to principal first (credit_engine/recovery.py, METHODOLOGY Q9):
+    if not _close(f.principal_loss, max(0.0, f.principal_at_default - f.recovery_value)):
+        p.append('principal loss != max(0, principal at default - recovery)')
     for lender, base in (('lender_ead', 'ead'), ('lender_recovery_value', 'recovery_value'),
                          ('lender_claim_loss', 'claim_loss'),
                          ('lender_principal_at_default', 'principal_at_default'),
