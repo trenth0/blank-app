@@ -1,5 +1,7 @@
 # V05-RISK: proposed implementation specification
 
+> Superseded as the entry point by **docs/V05_IMPLEMENTATION_PROPOSAL.md** (2026-12-13), which adds the contract-schema integration, F2, the scope rule and the review recommendations. The formulas, data structures and reference tests below remain the detailed reference.
+
 **Status: PROPOSAL ONLY.** This is documentation, prepared during V0.4.1 as a read-only architectural review. Nothing here is implemented, and nothing here approves new methodology. DEVELOPMENT_QUEUE.md lists V05-RISK as **Draft**. It needs owner approval, plus decisions on F1 and F6 and the items in §9, before any code is written.
 
 All outputs described here would be **model-implied, simulated estimates** for synthetic borrowers. They are not calibrated probabilities of default, ratings or predictions.

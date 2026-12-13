@@ -29,7 +29,7 @@ Acceptance: all prior/new tests pass; paths reproducible and reusable; diagnosti
 
 ## V041-INTEGRITY — Backend integrity, validation and reliability (V0.4.1)
 
-Status: Ready for Review on dev/v0.4.1-path-integrity, after correction cycle 1 of 3 (ChatGPT FIX_REQUIRED on 5bb1efb: V041-R01, V041-R02 corrected). Awaiting ChatGPT re-review and owner merge. ChatGPT re-review of 6a3a348: OWNER_DECISION_REQUIRED (R01/R02 resolved; R1 only). Owner decided R1 on 2026-12-13: option (a) as a temporary supported-feature limitation (DECISIONS.md). Awaiting owner merge. V0.4.2 not started.
+Status: Complete — merged by the owner via PR #7 (merge commit 885b4fa, 2026-12-13). Correction cycle 1 resolved V041-R01/R02; ChatGPT re-review OWNER_DECISION_REQUIRED for R1 only; owner decided R1 (temporary supported-feature limitation).
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~03:14 UTC ("I authorize this development milestone"). Same instruction approved P1 and P2 (DECISIONS.md).
 Dependency: V04-PATHS merged (PR #6).
 Canonical branch: dev/v0.4.1-path-integrity. Lock and checkpoint protocol: HANDOFF.md.
@@ -46,15 +46,49 @@ Scope: correct V04-I01..I04 from the PR #6 review; structured synthetic stress-t
 
 Exclusions: V0.5 (PD/EAD/LGD/EL aggregation), ML, empirical calibration, covenant interventions, dashboard, paid services, scheduled-task changes.
 
-## Future tasks (not authorized by this PR)
+## V042-CONTRACTS — Contract schema and rule architecture (V0.4.2)
 
-| ID | Objective | Status | Dependency |
-|---|---|---|---|
-| V05-RISK | First modeled default event; borrower vs investment exposure; conditional EAD/LGD, expected loss and uncertainty. Proposed specification (documentation only, not approved): docs/V05_RISK_PROPOSAL.md | Draft | V04-PATHS merged; F1/F6 and material exposure decisions (proposal §9) approved |
-| V06-COMPARE | Matched path deal structure comparisons, attribution and paired uncertainty | Draft | V05-RISK |
-| V07-COVENANTS | Distinct early warnings, pricing triggers and contractual breaches | Draft | V06-COMPARE; F2 decisions |
-| V08-INTERVENE | Conditional lender interventions, continuation, costs, success/failure, no look-ahead | Draft | V07-COVENANTS |
-| V09-RETURNS | Lender cash-flow returns, IRR and recovery timing | Draft | V08-INTERVENE; F6 |
-| V10-UI | Analyst interface and auditable exports | Draft | V09-RETURNS |
+Status: Ready for Review on dev/v0.4.2-contract-schema (PR pending owner review; do not merge without owner approval).
+Approval: owner instruction in a manual Claude session, 2026-12-13 ~04:47 UTC (product-vision expansion, "New approved milestone: V042-CONTRACTS"), effective after the PR #7 merge (done 04:46 UTC).
+Dependency: V041-INTEGRITY merged (PR #7).
+Canonical branch: dev/v0.4.2-contract-schema. Lock and checkpoint protocol: HANDOFF.md.
+
+Scope:
+1. Architectural audit of the backend: what to preserve, extend or adapt (docs/ARCHITECTURE_AUDIT_V042.md).
+2. A versioned contract schema, as the stable interface between future deal ingestion (System B) and the engine (System A), covering:
+   - **facilities:** ids and types, principal and commitments, seniority and recovery priority, lender participation, reference rate, spreads and floors, cash and PIK provisions, amortisation and maturity, fees (commitment, origination, amendment), cash sweeps, borrowing availability, refinancing and replacement provisions;
+   - **interest policies:** cash-pay only, scheduled PIK, conditional PIK toggle, PIK capitalised within commitment, PIK outside commitment, cash-pay fallback. These are distinct and never interchangeable. Only currently supported calculations execute; the rest are flagged unsupported and never approximated;
+   - **covenant rules:** typed and declarative with a validated registry of metrics, conditions and actions (no arbitrary code or expressions). Internal early warnings, contractual covenants and contractual events of default are kept separate. Unsupported timing (e.g. quarterly tests, cure periods under a year on an annual engine) is rejected for execution;
+   - **provenance:** document id, version and hash, page/section, supporting text, extraction confidence (informational only), analyst confirmation, missing/ambiguous/unsupported issues, overrides with reasons. Provenance is kept separate from the normalized terms.
+3. Deal versioning: immutable snapshots with parent ids; typed change requests with validation and before/after diffs; no silent changes to unrelated terms or to operating forecasts; origination changes distinguished from amendments during a simulated investment; explicit dependencies (e.g. sources and uses, opening cash) instead of silent edits to saved paths; fingerprints and traceability (path set ↔ contract version ↔ methodology version ↔ outcome).
+4. Backward compatibility: a documented adapter to and from the existing financing inputs; exactly identical financial outcomes for supported terms (deterministic and stochastic); path generation stays independent of financing; the 149-test baseline, reconciliation and integrity protections are preserved; no weakened tests.
+5. Documentation: future contractual execution architecture and event sequencing (no circularity, duplicate cash flows or look-ahead); implementation specifications and financial reference tests for the additional PIK policies (not implemented).
+6. Tests listed in the owner's instruction, using synthetic agreements and deal sheets only; targeted randomized and mutation testing.
+
+Exclusions:
+- no AI agent, document extraction or dashboard;
+- no unapproved financial rules (F1, F2, F6 and the other V0.5 choices remain open);
+- no covenant execution;
+- no paid services and no confidential data.
+
+## Roadmap (proposals; each needs separate owner approval)
+
+| ID | Version | Objective | Status | Dependency / gate |
+|---|---|---|---|---|
+| V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss (proposals: docs/V05_IMPLEMENTATION_PROPOSAL.md, building on docs/V05_RISK_PROPOSAL.md) | Draft | V042 merged; owner decisions F1, F2, F6, V5-S1, V5-S2, V5-N, V5-P1, H1–H9 (proposal §12) |
+| V06-COMPARE | V0.6 | Deal versioning and paired financing comparisons on identical paths | Draft | V05-RISK |
+| V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **time-resolution decision** (see below) |
+| V08-INTERVENE | V0.8 | Conditional lender interventions and negotiated amendments | Draft | V07 |
+| V09-RETURNS | V0.9 | Lender IRR and comparative risk-adjusted economics | Draft | V08; F6 dated recovery cash flows |
+| V010-API | V0.10 | Stable backend API and agent integration interface | Draft | V09 (could start earlier, see below) |
+| V10-UI | V1.0 | Interactive analyst dashboard | Draft | V010-API |
+| V11-INGEST | V1.1 | AI document ingestion, source-grounded extraction, conversational modification | Draft | V10-UI; contract schema stable |
+| V12-NEGOTIATE | V1.2 | Advanced negotiation assistance and constrained optimization | Draft | V11 |
+
+**Proposed sequencing adjustments** (agent proposals, not approved):
+1. **Time resolution before V0.7.** Quarterly covenant tests and short cure periods can't be represented faithfully by the annual engine. Add a sub-period engine milestone (e.g. V0.6.5), or explicitly accept annual-only covenants in V0.7.
+2. **F2 before or within V0.5.** Revolver availability in distress drives payment-default timing, so it should be decided before relying on V0.5 default frequencies.
+3. **Draft API earlier.** A read-only API surface (V0.10 draft) could start after V0.6, so System B integration design isn't blocked until V0.9. The V0.10 stability guarantee would stay last.
+4. **Contract-PIK policies.** A small milestone after V0.5 could implement the contract-governed PIK policies specified in docs/PIK_POLICIES_SPEC.md (owner decision R1 future direction).
 
 Future task specs are proposals until separately reviewed and approved by the owner. Do not treat merging one completed milestone as authorization for an unapproved next one.

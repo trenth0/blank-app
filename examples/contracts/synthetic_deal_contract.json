@@ -1,0 +1,314 @@
+{
+  "contract_schema_version": "V042-CONTRACT-1",
+  "contract_id": "synthetic-illustrative-software-001",
+  "version": {
+    "number": 1,
+    "context": "origination",
+    "description": "Synthetic example contract built from the synthetic credit agreement and deal sheet (testing only)."
+  },
+  "terms": {
+    "facilities": [
+      {
+        "id": "revolver",
+        "type": "revolver",
+        "label": "Super senior revolving credit facility",
+        "principal": {
+          "opening_funded": 0.0,
+          "commitment": 25.0
+        },
+        "ranking": {
+          "repayment_priority": 1,
+          "recovery_priority": 1,
+          "seniority_label": "super_senior"
+        },
+        "lender_participation": 0.0,
+        "interest": {
+          "reference_rate": "scenario_reference_rate",
+          "cash_spread": 0.04,
+          "rate_floor": 0.0,
+          "policy": "cash_pay_only"
+        },
+        "maturity_year": 5,
+        "fees": {
+          "commitment_fee": 0.00375
+        },
+        "borrowing_availability": {
+          "type": "full_commitment"
+        },
+        "replacement": {
+          "renew": true,
+          "commitment": 25.0,
+          "spread": 0.0425,
+          "commitment_fee": 0.00375,
+          "term_years": 5,
+          "lender_share": 0.0
+        }
+      },
+      {
+        "id": "first_lien_tl",
+        "type": "term_loan",
+        "label": "First lien term loan",
+        "principal": {
+          "opening_funded": 200.0
+        },
+        "ranking": {
+          "repayment_priority": 2,
+          "recovery_priority": 1,
+          "seniority_label": "first_lien"
+        },
+        "lender_participation": 0.1,
+        "interest": {
+          "reference_rate": "scenario_reference_rate",
+          "cash_spread": 0.045,
+          "rate_floor": 0.005,
+          "policy": "cash_pay_only"
+        },
+        "amortization": {
+          "pct_of_original_per_year": 0.01
+        },
+        "maturity_year": 6,
+        "replacement": {
+          "lender_share": 0.0
+        }
+      },
+      {
+        "id": "second_lien_tl",
+        "type": "term_loan",
+        "label": "Second lien term loan (cash + PIK)",
+        "principal": {
+          "opening_funded": 50.0
+        },
+        "ranking": {
+          "repayment_priority": 3,
+          "recovery_priority": 2,
+          "seniority_label": "second_lien"
+        },
+        "lender_participation": 0.0,
+        "interest": {
+          "reference_rate": "scenario_reference_rate",
+          "cash_spread": 0.065,
+          "rate_floor": 0.005,
+          "policy": "scheduled_pik",
+          "pik_rate": 0.02
+        },
+        "maturity_year": 7,
+        "sweep_eligible": false
+      }
+    ],
+    "cash_sweep": {
+      "method": "excess_cash_flow",
+      "pct": 0.5
+    },
+    "revolver_cash_management": {
+      "repay_from_excess_cash": true
+    },
+    "maturity_funding": {
+      "method": "refinancing_first"
+    },
+    "maturity_shortfall_treatment": "all_or_nothing",
+    "covenants": [
+      {
+        "id": "net_leverage_maintenance",
+        "category": "maintenance_covenant",
+        "metric": "net_leverage",
+        "operator": "<=",
+        "threshold": 7.0,
+        "test_frequency": "quarterly",
+        "cure_period_days": 30,
+        "equity_cure": {
+          "allowed": true,
+          "max_uses_total": 4,
+          "max_consecutive": 2
+        },
+        "consequences": [
+          {
+            "action": "event_of_default"
+          }
+        ],
+        "negotiated_remedies": [
+          {
+            "remedy": "waiver_with_fee",
+            "fee_pct": 0.0025
+          },
+          {
+            "remedy": "covenant_reset"
+          }
+        ]
+      },
+      {
+        "id": "min_ebitda_eod",
+        "category": "event_of_default",
+        "metric": "minimum_ebitda",
+        "operator": ">=",
+        "threshold": 15.0,
+        "test_frequency": "annual",
+        "consequences": [
+          {
+            "action": "event_of_default"
+          }
+        ]
+      },
+      {
+        "id": "internal_leverage_watch",
+        "category": "early_warning",
+        "metric": "gross_leverage",
+        "operator": "<=",
+        "threshold": 6.0,
+        "test_frequency": "annual"
+      }
+    ]
+  },
+  "documents": [
+    {
+      "document_id": "ca-2026-001",
+      "document_type": "credit_agreement",
+      "version": "executed v1",
+      "sha256": "79e8516a9328632608a62f4d6f7d2099d9bc096d31caa03ff04519e08d82f325",
+      "title": "Synthetic credit agreement"
+    },
+    {
+      "document_id": "ds-2026-001",
+      "document_type": "deal_sheet",
+      "version": "v1",
+      "sha256": "06dfcf3e4dcf983e891ecd6200cf9331907419965831a4b0662ee4dd2346c7d3",
+      "title": "Synthetic deal sheet"
+    }
+  ],
+  "provenance": [
+    {
+      "id": "p01",
+      "term_path": "/terms/facilities/revolver/principal/commitment",
+      "document_id": "ca-2026-001",
+      "section": "2.01(a)",
+      "text": "aggregate Revolving Commitment of $25,000,000, with no amount drawn at closing",
+      "extraction_confidence": 0.97,
+      "analyst_confirmed": true
+    },
+    {
+      "id": "p02",
+      "term_path": "/terms/facilities/first_lien_tl/principal/opening_funded",
+      "document_id": "ca-2026-001",
+      "section": "2.01(b)",
+      "text": "a term loan of $200,000,000 on the Closing Date",
+      "extraction_confidence": 0.98,
+      "analyst_confirmed": true
+    },
+    {
+      "id": "p03",
+      "term_path": "/terms/facilities/first_lien_tl/amortization/pct_of_original_per_year",
+      "document_id": "ca-2026-001",
+      "section": "2.05(a)",
+      "text": "annual instalments equal to 1.00% of its original principal amount",
+      "extraction_confidence": 0.95,
+      "analyst_confirmed": true
+    },
+    {
+      "id": "p04",
+      "term_path": "/terms/facilities/first_lien_tl/interest/cash_spread",
+      "document_id": "ca-2026-001",
+      "section": "2.08(b)",
+      "text": "Term SOFR (subject to a floor of 0.50%) plus 4.50% per annum, payable in cash",
+      "extraction_confidence": 0.96,
+      "analyst_confirmed": true
+    },
+    {
+      "id": "p05",
+      "term_path": "/terms/facilities/second_lien_tl/interest/policy",
+      "document_id": "ca-2026-001",
+      "section": "2.08(c)",
+      "text": "interest of 2.00% per annum payable in kind by capitalisation to principal on each anniversary",
+      "extraction_confidence": 0.91,
+      "analyst_confirmed": true,
+      "interpretation": "Scheduled PIK of 2.00% in addition to cash interest; capitalised annually (supported policy scheduled_pik)."
+    },
+    {
+      "id": "p06",
+      "term_path": "/terms/facilities/revolver/fees/commitment_fee",
+      "document_id": "ca-2026-001",
+      "section": "2.09",
+      "text": "a commitment fee of 0.375% per annum on the unused Revolving Commitment",
+      "extraction_confidence": 0.99,
+      "analyst_confirmed": true
+    },
+    {
+      "id": "p07",
+      "term_path": "/terms/cash_sweep/pct",
+      "document_id": "ca-2026-001",
+      "section": "2.11",
+      "text": "with 50% of Excess Cash Flow for each fiscal year",
+      "extraction_confidence": 0.93,
+      "analyst_confirmed": true
+    },
+    {
+      "id": "p08",
+      "term_path": "/terms/covenants/net_leverage_maintenance/test_frequency",
+      "document_id": "ca-2026-001",
+      "section": "6.12",
+      "text": "tested as of the last day of each fiscal quarter",
+      "extraction_confidence": 0.94,
+      "analyst_confirmed": true
+    },
+    {
+      "id": "p09",
+      "term_path": "/terms/covenants/min_ebitda_eod/threshold",
+      "document_id": "ca-2026-001",
+      "section": "8.01",
+      "text": "Consolidated EBITDA of at least $15,000,000 for any fiscal year",
+      "extraction_confidence": 0.9,
+      "analyst_confirmed": true
+    },
+    {
+      "id": "p10",
+      "term_path": "/terms/facilities/first_lien_tl/lender_participation",
+      "document_id": "ds-2026-001",
+      "text": "Hold: 10% of the First Lien Term Loan",
+      "extraction_confidence": 0.99,
+      "analyst_confirmed": true
+    },
+    {
+      "id": "p11",
+      "term_path": "/terms/facilities/revolver/replacement/renew",
+      "document_id": "ds-2026-001",
+      "text": "the Revolving Facility is expected to be renewed at maturity",
+      "extraction_confidence": 0.8,
+      "analyst_confirmed": true,
+      "interpretation": "Analyst assumption from the deal sheet, not a contractual right."
+    },
+    {
+      "id": "p12",
+      "term_path": "/terms/covenants/internal_leverage_watch",
+      "document_id": "ds-2026-001",
+      "text": "flag if gross leverage exceeds 6.0x in any year (internal only, not a contractual covenant)",
+      "extraction_confidence": 0.88,
+      "analyst_confirmed": true
+    }
+  ],
+  "issues": [
+    {
+      "id": "i01",
+      "term_path": "/terms/covenants/net_leverage_maintenance/metric_definition",
+      "kind": "ambiguous",
+      "material": false,
+      "status": "open",
+      "description": "The agreement's Total Net Leverage definition (EBITDA add-backs, cash netting cap) is not reproduced in the synthetic excerpt; the registry definition net_leverage is used for representation only. Not material while covenants are not executed."
+    },
+    {
+      "id": "i02",
+      "term_path": "/terms/facilities/second_lien_tl/interest/rate_floor",
+      "kind": "ambiguous",
+      "material": true,
+      "status": "resolved",
+      "description": "Floor wording for the second lien cash margin could be read as applying to the all-in rate.",
+      "resolution": "Analyst confirmed per Section 2.08(c): floor applies to Term SOFR only (0.50%)."
+    }
+  ],
+  "overrides": [
+    {
+      "term_path": "/terms/facilities/first_lien_tl/interest/rate_floor",
+      "original_value": 0.0,
+      "value": 0.005,
+      "reason": "Extraction missed the floor in the parenthetical of Section 2.08(b); analyst corrected it.",
+      "analyst": "synthetic-analyst-1"
+    }
+  ]
+}

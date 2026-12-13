@@ -47,17 +47,21 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 
 | Version | Milestone | Status |
 |---|---|---|
-| V0.1 | Initial deterministic model | Complete |
-| V0.2 | Validation and financial reconciliation | Complete |
-| V0.3 | Modular financing and recovery engine, with Q1–Q6 decisions | **PR #4 pending review** |
+| V0.1 | Initial deterministic model | Complete (PR #2) |
+| V0.2 | Validation and financial reconciliation | Complete (PR #3) |
+| V0.3 | Modular financing and recovery engine, with Q1–Q6 decisions | Complete (PR #4) |
 | V0.4 | Analyst-anchored stochastic forecasts (V04-PATHS) | Complete (PR #6) |
-| V0.4.1 | Backend integrity, validation and reliability (V041-INTEGRITY) | **PR pending review** |
-| V0.5 | Path-level PD, EAD, LGD and expected loss | Planned |
-| V0.6 | Comparative deal structuring on common random numbers (Engine 2) | Planned |
-| V0.7 | Covenants and early-warning triggers | Planned |
-| V0.8 | Conditional lender intervention (Engine 3) | Planned |
-| V0.9 | Comparative risk-adjusted returns, including lender IRR | Planned |
-| V1.0 | Analyst-facing application | Planned |
+| V0.4.1 | Backend integrity, validation and reliability (V041-INTEGRITY) | Complete (PR #7) |
+| V0.4.2 | Contract schema and rule architecture (V042-CONTRACTS) | **Ready for review** (review cycle 1 corrections) |
+| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | Draft (needs F1/F6 and other approvals) |
+| V0.6 | Deal versioning and paired financing comparisons | Draft |
+| V0.7 | Executable covenant rules and conditional contractual rights | Draft |
+| V0.8 | Conditional lender interventions and negotiated amendments | Draft |
+| V0.9 | Lender IRR and comparative risk-adjusted economics | Draft |
+| V0.10 | Stable backend API and agent integration interface | Draft |
+| V1.0 | Interactive analyst dashboard | Draft |
+| V1.1 | AI document ingestion, source-grounded extraction, conversational modification | Draft |
+| V1.2 | Advanced negotiation assistance and constrained optimization | Draft |
 
 ### Methodology decisions to make before V0.4 (project owner)
 - [ ] How analysts anchor annual forecasts: what the stochastic paths are centred on (mean, median or mode).
@@ -117,5 +121,19 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Validation: 760,848 path evaluations across 4 campaigns (2 standard seeds, 2 edge seeds), 0 failures; planted defects A–G all detected.
 - Docs: docs/V05_RISK_PROPOSAL.md and docs/VALIDATION_STRATEGY.md (proposals only).
 - Tests: 140 -> 149.
+
+## Checkpoint: 2026-12-13 (V042-CONTRACTS)
+- Product vision restated as a two-system design (System A, the quantitative backend; System B, a future analyst workspace) with contract-driven execution categories. Revised roadmap V0.5–V1.2 is a proposal only.
+- Contract schema V042-CONTRACT-1 (`credit_engine/contracts/`): registries; validation with three outcomes (invalid, unsupported, supported); provenance kept separate from terms; immutable versions with fingerprints and lineage; typed change requests with diffs, a stray-change guard and dependency flags; an adapter with an execution gate and trace records. Standard library only.
+- Exact equivalence with V0.3, deterministic and stochastic. Path generation is unaffected.
+- Docs: CONTRACT_SCHEMA.md, PIK_POLICIES_SPEC.md (K1–K7 open), CONTRACT_EXECUTION_ARCHITECTURE.md, ARCHITECTURE_AUDIT_V042.md, METHODOLOGY §13, DECISIONS C1–C6.
+- Tests: 149 -> 191 (baseline unchanged). Packaging: credit_engine.contracts added to pyproject (a guard test now checks every subpackage is packaged); version 0.4.2.
+
+## Checkpoint: 2026-12-13 (V042-CONTRACTS review correction cycle 1)
+- ChatGPT FIX_REQUIRED on b4f606d. V042-R01: borrowing-availability parameters are now type-specific, and the adapter fails closed on any term it does not execute. V042-R02: facility order is an explicit audited term. V042-R03: acknowledgements must be literal booleans, and traces carry an evaluation scope (complete vs partial-contract illustration, owner clarification C7).
+- The owner accepted C1–C6 as provisional; C7 and C8 recorded.
+- docs/V05_IMPLEMENTATION_PROPOSAL.md (proposal only), including the PIK policy sequence.
+- validation/contract_mutations.py: 22/22 planted defects detected.
+- Tests: 191 -> 216.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

@@ -1,8 +1,49 @@
 # Product vision
 
-A private credit underwriting and analyst workflow platform. Analysts start from their own fundamental view of a borrower, see how that view translates into credit risk under a given financing structure, and measure how much individual deal terms and lender protections are worth.
+A **contract-driven quantitative underwriting and deal negotiation platform**. Analysts start from their own fundamental view of a borrower and the actual contractual terms of a deal. They see how those terms translate into credit risk and lender economics, and measure how much individual terms and lender protections are worth.
 
-This document records the long-term target. **Nothing below beyond the deterministic V0.2 engine is built yet.** The roadmap is in TASKS.md.
+This document records the long-term target (expanded by the owner on 2026-12-13). The approved roadmap is in DEVELOPMENT_QUEUE.md (authoritative) and TASKS.md (history). **Built so far:**
+- the deterministic financing engine (V0.3);
+- analyst-anchored stochastic paths (V0.4);
+- integrity and validation hardening (V0.4.1);
+- the contract schema (V0.4.2, in progress).
+
+## Two-system design
+
+### System A: quantitative financial backend (this repository)
+
+A reproducible financial engine responsible for:
+- analyst-anchored operating forecasts;
+- stochastic economic scenarios;
+- contract-sensitive debt and cash-flow calculations;
+- contractual covenant evaluation;
+- conditional lender remedies and negotiated interventions;
+- borrower and lender default detection;
+- PD, LGD, EAD, expected loss and lender returns;
+- paired comparisons using identical underlying economic scenarios.
+
+**System A must remain fully functional without System B or any dashboard.** Its only input contract with the outside world is the versioned contract schema (V0.4.2, `credit_engine/contracts`) plus the existing assumptions and path-set formats, and later a stable API (V0.10).
+
+### System B: intelligent analyst workspace (separate application; not started)
+
+A separate application and AI agent responsible for:
+- uploading deal sheets, credit agreements and amendments;
+- extracting structured contractual provisions, each associated with its source document and clause;
+- identifying ambiguous, missing or unsupported terms;
+- proposing modifications to specific metrics, terms and covenants, and creating new versions of deal structures;
+- requesting analyst confirmation for material changes;
+- calling System A through its validated interface;
+- presenting, explaining and comparing **actual System A outputs**.
+
+### Boundary rules
+
+The AI agent must never:
+- calculate financial risk outputs itself;
+- modify the financial calculation code;
+- silently invent contractual provisions;
+- bypass backend validation.
+
+Every number shown to an analyst comes from System A. Every contract term System A uses carries its source and confirmation status (provenance), kept separate from the normalized terms used in calculations. Confidence scores from extraction are informational only and never establish contractual validity.
 
 ## Principle: simulated risk is not calibrated risk
 
@@ -34,6 +75,23 @@ The platform will produce *simulated* default frequencies, LGDs and expected los
 - **Interventions are conditional.** They depend on contractual rights, modeled negotiation outcomes and analyst assumptions. They are **not assumed to succeed**, and success doesn't necessarily improve creditworthiness.
 - **After an intervention the path continues**, and the change flows through debt balances, interest, liquidity and later default risk.
 - **Objective:** compare identical economic scenarios under the original terms, alternative structures and intervention-enabled structures, to measure the risk-adjusted economics of the financing and the incremental value of lender protections.
+
+## Contract-driven execution (future, see docs/CONTRACT_EXECUTION_ARCHITECTURE.md)
+
+These outcome categories are kept distinct and executed in an explicit sequence:
+1. mandatory contract mechanics;
+2. conditional contractual rights;
+3. internal lender warning signals;
+4. contractual breaches;
+5. potential negotiated interventions;
+6. payment and maturity defaults;
+7. recovery and lender losses.
+
+Rules that follow from this:
+- A covenant breach does not automatically become a payment default.
+- An available lender remedy is not automatically exercised.
+- A negotiated amendment does not automatically succeed.
+- Every intervention has explicit conditions, timing, assumptions and auditable state changes.
 
 ## Three independent model layers
 

@@ -59,6 +59,10 @@ To run the model itself, in GitHub open **Actions → Run credit model → Run w
 
 Any operating input can be one number (used for every year) or a list with one value per year. [docs/METHODOLOGY.md](docs/METHODOLOGY.md) §2 lists every input and its valid range.
 
+## Contracts (V0.4.2)
+
+`credit_engine/contracts/` defines a versioned contract schema for deal terms, with provenance, change requests and an adapter to the engine. For supported terms the results are identical to the financing inputs. Unsupported terms (for example revolver PIK, PIK toggles, quarterly covenant tests) are stored but **refused**, never approximated. Covenants aren't executed yet. See [docs/CONTRACT_SCHEMA.md](docs/CONTRACT_SCHEMA.md) and the fictional example in `examples/contracts/`.
+
 ## Project layout
 
 | Path | Purpose |
@@ -75,6 +79,7 @@ Any operating input can be one number (used for every year) or a list with one v
 | `credit_engine/reconciliation.py` | Checks that cash and debt add up every year, in total and per facility |
 | `examples/` | An alternative financing structure, the V0.2 inputs, and example simulation settings |
 | `simulate.py`, `credit_engine/paths/` | Stochastic path generation, storage, diagnostics and single-path evaluation (V0.4) |
+| `credit_engine/contracts/` | Contract schema, versions, change requests and adapter (V0.4.2) |
 | `benchmarks/` | Benchmark script for path generation and evaluation |
 | `pyproject.toml` | Package definition: Python 3.10+, NumPy; optional `dashboard` extra (Streamlit) |
 | `requirements.txt` | The same core dependency for `pip install -r` (kept in sync by a test) |
@@ -82,7 +87,7 @@ Any operating input can be one number (used for every year) or a list with one v
 | `tests/` | Automated tests: hand-calculated examples, edge cases, randomized checks |
 | `docs/METHODOLOGY.md` | **Every formula, timing convention, assumption, limitation and open question** |
 | `docs/MODEL_REVIEW_V0.2.md` | V0.2 review findings |
-| `PRODUCT_VISION.md` | Long-term three-engine architecture |
+| `PRODUCT_VISION.md` | Long-term two-system, contract-driven architecture |
 | `TASKS.md` | Progress, open questions and roadmap |
 | `CLAUDE.md` | Instructions for AI coding sessions |
 

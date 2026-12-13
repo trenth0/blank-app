@@ -1,0 +1,231 @@
+"""Structured change requests on contract versions.
+
+Every change:
+  * is one typed operation (no free-form edits) with a reason and requester;
+  * is applied to a COPY, producing a new immutable child version whose parent is
+    the original's version fingerprint (the original never changes);
+  * is validated by the full schema, then checked so that ONLY the targeted terms
+    changed (the before/after diff must lie under the operation's target);
+  * can only touch contract terms: operating forecasts, economic inputs and saved
+    path sets are not addressable;
+  * records whether it is an ORIGINATION change (deal terms before funding) or a
+    contractual AMENDMENT effective during a simulated investment (not executable
+    until V0.8);
+  * flags economic dependencies (e.g. sources and uses when funded debt or
+    origination fees change) as open dependencies instead of silently changing
+    opening cash or any saved path set.
+
+Operations:
+  set_facility_term(facility_id, field, value)      e.g. field "interest/cash_spread",
+                                                    "principal/opening_funded"
+  set_interest_provision(facility_id, interest)     replace the interest block (e.g. PIK)
+  add_covenant(covenant) / remove_covenant(covenant_id)
+  set_covenant_threshold(covenant_id, threshold)
+  replace_structure(terms)                          replace the complete deal structure;
+                                                    the only way to change facility order
+
+Facility order (revolver draw order, Q7) appears in every diff as
+'/terms/facility_order'. A targeted operation that would change it is refused by the
+stray-change guard; a deliberate reorder through replace_structure is disclosed in
+the diff and in the change log as 'facility_order_change' (V042-R02).
+"""
+from dataclasses import dataclass, field as dc_field
+from typing import Any
+
+from .schema import FACILITY_ORDER_PATH, ContractValidationError, flatten, resolve
+from .version import ContractVersion
+
+OPERATIONS = ('set_facility_term', 'set_interest_provision', 'add_covenant', 'remove_covenant',
+              'set_covenant_threshold', 'replace_structure')
+PROTECTED_FACILITY_FIELDS = ('id', 'type')
+SOURCES_AND_USES_FIELDS = ('principal/opening_funded', 'fees/origination_fee_pct')
+
+
+class ContractChangeError(ValueError):
+    pass
+
+
+@dataclass(frozen=True)
+class ChangeRequest:
+    operation: str
+    reason: str
+    requested_by: str
+    context: str = 'origination'          # or 'amendment'
+    effective_year: Any = None            # required for amendments
+    facility_id: Any = None
+    field: Any = None
+    value: Any = None
+    covenant_id: Any = None
+    payload: Any = dc_field(default=None)  # interest block / covenant / terms
+
+
+@dataclass(frozen=True)
+class ChangeResult:
+    before: ContractVersion
+    after: ContractVersion
+    diff: tuple            # ((path, before_value, after_value), ...) sorted by path
+    dependencies: tuple    # new dependency records raised by this change
+    change_kind: str       # 'origination' or 'amendment'
+
+
+def _facility(terms, fid):
+    match = [f for f in terms['facilities'] if f['id'] == fid]
+    if not match:
+        raise ContractChangeError(f'unknown facility {fid!r}')
+    return match[0]
+
+
+def _covenant_index(terms, cid):
+    for n, c in enumerate(terms['covenants']):
+        if c['id'] == cid:
+            return n
+    raise ContractChangeError(f'unknown covenant {cid!r}')
+
+
+def _apply(terms, ch):
+    """Mutate a copy of the terms; return the allowed diff prefix."""
+    op = ch.operation
+    if op == 'set_facility_term':
+        f = _facility(terms, ch.facility_id)
+        if not isinstance(ch.field, str) or not ch.field:
+            raise ContractChangeError('set_facility_term needs a field such as "interest/cash_spread"')
+        parts = ch.field.split('/')
+        if parts[0] in PROTECTED_FACILITY_FIELDS:
+            raise ContractChangeError(f'"{parts[0]}" cannot be changed; replace the structure instead')
+        if ch.field == 'interest/policy' or parts[0] == 'interest' and parts[-1] in (
+                'policy', 'pik_rate', 'toggle_condition', 'max_toggle_periods',
+                'when_capacity_exhausted', 'capitalization_restriction'):
+            raise ContractChangeError('PIK and interest-policy terms change only through '
+                                      'set_interest_provision (the provision is changed as a whole)')
+        found, _ = resolve(terms, f'/terms/facilities/{ch.facility_id}/{ch.field}')
+        if not found:
+            raise ContractChangeError(f'facility {ch.facility_id} has no term {ch.field!r}')
+        node = f
+        for p in parts[:-1]:
+            node = node[p]
+        node[parts[-1]] = ch.value
+        return f'/terms/facilities/{ch.facility_id}/{ch.field}'
+    if op == 'set_interest_provision':
+        f = _facility(terms, ch.facility_id)
+        if not isinstance(ch.payload, dict):
+            raise ContractChangeError('set_interest_provision needs the complete interest block')
+        f['interest'] = dict(ch.payload)
+        return f'/terms/facilities/{ch.facility_id}/interest'
+    if op == 'add_covenant':
+        if not isinstance(ch.payload, dict) or 'id' not in ch.payload:
+            raise ContractChangeError('add_covenant needs a covenant object with an id')
+        if any(c['id'] == ch.payload['id'] for c in terms['covenants']):
+            raise ContractChangeError(f'covenant {ch.payload["id"]!r} already exists')
+        terms['covenants'].append(dict(ch.payload))
+        return f'/terms/covenants/{ch.payload["id"]}'
+    if op == 'remove_covenant':
+        del terms['covenants'][_covenant_index(terms, ch.covenant_id)]
+        return f'/terms/covenants/{ch.covenant_id}'
+    if op == 'set_covenant_threshold':
+        terms['covenants'][_covenant_index(terms, ch.covenant_id)]['threshold'] = ch.value
+        return f'/terms/covenants/{ch.covenant_id}/threshold'
+    if op == 'replace_structure':
+        if not isinstance(ch.payload, dict):
+            raise ContractChangeError('replace_structure needs a complete terms object')
+        terms.clear()
+        terms.update(ch.payload)
+        return '/terms'
+    raise ContractChangeError(f'unknown operation {op!r}; supported: {", ".join(OPERATIONS)}')
+
+
+def _total_funded(terms):
+    return sum(f['principal']['opening_funded'] for f in terms['facilities'])
+
+
+def apply_change(version, change):
+    """Apply one ChangeRequest; return a ChangeResult (the original is unchanged)."""
+    version.require_valid()
+    if change.operation not in OPERATIONS:
+        raise ContractChangeError(f'unknown operation {change.operation!r}')
+    if not (isinstance(change.reason, str) and change.reason.strip()):
+        raise ContractChangeError('every change needs a reason')
+    if not (isinstance(change.requested_by, str) and change.requested_by.strip()):
+        raise ContractChangeError('every change needs requested_by')
+    if change.context not in ('origination', 'amendment'):
+        raise ContractChangeError('context must be "origination" or "amendment"')
+    if change.context == 'amendment' and not (isinstance(change.effective_year, int)
+                                              and change.effective_year >= 1):
+        raise ContractChangeError('an amendment needs effective_year (the year it takes effect '
+                                  'during the simulated investment)')
+    if change.context == 'origination' and change.effective_year is not None:
+        raise ContractChangeError('origination changes have no effective_year')
+    if version.context == 'amendment' and change.context == 'origination':
+        raise ContractChangeError('cannot apply an origination change on top of an amendment; '
+                                  'branch from the origination version instead')
+
+    doc = version.document()
+    before_terms = doc['terms']
+    new_terms = version.terms
+    prefix = _apply(new_terms, change)
+    n = version.version_number + 1
+
+    before_flat, after_flat = flatten(before_terms), flatten(new_terms)
+    changed_paths = sorted(p for p in set(before_flat) | set(after_flat)
+                           if before_flat.get(p, '<absent>') != after_flat.get(p, '<absent>'))
+
+    dependencies = []
+    try:
+        funded_changed = _total_funded(new_terms) != _total_funded(before_terms)
+    except (KeyError, TypeError):
+        funded_changed = False   # invalid terms: rejected by validation below
+    if funded_changed or any(p.endswith(f) for p in changed_paths for f in SOURCES_AND_USES_FIELDS):
+        dependencies.append(dict(
+            id=f'v{n}-sources-and-uses', kind='sources_and_uses', change=n,
+            description=('Funded debt or origination fees changed. The opening cash, transaction '
+                         'sources and uses and any saved path set were NOT changed. Confirm whether '
+                         'the change alters opening cash or other economic inputs before relying '
+                         'on results.')))
+
+    doc['terms'] = new_terms
+    ver = doc['version']
+    ver.update(number=n, parent_version_fingerprint=version.version_fingerprint,
+               context=change.context, effective_year=change.effective_year,
+               description=change.reason)
+    ver['change_log'].append(dict(
+        version=n, operation=change.operation, target=prefix, reason=change.reason,
+        requested_by=change.requested_by, context=change.context,
+        effective_year=change.effective_year, changed_paths=changed_paths))
+    if FACILITY_ORDER_PATH in changed_paths:      # draw order is economic (Q7, V042-R02)
+        ver['change_log'][-1]['facility_order_change'] = dict(
+            before=before_flat.get(FACILITY_ORDER_PATH), after=after_flat.get(FACILITY_ORDER_PATH))
+    ver['open_dependencies'] = ver['open_dependencies'] + dependencies
+    # Provenance stays attached to the source document; records for changed terms are
+    # kept but marked superseded. Overrides of changed terms are superseded by the change.
+    for p in doc['provenance']:
+        if p.get('superseded_in_version') is None and any(
+                p['term_path'] == c or p['term_path'].startswith(c + '/') or c.startswith(p['term_path'] + '/')
+                for c in changed_paths):
+            p['superseded_in_version'] = n
+    for i in doc['issues']:
+        if i.get('superseded_in_version') is None and any(
+                i['term_path'] == c or i['term_path'].startswith(c + '/') or c.startswith(i['term_path'] + '/')
+                for c in changed_paths):
+            i['superseded_in_version'] = n     # kept; never auto-resolved
+    kept, superseded = [], []
+    for o in doc['overrides']:
+        (superseded if o['term_path'] in changed_paths else kept).append(o)
+    doc['overrides'] = kept
+    if superseded:
+        ver['change_log'][-1]['superseded_overrides'] = superseded
+
+    try:
+        after = ContractVersion(doc)
+    except ContractValidationError as exc:
+        raise ContractChangeError(f'the change would produce an invalid contract: {exc.errors}') from None
+
+    after_flat = flatten(after.document()['terms'])
+    diff = tuple((p, before_flat.get(p), after_flat.get(p))
+                 for p in sorted(set(before_flat) | set(after_flat))
+                 if before_flat.get(p, '<absent>') != after_flat.get(p, '<absent>'))
+    if not diff:
+        raise ContractChangeError('the change has no effect on the contract terms')
+    stray = [p for p, _, _ in diff if not (p == prefix or p.startswith(prefix + '/'))]
+    if stray:
+        raise ContractChangeError(f'the change altered terms outside its target {prefix}: {stray}')
+    return ChangeResult(before=version, after=after, diff=diff,
+                        dependencies=tuple(dependencies), change_kind=change.context)

@@ -44,6 +44,13 @@ class TestEnvironmentConsistency(unittest.TestCase):
             self.assertNotIn('streamlit', text)
             self.assertNotIn('import numpy', text)
 
+    def test_every_subpackage_is_packaged(self):
+        listed = re.search(r'packages = \[(.*?)\]', read('pyproject.toml'), re.S).group(1)
+        listed = set(re.findall(r'"([^"]+)"', listed))
+        found = {str(p.parent.relative_to(REPO_ROOT)).replace('/', '.')
+                 for p in (REPO_ROOT / 'credit_engine').rglob('__init__.py')}
+        self.assertEqual(listed, found)
+
     def test_running_interpreter_supported(self):
         self.assertIn(f'{sys.version_info.major}.{sys.version_info.minor}', SUPPORTED)
 
