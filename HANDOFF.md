@@ -23,7 +23,8 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 - Task ID and status: V042-CONTRACTS — Ready for Review (PR open; awaiting ChatGPT review and owner approval; never merge automatically).
 - Branch: dev/v0.4.2-contract-schema. Prior checkpoint commit: ffcb150.
-- Lock execution ID / timestamp: see .agent/LOCK (released after PR submission and CI check).
+- Lock: RELEASED after PR #8 submission and a green CI run (f5acc8a). The branch is free; any next session must acquire a new lock.
+- PR URL: https://github.com/trenth0/blank-app/pull/8 (CI success on 3.10, 3.12, 3.13 and clean-install).
 - Completed since ffcb150: docs/CONTRACT_SCHEMA.md, docs/PIK_POLICIES_SPEC.md (K1–K7 open, hand-calculated cases in tests/reference/pik_policy_cases.json verified by an independent calculator), docs/CONTRACT_EXECUTION_ARCHITECTURE.md (proposal), METHODOLOGY §13, DECISIONS C1–C6 (implemented conventions) and K1–K7 (open), README, TASKS, queue status. Packaging fix: credit_engine.contracts added to pyproject (it would have been missing from clean installs) + guard test; version 0.4.2.
 - Tests run and actual results: 191/191 on Python 3.13, 3.12 and 3.10; model.py runs; V0.2 equivalence 3621 values / 0 mismatches; clean venv install imports credit_engine.contracts; 8/8 planted contract-gate defects detected.
 - Exact next action: await `CHATGPT REVIEW | <SHA>` on the PR and respond per protocol (max 3 correction cycles), or owner instructions. Do not start V0.5.
