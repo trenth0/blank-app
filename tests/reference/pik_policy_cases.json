@@ -1,0 +1,67 @@
+{
+  "_note": "Hand-calculated financial reference cases for PIK policies that are REPRESENTED but NOT IMPLEMENTED in V0.4.2 (docs/PIK_POLICIES_SPEC.md). Synthetic. Annual timing as in docs/METHODOLOGY.md section 3: charges on opening balances, PIK capitalised at year-end after revolver draws. Values marked with an owner-decision id (K1-K7) depend on that decision; the case states the option assumed.",
+  "cases": [
+    {
+      "id": "PIK-W1", "policy": "pik_capitalized_within_commitment", "facility": "revolver",
+      "assumes": {"K1": "draws_first_then_pik", "when_capacity_exhausted": "cash_pay_fallback"},
+      "inputs": {"commitment": 100.0, "opening_drawn": 90.0, "reference_rate": 0.05, "cash_spread": 0.04, "pik_rate": 0.03, "commitment_fee": 0.005, "draws_by_year": [0.0, 0.0]},
+      "expected": [
+        {"year": 1, "cash_interest": 8.1, "commitment_fee": 0.05, "pik_accrued": 2.7, "pik_capitalised": 2.7, "pik_paid_in_cash": 0.0, "closing_drawn": 92.7},
+        {"year": 2, "cash_interest": 8.343, "commitment_fee": 0.0365, "pik_accrued": 2.781, "pik_capitalised": 2.781, "pik_paid_in_cash": 0.0, "closing_drawn": 95.481}
+      ]
+    },
+    {
+      "id": "PIK-W2", "policy": "pik_capitalized_within_commitment", "facility": "revolver",
+      "assumes": {"K1": "draws_first_then_pik", "when_capacity_exhausted": "cash_pay_fallback"},
+      "inputs": {"commitment": 100.0, "opening_drawn": 97.0, "reference_rate": 0.05, "cash_spread": 0.04, "pik_rate": 0.03, "commitment_fee": 0.005, "draws_by_year": [1.5]},
+      "expected": [
+        {"year": 1, "cash_interest": 8.73, "commitment_fee": 0.015, "pik_accrued": 2.91, "pik_capitalised": 1.5, "pik_paid_in_cash": 1.41, "closing_drawn": 100.0}
+      ]
+    },
+    {
+      "id": "PIK-W3", "policy": "pik_capitalized_within_commitment", "facility": "revolver",
+      "assumes": {"K1": "pik_first_then_draws", "when_capacity_exhausted": "cash_pay_fallback"},
+      "inputs": {"commitment": 100.0, "opening_drawn": 97.0, "reference_rate": 0.05, "cash_spread": 0.04, "pik_rate": 0.03, "commitment_fee": 0.005, "draws_by_year": [1.5]},
+      "expected": [
+        {"year": 1, "cash_interest": 8.73, "commitment_fee": 0.015, "pik_accrued": 2.91, "pik_capitalised": 2.91, "pik_paid_in_cash": 0.0, "draw_made": 0.09, "closing_drawn": 100.0}
+      ]
+    },
+    {
+      "id": "PIK-O1", "policy": "pik_capitalized_outside_commitment", "facility": "revolver",
+      "assumes": {"K2": "pik_balance_bears_interest_and_is_excluded_from_commitment_usage"},
+      "inputs": {"commitment": 100.0, "opening_drawn": 99.0, "reference_rate": 0.05, "cash_spread": 0.04, "pik_rate": 0.03, "commitment_fee": 0.005, "draws_by_year": [0.0, 0.0]},
+      "expected": [
+        {"year": 1, "cash_interest": 8.91, "commitment_fee": 0.005, "pik_accrued": 2.97, "closing_drawn": 99.0, "closing_pik_balance": 2.97, "closing_total_principal": 101.97, "undrawn_commitment": 1.0},
+        {"year": 2, "cash_interest": 9.1773, "commitment_fee": 0.005, "pik_accrued": 3.0591, "closing_drawn": 99.0, "closing_pik_balance": 6.0291, "closing_total_principal": 105.0291, "undrawn_commitment": 1.0}
+      ]
+    },
+    {
+      "id": "PIK-T1", "policy": "conditional_pik_toggle", "facility": "term_loan",
+      "assumes": {"K3": "toggled_period_all_interest_pik_at_all_in_rate_plus_premium", "toggle_premium": 0.0075, "K4": "elections_given_as_input", "max_toggle_periods": 2},
+      "inputs": {"opening_principal": 100.0, "reference_rate": 0.05, "rate_floor": 0.0, "cash_spread": 0.06, "elections": [true, true, true]},
+      "expected": [
+        {"year": 1, "toggled": true, "cash_interest": 0.0, "pik_accrued": 11.75, "closing_principal": 111.75},
+        {"year": 2, "toggled": true, "cash_interest": 0.0, "pik_accrued": 13.130625, "closing_principal": 124.880625},
+        {"year": 3, "toggled": false, "cash_interest": 13.73686875, "pik_accrued": 0.0, "closing_principal": 124.880625}
+      ]
+    },
+    {
+      "id": "PIK-T2", "policy": "conditional_pik_toggle", "facility": "term_loan",
+      "assumes": {"K3": "toggled_period_all_interest_pik_at_all_in_rate_plus_premium", "toggle_premium": 0.0075, "K5": "condition_tested_on_prior_year_end", "toggle_condition": "leverage_above", "value": 6.0, "max_toggle_periods": 5},
+      "inputs": {"opening_principal": 100.0, "reference_rate": 0.05, "rate_floor": 0.0, "cash_spread": 0.06, "opening_leverage": 5.5, "prior_year_end_leverage": [5.5, 6.2]},
+      "expected": [
+        {"year": 1, "toggled": false, "cash_interest": 11.0, "pik_accrued": 0.0, "closing_principal": 100.0},
+        {"year": 2, "toggled": true, "cash_interest": 0.0, "pik_accrued": 11.75, "closing_principal": 111.75}
+      ]
+    },
+    {
+      "id": "PIK-F1", "policy": "pik_with_cash_fallback", "facility": "term_loan",
+      "assumes": {"capitalization_restriction": "leverage_above", "value": 7.0, "K5": "condition_tested_on_prior_year_end"},
+      "inputs": {"opening_principal": 100.0, "reference_rate": 0.05, "rate_floor": 0.0, "cash_spread": 0.06, "pik_rate": 0.02, "prior_year_end_leverage": [6.5, 7.4]},
+      "expected": [
+        {"year": 1, "pik_capitalised": 2.0, "pik_paid_in_cash": 0.0, "cash_interest": 11.0, "closing_principal": 102.0},
+        {"year": 2, "pik_capitalised": 0.0, "pik_paid_in_cash": 2.04, "cash_interest": 11.22, "closing_principal": 102.0}
+      ]
+    }
+  ]
+}

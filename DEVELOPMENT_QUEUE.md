@@ -48,7 +48,7 @@ Exclusions: V0.5 (PD/EAD/LGD/EL aggregation), ML, empirical calibration, covenan
 
 ## V042-CONTRACTS — Contract schema and rule architecture (V0.4.2)
 
-Status: In Progress on dev/v0.4.2-contract-schema.
+Status: Ready for Review on dev/v0.4.2-contract-schema (PR pending owner review; do not merge without owner approval).
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~04:47 UTC (product-vision expansion, "New approved milestone: V042-CONTRACTS"), effective after the PR #7 merge (done 04:46 UTC).
 Dependency: V041-INTEGRITY merged (PR #7).
 Canonical branch: dev/v0.4.2-contract-schema. Lock and checkpoint protocol: HANDOFF.md.

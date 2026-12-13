@@ -18,6 +18,33 @@ Source: docs/METHODOLOGY.md section 11 and TASKS.md on merged V0.3. The owner re
 |---|---|---|---|
 | R1 | **PIK on revolvers.** Found by the V0.4.1 edge stress campaign. V0.3 validation accepted `pik_rate` on revolvers, but capitalised PIK can take a fully drawn revolver above its commitment, which the engine's reconciliation then refuses. No wrong number was produced, but accepted inputs could not be evaluated. Minimal reproduction: revolver commitment 20, drawn 20, PIK 3%, no revolver paydown → 20.6 after year 1. Alternatives considered: (a) reject PIK on revolvers; (b) capitalised PIK sits outside the commitment; (c) PIK counts against the commitment and switches to cash interest once the revolver is full. | **Option (a), approved only as a temporary supported-feature limitation.** This is not a finding that revolver PIK is invalid. **Future direction:** revolver PIK must eventually be governed by the submitted contractual provisions (how capitalised PIK interacts with the commitment and availability, per facility), rather than universally prohibited. That future work needs its own owner-approved specification and task; it is not part of V0.4.1 or V0.4.2. | Validation rejects `pik_rate > 0` on revolvers with a message identifying a temporary limitation. **Term-loan PIK functionality is preserved.** The V0.4.2 contract schema represents revolver PIK policies explicitly and flags them as unsupported (never approximated). Regression test: tests/test_paths_review_v041.py::TestEdgeCampaignFindingRevolverPik. |
 
+## V0.4.2 contract-layer conventions (implemented defaults; owner may revise)
+
+These are interface and governance conventions, not financial methodology. No calculation changes.
+
+| ID | Convention | Why |
+|---|---|---|
+| C1 | Invalid terms are rejected. Unsupported terms are stored but refused at execution, with every reason listed. Nothing is approximated. | Owner instruction: "Do not silently approximate" |
+| C2 | Evaluating a contract that has covenants requires `acknowledge_unexecuted_covenants=True`. The trace lists the unexecuted covenants. | Results must not look covenant-aware when they aren't |
+| C3 | Extraction confidence never blocks or permits execution. An **open material** issue blocks execution. A changed or removed term marks its issues `superseded_in_version` but does **not** resolve them: the analyst must resolve them explicitly. | Confidence is informational; resolution is an analyst act |
+| C4 | Facility order is part of the terms fingerprint. Covenant order is not. | Revolvers are drawn in listed order (Q7) |
+| C5 | A change to funded debt or origination fees adds an open sources-and-uses dependency. Opening cash and saved paths are unchanged. Execution requires `acknowledge_dependencies=True`. | Owner instruction: identify the dependency, never edit silently |
+| C6 | Amendment versions (`context="amendment"`) are stored with `effective_year` but not executed until V0.8. Origination changes can't be stacked on an amendment. | Origination changes and mid-investment amendments are different things |
+
+## Contract-PIK specification decisions (OPEN; for a future approved milestone, not V0.4.2)
+
+Details and hand-calculated reference cases: docs/PIK_POLICIES_SPEC.md. Not needed for V0.4.2, because all four policies are refused today.
+
+| ID | Question | Why it matters |
+|---|---|---|
+| K1 | Within-commitment PIK: do liquidity draws or PIK capitalisation have first call on limited commitment? | Changes cash, liquidity status and default timing (cases PIK-W2 vs PIK-W3) |
+| K2 | Outside-commitment PIK: is the PIK balance interest-bearing, and excluded from commitment usage and the fee base? A per-contract parameter may be better than a global rule. | Changes interest, availability and recovery claims |
+| K3 | PIK toggle economics (all-PIK plus a premium, split cash/PIK, or a stated PIK margin). Needs a schema minor version. | The schema has only `pik_rate` today |
+| K4 | How `borrower_election` is decided in simulation (analyst schedule, deterministic rule, or intervention policy) | Behavioural assumption |
+| K5 | Conditions tested on the prior year-end (proposed) | Prevents look-ahead |
+| K6 | PIK paid in cash under a fallback ranks as interest (Q6), and failure to pay it is a payment default (proposed) | Default definition |
+| K7 | Tax timing of PIK deductions (today: deducted when accrued) | Interacts with F1 |
+
 ## V04-PATHS items (decided)
 
 | ID | Question | Owner decision (2026-12-13, manual session authorizing V041-INTEGRITY) |

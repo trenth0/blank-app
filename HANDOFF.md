@@ -21,10 +21,9 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V042-CONTRACTS — In Progress (checkpoint 3: examples and tests).
-- Branch: dev/v0.4.2-contract-schema. Prior checkpoint commit: 514a38a.
-- Lock execution ID / timestamp: see .agent/LOCK.
-- Completed since 514a38a: synthetic credit agreement + deal sheet + contract JSON (examples/contracts/, document hashes recorded); contract layer made NumPy-free (contracts/hashing.py, same canonical JSON definition, test asserts equality); normalization made idempotent (cash_pay_only accepts an explicit pik_rate of 0 — found by tests); issues on changed/removed terms are marked superseded and kept, and an open material issue still blocks until explicitly resolved; document_hash_problems helper. New tests: tests/test_contracts_schema.py, tests/test_contracts_behaviour.py (+38).
-- Tests run and actual results: 187/187 pass on Python 3.13 and 3.12 (149 baseline unchanged + 38 new). Exact equivalence: shipped, unitranche and V0.2 example under every scenario; 25 stochastic paths x 2 structures; 150 randomized round trips; 5 planted adapter defects detected, identity not flagged.
-- Exact next action: docs/CONTRACT_SCHEMA.md, docs/PIK_POLICIES_SPEC.md (specs + hand-calculated reference cases, not implemented), docs/CONTRACT_EXECUTION_ARCHITECTURE.md; METHODOLOGY contract-layer section; README; DECISIONS (new items for owner); Python 3.10 run; PR.
-- PR URL: none yet.
+- Task ID and status: V042-CONTRACTS — Ready for Review (PR open; awaiting ChatGPT review and owner approval; never merge automatically).
+- Branch: dev/v0.4.2-contract-schema. Prior checkpoint commit: ffcb150.
+- Lock execution ID / timestamp: see .agent/LOCK (released after PR submission and CI check).
+- Completed since ffcb150: docs/CONTRACT_SCHEMA.md, docs/PIK_POLICIES_SPEC.md (K1–K7 open, hand-calculated cases in tests/reference/pik_policy_cases.json verified by an independent calculator), docs/CONTRACT_EXECUTION_ARCHITECTURE.md (proposal), METHODOLOGY §13, DECISIONS C1–C6 (implemented conventions) and K1–K7 (open), README, TASKS, queue status. Packaging fix: credit_engine.contracts added to pyproject (it would have been missing from clean installs) + guard test; version 0.4.2.
+- Tests run and actual results: 191/191 on Python 3.13, 3.12 and 3.10; model.py runs; V0.2 equivalence 3621 values / 0 mismatches; clean venv install imports credit_engine.contracts; 8/8 planted contract-gate defects detected.
+- Exact next action: await `CHATGPT REVIEW | <SHA>` on the PR and respond per protocol (max 3 correction cycles), or owner instructions. Do not start V0.5.
