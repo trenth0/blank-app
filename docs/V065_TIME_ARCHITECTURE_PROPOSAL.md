@@ -1,465 +1,532 @@
 # V065-TIME — Subannual financial engine and contractual time architecture (proposal)
 
-**Status: DESIGN AND PROPOSAL ONLY. Nothing here is implemented, approved or scheduled.** No engine, path-generator, contract-execution, risk or comparison code was changed. Every methodology choice below is a *recommendation* that needs an owner decision (section 13) before any implementation. Companion documents: `docs/V065_FINANCIAL_REFERENCE_CASES.md` (hand-calculated cases T1–T14) and `docs/V065_IMPLEMENTATION_PROPOSAL.md` (milestones).
+**Status: DESIGN AND PROPOSAL ONLY — revision 1 (review cycle 1).** Nothing here is implemented, approved or scheduled. No engine, path-generator, contract-execution, risk or comparison code was changed. Every methodology choice is a *recommendation* that needs an owner decision (section 13) before implementation. Section 13 separates the decisions needed **before tranche I** from those **deferred to tranches II and III**. Section 15 maps each finding of ChatGPT's review (PR #11, comment 7679343102) to the change made.
 
-All figures are synthetic. Nothing here is calibrated, a forecast, a rating or legal advice. Timing conventions are modelling conventions; real agreements govern, and where they are missing the model must say so rather than guess.
+Companion documents: `docs/V065_FINANCIAL_REFERENCE_CASES.md` (hand-calculated cases T1–T14) and `docs/V065_IMPLEMENTATION_PROPOSAL.md` (tranches and blocks).
+
+All figures are synthetic. Nothing here is calibrated, a forecast, a rating or legal advice. Timing conventions are modelling conventions; real agreements govern. Where an agreement is silent, the model uses either an analyst convention **explicitly accepted** for the run or refuses; it never applies an automatic "legal default".
 
 ## 0. Baseline and reconciliation with the queue
 
-- `main` = `c269dff` (merge of PR #10, V06-COMPARE). Verified here: **436 tests pass** (Python 3.13; CI for the PR head was green on 3.10, 3.12, 3.13 and clean-install). The earlier note in `DEVELOPMENT_QUEUE.md` that V06-COMPARE was "Ready for Review, correction cycle 1" is stale and is corrected by this branch.
-- ChatGPT's final V0.6 review (PR #10, comment 7678471102) was `READY_FOR_OWNER_REVIEW` with no open finding; it lists "annual time resolution" among the standing limitations and says the subannual milestone needs separate owner approval. V0.7 is not authorized.
-- Engine facts this design builds on (all verified in code and `docs/METHODOLOGY.md`):
-  - the engine is **annual** (`credit_engine/waterfall.py::step_year`); charges accrue on **opening** balances; everything is year-end; a mid-year cash crunch that recovers by year-end is invisible (METHODOLOGY §3);
-  - three layers: A operating/economic, B contract-driven financing, C conditional interventions (not implemented);
-  - paths: three stochastic factors (revenue level, EBITDA margin, reference rate), correlated Gaussian shocks, shared AR(1) persistence; random streams are `SeedSequence(seed, spawn_key=(k,))` with **0 = paths, 1 = reserved interventions, 2 = bootstrap**; path sets are immutable and fingerprinted;
-  - outcomes (`V05-OUTCOMES-1`) carry `default_year` (int or None), `default_type`, EAD/recovery/loss at borrower and lender level, lender exit/entry **years**; risk methodology `V05-RISK-1`; comparison `V06-COMPARISON-1` / `V06-COMPARE-1`;
-  - the contract schema (`V042-CONTRACT-1`, `V05-CONTRACT-2`) *represents* quarterly tests and short cure periods but the execution gate **refuses** them because `ENGINE_TIME_RESOLUTION = 'annual'`;
-  - measured cost: 0.67 ms per path at a 7-year horizon (`docs/BENCHMARKS.md`), i.e. 6.7 s for 10,000 paths per structure.
+- `main` = `c269dff` (merge of PR #10, V06-COMPARE). **436 tests pass** on main; CI for this PR (run 49153675014 on 6d419a2) was green on 3.10, 3.12, 3.13 and clean-install, as independently verified by the reviewer.
+- ChatGPT's final V0.6 review (PR #10, comment 7678471102) was `READY_FOR_OWNER_REVIEW`; annual time resolution was listed as a standing limitation.
+- Engine facts this design builds on (verified in code):
+  - the engine is **annual** (`credit_engine/waterfall.py::step_year`): charges accrue on **opening** balances; taxable income = EBITDA − other operating cash costs − tax D&A − cash interest − commitment fees − PIK (lines 112–114), so **taxes and NOL depend on the financing structure**; refinancing capacity uses the same year's full-year EBITDA; recovery uses default-year EBITDA; everything happens at year-end;
+  - `credit_engine/taxes.py::apply_year` sets the NOL utilisation limit to `utilization_cap_pct × max(0, taxable income)` of that year, uses vintages oldest-first and expires vintages by fiscal-year count;
+  - paths: revenue level, EBITDA margin, reference rate; correlated Gaussian shocks; AR(1) persistence; margin and reference rate are **hard-clipped** to configured bounds, revenue is never clipped (`credit_engine/paths/config.py`); streams `SeedSequence(seed, spawn_key=(k,))` with **0 paths, 1 reserved interventions, 2 bootstrap**; path sets immutable and fingerprinted;
+  - outcomes `V05-OUTCOMES-1` carry `default_year`, `default_type`, borrower/lender EAD, recovery, losses, lender exit/entry years; risk `V05-RISK-1`; comparison `V06-COMPARISON-1` / `V06-COMPARE-1`;
+  - the contract schema represents quarterly tests and cure periods, but the execution gate refuses them because `ENGINE_TIME_RESOLUTION = 'annual'`;
+  - measured cost: 0.67 ms per path at 7 years (`docs/BENCHMARKS.md`).
 
-## 1. The problem in one paragraph
+## 1. The problem
 
-An analyst who uploads a credit agreement needs the model to execute what the agreement actually says: monthly or quarterly cash interest on balances that change during the year, floating-rate resets, quarterly installments, maturities on specific dates, commitment fees on daily undrawn amounts, quarterly maintenance tests on trailing-twelve-month measures with a delivery lag and a cure period, and recovery after a default on a specific day. The annual engine can do none of this faithfully, and V0.7 (covenants) cannot be built honestly on it. The architectural question is how to add time resolution **without** (a) breaking validated annual results, (b) multiplying stochastic and computational cost for no financial benefit, (c) inventing legal rules, or (d) letting a finer clock leak information backwards.
+An uploaded credit agreement specifies monthly or quarterly cash interest on balances that change during the year, floating-rate resets, quarterly instalments, maturities on specific dates, fees on daily undrawn amounts, tests on trailing measures with delivery lags and cure periods, and dated defaults and recoveries. The annual engine executes none of these faithfully, and V0.7 cannot be built honestly on it. The design must add time resolution without (a) changing validated annual results, (b) multiplying stochastic and computational cost for no financial benefit, (c) inventing legal rules, or (d) letting a finer clock read information that is not yet available.
 
-## 2. Principles (carried forward, plus three new ones)
+## 2. Principles
 
-Carried forward: Layer A/B/C separation; analyst-anchored expectations; immutable fingerprinted path sets; reproducible random streams; identical underlying operating paths across contractual alternatives; "unsupported terms are refused, never approximated"; every result labelled model-implied and uncalibrated; partial-contract illustrations are labelled.
+Carried forward: Layer A/B/C separation; analyst-anchored expectations; immutable fingerprinted path sets; reproducible streams; identical operating paths across contractual alternatives; unsupported terms refused, never approximated; results labelled model-implied and uncalibrated.
 
-New for this milestone:
-1. **Three clocks, not one** (section 3.2). Forecasting frequency, accounting frequency and contractual-event timing are separate design variables.
-2. **Resolution adequacy.** A contract mechanic finer than the engine's accounting grid is *refused* (or run only as an explicitly acknowledged partial illustration), exactly like an unsupported covenant today. The grid is never silently coarser than the contract.
-3. **No look-ahead by construction.** Every state observed by an event carries an *information availability date*; an event may read only snapshots available on or before its execution date (section 7.4).
+New:
+1. **Three clocks** (3.2): forecasting frequency, accounting frequency and contractual-event timing are separate design variables.
+2. **Fail-closed resolution adequacy** (3.4): a grid coarser than any material clock is refused or run only as an explicitly accepted, labelled partial illustration — never as an invisible performance shortcut.
+3. **No look-ahead by construction** (7.4): live ledger state and reported financial statements are read through different channels; reported numbers carry measurement and availability dates.
+4. **Explicit conventions** (3.5): every timing convention not stated in the contract is named, explicitly accepted by the analyst, recorded in the run fingerprint and shown in the result.
 
 ## 3. Time-resolution architectures
 
-### 3.1 The four candidates
+### 3.1 Candidates
 
 | | Description |
 |---|---|
-| **A. Fixed quarterly periods** | Ledger period = 1 quarter. Covenant tests fall on period ends. Interest, amortization, draws and maturities are assumed to occur on quarter ends. |
-| **B. Fixed monthly periods** | Ledger period = 1 month. Same as A at 3× the steps. |
-| **C. Monthly periods + exact-date scheduler** | Monthly ledger for balances and operating flows; a scheduler places every contractual event on its exact calendar date (interest dates, resets, maturity, test and delivery dates, cure deadlines) and applies them in a documented intra-period order against the ledger. |
-| **D. Fully event-driven, variable-length periods** | No fixed grid. The timeline is the sorted union of all event dates; operating flows are allocated to the intervals between events. |
+| **A. Fixed quarterly** | Ledger period = 1 quarter; all events on quarter ends. |
+| **B. Fixed monthly** | Ledger period = 1 month; all events on month ends. |
+| **C. Monthly + exact-date scheduler** | Monthly ledger for balances and operating flows; a scheduler places every contractual event on its calendar date and applies events in a documented phase order (7.2). |
+| **D. Fully event-driven** | No fixed grid; the timeline is the union of event dates; operating flows allocated to the intervals. |
 
 ### 3.2 The three clocks
 
-| Clock | What it governs | Recommendation |
+| Clock | Governs | Recommendation |
 |---|---|---|
-| **Economic forecasting clock** | Frequency at which analyst forecasts exist and stochastic factors are drawn | Annual anchors (unchanged) plus an *optional* intra-year component (section 5). Not tied to the ledger frequency. |
-| **Debt accounting clock** | Frequency at which balances, accruals, cash and operating flows are recorded and reconciled | Monthly ledger (a month is the atomic accounting period); quarterly and annual ledgers are permitted only where the adequacy rule passes (section 3.4). |
-| **Contractual event clock** | Dates on which the agreement says something happens | Exact calendar dates (day resolution), placed by a scheduler. |
+| Economic forecasting | When forecasts exist and stochastic factors are drawn | Annual anchors (unchanged) plus an *optional* intra-year component (section 5) |
+| Debt accounting | When balances, accruals, cash and operating flows are recorded | Monthly ledger; coarser ledgers only where the adequacy gate passes |
+| Contractual event | Dates on which the agreement says something happens | Exact calendar dates, placed by a scheduler |
 
-Raising the accounting frequency does **not** require raising the stochastic frequency (the intra-year component can be zero, giving deterministic seasonal allocation of the annual draws) nor does it require every contractual calculation to be monthly (a covenant tested quarterly is evaluated only on its test dates).
+Higher accounting frequency does not require a higher stochastic frequency (the intra-year component may be zero) nor monthly evaluation of every contractual calculation (a quarterly test is evaluated only on its dates).
 
-### 3.3 Evaluation against the requested criteria
+### 3.3 Evaluation
 
-Ratings: ●●● strong, ●● adequate, ● weak. "Cost" is relative per-path steps over a 7-year horizon (annual = 7).
+●●● strong, ●● adequate, ● weak.
 
-| Criterion | A. Quarterly | B. Monthly | C. Monthly + date scheduler | D. Event-driven |
+| Criterion | A. Quarterly | B. Monthly | C. Monthly + scheduler | D. Event-driven |
 |---|---|---|---|---|
-| Financial accuracy | ●● interest and payments forced onto quarter ends | ●● better, still forces events onto month ends | ●●● dates exact; ledger monthly | ●●● exact if every flow is allocated correctly |
-| Covenant execution | ●● tests on quarter ends only; delivery lags and cure deadlines (days) cannot be placed | ●● same limitation, finer | ●●● test, availability, notice, cure dates exact | ●●● |
-| Interest accrual | ● period-based, balance changes inside a quarter ignored | ●● monthly | ●●● accrual segments between balance-change dates; day counts exact | ●●● |
-| Liquidity management | ● a 2-month trough inside a quarter is invisible | ●● | ●●● monthly trough plus exact payment dates | ●●● |
-| Contractual event ordering | ● no intra-period order | ● | ●●● explicit documented order within a date | ●●● |
-| Recovery timing | ● | ●● | ●●● dated default and recovery | ●●● |
-| Future IRR | ● quarter-end flows | ●● monthly flows | ●●● dated flows (XIRR-ready) | ●●● |
-| Performance, 10,000 paths | ●●● (≈ 4× annual steps) | ●● (≈ 12×) | ●● (≈ 12× plus event overhead) | ● variable-length state, hard to batch or cache |
-| Shapley repeated evaluations | ●●● | ●● | ●● (cacheable schedule; see section 11) | ● |
-| Implementation complexity | ●●● simplest | ●●● | ●● moderate | ● highest |
-| Backward compatibility | ●● separate mode needed | ●● same | ●● same | ● hardest to reduce to the annual case |
-| Future AI-agent usability | ●● | ●● | ●●● dated, explainable audit trace | ●● very explainable per event but unbounded trace shape |
+| Financial accuracy | ●● | ●● | ●●● | ●●● |
+| Covenant execution (dates, lags, cures) | ● | ●● | ●●● | ●●● |
+| Interest accrual | ● | ●● | ●●● | ●●● |
+| Liquidity management | ● | ●● | ●●● | ●●● |
+| Event ordering | ● | ● | ●●● | ●●● |
+| Recovery timing | ● | ●● | ●●● | ●●● |
+| Future IRR | ● | ●● | ●●● | ●●● |
+| Performance at 10,000 paths | ●●● | ●● | ●● | ● |
+| Shapley repeated evaluation | ●●● | ●● | ●● | ● |
+| Implementation complexity | ●●● | ●●● | ●● | ● |
+| Backward compatibility | ●● | ●● | ●● | ● |
+| AI-agent usability (explainable trace) | ●● | ●● | ●●● | ●● |
 
-### 3.4 Recommendation: option C, as a common time-grid abstraction
+### 3.4 Recommendation: option C as a common time-grid abstraction
 
-**Recommended architecture:** a calendar-aware **time grid** with a monthly ledger and an exact-date contractual event scheduler (option C), where:
+1. **Ledger period length** is a run parameter in whole months dividing 12 (1, 3, 6, 12); default and intended production setting **1 month**.
+2. **Fail-closed grid adequacy gate** (TD3). The grid is checked against **every material clock**, not only payment and reset frequency: interest, fee, amortisation and PIK-capitalisation dates; reset and rate-observation dates; maturity and funding dates; sweep measurement and payment dates; revolver availability / borrowing-base observation dates; reporting (statement availability) dates; covenant measurement and test dates when V0.7 exists; and the **granularity of the operating inputs** (analyst seasonality or explicit monthly forecasts finer than the grid). The rule: the grid must be at least as fine as the finest periodic cash-flow or observation frequency **and** the finest operating-input granularity. Otherwise the run is refused, or — only if the analyst explicitly accepts it — run as `partial_contract_illustration` listing every inadequate clock. The grid is part of every result's scope label and fingerprint; a quarterly ledger is never an invisible performance shortcut.
+3. **Legacy annual engine retained unchanged** as a separate mode (`annual_legacy`): all 436 tests and every V0.2–V0.6 result stay bit-identical. The new engine also has an **annual-equivalent configuration** that reproduces the legacy *semantics* (10.1) and must match legacy to 1e-9 on supported structures; it is a validation device, never a production mode.
+4. **Schedule cache.** The *deterministic* contractual schedule (scheduled interest, fee, amortisation, PIK-capitalisation, reset and observation, maturity and reporting/test deadline dates) is a pure function of the contract-version fingerprint, calendar and grid, closing date, horizon and accepted conventions, and is cached under a key containing **all** of them. *Path-dependent* events (draws, repayments, sweep amounts, refinancing outcomes, defaults, recoveries) are never cached; they are resolved per path and per structure.
 
-1. The **ledger period length** is a run parameter in whole months dividing 12 (1, 3, 6, 12). The default and intended production setting is **1 month**.
-2. A **grid adequacy gate** (new, parallel to the existing execution gate) compares the grid with the finest mechanics in the contract (payment frequency, reset frequency, amortization frequency, test frequency). A coarser grid is refused, or run only as an acknowledged `partial_contract_illustration` with the limitation recorded. This is what lets Shapley screening or fast exploratory runs use a quarterly ledger *honestly* when the contract has no monthly mechanics.
-3. The **annual legacy engine is retained unchanged** as a separate execution mode (`annual_legacy`), so all 436 tests and every V0.2/V0.3/V0.5/V0.6 result stay bit-identical. The new engine additionally supports an **annual-equivalent configuration** (one 12-month period, year-end payments, opening-balance accrual, annual taxes) that must reproduce the legacy engine to 1e-9; that equivalence is a validation target, not a production mode (section 10).
-4. The event scheduler is a pure function of the contract version, the calendar and the closing date, so it is computed once per contract version and cached; only *state-dependent* events (draws, defaults, tests that depend on path values) are resolved per path.
+**Why C.** A cannot place monthly interest, mid-quarter maturities or 45-day lags and survives only as an adequacy-checked grid. B forces events onto month ends and cannot represent dated maturities or cure deadlines. D makes state variable-length per path and structure, which hurts batching, pairing, memory sizing, audit shape and reduction to the annual case; C's scheduler gets its main benefit (exact dates) at much lower complexity.
 
-**Why C rather than the others.**
-- **A** cannot place monthly interest, a mid-quarter maturity or a 45-day delivery lag; it would also need to be replaced as soon as any monthly mechanic appears, so it is a stepping stone rather than an architecture. It survives only as an *allowed grid* under the adequacy rule.
-- **B** alone still forces every event onto month ends. A maturity on the 18th or a cure deadline 30 days after a notice cannot be represented; interest day counts would be approximated. It is C without the part that makes covenants executable.
-- **D** is the most faithful in principle but makes the state space variable-length per path and per structure: vectorization, cross-path batching, paired comparison of alternatives with different event sets, memory sizing and audit-trace shape all become harder, and the annual special case is not a simple restriction. Its main benefit (exact dates) is obtained by C's scheduler at a fraction of the complexity.
+**Trade-offs accepted.** Intra-month cash timing needs a convention (TD15); same-date order needs a specification (7.2, TD18); the scheduler needs its own validation (T13, T14); cost ≈ 12× annual steps plus overhead (section 11); no business-day calendar initially (TD23).
 
-**Trade-offs accepted by C.** (i) A monthly ledger means operating cash flows are recognised monthly; intra-month cash timing needs an explicit convention (TD15). (ii) Same-day ordering has to be specified (TD18). (iii) The scheduler adds a layer whose correctness must be validated separately (T13/T14). (iv) Cost is roughly 12× the annual steps plus scheduler overhead (section 11). (v) There is no business-day or holiday calendar in the first release (TD23).
+### 3.5 Temporal semantics (TD13, TD23, TD34)
 
-**Calendar conventions (proposed).** Dates are ISO calendar dates; periods are half-open `[start, end)`; ledger periods end on the last day of a calendar month; the fiscal year-end month is a parameter (default December); the closing (funding) date may fall inside a month, producing a **stub first period** `[closing, first month end + 1 day)`. No business-day adjustment or holiday calendar is applied unless the contract provides an explicit adjustment rule and the (future) calendar is supplied; absent that, the date is the calendar date and the result is labelled `calendar_day_convention`.
+1. **Time unit** = calendar day. Each date has ordered phases P0–P9 (7.2). An event is identified by (date, phase, tie-break key). There is no time of day beyond phases.
+2. **Accrual interval (TD34; recommended convention "from and including start, to but excluding end").** An interest, fee or PIK period `[S, E)` accrues for days `S … E−1` and is payable on `E`. A balance funded on day D accrues for D; a balance repaid on D does not accrue for D. The payment date therefore belongs to the *next* accrual period: a payment on 31 March settles `[…, 31 Mar)` and 31 March accrues in `[31 Mar, 30 Apr)`. This is a stated convention, not a silent next-day payment. The alternative ("through and including the payment date") is accepted only as a contract term or explicitly accepted convention for the whole run; mixing is refused. **Invariant (tested in T0):** each owned calendar day is accrued exactly once — none missing, none doubled.
+3. **Operating day ownership** uses the same half-open rule: from and including the closing date to but excluding the horizon end date.
+4. **Day counts.** Distinct named functions: ACT/360; ACT/365 Fixed; **30E/360 (ISDA)** (ISDA 2006 §4.16(h): day 31 → 30; last day of February → 30 unless it is the termination date); **30/360 Bond Basis** (§4.16(f): D1 = 31 → 30; D2 = 31 → 30 only if D1 ≥ 30). A contract that says only "30/360" without the variant has a **missing term** (explicit convention or refusal). The discount year fraction for recoveries (F6) is separate (9.4).
+5. **Roll rules.** Scheduled dates are generated from the contract's anchor date. End-of-month rule: if the anchor is a month's last day, every rolled date is the last day of its month (28/29 February included); otherwise the same day number clipped to the month's length, each roll computed from the anchor (no drift). Leap days are ordinary calendar days. First and last stubs (short or long) are as the contract states; if unstated, refusal or an explicitly accepted convention (recommended: short first stub).
+6. **Accrual versus settlement.** Accrual is recognised for each day; settlement occurs at P6 on the payment date; accrued-unpaid amounts are a separate ledger line between the two.
+7. **Rate observation.** The rate for `[S, E)` is the reference value observed on `O`: in advance `O = S − lookback` (default lookback 0, so `O ≤ S`); in arrears `O = E − lookback`. An in-arrears period is causally executable because the obligation is computed at P4 on `E ≥ O`; any earlier read of that period's rate returns `not_yet_observed`. The reference value on a date is the path's monthly reference value for the month containing it.
+8. **Business days (TD23).** No business-day or holiday calendar. Unadjusted calendar dates are used only where the contract specifies unadjusted dates or the analyst explicitly accepts `calendar_day_convention`. A contract with business-day adjustment rules or business-day periods (notice, cure, grace) is refused or run as a labelled partial illustration and is never reported as exact execution.
+9. **Missing material timing terms** become either an explicitly accepted analyst convention (recorded in the run's acknowledgements and fingerprint, using the existing acknowledgement mechanism) or a refusal / labelled partial illustration.
+10. **Ledger periods** are calendar months `[1st, 1st of next month)`; first stub `[closing, next 1st)`; last stub `[last 1st, horizon end)`. Fiscal year-end month is a parameter (default December).
 
 ## 4. Operating forecast methodology (annual → subannual)
 
-### 4.1 Flow variables versus stocks
+### 4.1 Flows versus stocks
 
-| Variable | Type | Subannual treatment (recommended default) |
+| Variable | Type | Treatment (recommended default) |
 |---|---|---|
-| Revenue | flow | Annual total allocated by monthly seasonality weights `w_m` (Σ over the fiscal year = 1). Default uniform **day-weighted** weights (`days_in_month / days_in_year`), so a stub or non-calendar year reconciles by day. |
-| EBITDA | flow | `EBITDA_m = margin_m × revenue_m`. Constant annual margin reproduces `annual EBITDA = M × R` exactly. A seasonal margin profile is accepted only if `Σ_m margin_m·revenue_m = M·R` within 1e-9 (reconciliation validation). |
-| Maintenance capex | flow | Default allocated **uniformly by day** (not pro rata to revenue), because it sustains assets rather than tracking sales; optional analyst profile. Annual total preserved. |
-| Growth capex | flow | Analyst schedule if given, otherwise uniform by day. Annual total preserved. |
-| Working capital investment | flow derived from a stock | Annual investment = `% × Δrevenue` (existing rule). Default: allocated uniformly (no intra-year balance swing). A seasonal working-capital **stock profile** is optional and must start and end each fiscal year at the annual-consistent stock; intra-year stock changes then net to the annual flow. |
-| Other operating cash costs | flow | Uniform by day unless the analyst profile says otherwise. |
-| Cash taxes | flow derived from an annual calculation | Liability is determined **annually** by the existing mechanics (annual taxable income, annual NOL cap, annual reconciliation, F1 unchanged). Payment timing is a decision (TD16); recommended first release: paid at fiscal year-end. |
-| Tax losses (NOL) | stock | Annual roll-forward, unchanged. Intra-year quarterly losses net within the fiscal year before the annual cap applies (T11). |
-| Opening cash, minimum cash | stocks | Opening cash at the closing date; minimum cash constant by default, optional dated schedule. Minimum cash is a policy level, never allocated or divided. |
-| Debt balances | stocks | Ledger state; never allocated. |
+| Revenue | flow | Fiscal-year total × monthly weights `w_m` (Σ = 1 per fiscal year); default day-weighted uniform |
+| EBITDA | flow | `margin_m × revenue_m`; constant margin reproduces `M × R`; a seasonal margin profile must satisfy `Σ_m margin_m revenue_m = M R` to 1e-9 |
+| Maintenance capex | flow | Uniform by day; optional profile; annual total preserved |
+| Growth capex | flow | Analyst schedule, else uniform by day |
+| Working-capital investment | flow derived from a stock | Annual investment allocated uniformly; an optional seasonal stock profile must open and close each fiscal year at the annual-consistent stock |
+| Other operating cash costs | flow | Uniform by day unless profiled |
+| Cash taxes | annual, financing-dependent | Liability determined **annually** by F1 (`taxes.apply_year`) from fiscal-year taxable income including the structure's financing deductions. Paid in one amount at fiscal year-end (TD16). No instalments in this milestone |
+| NOL | stock | Annual roll-forward, unchanged (TD17) |
+| Opening and minimum cash | stocks | Opening cash at closing; minimum cash a policy level, never allocated |
+| Debt balances | stocks | Ledger state |
 
-Principle: **flows are allocated and must re-sum to their annual assumption; stocks are carried and must close each period.** Nothing is divided by 12 or 4 indiscriminately: for example, the working-capital *flow* is derived from the annual revenue change and allocated, while minimum cash is a level carried unchanged.
+Flows are allocated and re-sum to their annual assumption; stocks are carried and close each period. Nothing is divided by 12 or 4 indiscriminately.
+
+**Financing-dependent taxes and caching.** Taxable income includes interest, fees and PIK, so realised taxes and NOL balances **differ between structures** and are never cached or reused across structures. Only pre-financing operating flows and pre-financing taxable-income components (EBITDA, other operating costs, tax D&A) are structure-invariant and cacheable. In tranche I (T2), tax tests use **supplied** financing deductions as fixed inputs; integration with actual dated deductions happens in T4a/T4b.
 
 ### 4.2 Input hierarchy
 
-| Level | Meaning | Status |
-|---|---|---|
-| Default uniform allocation | day-weighted uniform weights | Inferred; disclosed in the result's scope |
-| Analyst-provided seasonality | monthly (or quarterly) weight vectors per variable, summing to 1 per fiscal year | Optional |
-| Explicit intra-year forecasts | analyst gives monthly values for a variable | Optional; must reconcile to the annual assumption within tolerance or the run is refused |
-| Conflict validation | annual vs subannual assumptions that disagree beyond 1e-9 (or the stated tolerance), weights not summing to 1, negative revenue weights, margin profile that breaks the annual EBITDA | **Rejected with a message; never silently scaled** |
+| Level | Status |
+|---|---|
+| Default day-weighted uniform allocation | Inferred; disclosed |
+| Analyst seasonality weights (monthly or quarterly), Σ = 1 per fiscal year | Optional |
+| Explicit intra-year forecasts | Optional; must reconcile to annual (1e-9); analyst declares *deterministic anchors* or *fixed realised values* (5.3) |
+| Conflicts (sums ≠ annual, weights ≠ 1, negative revenue weights, margin profile breaking annual EBITDA) | **Rejected with a message; never silently rescaled** (TD6) |
 
 ### 4.3 Required, optional and inferred inputs
 
-| Input | Status | Notes |
-|---|---|---|
-| Closing (funding) date; analysis horizon in months | Required | The analysis start is the closing date |
-| Fiscal year-end month | Required if not calendar | Default December, disclosed |
-| Annual forecasts (as today) | Required | Unchanged |
-| Seasonality weights | Optional | Inferred = day-weighted uniform |
-| Intra-year volatility, persistence, correlation | Optional | Inferred = zero intra-year dispersion (deterministic seasonal allocation) |
-| Pre-closing quarterly/LTM history | Required **only** if a trailing-twelve-month measure is needed before four post-closing quarters exist (covenants, V0.7); otherwise optional | TD7 |
-| Tax payment schedule | Optional | Inferred = fiscal year-end |
-| Day count, payment frequencies, reset convention, event order overrides | Contract terms (required for execution; otherwise a disclosed analyst convention or unsupported) | section 6 |
+| Input | Status |
+|---|---|
+| Closing date; horizon in months | Required |
+| Fiscal year-end month | Required if not December |
+| Annual forecasts | Required (unchanged) |
+| Seasonality | Optional; inferred day-weighted uniform |
+| Intra-year stochastic parameters | Optional; inferred zero dispersion |
+| Pre-closing history | Required only where a trailing measure is read before enough post-closing periods exist (4.5) |
+| Tax payment timing | Fixed: fiscal year-end |
+| NOL opening vintages | Existing `tax_loss` input with each vintage's fiscal year |
+| Day-count variant, frequencies, roll and stub rules, reset convention, event-order overrides | Contract terms; missing → explicitly accepted convention or refusal (3.5) |
 
-### 4.4 Stub periods and non-calendar fiscal years
+### 4.4 Stub periods, fiscal years and investment years (TD33, TD38)
 
-A closing date inside a fiscal year gives a **stub fiscal year**: the first fiscal year's annual flows are multiplied by the share of that year *after closing* (day-weighted by default; T5), the annual **anchors remain the full fiscal-year anchors** (so the same annual paths apply), and the stub's allocation, tax and NOL treatment are stated explicitly (the stub year's tax liability is computed on the stub's taxable income with the stub's share of the annual NOL cap — a decision, TD16/TD33). A non-calendar fiscal year shifts which months belong to each annual anchor; weights are indexed by fiscal month. Pre-closing flows are not modelled; only opening balances, and (for TTM) the optional history of TD7.
+- **Fiscal year versus investment year.** Annual anchors, annual taxes, NOL vintages and annual reporting buckets are indexed by **fiscal year**. Mechanics stated per "year after closing" use the **investment year** (anniversary of closing) only where the contract says so. The time grid stores the mapping (fiscal year ↔ owned months ↔ investment year), shown in every output.
+- **Full-year anchors versus post-close flows.** An annual path value always refers to the **full** fiscal year. The owned (post-close) flow is `annual value × Σ_m w_m · o_m`, where `o_m` is the owned fraction of month m (1 if fully owned, `owned days / days in month` for a partial month, otherwise 0). With uniform day-weighted weights this equals the owned day fraction of the year (T5a); with analyst seasonality it is the **sum of the owned monthly weights including the partial month's share** (T5b). The full-year day fraction is **not** applied in addition (double proration).
+- **First and last stubs.** A closing inside a fiscal year creates a first stub fiscal year; a horizon end inside a fiscal year a last stub. Both use the owned-weight rule. For a last stub the fiscal year's tax is not yet determined at the horizon end: recommended convention (TD38) — a horizon tax provision equal to F1 applied to the owned stub taxable income, labelled `horizon_tax_provision`, recorded but not paid inside the horizon.
+- **Stub-year tax and NOL (TD33).** F1 is applied **unchanged** to the stub fiscal year's **actual** taxable income: limit = `utilization_cap_pct × max(0, stub taxable income)`. The cap is already proportional to actual income, so it is **not prorated again** by the stub day fraction. Example (T5c): opening NOL 20, stub taxable income 10, cap 50 %, rate 25 % → NOL used 5, tax 1.25, NOL remaining 15. (A second proration by 289/365 would give use 3.96 and tax 1.51 — wrong.)
+- **Opening NOL and vintages.** The opening NOL at closing is supplied as vintages with their fiscal year of generation. Expiry counts fiscal years, as `apply_year` does; a stub fiscal year counts as one fiscal year for expiry. Because the treatment of short tax years is jurisdiction-specific, this is an explicitly accepted, disclosed convention (TD38).
+- **Non-calendar fiscal years:** weights are indexed by fiscal month; same rules.
+- Pre-closing flows are not modelled.
 
-### 4.5 Missing historical quarterly data
+### 4.5 Missing historical information (TD7, TD36)
 
-No historical series is required to run the financing mechanics. If a covenant needs a TTM measure at test dates before four quarters exist, the contract's own rule governs (annualization of elapsed quarters, pro-forma LTM at closing, or "not tested until four quarters"). The model must not invent one: absent the contract's rule and an analyst-supplied pro-forma LTM at closing, the measure is `undefined` with reason code `insufficient_history` and the V0.7 undefined-metric treatment applies (the F2 precedent).
+- **Allocation-only runs**, and financing runs that never read a trailing measure, need no history.
+- A run that reads a trailing measure (LTM EBITDA for recovery valuation, TD21; refinancing capacity, TD26; covenant metrics in V0.7) before enough post-closing periods exist obtains it, in order, from:
+  1. analyst-supplied **pre-closing history at the granularity the measure needs** (monthly history for a TTM ending on a non-quarter-end date; quarterly history only for quarter-end measures);
+  2. the **contract's own pre-history rule** (stated pro forma LTM at closing, stated annualisation), if any;
+  3. an **explicitly accepted, labelled analyst fallback** (e.g. "pro forma LTM at closing = X");
+  4. otherwise **refusal** with reason `insufficient_history`. In an explicitly accepted partial illustration the metric is `undefined`, and every calculation that needs it (loss, refinancing) is refused for the affected paths and counted.
+- Undefined is never converted to 0, to "no default", to survival or to full recovery. A partial-period TTM is never silently annualised.
 
 ## 5. Stochastic path architecture
 
-### 5.1 What must be preserved
+### 5.1 To preserve
 
-Analyst-anchored expectations; correlated shocks; immutable verified path sets; reproducible streams; **identical operating paths across contractual alternatives** (common random numbers); path generation independent of financing.
+Analyst-anchored expectations; correlated shocks; immutable verified path sets; reproducible streams; identical operating paths across alternatives; path generation independent of financing.
 
-### 5.2 Alternatives considered
+### 5.2 Alternatives
 
-| Approach | What it does | Preserves | Changes / risks |
-|---|---|---|---|
-| **S1. Annual shocks allocated across subannual periods** | Existing annual draws, deterministic seasonal allocation | Everything about the annual distribution; existing annual path sets reusable; exact annual aggregates | No intra-year liquidity stress at all; the only intra-year shape is the analyst's seasonality |
-| **S2. Native monthly/quarterly processes** | New factor draws at the finer frequency | Intra-year realism | Annual marginal distribution, annual persistence and annual anchors **change** unless re-derived; temporal aggregation of a monthly AR(1) is not AR(1); annual vol/persistence cannot be obtained by dividing by √12 or 12; all existing annual path sets become incomparable |
-| **S3. Conditional intra-year bridges around annual anchors** | Draw the annual shocks exactly as today, then draw intra-year deviations *conditional on the annual aggregate* | Annual draws and aggregates exactly; expectations; annual correlation/persistence of annual aggregates | Adds a second layer of parameters; monthly bounds need a rule (TD11) |
-| **S4. Separate annual and intra-year risk factors** | Two independent factor sets, annual (existing) and intra-year (new) | Clean separation of forecast-level and process uncertainty; separate streams | Same parameter layer as S3; S3 and S4 are the same design when the intra-year factor is constrained to aggregate to zero within the year |
+| Approach | Preserves | Changes / risks |
+|---|---|---|
+| **S1. Annual shocks allocated deterministically** | Entire annual distribution; existing sets; exact aggregates | No intra-year stress beyond seasonality |
+| **S2. Native monthly/quarterly processes** | Intra-year realism | Annual distribution, persistence and anchors change; monthly AR(1) aggregates to ARMA; annual parameters cannot be divided by √12 or 12; existing sets incomparable |
+| **S3. Conditional intra-year bridges** | Annual draws and aggregates exactly | New parameter layer; bounds needed |
+| **S4. Separate annual and intra-year factors** | Clean separation of forecast and process uncertainty | Same as S3 when constrained to zero annual aggregate |
 
-**Recommendation: S3/S4 combined — "annual component unchanged, plus a zero-aggregate intra-year component on a new reserved random stream".**
+**Recommendation (TD8): S3/S4 combined** — the annual component is exactly the V04 process on stream 0; an intra-year component on a **new reserved stream (spawn key 3)** is constrained to leave every annual aggregate unchanged; **default intra-year volatility is zero**, reproducing S1 exactly. S2 is not recommended. The exact specification below must be approved **before T3** (tranche II).
 
-- The **annual component** is exactly the V04 process on stream 0. It is the analyst's *forecast-level* uncertainty (what the whole year turns out to be).
-- The **intra-year component** is the *process* uncertainty within the year: how the year's total is distributed over months. It is drawn from a **new reserved stream, spawn key 3** (keys 0, 1, 2 are untouched), per path and per fiscal year, and is constrained to leave every annual aggregate unchanged.
-- **Default intra-year volatility is zero**, which reproduces S1 exactly (deterministic seasonal allocation of the same annual shocks). Intra-year stress is opt-in and analyst-specified.
+### 5.3 Specification to approve before T3 (TD8–TD12, TD39)
 
-### 5.3 Mathematical properties
+Notation: fiscal year t, month m, weights `w_m`, annual revenue `R_t`, annual margin `M_t`, annual reference value `r_t`; latent intra-year Gaussian vectors `η_t` (revenue), `ε_t` (margin), `ζ_t` (rate), independent of the annual draws and (by default) across fiscal years.
 
-Notation: fiscal year `t`, month `m = 1..12`, seasonal weights `w_m` (Σ = 1), annual revenue `R_t`, annual margin `M_t`, annual-average reference rate `r_t`.
+**Revenue shares — two candidates (TD8).**
+- **R-A, multiplicative normalised:** `s_{t,m} = w_m e^{η_{t,m}} / Σ_j w_j e^{η_{t,j}}`, `rev_{t,m} = R_t s_{t,m}`. Annual sum exact, positivity guaranteed, `w_m = 0` stays 0. **Correction of revision 0:** the latent η has mean zero, but the **realised shares are not conditionally unbiased** — in general `E[s_{t,m}] ≠ w_m` (normalised lognormal shares are pulled toward equal shares when weights are unequal, more so as volatility grows). A latent-offset correction (per-month offsets solved numerically so that `E[s_m] = w_m`) is possible but approximate; otherwise the bias is reported.
+- **R-B, additive projection with hard constraints:** `s_t = w + P ε_t`, with P the projection onto `{Σ_m x_m = 0}` (zero-weight months excluded), then the constrained projection below to keep `s_{t,m} ≥ 0`. The conditional mean is exactly `w_m` while constraints do not bind; binding distorts it (reported).
+- Recommendation: **R-B with constrained projection**; R-A acceptable only with the bias reported. Owner decides before T3.
 
-| Factor | Intra-year construction (recommended) | Annual property preserved | Property changed |
-|---|---|---|---|
-| Revenue | `rev_{t,m} = R_t · w_m e^{η_m} / Σ_j w_j e^{η_j}` with `η` zero-mean Gaussian (intra-year volatility `σ_I^R`, persistence `φ_I` between consecutive months) | `Σ_m rev_{t,m} = R_t` exactly; positivity guaranteed; annual distribution untouched | `E[rev_{t,m} \| R_t]` differs from `w_m R_t` by a second-order normalisation bias. **Required diagnostic:** the realised mean share per month is reported against `w_m`; a tolerance breach is flagged, never hidden. |
-| EBITDA margin | `margin_{t,m} = M_t + δ_m` with `Σ_m rev_{t,m} δ_m = 0` (revenue-weighted zero sum, by orthogonal projection) | `Σ_m EBITDA_{t,m} = M_t R_t` exactly; mean margin unchanged | Monthly margin can leave bounds (TD11) |
-| Reference rate | `r_{t,m} = r_t + ρ_m` with `Σ_m ρ_m = 0` (simple-average zero sum) | annual average rate preserved; annual distribution untouched | A month-to-month step at year boundaries (default flat-within-year) is an artifact, disclosed; optional smoothing is a later decision |
+**Latent versus realised moments.** Analyst parameters (intra-year volatility, within-year persistence `φ_I`, cross-factor correlation `C_I`) describe the **latent** process. After projection the covariance is `P Σ_I Pᵀ`: singular (one degree of freedom per factor per year removed), with unequal month variances (edge months differ) and a realised within-year autocorrelation different from `φ_I`. Realised means, variances, autocorrelations and cross-correlations are **reported by diagnostics, not asserted**. Intra-year volatility is never obtained by scaling annual volatility (TD9).
 
-Properties of the intra-year component: zero conditional mean given the annual aggregate; its variance is its own parameter (**never** derived by dividing annual volatility or persistence by 12); within-year persistence `φ_I` and cross-factor correlation `C_I` are separate analyst inputs (TD10; default `C_I` = the annual matrix, disclosed). Projection onto the zero-aggregate subspace preserves the *marginal* annual joint law only because the component is independent of the annual draws (a stated assumption).
+**Year boundaries (TD10).** Default: each fiscal year's latent vector is independent, so December→January deviations are uncorrelated although annual shocks are persistent; disclosed. Alternative: carry the latent state across years before projection.
 
-**Interaction of seasonality and shocks.** Seasonality is deterministic and multiplicative (`w_m`); the shock enters through `η_m`. A seasonal low month with a negative intra-year shock creates the liquidity trough that annual models cannot see (T9). Seasonality weights are never modified by shocks, so the same seasonal shape applies to every alternative.
+**Zero revenue and zero weights.** `w_m = 0` → revenue 0 in that month on every path; the month is excluded from projections. `R_t = 0` → all months 0 and margin deviations are not applied. Zero-revenue months are excluded from the revenue-weighted margin constraint.
 
-### 5.4 Volatility, persistence and temporal aggregation (why no scaling)
+**Margin.** `margin_{t,m} = M_t + d_m + δ_{t,m}` with an optional deterministic seasonal profile `d` and stochastic `δ`; on **each path**, `d + δ` is re-projected so that `Σ_m rev_{t,m}(d_m + δ_{t,m}) = 0` using the path's realised revenue, giving `Σ_m EBITDA_{t,m} = M_t R_t` exactly.
 
-If monthly logs followed an AR(1) with parameter `φ`, annual aggregates would follow an ARMA(1,1)-type process whose annual autocorrelation is not `φ^12`, and annual variance depends on `φ`; matching an analyst's annual volatility `σ_A` and annual persistence `ρ` then requires solving for the monthly parameters, and the solution need not exist or be unique. Treating annual statistics as `σ_A/√12` ignores persistence entirely. S3/S4 avoids the problem: annual statistics are those the analyst already specified (stream 0), and the new parameters describe a different quantity (within-year distribution). A **native monthly process (S2)** is therefore *not recommended*; it could be offered later only with an explicit calibration-to-annual-aggregates procedure and a separate approval.
+**Explicit monthly forecasts** (analyst chooses per variable): (a) **deterministic anchors** — the forecast defines the expected shape (`w_m = forecast_m / Σ forecast`) and any intra-year component perturbs it; (b) **fixed realised values** — zero intra-year dispersion for that variable (the annual shock still scales it). Never both silently.
 
-### 5.5 Common random numbers and cross-resolution pairing
+**Reference-rate aggregate (TD39).** The annual path value `r_t` is defined as the **day-weighted** average of the daily reference value over the fiscal year (recommended; interest accrues by day), or the simple monthly average; the chosen aggregate is preserved exactly (`Σ_m days_m ρ_{t,m} = 0`, or `Σ_m ρ_{t,m} = 0`). With zero intra-year volatility both coincide. For stub years the aggregate is over the full fiscal year (4.4).
 
-- The subannual path set stores, immutably and fingerprinted, the annual arrays (identical to a V04 set's), the intra-year arrays, the seasonality weights, the calendar and the intra-year settings. It records **lineage to the annual path set** it extends. Contract alternatives are always evaluated on one stored set, so every alternative sees identical monthly paths (CRN).
-- **Pairing rule (recommended, TD25).** Two evaluations may be paired in a V0.6-style comparison only if they share the **same subannual path set fingerprint, calendar, ledger grid and time-methodology version**. Different ledger frequencies are **refused** as contract comparisons (D4 extended): the difference would mix a contractual effect with a resolution effect. An annual-legacy outcome and a subannual outcome may be shown side by side only in a clearly labelled **resolution reconciliation report** (same annual shocks via the lineage link; differences reported as legitimate timing effects), never as an incremental credit-risk comparison.
-- With intra-year volatility = 0 and a flat allocation, the subannual set is a deterministic function of the annual set; the resolution reconciliation is then exact for operating flows and differs from legacy only through debt timing.
+**Bounds (TD11 — flagged; owner decision before T3).** Revision 0's "soft monthly bounds" would silently soften the existing **hard** annual clipping of margin and rate and is **withdrawn**. Revised proposal:
+- **Hard domain constraints**, always enforced exactly: revenue ≥ 0; monthly margin within the configured hard margin bounds; monthly reference value within the configured hard rate bounds.
+- **Analyst nominal bands** (optional): narrower bands used only as diagnostics (exceedance counts), never enforced.
+- **Enforcement by constrained projection:** the intra-year vector closest in weighted least squares to the drawn one that satisfies the exact annual aggregate and the hard bounds. It is feasible whenever the annual value lies within the hard bounds, which annual clipping guarantees; computed by a bounded, deterministic clip-and-redistribute iteration. Binding frequency and induced distortion are reported.
+- **Not allowed:** rejecting and redrawing paths (breaks stream reproducibility and conditions the distribution).
+- Alternative for the owner: no intra-year dispersion for margin and rate in the first stochastic release (revenue only).
+
+**Seasonality × shocks.** Seasonality is deterministic; shocks never modify `w`. A low-season month with a negative intra-year shock creates the trough annual models cannot see (T9).
+
+### 5.4 Why not scale annual parameters
+
+If monthly logs followed AR(1) with `φ`, annual aggregates would follow an ARMA-type process whose annual autocorrelation is not `φ^12`; matching an analyst's annual volatility and persistence would require solving for monthly parameters, and the solution need not exist or be unique. `σ_A/√12` ignores persistence. S3/S4 keeps the annual statistics on stream 0 and adds parameters for a different quantity.
+
+### 5.5 Pairing and reproducibility
+
+- The subannual path set stores the annual arrays (identical to the parent V04 set, verified by fingerprint), the intra-year arrays, weights, calendar, intra-year settings and lineage. All contractual alternatives are evaluated on **the saved arrays** (common random numbers).
+- Regeneration from the seed is guaranteed only within the same supported environment (Python and NumPy versions recorded); cross-platform bit-identical regeneration is **not** promised, and pairing never relies on regeneration.
+- **Pairing rule (TD25):** paired comparison or attribution requires the same subannual path-set fingerprint, calendar, grid and time-methodology version. Different resolutions are refused; an annual-legacy and a subannual result may appear together only in a labelled **resolution reconciliation report**, never as an incremental credit-risk comparison.
+
+### 5.6 Required stochastic tests (T3)
+
+Annual aggregation exact for every path and year, including stub fiscal years; zero intra-year volatility reproduces deterministic allocation exactly; extreme cases (anchors at the hard bounds, very large intra-year volatility, zero weights, zero revenue) stay feasible and exact; latent versus realised moments and correlations reported; streams 0–2 byte-identical to the parent set; **no information leakage** — perturbing a future month's realised values while keeping annual totals fixed leaves every earlier event and decision unchanged.
 
 ## 6. Contractual debt mechanics
 
-All mechanics are executed from the **contract version** and the calendar. For each, a term is either *contractual* (stated in the agreement), an *analyst convention* (explicit, disclosed, labelled), or *unsupported* (refused). A run containing analyst conventions is labelled with them in its scope.
+Each term is *contractual*, an *explicitly accepted analyst convention* (disclosed in `conventions_in_force`), or *unsupported* (refused).
 
-| Mechanic | Date-aware treatment | Missing information |
+| Mechanic | Date-aware treatment | If missing |
 |---|---|---|
-| **Accrual vs payment** | Interest *accrues* every day (or ledger segment) on the balance outstanding; it is *paid* on payment dates. Accrued-unpaid interest is its own sub-ledger line (never added to principal unless the contract capitalises it). | — |
-| **Balance changes inside a period** | Accrual is computed over segments between balance-change dates (draws, repayments, sweeps, PIK capitalisation). This replaces the annual engine's opening-balance convention and is a *legitimate* source of difference (T1: 9.99 vs 10.80). | — |
-| **Floating reference rate** | One reference path per run (the stochastic annual-average rate plus intra-year component). Each interest period's rate = the path value at its **reset date** (in advance) or at period end (in arrears), per a `reset_convention` term. No term-structure (3M vs 1M) in the first release (TD12). | Unspecified convention → analyst convention `in_advance`, disclosed |
-| **Rate resets / floor** | Floor applies to the **reference** rate at the reset: `max(ref, floor) + spread` (consistent with the existing engine). | — |
-| **Day count** | A required contract term per facility: 30/360, ACT/360 or ACT/365F. | Missing → refused, or analyst convention ACT/360 with disclosure (TD13) |
-| **Cash payment frequency** | Monthly, quarterly, semiannual, annual, per facility; payment dates from the scheduler. | Missing → refused |
-| **Principal amortization** | Installments on stated dates; an annual percentage of original principal is split into the contract's number of installments per year. | Missing frequency → refused |
-| **Revolver draws/repayments** | Draw to cover cash obligations and to restore minimum cash, within availability (existing F2 rules applied at the draw date using prior-observation metrics); repay from cash above minimum. Draw *timing* inside the month is a convention (TD27). | Convention disclosed |
-| **Commitment fees** | Accrue daily on `commitment − drawn` over balance segments; paid on the fee payment dates. | — |
-| **Cash sweep** | Excess-cash-flow sweep is an *annual* contractual calculation paid on a stated date after fiscal year-end (T-days after year-end per the contract); cash-balance sweep on stated test dates. | Missing payment date → refused |
-| **Maturity** | Exact `maturity_date`; principal plus accrued interest due that day (T7). | — |
-| **Refinancing / replacement** | At the maturity date: refinancing capacity measured on information available at that date (LTM EBITDA from the last available measurement; TD26); existing F3/F4/F5/F7 conventions are **unchanged and still open** (only their timing is dated). | — |
-| **Partial funding shortfalls** | Existing `partial_closing` and `all_or_nothing` semantics, now at the maturity date. | — |
-| **Existing scheduled PIK** | Accrues daily; capitalised on the contract's capitalisation dates (default = interest payment dates, analyst convention). Capitalisation compounding frequency differs from annual-year-end, a legitimate difference. | — |
+| Accrual vs payment | Daily accrual (3.5) on the balance outstanding; payment on payment dates; accrued-unpaid interest a separate line, never added to principal unless the contract capitalises it | — |
+| Balance changes inside a period | Accrual over segments between balance-change dates (legitimate difference from legacy: T1 9.99 vs 10.80) | — |
+| Floating reference rate | One reference path per run; observation per 3.5 item 7; no term structure (TD12) | Reset convention: accepted convention (in advance) or refusal |
+| Floor | `max(ref, floor) + spread`, on the reference rate | — |
+| Day count | Contract term with exact variant (3.5 item 4) | Accepted convention (recommended ACT/360) or refusal (TD13) |
+| Frequencies, roll and stub rules | From the contract via the scheduler (3.5 item 5) | Refusal or accepted convention |
+| Revolver | Draw on the date an obligation requires it (P5), within availability from released observations, plus a disclosed month-end minimum-cash restoration policy (TD27); repay from cash above minimum | Convention explicitly accepted |
+| Commitment fees | Daily on `commitment − drawn`; paid on fee dates | — |
+| Cash sweep | Contract-stated sweep date (TD28), from a measurement snapshot | Refusal |
+| Maturity | Exact date; principal due at P4, paid at P6 | — |
+| Refinancing / replacement | At maturity date, capacity on **released** LTM only (TD26); F3/F4/F5/F7 unchanged and open | Missing history → 4.5 |
+| Partial funding shortfalls | Existing `partial_closing` / `all_or_nothing`, dated | — |
+| Scheduled PIK | Daily accrual into an **accrued-PIK** line; moves to principal only at capitalisation (contract date, or accepted convention = interest payment dates; TD29). Claims never count the same PIK twice | — |
 
-**PIK policies K1–K7 (not implemented, not authorised).** The architecture only reserves the places they would plug into, so a later approved milestone does not need a redesign:
-
-| Decision | Architectural hook | Notes |
-|---|---|---|
-| K1 (draws vs PIK capitalisation on limited commitment) | Event ordering table (section 7): ordering of `revolver_draw` and `pik_capitalisation` on the same date | The ordering is *explicit data*, so K1 becomes a configuration of the order rather than new engine logic |
-| K2 (outside-commitment PIK balance) | A second balance sub-ledger line per facility | The ledger already separates principal, accrued interest and PIK capitalised |
-| K3 (toggle economics) | Accrual-period decision records per interest period | Needs a contract schema addition; not here |
-| K4 (how a borrower election is decided) | Election events resolved by an explicit policy source (analyst schedule / rule / V0.8 stream 1) | The election occurs before the period's cash events (existing CONTRACT_EXECUTION_ARCHITECTURE step 3) |
-| K5 (test on prior observation) | The look-ahead guard (7.4): a condition may read only snapshots with availability ≤ execution date | Solved structurally rather than by a convention |
-| K6 (PIK paid in cash ranks as interest) | `interest_payment` event class and the Q6 ordering rule | |
-| K7 (PIK tax timing) | Tax-deduction timing is an input to the annual tax calculation (accrued vs capitalised); decision stays open |
-
-Until K1–K7 and a PIK milestone are approved, unsupported policies stay refused and `scheduled_pik` on term loans remains the only PIK executed.
-
-**Year-end, stub and mixed frequencies.** Facilities may have different payment frequencies; each facility's payment dates come from its own schedule; a stub first interest period runs from the funding date to the first period end (T5). The fiscal year-end affects tax, NOL, annual flows and the ECF sweep, not interest.
+**PIK policies K1–K7 (not implemented, not authorised).** Hooks only: K1 ordering of draw vs capitalisation as data in the phase table; K2 a second balance line; K3 per-period decision records (schema addition later); K4 election events resolved by an explicit policy source; K5 the observation channel (7.4); K6 the P6(a) interest class; K7 tax-deduction timing as an input to the annual tax calculation. Unsupported policies stay refused.
 
 ## 7. Contractual event scheduling and priority
 
 ### 7.1 Event catalogue
 
-Each event has a **kind**, a **date** (or a state-dependent date resolved on the path), **preconditions**, an **observed state** (read-only), a **modified state**, a **contractual authority** (the contract term or the analyst convention that creates it), an **order key** and a mandatory **audit record**.
-
-| # | Event | Date or period | Preconditions | Observes | Modifies | Authority | Order relative to others on the same date |
+| # | Event | Date | Preconditions | Reads | Modifies | Authority | Phase |
 |---|---|---|---|---|---|---|---|
-| 1 | Loan funding | funding date | facility open at closing | — | principal, cash | contract (funding date) | first |
-| 2 | Interest accrual | daily, closed at each period end | facility open | balance segments, reference path at reset | accrued interest | contract (rate, day count) | before payments on the date |
-| 3 | Interest payment | payment dates | accrued interest > 0 | accrued interest, cash | accrued interest, cash, unpaid-interest line | contract (frequency) | after accrual close, before principal (Q6) |
-| 4 | Principal payment | installment dates | scheduled amount > 0 | scheduled amount, cash | principal, cash | contract | after interest on the same date (Q6) |
-| 5 | Revolver draw | state-dependent, on dates when cash obligations or the minimum-cash policy require it | availability > 0 | cash, availability (prior observation) | revolver balance, cash | contract (availability) + convention TD27 | before the payment it funds (existing annual convention) |
-| 6 | Revolver repayment | after payments, when cash > minimum | `repay_from_excess_cash` | cash | revolver balance, cash | contract | after mandatory payments |
-| 7 | Cash sweep | contract-stated sweep dates | sweep % > 0, no default | ECF or cash measured at the measurement date | principal, cash | contract | after mandatory payments and revolver repayment |
-| 8 | Covenant observation | period end | covenant defined (V0.7) | operating and balance-sheet state | measurement snapshot (immutable, timestamped) | contract (metric definition) | after all ledger events of the period |
-| 9 | Covenant testing | test date (may be after availability date) | information available | snapshots with availability ≤ test date | test result | contract | per contract; default after payments on the same date |
-| 10 | Notice delivery | notice date (breach date + notice period) | breach identified | test result | notice record | contract | — |
-| 11 | Cure period start | per contract (breach or notice date) | breach identified | — | cure window | contract | — |
-| 12 | Cure period expiration | start + cure days | cure window open | cure payments recorded | cure outcome | contract | — |
-| 13 | Amendment effectiveness | effective date | amendment version exists (V0.8) | — | active contract version | amendment | start of date, before everything else |
-| 14 | Maturity | `maturity_date` | facility open | balances, accrued interest | principal due | contract | after interest payment on that date |
-| 15 | Refinancing | maturity date | maturity occurred and market open | LTM EBITDA at last available measurement, debt | new facility, repays maturing principal | analyst scenario (existing market inputs) + F3/F5/F7 conventions | immediately after maturity |
-| 16 | Payment default | first missed payment date | obligation unpaid | cash, obligations | default state, claims | definition (existing) | when payment obligations are evaluated |
-| 17 | Recovery | default date + recovery delay (analyst, F6) | default occurred | claims, recovery valuation | recovery cash flows | F6 conventions | — |
+| 1 | Loan funding | funding date | facility open | — | principal, cash | contract | P1 |
+| 2 | Accrual close (interest, fee, PIK) | period end E | facility open | balance segments, observed rate | accrued lines | contract | P3 |
+| 3 | Interest and fee payment | payment date | accrued > 0 | accrued, live cash | accrued, cash, unpaid line | contract | P6(a) |
+| 4 | Principal payment | instalment date | amount > 0 | live cash | principal, cash | contract | P6(b) |
+| 5 | Revolver draw | when P4 obligations or the min-cash policy require | availability > 0 | live cash, obligations, released availability | revolver, cash | contract + TD27 | P5 |
+| 6 | Revolver repayment | after payments | cash > minimum | live cash | revolver, cash | contract | P6(d) |
+| 7 | Cash sweep | sweep date | sweep % > 0 | measurement snapshot | principal, cash | contract | P4 amount, P6(c) |
+| 8 | Observation (statement snapshot) | measurement date | — | ledger and operating state | immutable snapshot | contract metric | P9 |
+| 9 | Covenant test (V0.7) | test date | snapshot released | released snapshots only | test record | contract | timing fixture only |
+| 10 | Notice | contractual deadline (computed) and actual delivery (input) | breach recorded | test record | notice record | contract | — |
+| 11 | Cure-period start | per contract | breach / actual notice | — | cure window | contract | — |
+| 12 | Cure-period expiry | start + period | window open | cure records | cure outcome | contract | — |
+| 13 | Amendment effectiveness | effective date | V0.8 | — | active contract version | amendment | P0 |
+| 14 | Maturity | maturity date | facility open | balances, accrued | principal due | contract | P4 |
+| 15 | Refinancing | maturity date | maturity, market open | released LTM, debt | new facility, proceeds | scenario + F3/F5/F7 | P5 |
+| 16 | Payment / maturity default | first date an obligation stays unpaid | P4 obligation unpaid after P6 | obligations, payments | default state, claims | proxy definition (9.1) | P8 |
+| 17 | Recovery | default date + delay | default | claims, valuation | recovery receipts | F6 conventions | dated, after default |
 
-Audit record for every event: event id, kind, execution date, ledger period, contract version fingerprint, facility id, order key and its source (`contract` or `analyst_convention`), observed snapshot ids and their availability dates, state before and after, cash and balance effects, and reason codes.
+Audit record per event: id, kind, date, phase, ledger period, contract-version fingerprint, facility, tie-break key and its source (`contract` / `analyst_convention`), snapshots read with their measurement and availability dates, state before and after, cash and balance effects, reason codes.
 
-### 7.2 Same-day ordering
+### 7.2 Executable phase order within a date (TD18)
 
-Most same-date interactions are **not** ambiguous (interest accrues before it is paid). Ordering is *materially ambiguous* when swapping two events changes a financial outcome: (i) a draw before or after a payment it funds (T14a, payment default vs not); (ii) a covenant measured before or after a same-day principal payment (T14b, breach vs not); (iii) a sweep before or after maturity cash; (iv) a PIK capitalisation before or after a draw on limited commitment (K1). The engine must not invent a universal legal rule.
+Each phase reads only outputs of earlier phases on the same date, live ledger state, and released snapshots.
 
-Proposed mechanism:
-1. Order key = `(date, phase, contract_sequence, repayment_priority, facility id)`. `phase` has a documented default ordering of the event classes in the table above; every phase placement is tagged **`contract_specified`** if the agreement states it and **`analyst_convention`** otherwise.
-2. A contract term may override phase ordering (`event_order`), which is recorded in the contract version and fingerprint.
-3. **Ordering-sensitivity diagnostic:** on request, same-date groups with two or more *state-dependent* events are re-evaluated under permuted orders (small groups only); outcomes that differ are flagged `ordering_dependent` with counts in the result, so the analyst sees where an unstated convention drives the answer. This is a *disclosure* feature, not a decision rule.
+| Phase | Work |
+|---|---|
+| P0 | Contract-version effectiveness (reserved for V0.8; no-op) |
+| P1 | Loan funding at closing / scheduled funding |
+| P2 | Operating-flow recognition for elapsed days (day-weighted, TD15) → live cash |
+| P3 | Accrual close for each facility whose interest, fee or PIK period ends this date |
+| P4 | **Obligations for all facilities**: taxes (fiscal year-end only), fees, cash interest, scheduled principal, maturity principal, PIK capitalisation amounts, sweep amounts. Fixed here |
+| P5 | **Funding sources**: refinancing proceeds for maturing facilities (released LTM only), then revolver draws needed for P4 obligations and the month-end minimum-cash policy, within availability |
+| P6 | **Payments**: (0) taxes; (a) fees and cash interest of all facilities (Q6: interest before principal); (b) scheduled and maturity principal; (c) sweeps; (d) voluntary revolver repayment from cash above minimum. Within a class by repayment priority; on a shortfall pro rata within equal rank (the legacy rule, made explicit and tested in T4a) |
+| P7 | PIK capitalisation (accrued PIK → principal) |
+| P8 | **Default checks**: any P4 obligation unpaid → payment default (maturity default for maturity principal), dated this date. Cash below minimum → warning. Operating cash deficit → 9.2 |
+| P9 | End-of-day observation snapshots (measurement date = this date) |
 
-### 7.3 Contract-specified order versus analyst convention
+Ties within a phase: (contract sequence, repayment priority, facility id) — **never** the input listing order.
 
-Every result carries `conventions_in_force` listing each analyst convention that executed (day count if unstated, reset convention, draw timing, intra-month cash timing, tax timing, event-order default). A run relying on any of them is `convention_dependent`; whether that also demotes the scope label to a partial illustration is TD18/TD13's decision. Contract-specified terms never appear in the list.
+**Contract-specified order versus convention.** The phase table is the default **analyst convention** and must be explicitly accepted unless the contract specifies an order; a contract `event_order` term overrides it and is fingerprinted. Every result lists `conventions_in_force`.
 
-### 7.4 No look-ahead
+**Material unknown order.** Where swapping two events on the same date could change an outcome (a draw vs the payment it funds — T14a; a measurement vs a same-day principal payment — T14b; sweep vs maturity cash; PIK capitalisation vs a draw on limited commitment, K1) and the contract is silent, the run either (i) uses the accepted convention and discloses sensitivity, or (ii) refuses. The diagnostic permutes **only feasible orders** (consistent with the DAG's data dependencies: an obligation is computed before it is funded or paid; payments precede default checks) and reports each group `ordering_sensitive`, `ordering_insensitive` or `ordering_unassessed` (too large to permute). It discloses; it does not decide.
 
-- Every observation produces an **immutable snapshot** `(metric inputs, measurement date, availability date)`. The availability date of a period's financial statements is `measurement date + reporting lag` (contract term or disclosed analyst convention; default none → availability = end of the next ledger period, TD7).
-- Events may read only snapshots with `availability_date ≤ execution_date`. The read API enforces this and returns `undefined (not yet available)` otherwise. The `observe()` function is the *only* way events read financial state.
-- Validation: a mutation test replaces the guard with "read current state" and must fail the T13 look-ahead case and the unit tests.
-- Decisions that depend on future cash (e.g. a draw to cover a payment due later in the month) use only obligations already scheduled (known from the contract) and the *current* cash balance, never future operating flows.
+### 7.3 Legacy phase map
 
-## 8. Covenant readiness (data and timing; no covenant logic)
+The annual engine's sequence (charges on opening balances; taxes; draws; payment test with interest before principal; PIK at year-end; sweep; maturities and refinancing after the sweep; recovery) differs from 7.2 (maturity and refinancing in P4/P5 before payments). The annual-equivalent configuration therefore uses a **legacy phase map** reproducing the legacy order exactly — a validation configuration only (10.1).
 
-V0.7 needs a timeline with distinct dates. This design provides the structures, not the rules.
+### 7.4 No look-ahead: live ledger versus reported statements
 
-| Concept | Meaning | Where it lives |
+- **Live ledger channel:** cash, balances, accrued amounts, scheduled obligations and revolver availability computed from live balances, current through the current phase of the current date.
+- **Reported-statement channel:** EBITDA, LTM measures, leverage, coverage, excess cash flow — only through **snapshots** carrying measurement date, availability date (measurement date + reporting lag; contract term or explicitly accepted convention) and release phase (P0 of the availability date). An event reads only snapshots released on or before its own (date, phase); otherwise `not_yet_available`.
+- The event engine never reads annual totals, future months' realised values or forecasts of future periods; it reads realised operating flows to date. A draw is sized from live cash and P4 obligations only.
+- Validation: a mutation reading current statements instead of released snapshots must fail T7, T8 and T13; plus the leakage test of 5.6.
+
+## 8. Covenant readiness (data and timing only; no covenant logic)
+
+| Concept | Meaning | Where |
 |---|---|---|
-| Financial **measurement date** | The date the measured quantities refer to (e.g. 2027-06-30) | Snapshot `measurement_date` |
-| **Information availability date** | When those numbers can be known to the contract (reporting lag) | Snapshot `availability_date` |
-| Contractual **testing date** | The date the agreement tests the covenant (often the certificate delivery date) | Covenant term, scheduler |
-| **Breach identification** | The date the test result is a failure | Test event result |
-| **Notice date** | Date notice must/does go out | Notice event |
-| **Cure deadline** | Notice or breach date + cure period | Cure event |
-| **Rights becoming available** | Date the lender's rights (e.g. acceleration) come into being after cure expiry | Rights event |
-| **Actual exercise** | Whether the right is exercised | **Never automatic**; V0.8 policy |
-| **Payment default** | Separate, cash-based event | existing definition |
+| Measurement date | Date the measured quantities refer to | snapshot |
+| Availability date | When the numbers can be known (reporting lag) | snapshot |
+| Testing date | Date the agreement tests | covenant term, scheduler |
+| Breach identification | Test result = failure | test record |
+| **Notice: contractual deadline** | Latest permitted notice date (computed) | scheduler |
+| **Notice: actual delivery** | When notice is actually delivered — an analyst/policy input, `unknown` by default, never assumed equal to the deadline | input |
+| Cure deadline | Per contract, from breach or from actual notice | scheduler |
+| Rights becoming available | After uncured expiry | rights record |
+| Exercise | Never automatic; V0.8 policy | — |
+| Payment default | Separate, cash-based | 9.1 |
 
-**A covenant breach never becomes a payment default.** A breach produces a record and, at most, a *right* (category 2/4 in CONTRACT_EXECUTION_ARCHITECTURE §1). Acceleration, waivers and amendments are explicitly out of scope.
-
-Supported later by this data model without redesign: quarterly maintenance and incurrence tests; springing covenants (activation by a prior-observation revolver utilisation); minimum liquidity; leverage, interest coverage and fixed-charge coverage on TTM measures (TTM = rolling sum of ledger quarters/months with the optional history of TD7 and the contract's own pre-history rule); threshold **step-down schedules keyed by date**; equity cures as dated cash injections plus a *metric-adjustment overlay* that is applied to the measure but never alters the operating ledger; covenant holidays and testing-date exceptions as dated exemption windows.
+**A covenant breach never becomes a payment default.** Business-day notice or cure periods are refused or partial (3.5 item 8). T13 and T14b are **timing fixtures**: they test dates, availability and ordering, not covenant logic, which remains V0.7.
 
 ## 9. Default, recovery and investment timing
 
-### 9.1 From default years to dated default events
+### 9.1 Dated default events (TD19)
 
-| V0.5 outcome field | Proposed dated successor | Notes |
-|---|---|---|
-| `default_year` | `default_date`, `default_period_index`, derived `default_fiscal_year` | The year is kept as a derived field so existing annual aggregation continues |
-| `default_type` | adds `first_missed_obligation` id (which payment or maturity) | payment vs maturity default as today |
-| `borrower_ead` etc. | measured **at the default date** | principal outstanding on that date |
-| (implicit) | `accrued_unpaid_interest` shown separately | see TD20 |
-| `lender_original_exit_year` | `lender_original_exit_date` | |
-| `lender_replacement_entry_year` | `lender_replacement_entry_date` | |
-| recovery value, claim and principal loss | nominal values unchanged in meaning | recovery dated (9.3) |
+- **Payment default (proxy):** the first date on which a P4 obligation remains unpaid after P6, with **no grace period**. This is a model proxy, not a legal determination. A contract stating a grace period is **unsupported** until V0.7 (refused or labelled partial). No acceleration is assumed or presented as legal fact.
+- **Maturity default:** maturity date with unfunded maturity principal after refinancing and draws.
+- Outcome fields: `default_date`, `default_period_index`, derived `default_fiscal_year` (so annual aggregation continues), `first_missed_obligation`, `lender_original_exit_date`, `lender_replacement_entry_date`. The V0.5 distinctions — **borrower default**, **lender exposure at default**, **lender loss-positive** — are preserved; zero-EAD borrower defaults stay in PD.
 
-The distinctions in V0.5 are preserved exactly: **borrower default**, **lender exposure at default** (the lender still held a position on the default date) and **lender loss-positive** (positive claim loss), reported separately; zero-EAD borrower defaults stay in PD.
+### 9.2 Cash deficits and warnings (TD35)
 
-### 9.2 Exposure and claims at the default date
+- Cash below minimum → **warning**, not default.
+- Operating outflows exceeding available cash between payment dates → **operating cash deficit**. Recommended: live cash recorded as negative with an `operating_cash_deficit` flag (an unfunded deficit is a disclosed model artefact); no default unless a due obligation is unpaid; nothing is paid from negative cash. Alternative: treat a deficit as a default trigger. Decision before tranche II.
 
-- First payment default: the date of the first obligation not paid in full when due (no grace period unless the contract provides one, which is V0.7 territory; here grace is *unsupported* and refused).
-- Maturity default: the maturity date with a failed refinancing/repayment.
-- Claim at default = principal outstanding (including capitalised PIK and drawn revolver) + **accrued interest and fees through the default date** (recommended; TD20). The annual engine counts only interest "due but unpaid"; accrued-but-not-yet-due interest is a new, legitimate difference and a decision.
-- Facility-specific lender ownership: each facility records its lender share and the dates the lender holds it; an exited lender has no exposure after its exit date; replacement investments carry their funding date.
+### 9.3 Claims and recovery (TD20, TD21, TD40)
 
-### 9.3 Recovery timing and discounting
+- **Claim basis (explicit model assumption, TD20):** principal including capitalised PIK + accrued-not-capitalised PIK + accrued unpaid cash interest + accrued unpaid fees, each **through the default date** under 3.5. Capitalised PIK leaves the accrued line at P7, so nothing is counted twice. Labelled an analyst model assumption, not the legal claim.
+- **All-facility timing (TD40):** on a borrower default, every facility's claim is measured at the same default date and all facilities share one recovery date — a disclosed modelling convention, not an assumption about cross-default or acceleration law.
+- **Valuation basis (TD21):** last **released** LTM EBITDA at the default date (4.5 hierarchy if history is insufficient; otherwise refusal — T8c). Recovery waterfall unchanged.
+- **Nominal recovery is capped at total claims;** value above total claims goes to equity, never to lenders.
 
-- Nominal recovery: V0.5's waterfall (absolute priority, pro rata within equal rank) is unchanged; the **valuation EBITDA basis** changes from "default-year EBITDA" to the *last available LTM EBITDA at the default date* (recommended; TD21) because "default year" is ill-defined for a mid-year default.
-- Recovery date = default date + analyst recovery delay (F6, in months/days). Discounting (F6, fixed analyst rate) is measured from the default date and from the analysis (closing) date; nominal EL stays primary; PV economic loss stays optional. The recovery delay may extend beyond the analysis horizon; the loss is *right-censored in time but not in amount*: a default inside the horizon counts, and recovery cash flows after the horizon are dated and discounted (TD22).
-- Dated recovery cash flows (an input to future IRR) are **recorded** but IRR is not implemented.
+### 9.4 Recovery timing and discounting (TD22, TD37)
 
-### 9.4 Supporting future lender cash-flow schedules and IRR
+- Recovery date = default date + analyst delay (F6). Nominal EL stays primary; PV economic loss optional.
+- **Horizon:** a default inside the horizon is counted; its modelled recovery receipts after the horizon are **retained and dated**. This is not time-censoring of an observed default.
+- **Discount year fraction (TD37):** ACT/365 Fixed between dates, independent of any loan's day count; leap days counted as actual days; horizon boundaries do not affect it. Discounting reported from the default date and from the analysis (closing) date at the fixed F6 rate (T8d).
 
-The ledger stores, per facility and lender share, dated lender cash flows: initial funding, draws, interest received, fees received, principal received, replacement funding, recovery receipts. They are stored sparsely (event-dated, not per month) and only when requested (section 11). V0.9 can then compute XIRR from them without re-engineering the engine. Nothing in this milestone computes IRR.
+### 9.5 Lender cash-flow ledger (TD30)
+
+Per facility and lender share, a sparse dated ledger (funding, draws, interest and fees received, principal received, replacement funding, recovery receipts), built on request. No IRR in this milestone.
 
 ## 10. Backward compatibility and versioning
 
-### 10.1 Design choice
+### 10.1 Choice
 
 | Option | Assessment |
 |---|---|
-| Separate execution mode | **Recommended primary.** The annual engine and its V0.2/V0.3/V0.5/V0.6 outputs are untouched. Zero regression risk. Cost: two code paths. |
-| New version of the existing engine (replace) | Rejected: risks the validated annual results and the 436 tests; "legitimate differences" would be indistinguishable from regressions. |
-| Common time-grid abstraction with annual as a special case | **Recommended as a validation device**, not as a production replacement: the new engine in its annual-equivalent configuration must reproduce the legacy engine to 1e-9 on the shipped assumptions and random structures; this is the strongest possible regression test of the new engine and keeps the two paths honest. |
+| Separate execution mode | **Recommended primary.** Legacy outputs untouched |
+| Replace the annual engine | Rejected |
+| Common grid with annual as special case | **Recommended as a validation device** |
+
+**Annual-equivalent configuration (validation only).** One 12-month ledger period per fiscal year; closing at fiscal-year start; opening-balance accrual; year-end payments; the **legacy phase map** (7.3); annual taxes with legacy deductions; PIK capitalised at year-end; refinancing capacity on the **same year's full-year EBITDA** and recovery on **default-year EBITDA** (legacy semantics — look-ahead in subannual terms, allowed only inside this configuration); defaults dated at fiscal year-end. It must never compare released LTM with future full-year EBITDA. Staging (TD24): **T4a** term-loan-only structures; **T4b** full debt mechanics (revolver, sweep, maturity, refinancing, replacement, PIK); **T5/T6** outcomes, recovery and risk aggregation. Legitimate differences of the subannual configuration are reported separately (10.2).
 
 ### 10.2 Three kinds of agreement
 
-1. **Exact backward compatibility in legacy mode.** Unchanged code path, byte-identical outputs, all 436 tests.
-2. **Financial reconciliation across resolutions.** Same annual shocks (lineage); annual-aggregate operating flows reconcile exactly; annual NOL/tax liabilities reconcile; debt differences are attributable to named timing mechanics.
-3. **Legitimate differences from more precise timing.** Interest on actual balances, intra-year defaults, dated maturities, accrued interest in claims, LTM-based recovery EBITDA. These are expected, are not defects, and are reported by the resolution reconciliation report (never as contractual comparisons).
+1. **Exact legacy compatibility:** unchanged code path, byte-identical outputs, all 436 tests.
+2. **Reconciliation across resolutions:** same annual shocks (lineage); pre-financing annual operating flows reconcile exactly. Taxes and NOL reconcile **only when financing deductions are identical**; when debt timing differs, tax differences are legitimate and are explained, not asserted equal.
+3. **Legitimate differences:** actual-balance interest, intra-year defaults, dated maturities, accrued claims, released-LTM valuation — reported in the resolution reconciliation report, never as contractual comparisons.
 
 ### 10.3 Version changes (proposed; none made)
 
-| Artifact | Current | Proposed | Compatibility |
-|---|---|---|---|
-| Economic inputs | `schema_version` 0.3, no time block | Optional `time_grid` block (closing date, fiscal year-end, horizon months, seasonality, tax timing). An **absent block is not filled in**, so existing input fingerprints do not change (the F1 precedent) | Legacy inputs run only in legacy mode |
-| Contract schema | `V042-CONTRACT-1`, `V05-CONTRACT-2` | `V065-CONTRACT-3`: dates (funding, maturity), day count, payment/reset/amortisation frequencies, reset convention, optional `event_order` | Older versions remain valid for the legacy mode. Upgrading a contract to the new schema needs an explicit, owner-approved upgrade operation (the known V042→V05 limitation remains until approved) |
-| Stochastic paths | `V04-PATHS-1` (stream 0 annual) | `V065-PATHS-1`: annual arrays identical to V04 plus intra-year arrays, stream 3, lineage field | A V04 set is valid input for the legacy mode and for `extend_path_set()` |
-| Financial engine | `MODEL_VERSION` `0.3` | New `ENGINE` identifier for the subannual engine; legacy remains `0.3` | Comparison refuses mixed engine versions (D4) |
-| Outcome records | `V05-OUTCOMES-1` | `V065-OUTCOMES-1` with dated fields; loader refuses cross-format comparison | Old files remain loadable in legacy mode only |
-| Risk methodology | `V05-RISK-1` | `V065-RISK-1`: dated aggregation (annual and sub-year buckets), same estimators, same decisions F1/F2/F6 | |
-| Comparison output | `V06-COMPARISON-1` | `V065-COMPARISON-1`: adds time-resolution basis; pairing rule of TD25 | |
+| Artifact | Current | Proposed |
+|---|---|---|
+| Economic inputs | schema 0.3 | optional `time_grid` block; absent = legacy, not filled in, fingerprints unchanged |
+| Contract schema | `V042-CONTRACT-1`, `V05-CONTRACT-2` | `V065-CONTRACT-3` (dates, day-count variant, frequencies, roll/stub rules, reset convention, `event_order`); upgrading existing contracts only through a separately approved operation (the V042→V05 limitation remains) |
+| Paths | `V04-PATHS-1` | `V065-PATHS-1` (annual arrays identical + stream-3 intra-year arrays + lineage) |
+| Engine | `MODEL_VERSION 0.3` | new subannual engine identifier; legacy stays `0.3` |
+| Outcomes | `V05-OUTCOMES-1` | `V065-OUTCOMES-1` (dated fields) |
+| Risk | `V05-RISK-1` | `V065-RISK-1` (same estimators; dated buckets) |
+| Comparison | `V06-COMPARISON-1` | `V065-COMPARISON-1` (time-resolution basis, TD25) |
 
-### 10.4 Migration procedures
+### 10.4 Migration
 
-- **Saved contracts:** remain valid. To run subannual, the analyst adds the time terms through typed change requests (a new contract version, immutable parent, fingerprinted); missing time terms are listed with their disposition (contractual / analyst convention / unsupported).
-- **Saved path sets:** never mutated. `extend_path_set(annual_set, intra_year_settings)` creates a *new* immutable set with lineage; the annual arrays are verified identical by fingerprint.
-- **Saved outcome files:** not migrated; they are re-evaluated. Loaders refuse mixing formats.
-- **Existing comparisons:** remain valid documents of their own versions.
+Saved contracts remain valid; time terms are added by typed change requests (new immutable version). Path sets are never mutated; `extend_path_set` creates a new set with lineage. Outcome files are re-evaluated, not migrated; loaders refuse mixing formats.
 
 ## 11. Performance and computational architecture
 
-### 11.1 Measured baseline and measured step-cost proxy
+### 11.1 Measured
 
-*Measured* on this environment (2 CPU cores, Python 3.13): `docs/BENCHMARKS.md` reports **0.67 ms/path** for the shipped three-facility structure at 7 years (10,000 paths = 6.7 s per structure). During this design I additionally measured the deterministic annual engine at longer horizons as a **per-step cost proxy** (not a benchmark of any subannual engine): 7 years 0.607 ms per run (0.087 ms/step), 28 years 1.93 ms (0.069 ms/step), 50 years 3.40 ms (0.068 ms/step). Cost is therefore linear in the number of steps at about **0.07 ms per step** for the existing step logic including reconciliation.
+Environment: 2 CPU cores, Python 3.13. `docs/BENCHMARKS.md`: **0.67 ms/path** at 7 years (6.7 s per 10,000 paths per structure). Step-cost proxy measured during this design (deterministic annual engine at longer horizons; not a subannual benchmark): about **0.07 ms per annual step** (0.087 ms at 7 steps, 0.069 at 28, 0.068 at 50).
 
-### 11.2 Estimates (clearly estimates, not measurements)
+### 11.2 Estimates (not measurements)
 
-Assumptions: cost ∝ steps × 0.07 ms; subannual steps carry extra scheduler and event work, modelled as a multiplier of 1.5–3× (an assumption to be replaced by measurement in the performance milestone).
+Cost ∝ steps × 0.07 ms × an assumed 1.5–3× scheduler/event overhead.
 
-| Case (per structure, 10,000 paths) | Steps | Estimated per path | Estimated total |
+| Per structure, 10,000 paths | Steps | Per path | Total |
 |---|---|---|---|
-| Annual legacy, 7 y (measured) | 7 | 0.67 ms | 6.7 s (**measured**) |
+| Annual legacy, 7 y | 7 | 0.67 ms | 6.7 s (**measured**) |
 | Quarterly, 7 y | 28 | 2.9–5.9 ms | 29–59 s |
 | Monthly, 7 y | 84 | 8.8–17.6 ms | 88–176 s |
 | Quarterly, 10 y | 40 | 4.2–8.4 ms | 42–84 s |
 | Monthly, 10 y | 120 | 12.6–25.2 ms | 126–252 s |
 
-Multiple alternatives scale linearly. **Shapley with up to 64 subset evaluations, monthly 7 y:** 64 × (88–176 s) ≈ **94–188 min single-core** (before caching), ≈ half on two cores. A V0.6 six-group Shapley (64 subsets) is therefore the stress case; a typical 3-group attribution (8 subsets) is 12–23 min.
+Six-group Shapley (64 subset evaluations), monthly 7 y: 64 × (88–176 s) ≈ **94–188 min** single-core before caching; a 3-group attribution (8 subsets) 12–23 min.
 
-### 11.3 Likely bottlenecks (from the V0.4.1 profile and the design)
+### 11.3 Bottlenecks
 
-Pure-Python per-step bookkeeping (≈ 60 % in the existing engine), per-path reconciliation (≈ 10 %), per-step row construction for output, scheduler/event resolution, and audit serialization.
+Pure-Python per-step bookkeeping (≈ 60 % of the existing engine), reconciliation (≈ 10 %), per-step row construction, event resolution, audit serialisation.
 
-### 11.4 Mitigations, evaluated
+### 11.4 Mitigations
 
-| Mitigation | Effect | Risk | Recommendation |
-|---|---|---|---|
-| **Immutable economic-path cache**: operating flows (monthly revenue, EBITDA, capex, taxes before debt) computed once per path set | Removes the operating part from every structure/subset evaluation | None (inputs are immutable and fingerprinted) | Yes |
-| **Precomputed contractual event schedule** per contract version | Scheduler cost paid once per version; reused across paths | None | Yes |
-| **Separate calculation from audit serialization** | Per-path monthly rows and event traces built only when requested (single-path drill-down by deterministic re-run) | The audit run must be bit-identical to the risk run (tested) | Yes |
-| **Batch evaluation** across structures on shared flows | Shares loads of the path set and cached flows | Memory | Yes |
-| **Vectorization** | Operating cash flows and taxes (pure array arithmetic) are natural candidates; the debt/waterfall state machine branches per path (defaults, draws, availability) and vectorizes poorly | Reimplementation risk and equivalence burden | Vectorize operating flows only; keep the debt state machine scalar and exact |
-| **Deterministic parallelism** | Process pool over fixed contiguous path chunks; results concatenated in path-id order; per-path arithmetic independent | Result must be bit-identical for any worker count (tested) | Yes, after the engine is validated |
-| **Path-prefix reuse across Shapley subsets** (states identical until the first changed event) | Large savings on 64 subsets | Needs a correctness proof | Not now; a later research item |
-| **Reduced path counts or coarser grid for Shapley screening** | Time savings | A different result, not an approximation of the same one | Only as an explicitly labelled screening run (quarterly grid allowed only if the adequacy gate passes), never silently |
-| Compiled extensions / numba | Large speedups | New dependency, validation burden | Not proposed; would need approval |
+| Mitigation | Recommendation |
+|---|---|
+| **Economic cache**: pre-financing operating flows and pre-financing taxable-income components per path set | Yes. **Realised taxes, NOL and anything after financing are never cached across structures** (4.1) |
+| **Schedule cache** keyed by contract fingerprint + calendar/grid + closing date + horizon + accepted conventions; deterministic scheduled events only | Yes |
+| Calculation separated from audit serialisation (audit by deterministic single-path re-run) | Yes; audit on/off gives identical financial numbers |
+| Batch evaluation of structures on shared cached flows | Yes |
+| Vectorise operating flows; keep the debt state machine scalar and exact | Yes |
+| Deterministic parallelism (fixed contiguous chunks, results in path-id order) | Yes, after validation; bit-identical for 1, 2, 4 workers **within one supported environment** |
+| Path-prefix reuse across Shapley subsets | Not now (needs a correctness proof) |
+| Coarser grid or fewer paths for screening | Only as an explicitly labelled screening run that passes the adequacy gate |
+| Compiled extensions / numba | Not proposed (new dependency) |
 
-### 11.5 Memory
+### 11.5 Memory (estimates, to be measured)
 
-Immutable economic cache: 10,000 paths × 84 months × ~10 flow fields × 8 bytes ≈ **67 MB** (monthly, 7 y); 10 y ≈ 96 MB. Intra-year arrays for the path set (three factors × 84 months × 10,000 × 8 B) ≈ 20 MB. Outcome sets are small (per-path scalars and facility tuples) unless audit traces are retained; a retained monthly state trace is ≈ 84 × 30 fields × 8 B ≈ 20 KB per path, i.e. ≈ 200 MB for 10,000 paths, so it must be opt-in and never stored by default.
+Economic cache: 10,000 × 84 months × ~10 fields × 8 B ≈ 67 MB (7 y monthly), ≈ 96 MB (10 y). Intra-year arrays ≈ 20 MB. A retained per-path monthly trace ≈ 20 KB/path (≈ 200 MB per 10,000 paths), so traces are opt-in. **Shapley:** an outcome set with dated facility fields is estimated at 5–15 MB per 10,000 paths; up to 64 retained sets ≈ 0.3–1 GB, so attribution should retain only the per-path quantities it needs. Measured peak memory, including the 64-set case, is a T7 acceptance item.
 
-### 11.6 Proposed acceptance targets (targets, not guarantees; to be re-measured)
+### 11.6 Acceptance targets (targets, not guarantees)
 
-Reference environment: 2 cores, 10,000 paths, 7-year horizon, three facilities. (1) legacy mode unchanged: ≤ +0 % runtime; (2) quarterly ledger ≤ 60 s per structure; (3) monthly ledger ≤ 180 s per structure single-process; (4) deterministic parallel result bit-identical for 1, 2 and 4 workers; (5) six-group Shapley monthly ≤ 100 min on two workers with the economic cache and schedule cache; (6) audit off costs nothing and audit on reproduces the identical financial numbers. If targets are missed, the response is reporting and optimisation, never relaxing validation.
+Every measurement reports hardware, Python and NumPy versions, repetitions and run-to-run spread.
+1. Legacy mode: no code-path change; runtime measured before and after and reported against the measured run-to-run spread (no "+0 %" claim).
+2. Quarterly ledger ≤ 60 s and monthly ≤ 180 s per structure (single process; 10,000 paths, 7 years, three facilities).
+3. Parallel results bit-identical for 1, 2, 4 workers in the same environment.
+4. Six-group monthly Shapley ≤ 100 min on two workers with caches.
+5. Audit on/off: identical financial numbers.
+6. Measured peak memory reported, including 64 cached subset evaluations.
+
+A missed target leads to reporting and optimisation, never to relaxed validation.
 
 ## 12. Financial reference cases
 
-Fourteen hand-calculated cases with assumptions, event sequences, formulas, expected balances and cash flows, validation criteria and deliberately failing tests are in **`docs/V065_FINANCIAL_REFERENCE_CASES.md`**. Every number was independently recomputed by script (exact rational arithmetic where applicable) before being written.
+`docs/V065_FINANCIAL_REFERENCE_CASES.md` (revision 1): T1–T14 with dates, conventions, expected values, validation criteria and must-fail tests, plus sub-cases T5b/T5c (seasonal stub, stub NOL), T7c and T8c (missing-history refusal and fallback), T8d (dated discounting) and T11b (why instalments are deferred). Every number was recomputed by script.
 
 ## 13. Owner methodology decisions
 
-"Blocks" = must be decided before the implementation block named in the right-hand column can start (block names are defined in `docs/V065_IMPLEMENTATION_PROPOSAL.md`). Items marked *routine* are listed in section 13.2 and need no owner approval.
+**Only 13.1 needs approval now (tranche I).** 13.2 and 13.3 stay open until the tranche that needs them; approving tranche I decides none of them.
 
-### 13.1 Material decisions
+### 13.1 Required before tranche I (T0–T2)
 
-| ID | Question | Alternatives | Recommended | Financial rationale | Implementation implication | Limitations | Blocks |
+| ID | Question | Alternatives | Recommended | Rationale | Implication | Limitation | Blocks |
 |---|---|---|---|---|---|---|---|
-| TD1 | Ledger (financial period) frequency | A quarterly only; B monthly only; C configurable 1/3/6/12 months with adequacy gate; D variable | **C**, default monthly | Monthly captures monthly interest, intra-quarter troughs and mid-period defaults; quarterly allowed where the contract has no finer mechanics | Grid abstraction in T0 | ≈ 12× annual cost | T0 |
-| TD2 | Exact-date contractual event handling | none (grid only); scheduler with exact dates; fully event-driven | **Exact-date scheduler on the ledger** | Maturities, test dates, delivery lags and cure deadlines are dated, not month-end | Scheduler and calendar (T0/T4) | No business-day calendar in release 1 (TD23) | T0 |
-| TD3 | Grid adequacy rule | silent coarse run; refuse; refuse unless acknowledged partial illustration | **Refuse, or acknowledged partial illustration** | Consistent with "never approximate silently" | New gate parallel to the execution gate | Some contracts need monthly grids | T1 |
-| TD4 | Annual→subannual default allocation | uniform equal 1/12; **day-weighted uniform**; revenue-proportional for everything | **Day-weighted uniform for flows**; maintenance capex/other costs uniform by day; carry stocks | Reconciles stubs and different month lengths; capex is not a sales-driven flow | Operating allocation (T2) | Real seasonality needs analyst input | T2 |
-| TD5 | Seasonality input form | monthly weights; quarterly weights; explicit monthly forecasts | Weights per fiscal month or quarter, and explicit monthly forecasts that must reconcile | Lets analysts express seasonality without changing annual numbers | Schema block | Another input to maintain | T2 |
-| TD6 | Conflicting annual/subannual inputs | silent rescale; reject | **Reject** with message (tolerance 1e-9) | Silent rescaling hides inconsistent forecasts | Validation | — | T2 |
-| TD7 | History required for TTM and reporting lag | none; pre-closing quarterly history required; contract's own pre-history rule; analyst pro forma LTM | Not required to run; required **only** where a TTM measure is needed; otherwise `undefined` with reason; reporting lag = contract or disclosed convention | Prevents invented history | Snapshot model | V0.7 may need the field | T2/T1 |
-| TD8 | Intra-year stochastic architecture | S1 annual-only; S2 native monthly; S3/S4 annual unchanged + zero-aggregate intra-year component | **S3/S4**, with default intra-year volatility 0 | Preserves analyst-anchored annual distributions and existing sets; adds only the missing liquidity-timing risk | New path methodology and stream key 3 | Intra-year parameters are analyst-set, uncalibrated | T3 |
-| TD9 | Intra-year volatility parameters | derive from annual; analyst-specified separate inputs | **Separate analyst inputs; never derived by scaling annual volatility** | Annual and within-year uncertainty are different quantities | Config | No data to calibrate (synthetic) | T3 |
-| TD10 | Intra-year persistence and correlation | scale from annual; separate; reuse annual matrix | **Separate within-year persistence; correlation defaults to the annual matrix, disclosed** | Avoids a false scaling rule | Config | Default correlation is an assumption | T3 |
-| TD11 | Monthly margin/rate bounds vs exact annual aggregate | exact aggregate, bounds soft; bounds exact, aggregate approximate; reject paths | **Annual aggregate exact; monthly bounds soft with exceedance reported** | Annual forecast integrity is the contract with the analyst | Reporting field | Some monthly margins outside nominal bounds | T3 |
-| TD12 | Floating-rate reset convention and term structure | single reference path; term structure | **Single reference path per run; reset in advance** (analyst convention if unstated) | No term structure is modelled today | Reset events | No 3M vs 1M distinction | T4 |
-| TD13 | Day count | 30/360; ACT/360; ACT/365F; contract term required | **Contract term required; unstated = disclosed analyst convention ACT/360** (30/360 for hand cases) | Day count changes interest (T2: +1.4 % for ACT/360 vs 30/360) | Schema term | — | T1/T4 |
-| TD14 | Interest on actual balances inside a period | opening-balance convention; actual balance segments | **Actual balance segments** | The agreement accrues daily on what is outstanding | Segment accrual | Legitimate difference from legacy | T4 |
-| TD15 | Intra-month cash timing for payment tests | month-end netting; opening cash only; day-weighted accrual of the month's operating flow | **Day-weighted accrual of monthly operating flow up to the payment date** | Avoids both overstated and understated liquidity | Ledger rule | A convention, disclosed | T4 |
-| TD16 | Tax payment timing | year-end single payment; YTD instalments with true-up and credit carryover; analyst instalment schedule | **Year-end payment first; YTD instalments as a later option** (annual liability and NOL cap unchanged, T11) | Preserves F1 exactly and the legacy tax timing | Tax module | Overstates year-end liquidity trough | T2 |
-| TD17 | NOL treatment inside a year | apply cap per period; annual determination | **Annual determination; intra-year losses net within the fiscal year** | Annual cap is the approved F1 mechanic | Reconciliation | Intra-year instalments are provisional | T2 |
-| TD18 | Same-day event ordering default | fixed default order; contract-specified only; refuse ambiguous | **Documented default phase order tagged `analyst_convention`, overridable by contract `event_order`, with ordering-sensitivity disclosure** | Avoids inventing a legal rule while staying executable | Order key | Results may be `convention_dependent` | T4 |
-| TD19 | Default timing | year-end; first missed payment date; with grace | **First payment date on which an obligation is not paid in full; no grace (grace unsupported)** | Matches the definition at finer resolution | Default event | Grace/cure periods wait for V0.7 | T4 |
-| TD20 | Accrued interest in the claim | due-but-unpaid only (current); accrued through the default date | **Accrued through the default date** | Claims include accrued interest to the default date | Outcome record | Differs from legacy | T5 |
-| TD21 | Recovery valuation EBITDA basis | default-year EBITDA; last available LTM EBITDA at the default date | **Last available LTM at the default date** | "Default year" is undefined for a mid-year default | Recovery module | Needs LTM availability rules | T5 |
-| TD22 | Dated recovery, delay, discounting, horizon | annual recovery; dated recovery with F6 delay and fixed rate; discounting from analysis date | **Dated recovery = default date + analyst delay; discount from default date and from analysis date; flows after the horizon dated, not truncated** | Needed for IRR and consistent with F6 | Outcome extraction | Floating discount rates stay deferred | T5 |
-| TD23 | Calendar conventions | business-day and holiday calendars; calendar-day only | **Calendar days, half-open periods, month-end ledger, no holiday calendar in release 1; contract business-day rules refused or flagged `calendar_day_convention`** | Avoids false precision | Calendar | Cure/notice periods in business days are approximated | T0 |
-| TD24 | Legacy compatibility | replace; separate mode; both | **Separate retained legacy mode plus annual-equivalent configuration of the new engine for validation** | Zero regression risk plus a strong validation target | Two paths | Maintenance of two paths | T0 |
-| TD25 | Cross-resolution comparison | allow with warning; refuse; refuse but provide a labelled reconciliation report | **Refuse as contract comparisons; offer a resolution reconciliation report** | Prevents mixing contractual and resolution effects | Comparison basis extension | — | T6 |
-| TD26 | Refinancing capacity measured at the maturity date | annual forecast EBITDA; LTM at maturity | **LTM at the last available measurement** (F3/F4/F5/F7 unchanged, still open) | Information-consistent | Refinancing timing | LTM availability rule | T4 |
-| TD27 | Revolver draw timing | month-end only; on the payment date it funds | **On the date a cash obligation requires it, limited by availability; plus restore-minimum at month-end** | Matches how revolvers are used | Draw event | A convention | T4 |
-| TD28 | Sweep timing | annual after year-end; contract date | **Contract-stated sweep date** | The agreement fixes it | Sweep event | Contract term required | T4 |
-| TD29 | Scheduled PIK capitalisation date | year-end; payment dates; contract date | **Contract date, default payment dates (analyst convention)** | Compounding frequency affects balances | PIK event | K1–K7 stay open | T4 |
-| TD30 | Lender cash-flow ledger scope | none; sparse dated ledger | **Sparse dated ledger, on request, no IRR** | Prepares V0.9 | Ledger | — | T5 |
-| TD31 | Parallelism and reproducibility policy | none; deterministic chunked | **Deterministic, bit-identical for any worker count** | Reproducibility is a project principle | Executor | — | T7 |
-| TD32 | Audit trace policy | always; on request | **On request, bit-identical to the non-audit run** | Memory and speed | Executor | — | T7 |
-| TD33 | Stub-period conventions | day-weighted; month-based; no stubs | **Day-weighted stub; stub-year tax and NOL cap pro-rated by day share (to be confirmed)** | Closings rarely fall on month ends | Operating and tax | The tax pro-rating is a methodological choice needing confirmation | T2 |
+| TD1 | Ledger frequency | quarterly; monthly; configurable with gate; variable | **Configurable 1/3/6/12, default monthly**, coarser only if adequacy verified | Monthly captures monthly interest and intra-quarter troughs | Grid abstraction | ≈ 12× annual cost | T0 |
+| TD2 | Exact-date events | grid only; dated scheduler; fully event-driven | **Dated scheduler on the ledger** (direction; implemented in T4a) | Dated maturities, deadlines, lags | Calendar and schedule types in T0/T1 | No business days | T0 |
+| TD3 | Grid adequacy | silent coarse run; refuse; accepted partial | **Fail-closed over all material clocks including operating granularity; explicitly accepted partial scope only** | Never approximate silently | Gate in T1 | Some contracts need monthly grids | T1 |
+| TD4 | Default allocation | 1/12; day-weighted; revenue-proportional | **Day-weighted for flows; capex and other costs uniform by day; stocks carried** | Reconciles stubs and month lengths | T2 | Real seasonality needs input | T2 |
+| TD5 | Seasonality input | monthly weights; quarterly weights; explicit forecasts | All three; explicit forecasts reconcile and declare anchor vs fixed | Expressiveness without changing annual numbers | Schema block | Input upkeep | T2 |
+| TD6 | Conflicting inputs | rescale; reject | **Reject (1e-9)** | Silent rescaling hides errors | Validation | — | T2 |
+| TD7 | History for trailing measures | none; required; contract rule; analyst LTM | None for allocation-only runs; **required where a trailing measure is read**, at the needed granularity; no silent annualisation | Prevents invented history | TTM rules in T2 | Some runs refused | T2 |
+| TD13 | Day count | contract; accepted convention; refuse | **Contract term with exact variant (ACT/360, ACT/365F, 30E/360 ISDA, 30/360 Bond Basis); missing → explicitly accepted convention (recommended ACT/360) or refusal** | Day count moves interest (T2: +1.4 %) | T0 functions, T1 schema | — | T0/T1 |
+| TD16 | Tax payment timing | year-end; YTD instalments; analyst schedule | **Year-end single payment only**; instalments deferred (need an overpayment credit/receivable policy — T11b) | Preserves F1 and legacy timing | T2 | Lumpy year-end drain | T2 |
+| TD17 | NOL within a year | per-period cap; annual | **Annual determination; intra-year losses net within the fiscal year** | F1 is annual | T2 | — | T2 |
+| TD23 | Calendar | business days; calendar days | **Calendar days, half-open periods, no holiday calendar; business-day mechanics refused or labelled partial, never reported as exact** | Avoids false precision | T0 | Business-day contracts not executable | T0 |
+| TD24 | Legacy compatibility | replace; separate; both | **Separate unchanged legacy mode + annual-equivalent validation configuration with legacy semantics, staged T4a / T4b / T5–T6** | Zero regression risk, strong validation | Two code paths | Maintenance | T0 |
+| TD33 | Stub fiscal years | day-weighted; month-based; none | **Owned monthly weights incl. partial-month share (no extra day fraction); F1 unchanged on actual stub taxable income, no second proration** | Avoids double reduction | T2 | — | T2 |
+| TD34 | Accrual interval / day boundary | `[S, E)`; through payment date | **`[S, E)`, payment on E; funding day accrues, repayment day does not**; alternative only as contract term or whole-run accepted convention | No day missed or doubled | T0 | Must match the contract | T0 |
+| TD36 | Missing-history hierarchy | refuse; fallback; zero | **History → contract rule → explicitly accepted labelled fallback → refusal; never zero or survival** | Honest handling | T2 (TTM); used by T4b/T5 | Some runs refused | T2 |
+| TD38 | Stub conventions for NOL vintages and last stubs | stub = vintage year or not; provision or none | **Stub fiscal year counts as one vintage year (accepted, disclosed); last stub: labelled horizon tax provision, not paid inside the horizon** | Jurisdiction-specific; must be explicit | T2 | — | T2 |
 
-### 13.2 Routine software choices (not owner decisions)
+### 13.2 Deferred to tranche II (T3, T4a, T4b) — flagged material choices
 
-Module and class names; the JSON layout of the time block; how the calendar is cached; chunk size for the process pool; use of `datetime.date`; the representation of event ids; unit-test organisation; the internal row format of the ledger; file names for audit traces.
+| ID | Question | Recommended (confirm before the block) | Blocks |
+|---|---|---|---|
+| TD8 | Intra-year architecture and revenue-share construction | Stream 0 unchanged + optional zero-aggregate stream-3 component, default zero; **R-B constrained projection** (R-A only with reported bias); full spec 5.3 | T3 |
+| TD9 | Intra-year volatility | Separate analyst inputs; never scaled from annual | T3 |
+| TD10 | Within-year persistence, correlation, year boundary | Separate latent `φ_I`; `C_I` defaults to annual matrix (disclosed); independent across years; realised moments reported | T3 |
+| **TD11** | **Bounds (flagged)** | **Hard constraints enforced exactly by constrained projection; optional bands diagnostic only; no redraws.** Revision-0 soft bounds withdrawn | T3 |
+| TD12 | Reset convention, term structure | Single reference path; in advance as accepted convention; arrears only causally | T4a |
+| TD14 | Interest on actual balances | Actual balance segments | T4a |
+| TD15 | Intra-month operating cash timing | Day-weighted recognition up to the event date | T4a |
+| TD18 | Same-date order | Phase DAG (7.2) as accepted convention, overridable by contract; feasible-order sensitivity or refusal | T4a |
+| TD19 | Default timing | No-grace missed-payment proxy; grace unsupported; no acceleration assumption | T4a |
+| TD26 | Refinancing capacity | Released LTM only; F3/F4/F5/F7 still open | T4b |
+| TD27 | Revolver draw timing | On the obligation date within availability + disclosed month-end min-cash policy | T4b |
+| TD28 | Sweep timing | Contract-stated date; missing → refusal | T4b |
+| TD29 | PIK capitalisation date | Contract date or accepted convention (payment dates); K1–K7 open | T4a |
+| TD35 | Operating cash deficits | Negative cash flagged, not a default; nothing paid from negative cash | T4a |
+| TD39 | Annual reference-rate aggregate | Day-weighted average preserved exactly | T3 |
 
-### 13.3 What cannot be decided yet and remains open
+### 13.3 Deferred to tranche III (T5, T6, T7)
 
-F3, F4, F5, F7 and K1–K7 stay open (their *timing hooks* are designed, their *economics* are not). Covenant rules, interventions, amendments, IRR and AI ingestion are out of scope.
+| ID | Question | Recommended (confirm before the block) | Blocks |
+|---|---|---|---|
+| TD20 | Claim basis | Principal incl. capitalised PIK + accrued PIK + accrued unpaid interest and fees through the default date; labelled model assumption | T5 |
+| TD21 | Recovery valuation EBITDA | Last released LTM at default; missing history per TD36 | T5 |
+| TD22 | Dated recovery and horizon | Default date + delay; post-horizon receipts retained and dated | T5 |
+| TD25 | Cross-resolution comparison | Refuse paired comparison/attribution; labelled reconciliation report only | T6 |
+| TD30 | Lender cash-flow ledger | Sparse, dated, on request; no IRR | T5 |
+| TD31 | Parallelism | Deterministic, bit-identical across worker counts within one environment | T7 |
+| TD32 | Audit traces | On request; identical financial results | T7 |
+| TD37 | Discount year fraction | ACT/365F between dates, independent of loan day count | T5 |
+| TD40 | All-facility default timing | One default and one recovery date for all facilities (disclosed convention, not legal fact) | T5 |
 
-## 14. Remaining uncertainties (honest list)
+### 13.4 Routine software choices (no owner decision)
 
-1. The intra-year component's second-order bias in monthly revenue means and its interaction with margin/rate bounds will only be known after simulation diagnostics.
-2. The performance estimates rest on a step-cost proxy and an assumed 1.5–3× overhead; real numbers could differ.
-3. Business-day and holiday calendars are not modelled; contracts that specify business-day cure or notice periods are only approximated and flagged.
-4. A single reference-rate path (no term structure) simplifies resets.
-5. The day-weighted stub tax treatment (TD33) is a methodological choice that needs explicit confirmation.
-6. Same-day ordering can only be *disclosed*, not resolved, when an agreement is silent.
-7. No data is available to calibrate any intra-year parameter; every such input is a synthetic or analyst assumption.
+Module and class names; JSON layout of the time block; calendar caching; chunk sizes; `datetime.date`; event-id format; test organisation; internal row format; audit file names.
+
+### 13.5 Still open, outside this milestone
+
+F3, F4, F5, F7 and K1–K7 (only timing hooks designed). Covenants, interventions, amendments, IRR, AI ingestion and dashboards are out of scope.
+
+## 14. Remaining uncertainties
+
+1. Realised intra-year moments and the frequency of binding hard bounds are known only after T3 diagnostics.
+2. Performance numbers are estimates from a step-cost proxy and an assumed overhead; memory for 64 Shapley subsets is estimated only.
+3. No business-day or holiday calendar.
+4. A single reference-rate path, no term structure.
+5. Stub-year vintage counting and the last-stub tax provision are conventions that may not match a given jurisdiction.
+6. Same-date order can be disclosed but not resolved when an agreement is silent.
+7. No data exists to calibrate any intra-year parameter.
+8. The no-grace payment-default proxy and all-facility default timing are model conventions, not legal determinations.
+
+## 15. Review cycle 1 — findings and changes
+
+| Finding (comment 7679343102) | Change |
+|---|---|
+| 1. TD33/F1 stub tax | 4.4 rewritten: F1 cap on actual stub taxable income without second proration (T5c); vintages, opening NOL, first/last stubs, fiscal vs investment year explicit; seasonal owned weights including partial month without the day fraction (T5b); TD33, TD38 |
+| 2. TD16/17 tax timing and caching | Year-end payment only; instalments removed from T2 and shown to need an overpayment policy (T11b); taxes recognised as financing-dependent; cache limited to pre-financing inputs (4.1, 11.4); T2 uses supplied financing deductions; tax reconciliation across resolutions limited to identical deductions (10.2) |
+| 3. Temporal semantics and event order | New 3.5 (accrual interval, exact day-count variants, roll/EOM/stub rules, settlement vs accrual, causal arrears, business days refused, accepted conventions); fail-closed adequacy over all clocks (3.4); live vs reported channels (7.4); executable phase DAG with maturity/refinancing, multiple facilities, fees and taxes (7.2); feasible-order sensitivity; notice actual vs deadline (8); T13/T14b labelled timing fixtures |
+| 4. Default and recovery | Missing-history hierarchy and refusal (4.5, TD36); no-grace proxy, grace unsupported (9.1); deficits vs warnings (9.2, TD35); claim basis without PIK double count, all-facility timing, recovery capped at claims (9.3, TD40); post-horizon receipts retained; ACT/365F discount fraction (9.4, TD37); T7c, T8c, T8d |
+| 5. Stochastic specification | 5.3 rewritten: realised-share bias acknowledged, R-A vs R-B, latent vs realised moments, year boundary, zero weights/revenue, margin re-projection, anchors vs fixed values, rate aggregate (TD39), hard bounds by constrained projection (TD11 flagged); tests 5.6; pairing on saved arrays, no cross-platform regeneration promise (5.5) |
+| 6. Integration and performance | Annual-equivalent configuration with explicit legacy semantics and phase map (7.3, 10.1), staged T4a / T4b / T5–T6; one canonical branch per tranche; T2→T3 sequential; V0.7 after tranche III (implementation proposal); schedule-cache key and deterministic vs path-dependent events (3.4); no "+0 %" claim, tolerance/environment reporting, measured memory including 64 sets (11.5–11.6); determinism within one environment |
