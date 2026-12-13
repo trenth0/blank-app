@@ -169,4 +169,10 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Docs: METHODOLOGY §3.1, §3.2, §12.10, §14; CONTRACT_SCHEMA (V05-CONTRACT-2); README.
 - Tests: 306 -> 309, passing on Python 3.10, 3.12 and 3.13.
 
+## Checkpoint: 2026-12-13 (V05-RISK review follow-up, Blocks 4–5)
+- ChatGPT FIX_REQUIRED on 1b32c50 (V05-R01..R03): fixed by the scheduled agent (9929703), and the corrections reviewed by the manual session.
+- Block 4 adversarial validation: no defects in look-ahead, NOL, availability, discounting or aggregation. The corruption fuzz found outcome-boundary gaps, now closed with checks validated on 600 engine cases; 4 impossible synthetic fixtures corrected. validation/risk_mutations.py 39/39.
+- Block 5: docs/V06_COMPARISON_PROPOSAL.md (design only; decisions V6-D1–D11 for the owner).
+- Tests: 322 -> 332.
+
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

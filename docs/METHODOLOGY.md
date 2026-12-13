@@ -696,3 +696,14 @@ expected PV economic loss         = Σ L_0 / N
 ```
 
 The same formulas apply to the lender's share. **No double counting:** EAD contains only unpaid interest accrued before the default year-end, and no post-default interest is added, so discounting is the only allowance for the workout period. One recovery date per default and one fixed rate: dated recovery cash flows and floating contractual discount rates are deferred (needed for lender IRR, V0.9). Hand example: EAD 100, R 60, δ 2, r 10% → R_PV 49.587, L_D 50.413 (economic LGD 50.41% vs nominal 40%); default at τ = 3 → L_0 = 37.88.
+
+**Outcome boundary (V05-R03 and Block 4).** Every OutcomeSet construction and load runs fail-closed semantic checks before hashing:
+- structure: non-empty set, canonical ordered ids, supported versions;
+- timing: default timing and censoring at the horizon;
+- amounts: finite and non-negative; claim loss = EAD − recovery at path, facility and lender levels; lender amounts = share × facility amounts; facility totals equal path totals;
+- recovery waterfall: recovery ≤ distributable value, with equality when there is a loss;
+- lender exit, replacement entry and funding derived from the facilities;
+- facility cohort, created and closed years consistent; no exposure on a repaid facility;
+- set level: lender opening exposure equals the metadata, and contractual facility attributes are identical across paths.
+
+Hashes do not authenticate where a file came from. Adversarial validation: docs/V05_ADVERSARIAL_VALIDATION.md. Paired-comparison design (not implemented): docs/V06_COMPARISON_PROPOSAL.md.

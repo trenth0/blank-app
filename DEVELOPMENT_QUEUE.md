@@ -122,7 +122,7 @@ Exclusions: V0.6+ (only a validation demonstration of the paired comparison), AI
 | ID | Version | Objective | Status | Dependency / gate |
 |---|---|---|---|---|
 | V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss (proposals: docs/V05_IMPLEMENTATION_PROPOSAL.md, building on docs/V05_RISK_PROPOSAL.md) | **Ready for Review** (approved 2026-12-13; see section above) | V042 merged |
-| V06-COMPARE | V0.6 | Deal versioning and paired financing comparisons on identical paths | Draft | V05-RISK |
+| V06-COMPARE | V0.6 | Deal versioning and paired financing comparisons on identical paths (proposal: docs/V06_COMPARISON_PROPOSAL.md; decisions V6-D1–D11 pending) | Draft — not authorized | V05-RISK merged; owner approval of the proposal |
 | V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **time-resolution decision** (see below) |
 | V08-INTERVENE | V0.8 | Conditional lender interventions and negotiated amendments | Draft | V07 |
 | V09-RETURNS | V0.9 | Lender IRR and comparative risk-adjusted economics | Draft | V08; F6 dated recovery cash flows |

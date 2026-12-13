@@ -21,16 +21,9 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V05-RISK — PR #9 review follow-up (owner Blocks 4–5; ChatGPT cycle-1 fixes R01–R03 were made by the scheduled agent in 9929703 and reviewed by this manual session).
-- Branch: dev/v0.5-risk. PR: https://github.com/trenth0/blank-app/pull/9. Lock: manual session (see .agent/LOCK).
-- Completed this checkpoint (Block 4, adversarial validation):
-  - Probes found no defect in: whole-engine look-ahead (prefix invariance with F1/F2 active), the NOL independent reference, draw capacity vs an independent reference, discounting, or aggregation under permutation, duplication and scale.
-  - A corruption fuzz with recomputed hashes found outcome-boundary gaps. Fixed in risk/outcome_set.py:
-    - recovery ≤ distributable value, and recovery = distributable value when there is a claim loss;
-    - lender exit year, replacement entry year and replacement funding derived exactly from the facilities;
-    - facility cohort, created year and closed year consistent; a closed facility has no exposure; recovery_priority ≥ 1;
-    - set level: lender opening exposure equals the metadata, and a facility's contractual attributes are identical on every path.
-  - All checks were confirmed on 600 random engine cases before being enforced.
-  - Four synthetic fixtures were corrected (one lender share per set; a realistic exit in the fixture builder; the cohort test now uses real engine outcomes).
-- Tests run and actual results: 332/332 (Python 3.13); validation/risk_mutations.py 39/39.
-- Exact next action: docs/V05_ADVERSARIAL_VALIDATION.md and docs/V06_COMPARISON_PROPOSAL.md (drafted), METHODOLOGY note, queue/TASKS; full suite on 3.10/3.12/3.13; contract mutations; legacy equivalence; push; CI; CLAUDE RESPONSE on PR #9; release lock.
+- Task ID and status: V05-RISK — PR #9 ready for re-review (review correction cycle 1 complete: agent fixes 9929703 for R01–R03, plus owner Blocks 4–5 by the manual session). Never merge automatically.
+- Branch: dev/v0.5-risk. PR: https://github.com/trenth0/blank-app/pull/9.
+- Lock: released after this checkpoint's CI check (see the lock-release commit). Any next session must acquire a new lock.
+- Completed: Block 4 adversarial validation (docs/V05_ADVERSARIAL_VALIDATION.md; tests/test_adversarial_v05.py; outcome-boundary checks in risk/outcome_set.py; 4 fixtures corrected). Block 5 docs/V06_COMPARISON_PROPOSAL.md (design only; V6-D1–D11 pending). METHODOLOGY §14 outcome-boundary note; queue row for V06 points to the proposal (still Draft, not authorized).
+- Tests run and actual results: 332/332 on Python 3.13, 3.12 and 3.10; validation/risk_mutations.py 39/39; validation/contract_mutations.py 29/29; V0.2 equivalence 3621 values / 0 mismatches; model.py runs.
+- Exact next action: wait for `CHATGPT REVIEW | <new head SHA>` on PR #9. FIX_REQUIRED → cycle 2 of 3 (fix only documented in-scope defects). READY_FOR_OWNER_REVIEW → wait for the owner merge (ChatGPT's temporary merge authority ends 18:30 UTC Dec 13). Do not start V0.6: it needs owner approval of the proposal and decisions V6-D1–D11.
