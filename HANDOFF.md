@@ -22,9 +22,9 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 ## Latest checkpoint
 
 - Task ID and status: V05-RISK — In Progress. V0.5.0–V0.5.5 COMPLETE. V0.5.6 COMPLETE. All sub-steps V0.5.0–V0.5.6 complete: READY FOR REVIEW (PR below).
-- Branch: dev/v0.5-risk. PR: none yet (open one when V0.5.6 is complete).
+- Branch: dev/v0.5-risk. PR: #9 https://github.com/trenth0/blank-app/pull/9 (opened 2026-12-13 by the scheduled agent; head 91db630 at opening).
 - Prior checkpoint SHA: 7bdf3f0 (V0.5.6 part 2); earlier dbddb31, 7b1e6da, 19d293e, a992401, 7f33197, c65b7a0, 79c9938.
-- Lock: HELD by execution sched-20261213T0748Z-8712410b (scheduled task, session-bound), see .agent/LOCK.
+- Lock: RELEASED by execution sched-20261213T0748Z-8712410b (scheduled task, session-bound) after opening PR #9. The next writer must acquire a new lock.
 - Owner coordination note (2026-12-13 06:30 UTC, manual session): "ChatGPT has temporary owner authorization to merge completed, fully reviewed V0.5 work with no unresolved issues and successful independent CI, until 12:30 PM Central on December 13" (= 18:30 UTC). Claude agents never merge. Scheduled agent: work in small, independently tested blocks; push a checkpoint after each; don't repeat completed work or large stress campaigns unnecessarily; no new methodology, paid usage or unapproved features.
 - Completed:
   - V0.5.0: credit_engine/risk/{outcomes,outcome_set,decisions}.py and credit_engine/economics.py; tests/test_risk_outcomes.py.
