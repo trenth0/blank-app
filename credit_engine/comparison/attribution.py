@@ -68,6 +68,31 @@ class ChangeGroup:
     documentation: str = ''
 
 
+CHANGE_FIELDS = ('operation', 'reason', 'requested_by', 'context', 'effective_year', 'facility_id',
+                 'field', 'value', 'covenant_id', 'payload', 'dependency_id')
+
+
+def groups_from_json(doc):
+    """ChangeGroups from a JSON list:
+    [{"id", "label"?, "documentation"?, "changes": [{<ChangeRequest fields>}, ...]}, ...]"""
+    if not isinstance(doc, list):
+        raise AttributionError(['change groups must be a JSON list'])
+    groups = []
+    for g in doc:
+        if not isinstance(g, dict) or not isinstance(g.get('changes'), list):
+            raise AttributionError([f'malformed change group {g!r}'])
+        unknown = set(g) - {'id', 'label', 'documentation', 'changes'}
+        bad = [sorted(set(c) - set(CHANGE_FIELDS)) for c in g['changes'] if isinstance(c, dict)]
+        if unknown or any(bad) or not all(isinstance(c, dict) for c in g['changes']):
+            raise AttributionError([f'group {g.get("id")!r}: unknown keys {sorted(unknown)} {bad}'])
+        try:
+            changes = tuple(ChangeRequest(**c) for c in g['changes'])
+        except TypeError as exc:
+            raise AttributionError([f'group {g.get("id")!r}: {exc}']) from None
+        groups.append(ChangeGroup(g.get('id'), changes, g.get('label', ''), g.get('documentation', '')))
+    return groups
+
+
 def _subset_key(subset):
     return tuple(sorted(subset))
 

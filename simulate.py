@@ -104,6 +104,53 @@ def cmd_risk(args):
     return 0
 
 
+def cmd_compare(args):
+    """Paired comparison of contract versions on ONE verified path set (V0.6)."""
+    from credit_engine.comparison import compare_outcomes, save_comparison
+    from credit_engine.comparison.attribution import attribute, groups_from_json
+    from credit_engine.contracts import ContractVersion
+    from credit_engine.risk import evaluate_contract_outcomes
+    path_set = load(args.path_set)
+    settings = json.loads(Path(args.settings).read_text()) if args.settings else {}
+    acks = dict(acknowledge_unexecuted_covenants=args.acknowledge_unexecuted_covenants,
+                acknowledge_dependencies=args.acknowledge_dependencies)
+    baseline_version = ContractVersion(json.loads(Path(args.baseline).read_text()))
+    baseline = evaluate_contract_outcomes(path_set, baseline_version, **acks)
+    labels, alternatives, versions = [], [], {}
+    for spec in args.alternative:
+        label, _, file = spec.partition('=')
+        if not file:
+            raise SystemExit(f'--alternative must be LABEL=CONTRACT.json, got {spec!r}')
+        version = ContractVersion(json.loads(Path(file).read_text()))
+        labels.append(label)
+        versions[label] = version
+        alternatives.append(evaluate_contract_outcomes(path_set, version, **acks))
+    attributions = {}
+    for spec in args.attribution or []:
+        label, _, file = spec.partition('=')
+        if label not in versions or not file:
+            raise SystemExit(f'--attribution must be LABEL=GROUPS.json for a listed alternative, got {spec!r}')
+        groups = groups_from_json(json.loads(Path(file).read_text()))
+        attributions[label] = attribute(
+            baseline_version, groups, path_set, alternative=versions[label], settings=settings,
+            acknowledge_unexecuted_covenants=args.acknowledge_unexecuted_covenants,
+            progress=lambda i, n, g: print(f'  attribution {label}: {i}/{n} subsets', flush=True))
+    doc = compare_outcomes(baseline, alternatives, labels, settings, attributions)
+    out = Path(args.output)
+    out.mkdir(parents=True, exist_ok=True)
+    save_comparison(doc, out / 'comparison.json')
+    print(doc['label'])
+    if doc['basis']['scope']['notice']:
+        print(doc['basis']['scope']['notice'])
+    for e in doc['alternatives']:
+        m = e['metrics']
+        print(f"{e['label']}: kind={e['kind']}  lender dEL={m['lender']['expected_loss']['delta']:+.6f}  "
+              f"borrower dEL={m['borrower']['expected_loss']['delta']:+.6f}  "
+              f"borrower dPD={m['borrower']['default_frequency']['delta']:+.4f}")
+    print(f'wrote {out / "comparison.json"}')
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     sub = parser.add_subparsers(dest='command', required=True)
@@ -126,18 +173,31 @@ def main(argv=None):
     r.add_argument('--acknowledge-unexecuted-covenants', action='store_true')
     r.add_argument('--acknowledge-dependencies', action='store_true')
     r.add_argument('--output')
+    c = sub.add_parser('compare', help='paired comparison of contract versions on one verified path set (V0.6)')
+    c.add_argument('--path-set', required=True)
+    c.add_argument('--baseline', required=True, help='baseline contract JSON')
+    c.add_argument('--alternative', action='append', required=True, help='LABEL=CONTRACT.json (repeatable)')
+    c.add_argument('--attribution', action='append', help='LABEL=CHANGE_GROUPS.json (repeatable)')
+    c.add_argument('--settings', help='risk/comparison settings JSON (confidence, bootstrap, bonferroni, economic_loss)')
+    c.add_argument('--acknowledge-unexecuted-covenants', action='store_true')
+    c.add_argument('--acknowledge-dependencies', action='store_true')
+    c.add_argument('--output', required=True)
     args = parser.parse_args(argv)
     from credit_engine.contracts import ContractValidationError
     from credit_engine.contracts.adapter import UnsupportedContractError
+    from credit_engine.comparison import (AttributionError, ComparisonRefused,
+                                          ComparisonSettingsError)
     from credit_engine.risk import RiskSettingsError
     try:
-        return dict(generate=cmd_generate, evaluate=cmd_evaluate, risk=cmd_risk)[args.command](args)
+        return dict(generate=cmd_generate, evaluate=cmd_evaluate, risk=cmd_risk,
+                    compare=cmd_compare)[args.command](args)
     except FileNotFoundError as exc:
         print(f'Error: file not found: {exc.filename}', file=sys.stderr)
     except json.JSONDecodeError as exc:
         print(f'Error: invalid JSON: {exc}', file=sys.stderr)
     except (AssumptionError, PathSetError, ReconciliationError, ContractValidationError,
-            UnsupportedContractError, RiskSettingsError) as exc:
+            UnsupportedContractError, RiskSettingsError, ComparisonRefused, AttributionError,
+            ComparisonSettingsError) as exc:
         print(f'Error: {exc}', file=sys.stderr)
     return 1
 

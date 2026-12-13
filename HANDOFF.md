@@ -21,11 +21,16 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V06-COMPARE — In Progress. V0.6.0–V0.6.2 complete with tests; V0.6.3–V0.6.5 library code written and smoke-tested, tests pending.
+- Task ID and status: V06-COMPARE — In Progress. V0.6.0–V0.6.5 complete with tests (checkpoint). Next: V0.6.6.
 - Branch: dev/v0.6-compare. Lock: .agent/LOCK (manual session).
-- Completed since b9cbc46:
-  - credit_engine/comparison/uncertainty.py: paired SE and normal interval rule, Newcombe method 10 (reproduces CAMIS and ratesci), shared-index paired bootstrap with Bonferroni, incremental distribution and worst-1% tail.
-  - attribution.py: ChangeGroup; subsets through apply_change and evaluate_contract_outcomes; evaluation-fingerprint cache; feasibility table; D10 dependency refusal; group-local resolve_dependency binding; OAT, residual, pairwise, sequential illustration, exact Shapley with an efficiency check.
-  - output.py: V06-COMPARISON-1 compare_outcomes, save/load with fingerprint.
-- Tests run and actual results: 355/355 existing (Python 3.13); new modules smoke-tested only.
-- Exact next action: tests for V0.6.3–V0.6.5 (Newcombe references and cases, paired SE/bootstrap consistency with V0.5, Bonferroni, tail, deterministic and identical handling, attribution R2 math and engine cases, output save/load); then the simulate.py compare CLI and examples/compare demo; then V0.6.6 validation (reference implementation, ≥ 200 randomized, coverage experiments, mutation harness), docs (METHODOLOGY §15), PR.
+- Completed since c15363e:
+  - Tests: tests/test_comparison_stats.py (Newcombe published references CAMIS and ratesci, the V6-D3 required cases, 300 random tables vs a plain implementation, paired SE, Bonferroni, tail convention, bootstrap marginals equal to V0.5, deterministic and N = 1), tests/test_comparison_attribution.py (R2 Shapley math, symmetry and null change, engine Shapley/OAT/residual/pairwise/reproduction, R7 infeasible subset reported, V6-D10 refusal, > 6 groups → OAT and cap, refusals), tests/test_comparison_output.py (document layout, save/load tamper, groups JSON, demo six checks, CLI).
+  - attribution.groups_from_json; simulate.py compare; examples/compare/demo.py + README (all six demonstrations hold at 400 and 2000 paths).
+- Known limitation found: a change request cannot upgrade a V042-CONTRACT-1 document to V05-CONTRACT-2, so V0.5 availability types can only be introduced into a contract that is already V2. Contract-layer behaviour, unchanged; to be documented.
+- Tests run and actual results: 387/387 (Python 3.13).
+- Exact next action: V0.6.6:
+  - tests/comparison_reference.py (independent plain implementation) and ≥ 200 randomized synthetic pairs, plus engine pairs;
+  - validation/coverage_v06.py (seeded coverage experiments for paired ΔEL normal/bootstrap and Newcombe ΔPD in regular, rare and degenerate populations; report actual coverage with MC SE; no tuning) → docs/V06_VALIDATION.md;
+  - validation/compare_mutations.py;
+  - METHODOLOGY §15, CONTRACT_SCHEMA note, README, TASKS, queue;
+  - full suites on 3.10/3.12/3.13, CI, PR, release the lock.
