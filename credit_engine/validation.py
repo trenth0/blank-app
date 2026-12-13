@@ -89,7 +89,23 @@ FACILITY = {
     'lender_share': R('num', 0, True, 1, True),
     'sweep_eligible': R('bool', required=False, default=True),
     'replacement': R('dict', required=False),
+    'availability': R('dict', required=False),            # revolvers only (F2)
 }
+AVAILABILITY_TYPES = ('full_commitment', 'limit_schedule', 'draw_stop')
+AVAILABILITY = {
+    'full_commitment': {'type': R(AVAILABILITY_TYPES)},
+    'limit_schedule': {'type': R(AVAILABILITY_TYPES), 'limit': R('num_or_years', 0),
+                       'deficiency_treatment': R(('no_new_draws_only',))},
+    'draw_stop': {'type': R(AVAILABILITY_TYPES), 'condition': R('dict'),
+                  'observation': R(('prior_year_end',)), 'first_year': R('dict'),
+                  'undefined_metric_treatment': R(('block_new_draws', 'permit_new_draws'))},
+}
+DRAW_STOP_METRICS = ('gross_leverage', 'net_leverage', 'interest_coverage', 'minimum_cash',
+                     'minimum_ebitda')   # minimum_liquidity excluded: circular with availability
+DRAW_STOP_CONDITION = {'metric': R(DRAW_STOP_METRICS), 'operator': R(('<=', '<', '>=', '>')),
+                       'threshold': R('num')}
+FIRST_YEAR = {'treatment': R(('opening_value', 'block_new_draws', 'permit_new_draws')),
+              'value': R('num', required=False)}
 OPERATING = {
     'revenue_growth': R('num_or_years', -1, False),
     'ebitda_margin': R('num_or_years', None, True, 1, True),
@@ -337,6 +353,8 @@ def validate_financing(fin, years, errors=None):
                         for key in sorted(set(rep_block) - {'lender_share'}):
                             errors.append(f'{label} replacement: "{key}" applies to revolvers '
                                           'only (term loan replacements use market terms)')
+                if 'availability' in f:
+                    _validate_availability(label, f, years, errors)
                 if f.get('type') == REVOLVER:
                     if 'commitment' not in f:
                         errors.append(f'{label}: revolvers need a commitment')
@@ -359,6 +377,39 @@ def validate_financing(fin, years, errors=None):
                             errors.append(f'{label}: "{key}" applies to revolvers only')
     if raise_now and errors:
         raise AssumptionError(errors)
+
+
+def _validate_availability(label, f, years, errors):
+    """F2 revolver availability: every element explicit; unsupported forms refused."""
+    block, label = f['availability'], f'{label} availability'
+    if f.get('type') != REVOLVER:
+        errors.append(f'{label}: borrowing availability applies to revolvers only')
+        return
+    if not isinstance(block, dict):
+        return                                   # reported by the facility block check
+    btype = block.get('type')
+    if btype not in AVAILABILITY:
+        errors.append(f'{label}: type must be one of {", ".join(AVAILABILITY_TYPES)} '
+                      '(borrowing bases, collateral eligibility, covenant-linked draw stops and '
+                      f'mandatory prepayments are not supported), got {btype!r}')
+        return
+    _check_block(label, block, AVAILABILITY[btype], years, errors)
+    if btype == 'draw_stop':
+        if isinstance(block.get('condition'), dict):
+            _check_block(f'{label} condition', block['condition'], DRAW_STOP_CONDITION, years,
+                         errors)
+        first = block.get('first_year')
+        if isinstance(first, dict) and _check_block(f'{label} first_year', first, FIRST_YEAR,
+                                                    years, errors):
+            if first.get('treatment') == 'opening_value' and 'value' not in first:
+                errors.append(f'{label} first_year: opening_value needs "value" (the metric '
+                              'at the opening balance sheet)')
+            elif first.get('treatment') != 'opening_value' and 'value' in first:
+                errors.append(f'{label} first_year: "value" applies only to opening_value')
+    if btype != 'full_commitment' and (f.get('replacement') or {}).get('renew') is True:
+        errors.append(f'{label}: renewal of a revolver with restricted availability is not '
+                      'supported (the replacement\'s availability would be unspecified); '
+                      'set replacement.renew to false or use full_commitment')
 
 
 def assumption_warnings(a):

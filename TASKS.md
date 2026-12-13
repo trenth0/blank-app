@@ -53,7 +53,7 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 | V0.4 | Analyst-anchored stochastic forecasts (V04-PATHS) | Complete (PR #6) |
 | V0.4.1 | Backend integrity, validation and reliability (V041-INTEGRITY) | Complete (PR #7) |
 | V0.4.2 | Contract schema and rule architecture (V042-CONTRACTS) | Complete (PR #8) |
-| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **In Progress** (V0.5.0–V0.5.2 done; dev/v0.5-risk) |
+| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **In Progress** (V0.5.0–V0.5.2 and V0.5.3 engine done; dev/v0.5-risk) |
 | V0.6 | Deal versioning and paired financing comparisons | Draft |
 | V0.7 | Executable covenant rules and conditional contractual rights | Draft |
 | V0.8 | Conditional lender interventions and negotiated amendments | Draft |
@@ -145,5 +145,9 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 ## Checkpoint: 2026-12-13 (V05-RISK V0.5.2)
 - V0.5.2 (F1): configurable tax-loss carryforward (credit_engine/taxes.py): legacy_none (bit-identical to V0.3), indefinite carryforward with opening balance, or vintage expiry (oldest first); annual utilization cap; no refunds or carryback; NOL roll-forward reconciled every year. METHODOLOGY §3.1.
 - Tests: 250 -> 264. Legacy identity: 312 cases, 0 differences.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.3 part 1)
+- F2 engine: revolver availability (full commitment, borrowing-limit schedules with no-new-draws-only deficiency, metric draw stops on the prior year-end with explicit first-year and undefined-metric treatments). Outstanding debt is never cancelled or repaid by these rules. METHODOLOGY §3.2.
+- Tests: 264 -> 279. Legacy identity unchanged.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

@@ -130,7 +130,7 @@ For each year:
    **Free cash flow** = CFADS − cash interest − fees.
    **Excess cash flow (ECF)** = free cash flow − scheduled amortisation.
 5. **Mandatory debt service** = cash interest + fees + scheduled amortisation.
-6. **Revolver draws** (year-end), in the order the revolvers are listed, to bring cash back to the minimum, limited to undrawn commitment. A revolver can't be drawn after its maturity or once closed.
+6. **Revolver draws** (year-end), in the order the revolvers are listed, to bring cash back to the minimum, limited to each revolver's **draw capacity**: the undrawn commitment, or less under an availability rule (§3.2). A revolver can't be drawn after its maturity or once closed.
 7. **Payment default test.** If cash is still below zero:
    - Cash available is used first for operating spending (CFADS), then **all interest and fees, before any scheduled principal** (decision Q6), each in `repayment_priority` order (pro rata within a priority). `repayment_priority` governs payments while the borrower operates; `recovery_priority` governs only the default waterfall. The two are independent inputs.
    - What can't be paid is recorded as **unpaid interest** and **unpaid amortisation**. Unpaid amortisation stays in principal; obligations are never silently reduced.
@@ -167,6 +167,24 @@ No refunds and no carryback. Interest-deductibility limits and PIK tax timing ar
 
 Worked example (tests/test_tax_loss.py): taxable income 50, opening NOL 30, cap 50%: NOL used = min(30, 25) = 25; at 25% tax, taxes = 25 × 25% = 6.25 instead of 12.5; closing NOL 5.
 
+### 3.2 Revolver borrowing availability (decision F2, V0.5.3; `credit_engine/availability.py`)
+
+Optional `availability` block on a revolver (financing terms, Layer B). It limits **new draws only**. Commitment, effective borrowing limit, incremental draw capacity and outstanding balance are kept separate. A lower availability never cancels the commitment and never repays outstanding debt. The commitment fee is still charged on commitment − principal.
+
+| Type | Block | Draw capacity in year t |
+|---|---|---|
+| Full commitment (default) | absent, or `{"type": "full_commitment"}` | max(0, commitment − outstanding): the V0.3 rule, bit for bit |
+| Borrowing-limit schedule | `{"type": "limit_schedule", "limit": x or one per year, "deficiency_treatment": "no_new_draws_only"}` | max(0, min(commitment, limit_t) − outstanding). Outstanding above the limit only blocks new draws |
+| Metric draw stop | `{"type": "draw_stop", "condition": {"metric", "operator", "threshold"}, "observation": "prior_year_end", "first_year": {...}, "undefined_metric_treatment": ...}` | 0 if the condition is TRUE on the metric at the end of year t−1, else max(0, commitment − outstanding) |
+
+Draw-stop details:
+- **Metrics:** `gross_leverage` and `net_leverage` (undefined if EBITDA ≤ 0), `interest_coverage` (undefined if cash interest + fees = 0), `minimum_cash` (year-end cash) and `minimum_ebitda` (EBITDA), as defined in the contract registry. `minimum_liquidity` is excluded because liquidity includes availability itself (circular).
+- **No look-ahead:** only the prior year-end row is read.
+- **Year 1** has no modelled prior year-end, so the contract must say what applies: `{"treatment": "opening_value", "value": v}` (the metric at the opening balance sheet), `block_new_draws` or `permit_new_draws`.
+- **Undefined metric:** `undefined_metric_treatment` is required (`block_new_draws` or `permit_new_draws`).
+
+Not supported (rejected): borrowing bases, collateral eligibility, covenant-linked draw stops, mandatory prepayments, and any other deficiency treatment. Revenue or EBITDA is never used in place of eligible collateral. Renewal (`replacement.renew`) of a revolver with restricted availability is rejected, because the replacement's availability would be unspecified. `available_liquidity` and `undrawn_commitments` remain commitment-based (cash + undrawn commitment); the year's actual capacity is reported separately as `draw_capacity`. Rows add `draw_capacity` and `draws_stopped` (consolidated) and `availability_type`, `borrowing_limit`, `draw_capacity` and `draws_stopped` (per revolver).
+
 ### Reconciliation (checked on every run)
 
 `credit_engine/reconciliation.py` checks every year, both consolidated and per facility. `python model.py` refuses to write outputs that fail.
@@ -186,6 +204,8 @@ no negative balances; revolver ≤ commitment; recoveries 0–100%;
 a closed facility has no principal and no exposure at default
 NOL opening = prior closing; NOL closing = opening + generated − used − expired;
 NOL used ≤ opening and ≤ cap × positive taxable income; taxable after NOL = taxable − used
+revolver draw ≤ draw capacity ≤ max(0, borrowing limit − opening principal);
+no draw when draws are stopped; borrowing limit ≤ commitment
 ```
 
 ## 4. Borrower status and default definitions
@@ -403,7 +423,7 @@ These were reviewed for this update. No complex new assumption was introduced fo
 | # | Issue | Why it matters | Current simplification |
 |---|---|---|---|
 | F1 | **Tax losses (D4)** — **decided 2026-12-13, implemented in V0.5.2 (§3.1)** | Stochastic paths will often include loss years. Without loss carryforwards, taxes are overstated after losses, which reduces cash and raises default frequency | Configurable carryforward; `legacy_none` keeps the V0.3 rule. Still deferred: interest-deductibility caps and PIK tax timing |
-| F2 | **Revolver availability in distress (D11)** | Real revolvers are limited by borrowing bases, springing covenants and draw-stop conditions. The model lets the revolver be drawn to its commitment in any condition, which overstates liquidity and understates payment defaults | Always available up to the commitment; links to covenants (V0.7) |
+| F2 | **Revolver availability in distress (D11)** | Real revolvers are limited by borrowing bases, springing covenants and draw-stop conditions. The model lets the revolver be drawn to its commitment in any condition, which overstates liquidity and understates payment defaults | **Decided 2026-12-13, implemented in V0.5.3 (§3.2)**: full commitment, limit schedules and prior-year metric draw stops. Borrowing bases and covenant-linked draw stops still unsupported (V0.7) |
 | F3 | **Termed-out revolvers** | A drawn revolver that isn't renewed can't be refinanced into a term loan, so a maturity default can occur even with spare term-loan capacity. This affects the shipped downside scenario | Only renewal or cash can resolve a revolver maturity |
 | F4 | **Renewal is a deal input, not scenario-specific** | `replacement.renew` sits in Layer B and applies in every scenario; only `market.refinancing.available` varies by scenario. A bank that renews in the base case but not the downside can't be expressed except by closing the whole market | One renewal assumption per facility |
 | F5 | **Replacement terms and rank in a partial closing** | New money funding into a borrower that is defaulting on its remaining maturities would normally demand priority, or not fund at all. The model gives it the rank of the facility it replaces | Same rank; same floor; market spread; no fees or OID |

@@ -22,6 +22,7 @@ decimals.
 """
 from dataclasses import dataclass
 
+from .availability import FULL, build_availability
 from .taxes import LEGACY, build_tax_loss
 
 # Facility types
@@ -138,6 +139,7 @@ class FacilityTerms:
     replacement: ReplacementTerms = ReplacementTerms()
     replaces: str = ''                   # id of the facility this one refinanced
     created_year: int = 0                # 0 = in place at the start of the forecast
+    availability: object = FULL          # revolvers: availability.Availability (F2)
 
 
 @dataclass(frozen=True)
@@ -257,7 +259,8 @@ def build_financing(financing, forecast_years):
             repayment_priority=f['repayment_priority'],
             recovery_priority=f['recovery_priority'], lender_share=f['lender_share'],
             sweep_eligible=f.get('sweep_eligible', True), label=f.get('label', ''),
-            replacement=ReplacementTerms(**f.get('replacement', {}))))
+            replacement=ReplacementTerms(**f.get('replacement', {})),
+            availability=build_availability(f.get('availability'), forecast_years)))
     sweep = financing['cash_sweep']
     funding = financing.get('maturity_funding', {})
     return FinancingStructure(

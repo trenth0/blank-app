@@ -21,6 +21,9 @@ Per facility, every year:
                       - maturity repaid by refinancing
   (a replacement facility starts at zero in the year it is created)
   no negative balances; revolver principal <= commitment; recovery 0-100%
+  borrowing availability (F2): draw <= draw capacity; no draw when draws are
+      stopped; capacity <= max(0, effective limit - opening principal);
+      effective limit <= commitment
 
 model.py refuses to write outputs for any scenario that fails a check.
 """
@@ -102,6 +105,19 @@ def reconciliation_errors(result, company, structure, tol=CHECK_TOLERANCE):
                 errors.append(f'{label}: principal above commitment')
             if f['recovery'] is not None and not -tol <= f['recovery'] <= 1 + tol:
                 errors.append(f'{label}: recovery outside 0-100%')
+            if f['draw_capacity'] is not None:
+                if f['draw'] > f['draw_capacity'] + tol:
+                    errors.append(f'{label}: draw {f["draw"]:.6f} exceeds draw capacity '
+                                  f'{f["draw_capacity"]:.6f}')
+                if f['draws_stopped'] and f['draw'] > tol:
+                    errors.append(f'{label}: drawn although new draws were stopped')
+                if f['draw_capacity'] > max(0.0, f['borrowing_limit']
+                                            - f['opening_principal']) + tol:
+                    errors.append(f'{label}: draw capacity above the borrowing limit')
+                if f['borrowing_limit'] > f['commitment'] + tol and not f['closed']:
+                    errors.append(f'{label}: borrowing limit above the commitment')
+            elif f['draw'] > tol:
+                errors.append(f'{label}: draw without a draw capacity')
             prev_principal[f['facility_id']] = f['closing_principal']
         prev_cash = r['cash']
     return errors
