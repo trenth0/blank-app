@@ -155,7 +155,7 @@ class TestUnsupportedExecutionRefused(unittest.TestCase):
         rev = synthetic_document()
         rev['terms']['facilities'][0]['borrowing_availability'] = dict(type='borrowing_base', base_metric='eligible_receivables',
                                                                        advance_rate=0.8)
-        self.assertRefused(rev, 'open decision F2', acknowledge_unexecuted_covenants=True)
+        self.assertRefused(rev, 'outside the approved F2 scope', acknowledge_unexecuted_covenants=True)
 
     def test_covenants_need_explicit_acknowledgement_and_timing_is_flagged(self):
         c = synthetic()

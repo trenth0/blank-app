@@ -276,7 +276,9 @@ class TestSummaryLabelling(unittest.TestCase):
         complete = summarize_risk(evaluate_contract_outcomes(
             ps, financing_to_contract(a['financing'], 'c', 7)), dict(bootstrap_resamples=100))
         self.assertIn('NOT calibrated', complete['label'])
-        self.assertIn('development result', complete['result_status'])
+        self.assertIn('F1 tax-loss settings and F2 borrowing availability integrated',
+                      complete['result_status'])
+        self.assertNotIn('development result', complete['result_status'])
         self.assertIsNone(complete['scope']['notice'])
         for k in ('contract_version', 'contract_terms', 'economic_inputs', 'path_set_inputs',
                   'path_set_arrays', 'outcomes', 'outcome_set', 'risk_settings'):

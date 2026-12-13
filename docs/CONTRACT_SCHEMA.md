@@ -1,4 +1,6 @@
-# Contract schema reference (V042-CONTRACT-1)
+# Contract schema reference (V042-CONTRACT-1, V05-CONTRACT-2)
+
+`V05-CONTRACT-2` (V0.5.3) is `V042-CONTRACT-1` plus two executable borrowing-availability types (decision F2). `V042-CONTRACT-1` documents are still accepted and normalize exactly as before, so their fingerprints are unchanged. A V0.3 financing block with an `availability` restriction converts to a `-2` document; one without converts to `-1`.
 
 The contract schema is the **stable interface** between future deal ingestion (System B: documents, extraction, analyst confirmation) and the quantitative engine (System A). Code lives in `credit_engine/contracts/`. It uses the standard library only, so NumPy is needed only to evaluate stochastic paths. Example: `examples/contracts/synthetic_deal_contract.json` is built from the synthetic agreement and deal sheet in the same folder. All three are **fictional**.
 
@@ -19,7 +21,7 @@ from credit_engine.contracts import (ContractVersion, financing_to_contract, con
 
 | Block | Contents | Used in calculations? |
 |---|---|---|
-| `contract_schema_version` | `"V042-CONTRACT-1"` | — |
+| `contract_schema_version` | `"V042-CONTRACT-1"` or `"V05-CONTRACT-2"` (needed for `limit_schedule` and `metric_draw_stop`) | — |
 | `contract_id` | `[A-Za-z0-9][A-Za-z0-9._-]{0,63}` | — |
 | `version` | `number`, `context` (`origination`/`amendment`), `parent_version_fingerprint`, `effective_year` (amendments only), `description`, `change_log`, `open_dependencies` | No |
 | `terms` | Normalized financial terms (§3) | **Yes — the only block that is** |
@@ -50,7 +52,7 @@ from credit_engine.contracts import (ContractVersion, financing_to_contract, con
 | `maturity_year` | | same |
 | `fees.commitment_fee` (revolvers), `fees.origination_fee_pct`, `fees.amendment_fee_pct` | origination/amendment fees > 0 are unsupported | `commitment_fee` |
 | `sweep_eligible` | | same |
-| `borrowing_availability` | `{type: full_commitment}` (supported; **takes no parameters**), `{type: borrowing_base, advance_rate, base_metric, cap?}`, `{type: draw_stop_conditions, draw_stop_condition, value?}`. These are revolvers only. The last two are unsupported (F2). Each type accepts only its own parameters from closed registries (V042-R01) | — |
+| `borrowing_availability` | `{type: full_commitment}` (supported; **takes no parameters**). Schema `-2` only, supported: `{type: limit_schedule, limit: x or one per year, deficiency_treatment: no_new_draws_only \| mandatory_prepayment \| not_specified}` and `{type: metric_draw_stop, condition: {metric, operator, threshold}, observation: prior_year_end, first_year: {treatment: opening_value, value} \| {treatment: block_new_draws \| permit_new_draws}, undefined_metric_treatment: block_new_draws \| permit_new_draws}`. Refused (represented, never approximated): `borrowing_base`, `draw_stop_conditions`, deficiency treatments other than `no_new_draws_only`, the `minimum_liquidity` metric (circular), and renewal of a restricted revolver. Revolvers only. Each type accepts only its own parameters from closed registries (V042-R01). Execution: docs/METHODOLOGY.md §3.2 | — |
 | `replacement` | `lender_share`; revolvers also `renew`, `commitment`, `spread`, `commitment_fee`, `term_years` | `replacement` |
 
 ### Structure-level terms

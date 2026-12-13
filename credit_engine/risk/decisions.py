@@ -5,8 +5,11 @@ The text is a summary; DECISIONS.md and docs/METHODOLOGY.md are authoritative.
 
 RISK_METHODOLOGY_VERSION = 'V05-RISK-1'
 
-# Development label until F1 and F2 are integrated (owner instruction, V0.5.1).
-RESULT_STATUS = 'development result: F1 and F2 not yet integrated; current V0.3 tax and revolver conventions'
+# V0.5.1 results were labelled development results until F1 and F2 were integrated
+# (owner instruction). F1 (V0.5.2) and F2 (V0.5.3) are now integrated.
+RESULT_STATUS = ('V0.5 result: F1 tax-loss settings and F2 borrowing availability integrated as '
+                 'specified in the economic inputs and contract; open conventions F3-F5, F7 and '
+                 'K1-K7 apply (see open_conventions)')
 
 MODEL_IMPLIED_LABEL = ('Model-implied simulated results for a synthetic borrower under stated '
                        'assumptions. NOT calibrated probabilities of default, ratings, or forecasts.')

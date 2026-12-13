@@ -27,9 +27,9 @@ M = [
  ('version.py', "    def __setattr__(self, name, value):\n", "    def __setattr__(self, name, value):\n        return object.__setattr__(self, name, value)\n"),
 
  # V042-R01
- ('registry.py', "'full_commitment': dict(supported=True, required=(), optional=()),", "'full_commitment': dict(supported=True, required=(), optional=('draw_stop_condition', 'value', 'advance_rate', 'base_metric', 'cap')),"),
+ ('registry.py', "'full_commitment': dict(supported=True, required=(), optional=(),", "'full_commitment': dict(supported=True, required=(), optional=('draw_stop_condition', 'value', 'advance_rate', 'base_metric', 'cap'),"),
  ('adapter.py', "        if rule is None:\n", "        if rule is None and False:\n"),
- ('adapter.py', "    (_F + r'borrowing_availability/type$', lambda x: x == 'full_commitment',", "    (_F + r'borrowing_availability/type$', lambda x: True,"),
+ ('adapter.py', "     lambda x: x in ('full_commitment', 'limit_schedule', 'metric_draw_stop'),", "     lambda x: True,"),
  ('adapter.py', "    _F + r'(id|type|maturity_year|lender_participation|sweep_eligible)$',", "    _F + r'(id|type|maturity_year|lender_participation|sweep_eligible)$', _F + r'borrowing_availability/.*$',"),
  ('schema.py', "            if needs_value and 'value' not in ba:", "            if False:"),
  # V042-R02
@@ -42,6 +42,14 @@ M = [
  ('adapter.py', "    return (PARTIAL if contractual or deps else COMPLETE), limitations", "    return (PARTIAL if deps else COMPLETE), limitations"),
  ('adapter.py', "    return (PARTIAL if contractual or deps else COMPLETE), limitations", "    return (PARTIAL if contractual else COMPLETE), limitations"),
  ('adapter.py', "    contractual = [n['covenant_id'] for n in notes if n['category'] != 'early_warning']", "    contractual = [n['covenant_id'] for n in notes]"),
+ # V0.5.3 (F2, schema V05-CONTRACT-2)
+ ('schema.py', "    if CONTRACT_SCHEMA_VERSIONS.index(v.schema) < CONTRACT_SCHEMA_VERSIONS.index(spec['min_schema']):", "    if False:"),
+ ('schema.py', "    if btype == 'limit_schedule' and not reg.DEFICIENCY_TREATMENTS[ba['deficiency_treatment']]:", "    if False:"),
+ ('schema.py', "    if btype == 'metric_draw_stop' and not reg.DRAW_STOP_METRICS[ba['condition']['metric']]:", "    if False:"),
+ ('schema.py', "    if btype != 'full_commitment' and f['replacement'].get('renew'):", "    if False:"),
+ ('adapter.py', "            availability = _engine_availability(f['borrowing_availability'])\n", "            availability = None\n"),
+ ('adapter.py', "    return dict(type='draw_stop', condition=dict(ba['condition']),\n                observation=ba['observation'], first_year=dict(ba['first_year']),", "    return dict(type='draw_stop', condition=dict(ba['condition']),\n                observation=ba['observation'], first_year={'treatment': 'permit_new_draws'},"),
+ ('schema.py', "                if 'value' not in first:", "                if False:"),
 ]
 failures = 0
 for fname, old, new in M:
@@ -57,7 +65,8 @@ for fname, old, new in M:
         f.write_text(s.replace(old, new, 1))
         r = subprocess.run([sys.executable, '-m', 'unittest', 'tests.test_contracts_schema',
                             'tests.test_contracts_behaviour', 'tests.test_pik_policy_reference',
-                            'tests.test_contracts_review_v042'],
+                            'tests.test_contracts_review_v042',
+                            'tests.test_contracts_availability'],
                            cwd=dst, capture_output=True, text=True)
         failures += r.returncode == 0
         print('DETECTED' if r.returncode else 'SURVIVED', fname, new.strip()[:60].replace('\n', ' '))

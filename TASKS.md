@@ -53,7 +53,7 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 | V0.4 | Analyst-anchored stochastic forecasts (V04-PATHS) | Complete (PR #6) |
 | V0.4.1 | Backend integrity, validation and reliability (V041-INTEGRITY) | Complete (PR #7) |
 | V0.4.2 | Contract schema and rule architecture (V042-CONTRACTS) | Complete (PR #8) |
-| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **In Progress** (V0.5.0–V0.5.2 and V0.5.3 engine done; dev/v0.5-risk) |
+| V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **In Progress** (V0.5.0–V0.5.3 done; dev/v0.5-risk) |
 | V0.6 | Deal versioning and paired financing comparisons | Draft |
 | V0.7 | Executable covenant rules and conditional contractual rights | Draft |
 | V0.8 | Conditional lender interventions and negotiated amendments | Draft |
@@ -149,5 +149,9 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 ## Checkpoint: 2026-12-13 (V05-RISK V0.5.3 part 1)
 - F2 engine: revolver availability (full commitment, borrowing-limit schedules with no-new-draws-only deficiency, metric draw stops on the prior year-end with explicit first-year and undefined-metric treatments). Outstanding debt is never cancelled or repaid by these rules. METHODOLOGY §3.2.
 - Tests: 264 -> 279. Legacy identity unchanged.
+
+## Checkpoint: 2026-12-13 (V05-RISK V0.5.3 part 2)
+- Contract schema V05-CONTRACT-2: executable limit_schedule and metric_draw_stop availability; V042-CONTRACT-1 documents and fingerprints unchanged; unsupported variants refused. Risk results now carry the V0.5 status (F1 and F2 integrated).
+- Tests: 279 -> 287. Contract mutations 29/29; risk mutations 10/10.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.
