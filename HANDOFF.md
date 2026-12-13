@@ -20,16 +20,14 @@ Note for scheduled runs: the scheduled task's own prompt was written for V04-PAT
 
 ## Latest checkpoint
 
-- Task ID and status: V041-INTEGRITY — In Progress (checkpoint 4: stress campaign tooling).
+- Task ID and status: V041-INTEGRITY — Ready for Review (implementation complete; awaiting ChatGPT review and owner review/merge).
 - Branch: dev/v0.4.1-path-integrity (created from main 9e6b824).
-- Prior checkpoint commit: 05a860f (checkpoint 3: environment and packaging, V04-I04).
-- Lock execution ID / timestamp: see .agent/LOCK.
-- Completed since checkpoint 3:
-  - validation/stress_campaign.py: seeded campaign. Balanced, independently shuffled levels per dimension (horizons 1/3/5/7/10; revenue vol 0.03/0.10/0.35; persistence 0/0.5/0.9; correlations positive/zero/negative/singular(+1)/singular(-1); margins healthy/thin/negative anchors; rates normal/zero-floor/high 18%/negative; four recovery settings; three fixed structures + one seeded random multi-facility structure per config). Checks per evaluated path: reconciliation, finite values, path stops at default, non-negative balances, revolver <= commitment, exited facilities never regain exposure, recovery 0-100% and <= exposure, absolute priority, value conservation, lender loss only with lender exposure; operating paths identical across structures; save/reload identical results (sample); zero-vol equivalence configs; 16 invalid-input cases.
-  - tests/test_stress_subset.py: 15 configs x 20 paths slice in regular CI.
-  - Manual workflow_dispatch of Tests on 05a860f (run 49061114238): all jobs success, including the new clean-install job.
-  - Profiling (1,000 paths, base structure): time is spread across waterfall bookkeeping (~60%: repeated sums over facility flows, facility row construction) and reconciliation (~10%); integrity verification is negligible (twice per batch). Engine left unchanged to preserve exact V0.2/V0.3 equivalence.
-- Tests run and actual results: 140/140 pass locally (Python 3.13.18, NumPy 2.5.3).
-- Full campaign: running locally (120 configs x 1,000 paths x 2 structures) — results not yet recorded.
-- Exact next action: when the full campaign finishes (outputs/validation/campaign.json, git-ignored), record counts/timing/failures in docs/VALIDATION_V041.md; if any failure, reproduce minimally, fix, add regression test; then docs (METHODOLOGY §12 integrity/immutability, README install, BENCHMARKS), final test run, PR.
-- PR URL: none yet.
+- Prior checkpoint commit: 6764231 (checkpoint 4: stress campaign tooling).
+- Lock execution ID / timestamp: see .agent/LOCK; to be released in the next commit after CI is observed.
+- Completed (whole milestone): V04-I01 manifest + full load verification; V04-I02 immutable path sets, batch-boundary verification; V04-I03 coordination docs; V04-I04 environment/packaging (pyproject, .python-version 3.12, uv.lock, devcontainer, CI clean-install job, CODEOWNERS removed); stress campaign (120 configs x 1,000 paths x 2 structures = 240,000 evaluations, 12,000 reload comparisons, 500 zero-vol exact, 16/16 invalid rejected, 0 failures); check-sensitivity test (planted defects) led to strengthened absolute-priority checks; benchmarks and profiling; docs/VALIDATION_V041.md, docs/BENCHMARKS.md, METHODOLOGY §12.5/12.6/12.8, README.
+- Files changed: credit_engine/paths/{pathset,generator,evaluate,__init__}.py, credit_engine/validation.py (extracted validators, no rule change), tests (new: test_paths_integrity, test_environment, test_stress_subset; updated: test_paths_cli, test_paths_generation file lists, test_randomized priority check), validation/stress_campaign.py, pyproject.toml, .python-version, uv.lock, requirements.txt, .devcontainer/devcontainer.json, .github/workflows/{tests,run-model}.yml, .github/dependabot.yml, .github/CODEOWNERS (deleted), README.md, TASKS.md, DEVELOPMENT_QUEUE.md, DECISIONS.md, HANDOFF.md, docs/*.
+- Tests run and actual results (LOCAL): baseline 117/117 on main; final 140/140 on Python 3.13.18/NumPy 2.5.3, 3.12.13/NumPy 2.5.5, 3.10.20/NumPy 2.2.6; clean venv (3.12) install + CLIs + suite pass. Manual CI dispatch on 05a860f: all jobs success.
+- CI (independent): record in the PR after the PR-triggered Tests run.
+- Outstanding risks / decisions: F1–F7 open (unchanged). Hash limitation documented. Dependabot PR #1 obsolete (targets old template lock). The scheduled task's prompt still names V04-PATHS; only the owner can update it.
+- Exact next action: after CI passes, release the lock and stop. Then follow the PR #5 protocol for the `CHATGPT REVIEW | <head SHA>` comment (FIX_REQUIRED within scope -> correct; OWNER_DECISION_REQUIRED or READY_FOR_OWNER_REVIEW -> stop).
+- PR URL: (filled in after creation)

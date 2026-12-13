@@ -483,7 +483,7 @@ revenue growth[t] = revenue[t] / revenue[t−1] − 1    (year 1: over opening r
 | `bounds.reference_rate` | [lower, upper] clip bounds | −1 ≤ lower < upper ≤ 1 |
 
 - The volatility upper limits are input-sanity limits, not economic judgements.
-- **Example values:** volatilities 0.10 / 0.04 / 0.01 and the correlation matrix are the illustrative values from DEVELOPMENT_QUEUE.md. **Persistence 0.5 and the bounds are placeholders chosen for the example**; the queue did not specify them (see DECISIONS.md P1).
+- **Example values:** volatilities 0.10 / 0.04 / 0.01 and the correlation matrix are the illustrative values from DEVELOPMENT_QUEUE.md. Persistence 0.5 and the bounds were placeholders chosen for the example. **Owner decision P1 (2026-12-13):** these are accepted as illustrative synthetic assumptions only, and analysts keep full control of all of them.
 - **Not calibrated:** nothing is calibrated to data.
 
 ### 12.6 Reproducibility, IDs and storage
@@ -503,13 +503,42 @@ revenue growth[t] = revenue[t] / revenue[t−1] − 1    (year 1: over opening r
 **Storage.** Each path set is one directory, under `outputs/`, which is git-ignored:
 - `paths.npz`: NumPy compressed arrays (innovations, latent shocks, revenue, growth, margin, EBITDA, rate, clipping flags, path IDs). Loaded with `allow_pickle=False`; no pickled objects.
 - `metadata.json`: settings, anchors, anchor scenario, company, seed and stream, versions, fingerprints, and the saving environment.
-- `diagnostics.json`.
+- `diagnostics.json` (optional).
+- `manifest.json` (V0.4.1, manifest version `V041-MANIFEST-1`), written last. It binds together:
+  - the input fingerprint and the path-set fingerprint;
+  - the methodology and schema versions, path count, horizon and factor order;
+  - every array's dtype and shape;
+  - the SHA-256 of every other file.
 
-**Integrity and reuse.**
-- Loading re-checks the path-set fingerprint and fails on any mismatch.
-- Loaded arrays are read-only.
-- Evaluation draws no random numbers and never modifies the set.
-- Saving refuses a non-empty directory unless told to overwrite.
+  A binding fingerprint covers the whole manifest.
+
+**Integrity on load (V0.4.1, decision V04-I01).** Loading fails closed and lists every problem. It checks:
+1. that the manifest is present, of a supported version, and matches its binding fingerprint;
+2. that every file still matches its stored hash;
+3. the methodology and schema versions;
+4. that the redundant metadata (path count, seed, horizon, factor order) agrees with the stored settings and the manifest;
+5. the **input fingerprint**, recomputed from the stored economic inputs;
+6. the stored company and anchor scenario, **re-validated with the V0.3 rules**, and the settings with the V0.4 rules;
+7. the anchors, re-derived from the stored scenario and company;
+8. array names, dtypes and shapes; finite values; clipping flags of only −1, 0 or +1;
+9. that path IDs are the canonical sequence;
+10. the path-set fingerprint;
+11. **every stored array, re-derived from the stored innovations and inputs** (relative tolerance 1e-12, which allows last-bit differences in `exp()` across platforms).
+
+**What this means in practice:**
+- Changing any stored economic input fails the load: opening cash, recovery, operating, market, settings, anchors, or a redundant field.
+- Metadata and arrays from different simulations can't be combined.
+- A V0.4 path set, which has no manifest, is rejected with a message to regenerate it.
+
+**Limit.** Hashes detect accidental corruption and inconsistent combinations. They can't detect a deliberate rewrite of every file and every hash. A full rewrite is still caught when the change affects the paths themselves (settings, anchors, opening revenue), because the arrays are re-derived. It is **not** caught for inputs that don't shape the paths, such as opening cash or the recovery multiple (tested and documented).
+
+**Immutability (V0.4.1, decision V04-I02).**
+- A `PathSet` keeps a private canonical-JSON snapshot of its metadata. `metadata` always returns a fresh copy, so editing that copy has no effect.
+- Arrays sit on immutable byte buffers behind a read-only mapping. They can't be written to or switched back to writable.
+- `generate()` copies its inputs, so later changes to the caller's assumptions or settings can't affect the set.
+- Evaluation draws no random numbers and never modifies the set. It uses the private snapshot for company, market, recovery and scenario inputs, and an immutable copy of the financing terms.
+- **Verification points:** full verification runs at load, at save, and at the start and end of every `evaluate_paths()` batch. Single-path `evaluate_path()` doesn't re-hash the arrays, which keeps per-path evaluation cheap.
+- Saving refuses an inconsistent set, and refuses a non-empty directory unless told to overwrite.
 
 **Reproducibility limitations.** Regeneration is exact on the same environment: same settings, inputs, NumPy version and platform. Across environments:
 - NumPy does not guarantee that `Generator` methods produce identical streams across NumPy versions.
@@ -517,7 +546,7 @@ revenue growth[t] = revenue[t] / revenue[t−1] − 1    (year 1: over opening r
 
 Observed so far: on one Linux x86_64 machine, the example settings (1,000 paths) gave the same `path_set_fingerprint` under Python 3.10/NumPy 2.2.6, 3.12/NumPy 2.5.5 and 3.13/NumPy 2.5.3. This is evidence, not a guarantee.
 
-The **saved path set is the canonical record**. For comparisons across machines or versions, reuse the saved files, which are verified by fingerprint, rather than regenerating. The NumPy version used is stored in the metadata.
+**Owner decision P2 (2026-12-13):** the **saved, integrity-verified path set is the canonical record** for financing comparisons; exact cross-platform regeneration is not required. For comparisons across machines or versions, reuse the saved files, which are verified on load, rather than regenerating. The NumPy version used is stored in the metadata.
 
 ### 12.7 Diagnostics (`diagnostics.json`)
 
@@ -536,7 +565,7 @@ Anything that can't be computed is `null`, with the reason listed under `undefin
 
 ### 12.8 Evaluating paths through V0.3
 
-`credit_engine.paths.evaluate_path(path_set, path_id, financing)`, or `python simulate.py evaluate`:
+`credit_engine.paths.evaluate_path(path_set, path_id, financing)` evaluates one path; `evaluate_paths(path_set, financing, path_ids=None)` evaluates a batch, with full verification before and after. From the command line, use `python simulate.py evaluate`. Each evaluation:
 - rebuilds the path's V0.3 operating path;
 - runs it through `run_structure` with the given financing block (from `assumptions.json`, or an alternative such as `examples/financing_unitranche.json`);
 - enforces the V0.3 cash and debt reconciliation (it raises if a check fails);

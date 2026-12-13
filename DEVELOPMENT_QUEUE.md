@@ -29,7 +29,7 @@ Acceptance: all prior/new tests pass; paths reproducible and reusable; diagnosti
 
 ## V041-INTEGRITY — Backend integrity, validation and reliability (V0.4.1)
 
-Status: In Progress on dev/v0.4.1-path-integrity.
+Status: Ready for Review on dev/v0.4.1-path-integrity (implementation complete; awaiting ChatGPT review and owner merge).
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~03:14 UTC ("I authorize this development milestone"). Same instruction approved P1 and P2 (DECISIONS.md).
 Dependency: V04-PATHS merged (PR #6).
 Canonical branch: dev/v0.4.1-path-integrity. Lock and checkpoint protocol: HANDOFF.md.

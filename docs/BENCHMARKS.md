@@ -22,3 +22,30 @@ These are measured locally by running `python benchmarks/benchmark_paths.py` in 
 **Not measured:** any risk aggregation, which isn't implemented. The benchmark deliberately reports no default counts.
 
 **Independent CI.** The `Tests` workflow runs the full suite and a 100-path smoke run on GitHub-hosted runners; it does not run this benchmark. CI results, when available, are recorded separately in the pull request.
+
+## V0.4.1: full verification on load, and profiling
+
+Measured with `python benchmarks/benchmark_paths.py` on the same local environment (Python 3.13.18, NumPy 2.5.3, 2 cores), after the V0.4.1 integrity changes.
+
+| Paths | Generate (s) | Load + full verification (s) | Evaluate all (s) | Per path (ms) |
+|---|---|---|---|---|
+| 100 | 0.0063 | 0.0032 | 0.071 | 0.706 |
+| 1,000 | 0.0032 | 0.0083 | 0.696 | 0.696 |
+| 10,000 | 0.0270 | 0.0691 | 6.741 | 0.674 |
+
+**Verification cost.** Loading now re-validates inputs and re-derives every array, yet still takes under 0.1 s for 10,000 paths (0.046 s in V0.4 with fingerprint-only checks). `evaluate_paths()` runs full verification only at the start and end of a batch.
+
+**Campaign throughput.** 240,000 path evaluations took 65.68 s, about 0.27 ms per path. That's faster than the 7-year shipped structure because the campaign mixes shorter horizons, fewer facilities and early defaults.
+
+**Profile** (cProfile, 1,000 paths, shipped three-facility structure):
+- about 60% of time is bookkeeping in `step_year`: repeated sums over facility cash-flow dictionaries, and building the per-facility output rows;
+- about 10% is the reconciliation checks run after every path;
+- generation and verification are negligible.
+
+**Options, not implemented** (each preserves the results exactly):
+1. Paths are independent, so evaluation can run in parallel across paths, for example with `multiprocessing`. This scales with cores and leaves the calculations untouched.
+2. Compute totals once per year instead of re-summing.
+3. Build per-facility rows only when they are exported.
+
+Options 2–3 touch the financial engine and would need re-proving the exact V0.2/V0.3 equivalence. Recommended order: option 1 first, when V05-RISK/V06-COMPARE need many structures × 10,000 paths.
+

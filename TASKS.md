@@ -50,7 +50,8 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 | V0.1 | Initial deterministic model | Complete |
 | V0.2 | Validation and financial reconciliation | Complete |
 | V0.3 | Modular financing and recovery engine, with Q1–Q6 decisions | **PR #4 pending review** |
-| V0.4 | Analyst-anchored stochastic forecasts (V04-PATHS) | **PR pending review** |
+| V0.4 | Analyst-anchored stochastic forecasts (V04-PATHS) | Complete (PR #6) |
+| V0.4.1 | Backend integrity, validation and reliability (V041-INTEGRITY) | **PR pending review** |
 | V0.5 | Path-level PD, EAD, LGD and expected loss | Planned |
 | V0.6 | Comparative deal structuring on common random numbers (Engine 2) | Planned |
 | V0.7 | Covenants and early-warning triggers | Planned |
@@ -105,5 +106,10 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Last completed task: V04-PATHS per DEVELOPMENT_QUEUE.md. Stochastic revenue, margin and rate paths (lognormal revenue around expected anchors; clipped additive margin and rate; correlated AR(1) latent shocks; seeded streams; stable IDs; npz + JSON storage with fingerprints; diagnostics; single-path V0.3 evaluation); simulate.py CLI; benchmark; PR test workflow.
 - Tests run and result: see HANDOFF.md (local) and the PR (CI).
 - Next task: Owner review of the V04-PATHS PR, including P1 and P2 in DECISIONS.md. V05-RISK needs approval and F1/F6 decisions first.
+
+## Checkpoint: 2026-12-13 (V041-INTEGRITY)
+- Last completed task: V0.4.1. Path-set manifest and full verification on load (V04-I01); immutable path sets with batch-boundary verification (V04-I02); coordination documents reconciled (V04-I03); Python environment and packaging aligned, with Streamlit as an optional extra (V04-I04); stress campaign of 120 configurations x 1,000 paths x 2 structures with 0 failures; check-sensitivity test (strengthened the absolute-priority checks).
+- Tests: 117 -> 140 (local); details in docs/VALIDATION_V041.md and the PR.
+- Next task: owner review. V05-RISK remains Draft and needs owner approval plus F1/F6 decisions.
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.

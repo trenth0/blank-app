@@ -259,9 +259,12 @@ def check_result(result, problems, where):
                 if f['recovery_value'] > f['exposure_at_default'] + TOL:
                     problems.append(f'{where}: recovery above exposure')
                 tiers.setdefault(f['recovery_priority'], []).append(f['recovery'])
+        # Absolute priority: a junior rank may recover anything only if every
+        # more senior rank is repaid in full.
         ranks = sorted(tiers)
-        for senior, junior in zip(ranks, ranks[1:]):
-            if min(tiers[senior]) + 1e-9 < max(tiers[junior]):
+        for i, senior in enumerate(ranks):
+            if min(tiers[senior]) < 1 - 1e-9 and any(
+                    max(tiers[junior]) > 1e-9 for junior in ranks[i + 1:]):
                 problems.append(f'{where}: absolute priority violated')
         if not last['lender_affected_by_default'] and (last['lender_loss'] or 0) > TOL:
             problems.append(f'{where}: lender loss without lender exposure at default')
