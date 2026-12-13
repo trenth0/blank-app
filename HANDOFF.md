@@ -21,8 +21,9 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V05-RISK — In Progress (sub-step V0.5.0 next).
-- Branch: dev/v0.5-risk (created from main cb13a67). Lock: .agent/LOCK (manual session).
-- Completed: baseline verified (216/216 on main cb13a67); milestone and approved scope recorded in DEVELOPMENT_QUEUE.md.
-- Exact next action: V0.5.0 — credit_engine/risk/outcomes.py (PathOutcome, FacilityOutcome, extract_outcome) and outcome_set.py (immutable, fingerprinted OutcomeSet built from a verified PathSet × ContractVersion through the contract gate), with tests.
-- PR URL: none yet.
+- Task ID and status: V05-RISK — In Progress. V0.5.0 complete (checkpoint).
+- Branch: dev/v0.5-risk. Lock: .agent/LOCK (manual session).
+- Completed: credit_engine/economics.py (shared economic-input fingerprint; deterministic value unchanged); credit_engine/risk/{outcomes,outcome_set,decisions}.py: PathOutcome/FacilityOutcome extraction (borrower, lender, cohorts, exits), immutable fingerprinted OutcomeSet built only through the contract gate, with save/load tamper detection and a deterministic-sample flag; adapter.evaluation_trace; credit_engine.risk added to pyproject packages. tests/test_risk_outcomes.py.
+- Observation: the shipped structure on the example settings gives about 6% defaults, mostly maturity defaults with full recovery; only about 0.35% of paths have a loss (rare events).
+- Tests run and actual results: 228/228 (Python 3.13).
+- Exact next action: V0.5.1 — risk/aggregate.py (nominal metrics, identity, nulls with reason codes, cohorts, exits) and risk/uncertainty.py (Wilson, SE, bootstrap on spawn key 2, convergence, rare-event flags), risk/report.py summarize_risk; independent reference implementation in tests.

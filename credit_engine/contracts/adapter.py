@@ -43,7 +43,7 @@ path set without modifying it.
 import re
 
 from .. import MODEL_VERSION, forecast, prepare_assumptions
-from .hashing import canonical_json, sha256
+from ..economics import assumptions_economic_fingerprint
 from ..validation import validate_financing
 from .schema import CONTRACT_SCHEMA_VERSION, flatten
 from .version import ContractVersion
@@ -258,6 +258,18 @@ def evaluation_scope(notes, deps):
     return (PARTIAL if contractual or deps else COMPLETE), limitations
 
 
+def evaluation_trace(version, acknowledge_unexecuted_covenants=False,
+                     acknowledge_dependencies=False, **extra):
+    """Trace record for an evaluation that has already passed the execution gate
+    (used by the V0.5 risk engine for whole path sets)."""
+    _, notes, deps = execution_problems(version, True, True)
+    return _trace(version, notes, deps,
+                  dict(unexecuted_covenants=_ack('acknowledge_unexecuted_covenants',
+                                                 acknowledge_unexecuted_covenants),
+                       dependencies=_ack('acknowledge_dependencies', acknowledge_dependencies)),
+                  extra)
+
+
 def _trace(version, notes, deps, acks, extra):
     scope, limitations = evaluation_scope(notes, deps)
     return dict(
@@ -282,13 +294,11 @@ def forecast_contract(assumptions, scenario_name, version, acknowledge_unexecute
                                       acknowledge_unexecuted_covenants, acknowledge_dependencies)
     _, notes, deps = execution_problems(version, True, True)
     result = forecast(a, scenario_name, financing=financing)
-    economic = dict(forecast_years=a['forecast_years'], company=a['company'],
-                    scenario=a['scenarios'][scenario_name])
     trace = _trace(version, notes, deps,
                    dict(unexecuted_covenants=acknowledge_unexecuted_covenants,
                         dependencies=acknowledge_dependencies),
                    dict(mode='deterministic', scenario=scenario_name,
-                        economic_inputs_fingerprint=sha256(canonical_json(economic))))
+                        economic_inputs_fingerprint=assumptions_economic_fingerprint(a, scenario_name)))
     return result, trace
 
 
