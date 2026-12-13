@@ -21,14 +21,11 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V06-COMPARE — In Progress. V0.6.0–V0.6.2 complete (checkpoint).
+- Task ID and status: V06-COMPARE — In Progress. V0.6.0–V0.6.2 complete with tests; V0.6.3–V0.6.5 library code written and smoke-tested, tests pending.
 - Branch: dev/v0.6-compare. Lock: .agent/LOCK (manual session).
-- Completed:
-  - risk/uncertainty.bootstrap_index_chunks: the single source of bootstrap indices (V6-D5). V0.5 bootstrap output is byte-identical before and after (checked at B = 100, 1000, 3001).
-  - credit_engine/comparison/: basis.py (multi-alternative admissibility on top of risk.compare; every refusal reason; kinds; contract relation; attribution eligibility; partial scope retained) and paired.py (lender-first Δ metrics reconciled to the V0.5 aggregates; borrower and lender migration with timing and type; path-level decomposition with exposure/LGD split and zero-EAD disclosure; portfolio Shapley across PD × conditional EAD × LGD, null with a reason).
-  - tests/comparison_helpers.py; tests/test_comparison_core.py (R1 hand numbers, R3, R5, R6, R8, antisymmetry, refusals, partial scope).
-- V6-D3 reference values verified (to be used in V0.6.3 tests):
-  - Newcombe paired hybrid score with Newcombe's corrected phi; Wilson limits per margin. CAMIS example r=20, s=15, t=6, u=5 → D = 0.19565, (0.002602, 0.369943).
-  - ratesci moverpairci x = c(1, 1, 7, 12), corc = TRUE → (−0.5069, −0.0256); without the phi correction (MOVER-W) → (−0.5017, −0.0361).
-- Tests run and actual results: 355/355 (Python 3.13) after adding credit_engine.comparison to the pyproject packages (the guard test caught it; the previous checkpoint 1e76f48 had 1 failure for this reason).
-- Exact next action: V0.6.3 credit_engine/comparison/uncertainty.py: paired SE and normal interval (≥ 20 materially changed paths), Newcombe (formula above), shared-index paired bootstrap via bootstrap_index_chunks, Bonferroni option, deterministic and identical handling, incremental distribution with the worst-1% mean (k = ceil(0.01 N) largest Δ; value-based, so ties don't matter).
+- Completed since b9cbc46:
+  - credit_engine/comparison/uncertainty.py: paired SE and normal interval rule, Newcombe method 10 (reproduces CAMIS and ratesci), shared-index paired bootstrap with Bonferroni, incremental distribution and worst-1% tail.
+  - attribution.py: ChangeGroup; subsets through apply_change and evaluate_contract_outcomes; evaluation-fingerprint cache; feasibility table; D10 dependency refusal; group-local resolve_dependency binding; OAT, residual, pairwise, sequential illustration, exact Shapley with an efficiency check.
+  - output.py: V06-COMPARISON-1 compare_outcomes, save/load with fingerprint.
+- Tests run and actual results: 355/355 existing (Python 3.13); new modules smoke-tested only.
+- Exact next action: tests for V0.6.3–V0.6.5 (Newcombe references and cases, paired SE/bootstrap consistency with V0.5, Bonferroni, tail, deterministic and identical handling, attribution R2 math and engine cases, output save/load); then the simulate.py compare CLI and examples/compare demo; then V0.6.6 validation (reference implementation, ≥ 200 randomized, coverage experiments, mutation harness), docs (METHODOLOGY §15), PR.
