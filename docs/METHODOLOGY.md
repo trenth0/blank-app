@@ -95,7 +95,7 @@ An input marked **"or yearly list"** accepts either one number (used for every y
 | `commitment` | Revolver limit (revolvers only, required) | ≥ opening principal |
 | `cash_spread` | Cash margin over the reference rate | 0 to < 1 |
 | `rate_floor` | Floor on the reference rate | 0 to < 1, default 0 |
-| `pik_rate` | Interest added to principal instead of paid in cash | 0 to < 1, default 0 |
+| `pik_rate` | Interest added to principal instead of paid in cash (term loans only since V0.4.1; see DECISIONS.md R1) | 0 to < 1, default 0 |
 | `amortization_pct` | Scheduled repayment, % of opening principal per year (or yearly list; term loans only) | 0–1, default 0 |
 | `maturity_year` | Year all remaining principal is due; may be beyond the forecast | whole number 1–100 |
 | `commitment_fee` | Annual fee on the undrawn commitment (revolvers only) | 0 to < 1, default 0 |

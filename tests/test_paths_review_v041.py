@@ -146,5 +146,21 @@ class TestR02PublicImmutability(unittest.TestCase):
         self.assertUnchanged()
 
 
+class TestEdgeCampaignFindingRevolverPik(unittest.TestCase):
+    """V0.4.1 edge campaign: PIK on a fully drawn revolver exceeded its commitment and
+    failed reconciliation. Now rejected at input validation (DECISIONS.md R1)."""
+
+    def test_revolver_pik_rejected_with_clear_message(self):
+        from credit_engine import AssumptionError, validate_assumptions
+        from tests.helpers import revolver, term_loan, v3
+        a = v3(years=2, repay_revolver=False,
+               facilities=[term_loan(), revolver(commitment=20.0, opening_principal=20.0,
+                                                 pik_rate=0.03)])
+        with self.assertRaises(AssumptionError) as ctx:
+            validate_assumptions(a)
+        self.assertIn('PIK on revolvers is not supported', str(ctx.exception))
+        validate_assumptions(v3(facilities=[term_loan(pik_rate=0.03), revolver()]))  # term loans OK
+
+
 if __name__ == '__main__':
     unittest.main()

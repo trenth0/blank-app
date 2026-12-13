@@ -22,13 +22,12 @@ Note for scheduled runs: the scheduled task's own prompt was written for V04-PAT
 
 - Task ID and status: V041-INTEGRITY — FIX_REQUIRED correction cycle 1 (review comment 7665270610 on 5bb1efb), In Progress.
 - Branch: dev/v0.4.1-path-integrity.
-- Prior checkpoint commit: 5cec48c (lock for correction cycle 1). Reviewed head: 5bb1efb.
+- Prior checkpoint commit: cbfbb2c (R01/R02 implementation). Reviewed head: 5bb1efb.
 - Lock execution ID / timestamp: see .agent/LOCK.
-- Completed:
-  - V041-R01: PathSet.__init__ now runs the full integrity verification (everything load checks except file hashes) for every route — generate(), load(), direct constructor; construction fails on any problem. A private verification token (set only by a successful __init__) is required by evaluate_path/evaluate_paths before anything is read; objects created without __init__ are refused. copy/deepcopy return the same immutable object; pickling refused (use save/load). Single-path evaluation still does not re-hash; batch start/end re-verify.
-  - V041-R02: path_ids is a read-only property (tuple); all attributes frozen after construction (set/delete raise AttributeError). Arrays stored as immutable bytes; internal ndarray headers never exposed; `arrays` returns NEW headers over the bytes on every access (their .base is the bytes object), so caller shape/dtype changes or setflags cannot affect the set.
-  - Defect found while testing: evaluate_path read path-set attributes before checking the token (unclear AttributeError for unverified objects) — fixed (token checked first).
-  - Tests: new tests/test_paths_review_v041.py (8). Three earlier tests updated to the stronger behaviour (inconsistent sets are now rejected at construction rather than at batch/save time).
-- Tests run and actual results: 148/148 pass locally (Python 3.13.18, NumPy 2.5.3).
-- Exact next action: Phase 2 validation — full suite on 3.10/3.12; repeat 120-config campaign (seed 41) + additional seeds with new coverage dimensions toward >=500,000 evaluations; planted-defect checks including R01/R02 mutations; benchmarks. Then docs/V05_RISK_PROPOSAL.md and docs/VALIDATION_STRATEGY.md (documentation only), PR update, CLAUDE RESPONSE, release lock.
+- Completed since cbfbb2c:
+  - validation/stress_campaign.py: new `--profile edge` (previously untested combinations: horizons 1/2/12/20/30, yearly and extreme revenue volatility up to 1.0, near-singular and rank-1 correlations, persistence 0.95/0.99, tight clipping bounds, 1-path sets, 3-8 facility structures with zero commitments, zero principal, 100% amortisation, maturity year 1, 1-year refinancing terms, huge cash contributions, zero/very large minimum cash, extreme recovery settings, closed or strict refinancing markets).
+  - FINDING R1 (edge campaign, seed 7): V0.3 validation accepted `pik_rate` on revolvers; capitalised PIK took a fully drawn revolver above its commitment, so the engine's reconciliation refused the result (no wrong number produced). Minimal reproduction recorded. Fail-closed fix: validation now rejects revolver PIK with a clear message; owner decision R1 (alternatives a/b/c) recorded in DECISIONS.md; regression test added; METHODOLOGY input table updated. Edge structures no longer generate revolver PIK; invalid-input list gains this case (17 cases).
+- Tests run and actual results: 149/149 pass locally.
+- In progress: full campaigns running locally (standard seed 41 repeat, standard seed 4242, edge seed 7; 120 configs x 1,000 paths each) — results land in outputs/validation/ (git-ignored).
+- Exact next action: when campaigns finish, compare seed-41 path fingerprints with the first run, record results; planted-defect checks (incl. R01/R02 mutations); benchmarks; write docs/V05_RISK_PROPOSAL.md and docs/VALIDATION_STRATEGY.md; update VALIDATION_V041.md; PR update; CLAUDE RESPONSE; release lock.
 - PR URL: https://github.com/trenth0/blank-app/pull/7

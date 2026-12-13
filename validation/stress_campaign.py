@@ -211,6 +211,111 @@ def configuration(index, seed, plan=None):
     return label, assumptions, settings, random_structure(rng, years)
 
 
+EDGE_CORRELATIONS = {
+    'near_singular': [[1, 0.999, 0.0], [0.999, 1, 0.0], [0, 0, 1]],
+    'rank1_all_plus': [[1, 1, 1], [1, 1, 1], [1, 1, 1]],
+    'rank1_mixed': [[1, -1, 1], [-1, 1, -1], [1, -1, 1]],
+    'strong_negative': [[1, -0.7, -0.6], [-0.7, 1, 0.3], [-0.6, 0.3, 1]],
+    'identity': [[1, 0, 0], [0, 1, 0], [0, 0, 1]],
+}
+
+
+def edge_structure(rng, years):
+    """Larger and more extreme structures than random_structure()."""
+    facilities = []
+    for i in range(rng.randint(3, 8)):
+        common = dict(repayment_priority=rng.randint(1, 5), recovery_priority=rng.randint(1, 5),
+                      lender_share=rng.choice([0.0, 1.0, round(rng.random(), 3)]),
+                      maturity_year=rng.choice([1, years, years + 5, rng.randint(1, years)]))
+        kind = rng.random()
+        if kind < 0.35:
+            commitment = rng.choice([0.0, round(rng.uniform(0, 60), 3)])
+            facilities.append(dict(id=f'r{i}', type='revolver', commitment=commitment,
+                                   opening_principal=rng.choice([0.0, commitment]),
+                                   cash_spread=round(rng.uniform(0, 0.12), 4),
+                                   rate_floor=rng.choice([0.0, 0.02]),
+                                   commitment_fee=round(rng.uniform(0, 0.02), 4),
+                                   replacement=dict(renew=rng.random() < 0.5,
+                                                    commitment=rng.choice([0.0, 10.0, 80.0]),
+                                                    term_years=rng.choice([1, 2]),
+                                                    lender_share=rng.choice([0.0, 1.0])),
+                                   **common))
+        else:
+            facilities.append(dict(
+                id=f't{i}', type='term_loan',
+                opening_principal=rng.choice([0.0, round(rng.uniform(0, 400), 3)]),
+                cash_spread=round(rng.uniform(0, 0.15), 4), rate_floor=rng.choice([0.0, 0.03]),
+                pik_rate=rng.choice([0.0, round(rng.uniform(0, 0.15), 4)]),
+                amortization_pct=rng.choice([0.0, 1.0, [round(rng.uniform(0, 0.5), 3) for _ in range(years)]]),
+                sweep_eligible=rng.random() < 0.5,
+                replacement=dict(lender_share=rng.choice([0.0, 1.0, 0.5])), **common))
+    return dict(cash_sweep=dict(method=rng.choice(['excess_cash_flow', 'cash_balance', 'none']),
+                                pct=rng.choice([0.0, 1.0, round(rng.random(), 3)])),
+                repay_revolver_from_excess_cash=rng.random() < 0.5,
+                maturity_funding=dict(method=rng.choice(['refinancing_first', 'cash_first', 'specified_cash']),
+                                      cash_contribution=rng.choice([0.0, 1e6, round(rng.uniform(0, 50), 2)])),
+                maturity_shortfall_treatment=rng.choice(['all_or_nothing', 'partial_closing']),
+                facilities=facilities)
+
+
+def edge_configuration(index, seed):
+    """Previously untested combinations (V0.4.1 correction cycle 1)."""
+    rng = random.Random(seed * 1_000_003 + index)
+    years = rng.choice([1, 2, 12, 20, 30])
+    yearly = lambda lo, hi: [round(rng.uniform(lo, hi), 4) for _ in range(years)]  # noqa: E731
+    corr_name = rng.choice(sorted(EDGE_CORRELATIONS))
+    margin_anchor = rng.choice([0.6, 0.25, 0.02, -0.2])
+    margin_bounds = rng.choice([[-1.0, 1.0], [margin_anchor - 0.01, margin_anchor + 0.01]])
+    rate_anchor = rng.choice([0.0, 0.25, -0.01, 0.05])
+    rate_bounds = rng.choice([[-0.05, 0.4], [min(rate_anchor, 0.0), rate_anchor + 0.005]])
+    rev_vol = rng.choice([0.0, 0.6, 1.0, yearly(0.0, 0.5)])
+    assumptions = {
+        'schema_version': '0.3', 'borrower': f'Edge config {index} (synthetic)',
+        'forecast_years': years,
+        'company': dict(opening_revenue=rng.choice([0.5, 100.0, 10_000.0]),
+                        opening_cash=rng.choice([0.0, 5.0, 500.0]),
+                        minimum_cash=rng.choice([0.0, 2.0, 300.0])),
+        'financing': edge_structure(rng, years),
+        'scenarios': {'anchor': {
+            'operating': dict(revenue_growth=yearly(-0.6, 0.8), ebitda_margin=margin_anchor,
+                              maintenance_capex_pct=rng.choice([0.0, 0.2]),
+                              growth_capex_pct=rng.choice([0.0, 0.1]),
+                              growth_capex_reduction_pct=yearly(0, 1),
+                              working_capital_pct_incremental_revenue=rng.choice([-0.5, 0.0, 0.5]),
+                              other_operating_cash_costs=yearly(0, 20),
+                              cash_tax_rate=rng.choice([0.0, 0.5, 1.0]), tax_da_pct=rng.choice([0.0, 0.1])),
+            'market': dict(reference_rate=rate_anchor, refinancing=dict(
+                max_leverage=rng.choice([0.0, 2.0, 8.0]),
+                min_interest_coverage=rng.choice([0.0, 1.0, 6.0]),
+                spread=rng.choice([0.0, 0.2]), term_years=rng.choice([1, 2, 10]),
+                available=rng.random() < 0.7)),
+            'recovery': rng.choice([
+                dict(method='normalized_ebitda', multiple=5.0, normalized_ebitda=0.0,
+                     restructuring_cost_pct=1.0, priority_claims=0.0),
+                dict(method='default_year_ebitda', multiple=50.0, restructuring_cost_pct=0.0,
+                     priority_claims=1e5),
+                dict(method='default_year_ebitda', multiple=4.0, restructuring_cost_pct=0.2,
+                     priority_claims=0.0)])}},
+    }
+    settings = {
+        'schema_version': 'V04-PATHS-1', 'anchor_scenario': 'anchor', 'seed': seed + index,
+        'path_count': 0,
+        'volatility': dict(revenue=rev_vol, ebitda_margin=rng.choice([0.0, 0.3, yearly(0, 0.2)]),
+                           reference_rate=rng.choice([0.0, 0.05, yearly(0, 0.03)])),
+        'correlation': EDGE_CORRELATIONS[corr_name],
+        'persistence': rng.choice([0.0, 0.95, 0.99]),
+        'bounds': dict(ebitda_margin=margin_bounds, reference_rate=rate_bounds),
+    }
+    label = dict(index=index, profile='edge', horizon=years, correlation=corr_name,
+                 persistence=settings['persistence'], margin_anchor=margin_anchor,
+                 tight_margin_bounds=margin_bounds[1] - margin_bounds[0] < 0.1,
+                 rate_anchor=rate_anchor, tight_rate_bounds=rate_bounds[1] - rate_bounds[0] < 0.1,
+                 yearly_revenue_vol=isinstance(rev_vol, list),
+                 revenue_vol=rev_vol if not isinstance(rev_vol, list) else 'yearly',
+                 facilities=len(assumptions['financing']['facilities']))
+    return label, assumptions, settings, random_structure(rng, years)
+
+
 def _numbers(row):
     for k, v in row.items():
         if isinstance(v, float):
@@ -300,6 +405,8 @@ def invalid_cases(base_assumptions, base_settings):
         'negative opening principal': a(lambda d: d['financing']['facilities'][0].update(opening_principal=-1)),
         'revolver drawn above commitment': a(lambda d: d['financing']['facilities'][0].update(
             opening_principal=99, commitment=10)),
+        'PIK on a revolver (V0.4.1 edge-campaign finding)': a(
+            lambda d: d['financing']['facilities'][0].update(pik_rate=0.03)),
         'tax rate 150%': a(lambda d: d['scenarios']['anchor']['operating'].update(cash_tax_rate=1.5)),
         'revenue growth -100%': a(lambda d: d['scenarios']['anchor']['operating'].update(revenue_growth=-1.0)),
         'reference rate 100%': a(lambda d: d['scenarios']['anchor']['market'].update(reference_rate=1.0)),
@@ -313,7 +420,7 @@ def invalid_cases(base_assumptions, base_settings):
     return rejected
 
 
-def run(n_configs, n_paths, reload_sample, seed, verbose=False):
+def run(n_configs, n_paths, reload_sample, seed, verbose=False, profile='standard'):
     started = time.perf_counter()
     report = dict(configs=[], failures=[], counts=dict(configurations=0, paths_generated=0,
                                                        path_evaluations=0, reload_comparisons=0,
@@ -325,8 +432,13 @@ def run(n_configs, n_paths, reload_sample, seed, verbose=False):
     counts, timing = report['counts'], report['timing']
     plan = assign_levels(n_configs, seed)
     for index in range(n_configs):
-        label, assumptions, settings, rand_structure = configuration(index, seed, plan)
-        settings['path_count'] = n_paths
+        if profile == 'edge':
+            label, assumptions, settings, rand_structure = edge_configuration(index, seed)
+            # include single-path sets in the edge profile
+            settings['path_count'] = 1 if index % 10 == 0 else n_paths
+        else:
+            label, assumptions, settings, rand_structure = configuration(index, seed, plan)
+            settings['path_count'] = n_paths
         problems = []
         a = prepare_assumptions(assumptions)
         t0 = time.perf_counter()
@@ -376,7 +488,7 @@ def run(n_configs, n_paths, reload_sample, seed, verbose=False):
         if ps.fingerprint() != ps.metadata['path_set_fingerprint']:
             problems.append(f'config {index}: path set changed during evaluation')
         counts['configurations'] += 1
-        counts['paths_generated'] += n_paths
+        counts['paths_generated'] += settings['path_count']
         report['configs'].append(dict(label, random_structure_facilities=len(rand_structure['facilities']),
                                       path_set_fingerprint=ps.metadata['path_set_fingerprint'][:16],
                                       problems=len(problems)))
@@ -413,7 +525,8 @@ def run(n_configs, n_paths, reload_sample, seed, verbose=False):
     report['timing'] = timing
     report['environment'] = dict(python=sys.version.split()[0], numpy=np.__version__,
                                  platform=platform.platform())
-    report['settings'] = dict(configs=n_configs, paths=n_paths, reload_sample=reload_sample, seed=seed)
+    report['settings'] = dict(configs=n_configs, paths=n_paths, reload_sample=reload_sample, seed=seed,
+                              profile=profile)
     return report
 
 
@@ -423,9 +536,11 @@ def main():
     parser.add_argument('--paths', type=int, default=1000)
     parser.add_argument('--reload-sample', type=int, default=100)
     parser.add_argument('--seed', type=int, default=41)
+    parser.add_argument('--profile', choices=('standard', 'edge'), default='standard')
     parser.add_argument('--output', default='outputs/validation/campaign.json')
     args = parser.parse_args()
-    report = run(args.configs, args.paths, args.reload_sample, args.seed, verbose=True)
+    report = run(args.configs, args.paths, args.reload_sample, args.seed, verbose=True,
+                 profile=args.profile)
     out = Path(args.output)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(report, indent=2) + '\n')
