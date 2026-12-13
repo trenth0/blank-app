@@ -2,10 +2,10 @@
 
 Updated: 2026-12-13 (UTC)
 Repository: trenth0/blank-app
-Last merged milestone: V041-INTEGRITY (PR #7, merge 885b4fa). Earlier: V04-PATHS (PR #6), V0.3 (PR #4), coordination (PR #5).
-Current task: V042-CONTRACTS (V0.4.2), In Progress on dev/v0.4.2-contract-schema. Approved by the owner on 2026-12-13 (see DEVELOPMENT_QUEUE.md).
+Last merged milestone: V042-CONTRACTS (PR #8, merge cb13a67). Earlier: V041-INTEGRITY (PR #7), V04-PATHS (PR #6), V0.3 (PR #4), coordination (PR #5).
+Current task: V05-RISK (V0.5), In Progress on dev/v0.5-risk. Approved by the owner on 2026-12-13 ~05:42 UTC; full scope in DEVELOPMENT_QUEUE.md.
 Product vision expanded on 2026-12-13: a two-system design (System A quantitative backend = this repo; System B AI analyst workspace = separate, not started). See PRODUCT_VISION.md.
-Known issues: F1–F7 open; R1 decided (revolver PIK is a temporary supported-feature limitation). Synthetic data only.
+Known issues: F1, F2, F6 approved for V0.5 (DECISIONS.md); F3, F4, F5, F7 and K1–K7 open; R1 decided (revolver PIK is a temporary supported-feature limitation). Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
 
@@ -21,9 +21,8 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V042-CONTRACTS — Ready for Review (ChatGPT review correction cycle 1 of 3 complete; awaiting re-review of the new head and owner approval; never merge automatically).
-- Branch: dev/v0.4.2-contract-schema. PR: https://github.com/trenth0/blank-app/pull/8.
-- Lock: RELEASED after a green CI run on fe852c2 (run 49071073554: 3.10, 3.12, 3.13 and clean-install succeeded; the 3.12 log shows 216 tests). The branch is free; any next session must acquire a new lock.
-- Completed this cycle: V042-R01, R02 and R03 fixed (see TASKS.md checkpoint). The owner accepted C1–C6 as provisional, with clarification C7 implemented as evaluation_scope in traces; C8 recorded. docs/V05_IMPLEMENTATION_PROPOSAL.md: F1 (NOL with explicit legacy mode), F2 (contract-sensitive availability), F6 (nominal + optional economic), default and exposure definitions, exposure-weighted LGD, exits and replacements, zero cases, Monte Carlo and rare-event limits, fingerprints and pairing, contract integration, decision list, step sequence, PIK policy sequence. PROPOSAL ONLY: V0.5 is not started.
-- Tests run and actual results: 216/216 on Python 3.13, 3.12 and 3.10; model.py runs; V0.2 equivalence 3621/0 mismatches; validation/contract_mutations.py 22/22 detected.
-- Exact next action: wait for `CHATGPT REVIEW | <new SHA>` and owner instructions. Max 2 further correction cycles. Do not start V0.5 or the PIK milestone without approval.
+- Task ID and status: V05-RISK — In Progress (sub-step V0.5.0 next).
+- Branch: dev/v0.5-risk (created from main cb13a67). Lock: .agent/LOCK (manual session).
+- Completed: baseline verified (216/216 on main cb13a67); milestone and approved scope recorded in DEVELOPMENT_QUEUE.md.
+- Exact next action: V0.5.0 — credit_engine/risk/outcomes.py (PathOutcome, FacilityOutcome, extract_outcome) and outcome_set.py (immutable, fingerprinted OutcomeSet built from a verified PathSet × ContractVersion through the contract gate), with tests.
+- PR URL: none yet.
