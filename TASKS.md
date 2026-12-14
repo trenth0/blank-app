@@ -227,3 +227,12 @@ Commit verified work after each small milestone. Do not save credentials in Git.
 
 - TI-R02b: `timing.taxes.validate_settings` now enforces the F1 opening-vintage contract (expired, future, out-of-range, duplicate, unsorted, expiry > 100, indefinite shape). No new methodology; legacy files unchanged.
 - Tests: 545 -> 551 (+6 in tests/test_timing_review1.py). One earlier test fixture reordered to oldest-first.
+
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, T3 intra-year paths)
+
+- Baseline on merged main 40683ec: 551 tests OK. Branch dev/v0.65-tranche-2, lock taken.
+- Decisions TD8–TD12, TD14, TD15, TD18, TD19, TD26–TD29, TD35, TD39 recorded in DECISIONS.md.
+- T3: `credit_engine/timing/projection.py` (simplex and bounded-aggregate projections), `subannual_paths.py` (V065-PATHS-1: stream 3, latent AR(1) within year, R-B revenue shares, projected margins and day-weighted rates, verified-in-constructor immutable set, save/load with manifest, diagnostics), `feed.py` (per-path operating and rate feed for the dated engine). METHODOLOGY §17.1.
+- Tests: 551 -> 568 (+17 in tests/test_timing_paths.py: brute-force projection references, zero-volatility equality with T2, exact aggregation under extreme volatility, leap years, stubs, non-December fiscal years, zero weights, zero revenue, anchors at bounds, infeasible inputs, refused settings and operating inputs, stream independence, latent vs realized, immutability, save/load tampering, T9 with shocks).
+- Next: T4a dated term-loan engine.
+

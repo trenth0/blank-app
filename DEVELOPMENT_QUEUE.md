@@ -159,7 +159,7 @@ Exclusions:
 |---|---|---|---|---|
 | V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **Complete** (PR #9, eea0b47) | V042 merged |
 | V06-COMPARE | V0.6 | Paired contract comparisons and incremental credit-risk attribution (docs/V06_COMPARISON_PROPOSAL.md) | **Complete** (PR #10, c269dff) | V05-RISK merged |
-| V065-TIME | V0.6.5 | Subannual financial engine and contractual time architecture (docs/V065_TIME_ARCHITECTURE_PROPOSAL.md, docs/V065_FINANCIAL_REFERENCE_CASES.md, docs/V065_IMPLEMENTATION_PROPOSAL.md) | **Tranche I Ready for Review** (T0–T2 approved 2026-12-13; tranches II–III not approved) | V06 merged; owner approval per tranche |
+| V065-TIME | V0.6.5 | Subannual financial engine and contractual time architecture (docs/V065_TIME_ARCHITECTURE_PROPOSAL.md, docs/V065_FINANCIAL_REFERENCE_CASES.md, docs/V065_IMPLEMENTATION_PROPOSAL.md) | **Tranche I Complete** (PR #12 merged); **Tranche II In Progress** on dev/v0.65-tranche-2 (T3, T4a, T4b approved 2026-12-13); tranche III not approved | V06 merged; owner approval per tranche |
 | V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **V065-TIME tranche III accepted** (or a separate explicit owner dependency decision, or acceptance of annual-only covenants) |
 | V08-INTERVENE | V0.8 | Conditional lender interventions and negotiated amendments | Draft | V07 |
 | V09-RETURNS | V0.9 | Lender IRR and comparative risk-adjusted economics | Draft | V08; F6 dated recovery cash flows |
@@ -176,9 +176,16 @@ Exclusions:
 
 Future task specs are proposals until separately reviewed and approved by the owner. Do not treat merging one completed milestone as authorization for an unapproved next one.
 
+## V065-TIME — Tranche II: intra-year paths and dated debt engine (T3, T4a, T4b)
+
+Status: In Progress on dev/v0.65-tranche-2 (T3 checkpoint pushed; T4a next).
+Approval: owner instruction in a manual Claude session, 2026-12-13 ("V065-TIME Tranche II — Owner Authorization"), after merging PR #12 (40683ec). Authorizes T3, T4a and T4b only, in sequence. Decisions TD8–TD12, TD14, TD15, TD18, TD19, TD26–TD29, TD35, TD39 approved (DECISIONS.md). Tranche III, V0.7, V0.8, K1–K7, schema migration, AI ingestion and dashboards are not approved.
+Scope: T3 V065-PATHS-1 intra-year paths bound to annual path sets; T4a dated term-loan ledger (exact dates, actual-balance accrual, resets and floors, amortisation, scheduled PIK, accrued vs settled, live ledger and released snapshots, dated payment-default proxy, same-date ordering diagnostics, taxes with actual financing deductions, annual-equivalent validation for term-loan-only structures; cases T1, T2, T3, T5, T13, T14); T4b revolver, commitment fees, dated availability, sweeps, maturity, refinancing on released LTM, replacement and partial funding (cases T6, T7, T10, T14a). Unsupported mechanics fail closed. Demonstration documentation for the owner's Wednesday review.
+Gate: full regression at each checkpoint (436 legacy tests unchanged), one tranche II PR, ChatGPT review (max three correction cycles), owner merge. Never merge automatically.
+
 ## V065-TIME — Tranche I: calendar, contract time schema and operating foundations (T0–T2)
 
-Status: Ready for Review on dev/v0.65-tranche-1 (T0, T1, T2 and integrated validation complete; tranche I PR open for ChatGPT review and owner merge; never merge automatically).
+Status: Complete (PR #12 merged by the owner, 40683ec).
 Approval: owner instruction in a manual Claude session, 2026-12-13 ~23:02 UTC ("Begin V065-TIME — Tranche I"), after merging PR #11 (2c61c9e). Authorizes T0, T1 and T2 only. Decisions TD1–TD7, TD13, TD16, TD17, TD23, TD24, TD33, TD34, TD36, TD38 approved as recorded in DECISIONS.md; all other V065 decisions deferred.
 Scope: T0 pure calendar, grid and day-count library; T1 V065-CONTRACT-3 timing schema, optional time_grid input block and fail-closed adequacy gate (deferred terms as data only, never executable); T2 deterministic operating allocation, stubs, historical snapshots and TTM with missing-history hierarchy, annual F1 taxes with supplied financing deductions. Integrated validation of the tranche I portions of reference cases T1, T2, T4, T5, T8d, T9, T11.
 Exclusions: T3–T7, V0.7, V0.8, K1–K7, automatic schema migration, tax instalments, business-day calendars, IRR, AI ingestion, dashboards, paid services.
