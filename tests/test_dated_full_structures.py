@@ -9,7 +9,7 @@ from credit_engine import forecast, load_assumptions
 from credit_engine.inputs import RefinancingMarket, build_company, build_market
 from credit_engine.taxes import TaxLossSettings
 from credit_engine.timing.feed import scenario_feed
-from credit_engine.timing.ledger import (DatedContract, FiscalYearEndTimingRefusal,
+from credit_engine.timing.ledger import (DatedContract,
                                          RefinancingInputRefusal, run_dated)
 from tests.dated_helpers import (ALL, CLOSED_MARKET, conv, fac_timing, feed, financing, grid, py,
                                  revolver, run, sched, term_loan, timing, version)
@@ -217,22 +217,6 @@ class TestCashSweep(unittest.TestCase):
         for e in r.events_of('sweep_paid'):
             led = [x for x in r.ledger if x['date'] == e['date']][0]
             self.assertGreaterEqual(led['closing_cash'], 5.0 - 1e-9)
-
-
-# ------------------------------------------------------------------ FYE-1 with a revolver
-class TestFiscalYearEndDraw(unittest.TestCase):
-    def test_draw_on_the_last_day_is_refused(self):
-        g = grid('2027-01-01', '2028-07-01')
-        fd = feed(g, [py(1, revenue=0.0, tax_rate=0.25), py(2)], 0.04, opening_cash=1.0,
-                  minimum_cash=0.0)
-        fin = financing([term_loan('A', 100.0, spread=0.05, maturity_year=4, repayment_priority=2),
-                         revolver('R', commitment=50.0, fee=0.0, maturity_year=4)])
-        ft = {'A': fac_timing('2027-01-01', '2030-12-31', 'ACT/360',
-                              sched(3, '2030-12-31', first='short')),
-              'R': fac_timing('2027-01-01', '2030-12-31', 'ACT/360',
-                              sched(3, '2030-12-31', first='short'))}
-        with self.assertRaises(FiscalYearEndTimingRefusal):
-            run(fin, 2, ft, g, fd, conventions=ALL)
 
 
 # ------------------------------------------------------------------ full-structure equivalence

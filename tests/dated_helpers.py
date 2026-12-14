@@ -20,12 +20,15 @@ def conv(*names):
     values = {'phase_order': 'V065-P0-P9', 'amortization_instalments': 'equal_per_regular_period',
               'segment_allocation_30_360': 'cumulative_from_period_start',
               'revolver_cash_management': 'restore_minimum_and_repay_at_ledger_period_ends',
-              'replacement_timing': 'inherit_from_replaced_facility'}
+              'replacement_timing': 'inherit_from_replaced_facility',
+              'tax_settlement_timing': 'first_day_after_fiscal_year_end'}
+    names = tuple(names) + (() if 'tax_settlement_timing' in names else ('tax_settlement_timing',))
     return {n: dict(value=values[n], accepted_by='test analyst', reason='synthetic test case')
             for n in names}
 
 
-ALL_T4A = ('phase_order', 'amortization_instalments', 'segment_allocation_30_360')
+ALL_T4A = ('phase_order', 'amortization_instalments', 'segment_allocation_30_360',
+           'tax_settlement_timing')
 ALL = ALL_T4A + ('revolver_cash_management', 'replacement_timing')
 
 

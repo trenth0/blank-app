@@ -15,7 +15,7 @@ Phases on every event date D (architecture 7.2; METHODOLOGY 17.2-17.3):
   P2  operating cash recognized for elapsed owned days at each month's daily rate;
       negative live cash is an operating cash deficit (flag, never funding)
   P3  accrual close: interest and fee periods ending on D become due
-  P4  mandatory obligations fixed: fiscal-year tax (last owned day), cash interest and
+  P4  mandatory obligations fixed: fiscal-year tax (first day after the year), cash interest and
       fees, scheduled principal, maturity principal (with accrued PIK), PIK
       capitalization amounts
   P5  funding sources: revolver draws for the P4 obligations payable from cash and,
@@ -34,10 +34,13 @@ Phases on every event date D (architecture 7.2; METHODOLOGY 17.2-17.3):
   P9  end-of-day snapshots on reporting measurement dates (released at measurement +
       reporting lag) and sweep measurements
 
-Fiscal year-end settlement (FYE-1): taxes are paid on the fiscal year's last owned day
-L (T2 date); day L's financing deduction uses the end-of-day balances implied by the
-obligations fixed at P4. Any other balance change on L is refused (see METHODOLOGY 17.2;
-open owner decision).
+Fiscal year-end settlement (FYE-1, accepted convention tax_settlement_timing): a completed
+fiscal year's tax is determined at P4 on the first day D after the year from the financing
+cost accrued through the year's last day (balances that existed before D) and paid at P6(0)
+on D. Same-day draws, payments, sweeps and PIK capitalization accrue from D into the next
+year, so the tax never depends on its own funding. A tax due on or after the horizon end is a
+finalized liability (disclosed, unpaid, not a default); an incomplete year is a noncash
+horizon provision (METHODOLOGY 17.2).
 
 The 'legacy_annual' phase map is a validation configuration that settles each fiscal
 year's taxes and annual debt service on the first day after it, in the legacy order.
@@ -71,6 +74,7 @@ EXECUTION_CONVENTIONS = {
     'segment_allocation_30_360': ('cumulative_from_period_start',),
     'revolver_cash_management': ('restore_minimum_and_repay_at_ledger_period_ends',),
     'replacement_timing': ('inherit_from_replaced_facility',),
+    'tax_settlement_timing': ('first_day_after_fiscal_year_end',),
 }
 CONVENTION_TEXT = {
     'phase_order': 'P0-P9 phase order of architecture 7.2 (TD18) as the analyst convention '
@@ -90,6 +94,11 @@ CONVENTION_TEXT = {
     'replacement_timing': 'a replacement facility created at a maturity has the dated terms of the '
                           'facility it replaces (day count, frequencies, roll, reset convention and '
                           'look-back), anchored on its own maturity date',
+    'tax_settlement_timing': 'FYE-1: a completed fiscal year\'s tax is determined from actual '
+                             'financing deductions accrued through the fiscal year\'s last day '
+                             'and settled on the first calendar day after it; a tax that falls '
+                             'due on or after the horizon end is disclosed as a finalized '
+                             'liability, not paid and not a default',
 }
 THIRTY_360 = ('30E/360_ISDA', '30/360_BOND_BASIS')
 PAYMENT_CLASSES = ('tax', 'interest', 'scheduled', 'maturity', 'sweep', 'revolver_repay')
@@ -97,11 +106,6 @@ PAYMENT_CLASSES = ('tax', 'interest', 'scheduled', 'maturity', 'sweep', 'revolve
 
 class DatedExecutionRefusal(TimingRefusal):
     """A contract, convention or event cannot be executed faithfully (fail closed)."""
-
-
-class FiscalYearEndTimingRefusal(DatedExecutionRefusal):
-    """FYE-1: a balance changed on a fiscal year's last day in a way the tax determination
-    at P4 could not know (see the module docstring)."""
 
 
 class NotYetFixedRefusal(DatedExecutionRefusal):
@@ -211,6 +215,11 @@ class DatedContract:
         elif list(eo) != list(EVENT_PHASES):
             refusals.append('a contract event order other than P0-P9 is not supported (its data '
                             'dependencies are not verified); refused')
+        if phase_map == 'default' and \
+                accepted.get('tax_settlement_timing') != 'first_day_after_fiscal_year_end':
+            refusals.append('the contract does not state when a fiscal year\'s tax is paid: '
+                            'accept the settlement on the first day after the fiscal year '
+                            '(execution convention "tax_settlement_timing", FYE-1)')
         if any(f.type == REVOLVER for f in structure.facilities) and \
                 accepted.get('revolver_cash_management') != \
                 'restore_minimum_and_repay_at_ledger_period_ends':
@@ -521,9 +530,8 @@ class _Engine:
         self.tax_dates = {}
         for fy, per in self.fy_period.items():
             if per.end <= time_grid.horizon_end:
-                d = per.end if self.legacy else per.end - _dt.timedelta(days=1)
-                if d < time_grid.horizon_end:
-                    self.tax_dates[d] = fy
+                if per.end < time_grid.horizon_end:     # due on the first day after the year
+                    self.tax_dates[per.end] = fy
         tv = contract._timing_values
         rep_m = tv['/reporting/measurement_frequency_months']
         self.lag = _dt.timedelta(days=tv['/reporting/lag_days'])
@@ -542,7 +550,6 @@ class _Engine:
                     if pay < span[1]:
                         self.sweep_pays[pay] = d
         self.events, self.snapshots, self.ledger, self.ordering = [], [], [], []
-        self.fye_assumed = None
         self.pending = set()
         self.measure_before = None
 
@@ -674,32 +681,17 @@ class _Engine:
 
     # ------------------------------------------------------------ taxes
     def tax_obligation(self, st, d, fy, ob):
-        """FY tax determined at P4 (default map: on the last owned day L, with day L accrued
-        on the end-of-day balances implied by the obligations fixed at P4)."""
+        """FY tax fixed at P4 on D = the first day after the fiscal year (FYE-1): the deduction
+        is the booked financing cost of the year plus the open accrual through the year's last
+        day, all from balances that existed before D. Balance changes on D (draws, payments,
+        sweeps, PIK capitalization) accrue from D and belong to the next year, so the tax
+        cannot depend on its own funding and nothing after the year is read."""
         ded = 0.0
-        assumed = {}
         for fs in st.facilities:
             if not fs.active:
                 continue
             ded += fs.booked.get(fy, 0.0)
             ded += self.open_interest(fs, d, 'the fiscal-year tax determination', fy)
-            if self.legacy or fs.closed:
-                continue
-            bal = fs.principal - ob['scheduled'].get(fs.id, 0.0) + ob['pik'].get(fs.id, 0.0)
-            if fs.id in ob['maturity']:
-                bal = 0.0
-            assumed[fs.id] = bal
-            if d < fs.schedule.maturity:
-                nxt = d + _dt.timedelta(days=1)
-                s = fs.schedule
-                f = self.frac(fs, s.interest_dates, fs.period_index, d, nxt)
-                r = self.need_rate(fs, fs.period_index, d, 'the fiscal-year tax determination') \
-                    if bal else 0.0
-                ded += bal * float(f) * (r + fs.terms.pik_rate)
-                if s.fee_dates:
-                    ff = self.frac(fs, s.fee_dates, fs.fee_index, d, nxt)
-                    ded += max(0.0, fs.commitment - bal) * fs.terms.commitment_fee * float(ff)
-        self.fye_assumed = None if self.legacy else assumed
         st.tax_used[fy] = ded
         deductions = {y: st.tax_used.get(y, 0.0) for y in self.c.fiscal_years}
         result = compute_annual_taxes(self.alloc, self.tax, deductions, self.grid)
@@ -1137,22 +1129,6 @@ class _Engine:
         st.last_sweep_measure = d
         self.ev(d, 'P9', 'sweep_measurement', ecf, period_start=start, payment_date=pay)
 
-    def fye_check(self, st, d):
-        for f in self.live(st) + [x for x in st.facilities if x.closed]:
-            if not f.active:
-                continue
-            assumed = (self.fye_assumed or {}).get(f.id)
-            actual = 0.0 if f.closed else f.principal
-            if assumed is None and f.closed:
-                continue
-            if assumed is None or abs(actual - assumed) > TOLERANCE * max(1.0, abs(actual)):
-                raise FiscalYearEndTimingRefusal([
-                    f'{f.id}: the balance at the end of {d} (the last day of fiscal year '
-                    f'{self.tax_dates[d]}) is {actual!r}, but the tax determined at P4 had to '
-                    f'assume {assumed!r}; the deduction for that day would depend on same-day '
-                    'events that depend on the tax (FYE-1). Refused rather than solved '
-                    'circularly or re-dated (METHODOLOGY 17.2, open owner decision)'])
-
     # ------------------------------------------------------------ one date
     def process(self, st, d):
         self.accrue(st, d)
@@ -1193,8 +1169,6 @@ class _Engine:
                     convention='measurement at P9 after payments'))
         if d in self.sweep_measures:
             self.measure_sweep(st, d)
-        if not self.legacy and d in self.tax_dates:
-            self.fye_check(st, d)
         self.ledger.append(dict(
             date=d, opening_cash=opening_cash, operating_flow=flow, taxes_paid=paid['tax'],
             interest_paid=sum(paid['interest'].values()) + sum(paid['fees'].values()),
@@ -1340,7 +1314,7 @@ def run_dated(contract, feed, time_grid, tax_settings, market=None, ordering_dia
         if st.default is not None:
             break
     end = st.default['date'] if st.default else time_grid.horizon_end
-    provision = None
+    provision, liabilities = None, []
     if st.default is None:
         eng.accrue(st, end)
         eng.recognize(st, end)
@@ -1357,7 +1331,16 @@ def run_dated(contract, feed, time_grid, tax_settings, market=None, ordering_dia
         for y in final.years:
             if y.status == 'finalized':
                 booked = st.tax_years.get(y.fiscal_year)
-                if booked is None or abs(booked.taxes_paid - y.taxes_paid) > TOLERANCE:
+                if booked is None:
+                    # FYE-1: finalized at the fiscal year's end, due on the first day after it,
+                    # which is on or after the horizon end: disclosed, not paid, not a default
+                    due = eng.fy_period[y.fiscal_year].end
+                    liabilities.append(dict(
+                        fiscal_year=y.fiscal_year, amount=y.taxes_paid, due_date=due,
+                        deductions_used=deductions[y.fiscal_year], paid_in_simulation=False,
+                        treatment='finalized liability payable on or after the horizon end; not '
+                                  'paid inside the simulation and not a default'))
+                elif abs(booked.taxes_paid - y.taxes_paid) > TOLERANCE:
                     raise DatedExecutionRefusal([f'tax reconciliation failed for {y.fiscal_year}'])
             else:
                 provision = y
@@ -1381,7 +1364,13 @@ def run_dated(contract, feed, time_grid, tax_settings, market=None, ordering_dia
         basis=readonly(basis), status=status, default=st.default, events=tuple(eng.events),
         ledger=tuple(eng.ledger), snapshots=tuple(eng.snapshots),
         tax_years=tuple(st.tax_years[fy] for fy in sorted(st.tax_years)),
-        horizon_tax_provision=provision, deficits=tuple(st.deficits),
+        tax_settlements=tuple(
+            dict(fiscal_year=e['fiscal_year'], due_date=e['date'], amount_due=e['amount'],
+                 amount_paid=sum(p['amount'] for p in eng.events
+                                 if p['kind'] == 'tax_paid' and p['date'] == e['date']))
+            for e in eng.events if e['kind'] == 'tax_due'),
+        horizon_tax_provision=provision, finalized_tax_liabilities=tuple(liabilities),
+        deficits=tuple(st.deficits),
         ordering=tuple(eng.ordering), closing_state=closing,
         conventions_in_force=contract.conventions_in_force,
         evaluation_scope=contract.evaluation_scope)
@@ -1435,5 +1424,5 @@ def _reconcile(st, eng, opening_cash, end):
 
 
 __all__ = ['DatedContract', 'DatedExecutionRefusal', 'DatedResult', 'ENGINE_VERSION',
-           'EXECUTION_CONVENTIONS', 'FiscalYearEndTimingRefusal', 'NotYetFixedRefusal',
+           'EXECUTION_CONVENTIONS', 'NotYetFixedRefusal',
            'RefinancingInputRefusal', 'Snapshot', 'run_dated']

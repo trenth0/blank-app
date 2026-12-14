@@ -8,8 +8,7 @@ from credit_engine import forecast, load_assumptions
 from credit_engine.inputs import build_company
 from credit_engine.taxes import TaxLossSettings
 from credit_engine.timing.feed import scenario_feed
-from credit_engine.timing.ledger import (DatedContract, DatedExecutionRefusal,
-                                         FiscalYearEndTimingRefusal, NotYetFixedRefusal,
+from credit_engine.timing.ledger import (DatedContract, DatedExecutionRefusal, NotYetFixedRefusal,
                                          RefinancingInputRefusal, run_dated)
 from tests.dated_helpers import (ALL_T4A, CLOSED_MARKET, OPEN_MARKET, conv, fac_timing, feed,
                                  financing, grid, py, run, sched, term_loan, timing, version)
@@ -97,12 +96,13 @@ class TestT2FloatingRateResetsAndFloor(unittest.TestCase):
                    None: 0.099}
         r = t2('30E/360_ISDA', reset=('in_arrears', 1), rates=arrears, horizon='2028-01-01')
         self.assertAlmostEqual(r.total('interest_paid'), 2.375 + 2.5 + 2.25, places=12)
-        self.assertAlmostEqual(r.tax_years[0].financing_deductions, 9.75, places=12)
+        self.assertEqual(r.tax_years, ())        # due on the horizon end: disclosed, unpaid
+        self.assertAlmostEqual(r.finalized_tax_liabilities[0]['deductions_used'], 9.75, places=12)
         # the stub fiscal year 2028 would need Q1-2028 interest fixed only on 2028-03-31
         with self.assertRaises(NotYetFixedRefusal):
             t2('30E/360_ISDA', reset=('in_arrears', 1), rates=arrears)
-        # observation on the period end itself: the fiscal-year tax on 2027-12-31 would need
-        # Q4 interest that is fixed only on 2028-01-01 -> refused, never a future rate
+        # observation on the period end itself: the fiscal-year tax would need Q4 interest
+        # that is fixed only on 2028-01-01 -> refused, never a future rate
         with self.assertRaises(NotYetFixedRefusal):
             t2('30E/360_ISDA', reset=('in_arrears', 0),
                rates={'2027-04': 0.04, '2027-07': 0.045, '2027-10': 0.03, '2028-01': 0.05,
@@ -180,9 +180,13 @@ class TestTaxesWithActualDeductions(unittest.TestCase):
         ded = 100 * 0.09 * 365 / 360                  # every owned day of 2027, day L included
         self.assertAlmostEqual(y.financing_deductions, ded, places=10)
         self.assertAlmostEqual(y.taxes_paid, 0.25 * (40 - ded), places=10)
-        self.assertEqual(y.payment_date, D(2027, 12, 31))
+        self.assertEqual(y.payment_date, D(2027, 12, 31))    # T2 reference date (unchanged)
+        self.assertEqual(r.tax_settlements[0]['due_date'], D(2028, 1, 1))   # FYE-1 settlement
         self.assertEqual([e['date'] for e in r.events_of('tax_paid')],
-                         [D(2027, 12, 31), D(2028, 12, 31)])
+                         [D(2028, 1, 1)])
+        # FY2028's tax is due on the horizon end: a finalized liability, unpaid, not a default
+        self.assertEqual([x['due_date'] for x in r.finalized_tax_liabilities], [D(2029, 1, 1)])
+        self.assertEqual(r.status, 'performing')
         other = taxed(0.07)
         self.assertLess(other.tax_years[0].taxes_paid, y.taxes_paid)     # structure-specific
 
@@ -220,12 +224,6 @@ class TestFiscalYearEndSettlement(unittest.TestCase):
         self.assertEqual(r.status, 'performing')
         dec31 = [e for e in r.events_of('scheduled_principal_paid') if e['date'] == D(2027, 12, 31)]
         self.assertAlmostEqual(dec31[0]['amount'], 5.0)
-
-    def test_unpaid_principal_on_the_last_day_is_refused(self):
-        # the September and December instalments cannot both be paid: an unpaid instalment on
-        # 31 December leaves the end-of-day balance different from the one the tax assumed
-        with self.assertRaises(FiscalYearEndTimingRefusal):
-            self.amortizing(24.0)
 
 
 # ------------------------------------------------------------------ T13 timing fixture
@@ -350,8 +348,13 @@ class TestRefusals(unittest.TestCase):
     def test_conventions_must_be_explicit(self):
         self.prepare()
         for missing in ALL_T4A:
+            if missing == 'tax_settlement_timing':
+                continue                 # conv() always adds it; refused directly below
             with self.subTest(missing=missing), self.assertRaises(DatedExecutionRefusal):
                 self.prepare(tuple(c for c in ALL_T4A if c != missing))
+        no_tax = {k: v for k, v in conv(*ALL_T4A).items() if k != 'tax_settlement_timing'}
+        with self.assertRaises(DatedExecutionRefusal):
+            DatedContract(self.v, timing(self.v, self.ft), self.g, no_tax)
         with self.assertRaises(DatedExecutionRefusal):
             DatedContract(self.v, timing(self.v, self.ft), self.g,
                           dict(phase_order=dict(value='other', accepted_by='x', reason='y')))

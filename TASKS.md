@@ -249,3 +249,8 @@ Commit verified work after each small milestone. Do not save credentials in Git.
 - Tests: 594 -> 607 (+13 in tests/test_dated_full_structures.py: T6 table, T14a draw vs payment, T7a/b/c, T10a/b, sweeps, FYE-1 draw refusal, full-structure legacy equivalence on base/downside/severe and with cash_first + partial_closing).
 - Next: demonstration documentation, PR, review request.
 
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, FYE-1 resolved)
+
+- FYE-1 (owner-approved): taxes settle on the first day after the fiscal year under the accepted convention `tax_settlement_timing`; deductions are the actual accruals through the last day; `finalized_tax_liabilities` (due on or after the horizon end), `tax_settlements` and the noncash `horizon_tax_provision` are separate; `FiscalYearEndTimingRefusal` removed. Legacy engine and `legacy_annual` map unchanged.
+- Tests: 607 -> 621 (the two refusal tests replaced; +16 in tests/test_dated_fye1.py: convention, settlement date, year-end draws, principal, sweeps, PIK, insufficient cash, stub years, horizon boundaries, no circularity, no look-ahead, no double counting). 436 legacy unchanged.
+- Next: demonstration guide and script, then PR review request.

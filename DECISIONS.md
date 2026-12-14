@@ -147,3 +147,10 @@ Owner authorization, 2026-12-13 (manual session, "V065-TIME Tranche II — Owner
 - Owner decision / date / source:
 - Implementation PR:
 - Tests / validation:
+
+## FYE-1 fiscal-year tax settlement (approved 2026-12-14)
+
+- Decision: determine a completed fiscal year's tax from the actual accrued financing deductions through the fiscal year's last day and settle it on the first calendar day after the fiscal year, under the explicitly accepted, fingerprinted execution convention `tax_settlement_timing = first_day_after_fiscal_year_end`.
+- Requirements: legacy annual engine and its tax timing unchanged; finalized tax liabilities, cash settlement and noncash horizon provisions distinguished; finalized liabilities due on or after the horizon end are disclosed, not discarded and not defaults; no double counting, circular funding or look-ahead.
+- Owner decision / date / source: owner message, 2026-12-14 (tranche II resumption); recommended in METHODOLOGY 17.2.
+- Scope: V065-TIME tranche II only. Implementation: PR #13; tests in tests/test_dated_fye1.py.
