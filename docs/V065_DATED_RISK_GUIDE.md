@@ -28,11 +28,11 @@ The saved output is `examples/dated_risk_demo_output.txt` (text) and `examples/d
    - Conditional EAD is 272.68 and exposure-weighted LGD is 52.6%.
    - Borrower EL is 40.911, and the identity PD × CEAD × LGD = EL holds.
    - For the lender (10% of the first lien), 57 defaults expose it and all 57 cause a loss. Its EL is 2.2451, or 11.2% of its opening exposure.
-9. **Alternatives on the same paths.**
+9. **Alternatives on the same paths.** Using common paths removes path-to-path noise from the difference between structures (it lowers comparison variance); it does not remove sampling uncertainty, so every difference still carries an interval.
    - **Revolver 25 → 40:** PD −15 pp (30 defaults avoided, 27 defaults later), lender ΔEL −1.12.
    - **Second-lien spread +2 pp:** PD +5.5 pp.
    - **First-lien amortization 1% → 5%:** PD +52 pp. Faster deleveraging needs cash the borrower does not have in this downside.
-10. **Attribution.** Exact Shapley over the three changes (8 contracts, each executed separately):
+10. **Attribution.** Exact Shapley of the change in BORROWER expected loss (not lender expected loss) over the three changes (8 contracts, each executed separately):
     - amortization +47.17;
     - revolver −12.44;
     - spread +7.44.
@@ -120,7 +120,7 @@ So EL = PD × EAD × LGD exactly, and the engine checks it every time. The simpl
 | T8 waterfall | LTM 18 × 6 × 0.95 − 2 | 100.6 to the first lien, 0 to the second; lender (40%) EAD 40.30, recovery 40.24, loss 0.06 |
 | T8d discounting | 12-month delay, 10%, ACT/365F | 2028-07-31; 366 days → 40.24 / 1.1^(366/365) = 36.572267 |
 | T10b | replacement 100 at 9%, lender 30%, 60% recovery | EAD 30.225, recovery 18.135, claim loss 12.090, principal loss 11.865 |
-| T12 | four quarterly paths, debt service 4 vs 3 | PD 75% → 50%, EL 37.5 → 25.0, avoided default −12.5 |
+| T12 | four quarterly paths, debt service 4 vs 3 | PD 75% → 50%, EL 37.5 → 25.0, avoided default −12.5 (default timing comes from the ledger; the fixed loss of 50 per default is an illustrative estimator fixture, not an integrated recovery output) |
 
 ## 5. Interview-style questions
 
@@ -131,3 +131,10 @@ So EL = PD × EAD × LGD exactly, and the engine checks it every time. The simpl
 5. *Why can the annual and dated engines disagree?* Because of intra-year cash timing, daily accrual, next-day tax settlement, dated amortization, refinancing timing and recovery valuation. These differences are shown in a separately labelled reconciliation, never as a contract effect.
 6. *Is the six-group Shapley fast enough?* About 52 s at 100 paths was measured. About 112 minutes at 10,000 paths on two workers is an estimate, not a measurement (docs/V065_BENCHMARKS.md).
 7. *Can I trust 57 / 200?* It is a simulation count under the stated assumptions. The Wilson interval (22.7–35.1%) only covers sampling noise, not model or parameter error.
+
+## Correction cycle 1 (TIII-R01 to R03): what changed for an analyst
+
+- Outcome sets and path batches are now read-only and re-verified whenever risk, comparison or attribution uses them; a set with a dropped, duplicated or reordered path is refused, and a hand-built set is labelled a custom reference population that never compares with a batch population.
+- Recovery settings are always re-validated; edited settings with an old fingerprint are refused.
+- Attribution reuses the V0.6 eligibility rules: groups that change the same term (including parent and child terms) are refused, multi-change groups need documentation, only origination changes are allowed, and the evaluation budget is enforced. A supplied alternative must be the identical evaluation of the full change set, not merely have equal losses. Every attribution output, including a refusal, carries its full basis.
+- The resolution reconciliation is an unverified side-by-side diagnostic: differences may include more than timing if the two runs are not of the same contract and economics.

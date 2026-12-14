@@ -310,3 +310,9 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - Tests: 675 (436 legacy unchanged).
 - Open owner items: accept or reject the benchmark shortfall; whether revolver funding of maturity principal should ever be approved (the 7-year shipped-structure refusals).
 
+
+### Checkpoint: tranche III correction cycle 1 (TIII-R01, R02, R03)
+
+- R01 immutable, self-verifying outcome populations bound to the verified path batch; read-only PathBatch with feed-identity check; lock around the process-global worker state. R02 unconditional recovery-settings validation (stale or forged fingerprints refused, non-finite outcomes refused) and no public tax allocation bypass. R03 V0.6 attribution eligibility reused (grouping, write-target overlaps, budget), no 2^K enumeration above the limit, strict alternative identity, full basis in outputs and refusals, comparison label/collection/population checks, reconciliation labelled unverified.
+- Tests: 675 -> 700 (+25 in tests/test_dated_tiii_fixes.py); 436 legacy unchanged; no existing test modified. Demo numbers unchanged (title clarified as borrower EL; JSON gains the attribution basis).
+- Owner-approved temporary exception recorded (DECISIONS.md): documented performance shortfalls accepted; optimization deferred until after the Wednesday deliverable.

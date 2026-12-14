@@ -27,5 +27,6 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 - Unfinished acceptance items (documented, not claimed): quarterly 10k single-process target (≈60 s) not met (measured 182.8 s); monthly single-process 10k not measured (estimate ≈210 s vs ≈180 s); six-group 10k Shapley not measured (estimate ≈112 min vs ≈100 min). Owner decision: accept the shortfall or authorize further optimization.
 - Open financial questions: revolver funding of maturity principal remains unapproved (shipped structure over 7 years produces refused paths; demo uses 5 years).
 - Lock: released at the end of this session (see git log).
-- Exact next action: wait for the ChatGPT review on the tranche III PR; reply with CLAUDE RESPONSE (max 3 correction cycles). Never merge. Do not start V0.7.
+- Correction cycle 1 (TIII-R01 to R03) implemented and tested (700 tests); performance shortfalls recorded as an owner-approved temporary exception (DECISIONS.md); optimization deferred until after Wednesday.
+- Exact next action: wait for the ChatGPT re-review of PR #14 (cycle 2 of 3 max); reply with CLAUDE RESPONSE. Never merge. Do not start V0.7.
 - Safe for review.

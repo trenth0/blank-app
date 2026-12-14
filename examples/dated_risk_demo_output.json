@@ -128,6 +128,30 @@
   }
  },
  "attribution": {
+  "basis": {
+   "baseline_terms": "3060c6c7f61ee2dfecbde4b2f0023d2862543418c943fb1418b8d7138a8bccd1",
+   "baseline_version": "09ae830e9b424558643a58a5e56a641abdcf1567d3c08b4847f53d7293bc7d8d",
+   "conventions": "e45bce0f07207bb4f7eb4a9e393cbbc8d2fdffe1232d4f861a5dcf4cf7875d15",
+   "economic_inputs": "b6b891e529eb1dc39bf4e10affdf487339e6a2ab6f9040d37d0e714e6c35ba37",
+   "evaluations": 8,
+   "groups": [
+    "amortization_5pct",
+    "revolver_40",
+    "second_lien_spread"
+   ],
+   "groups_fingerprint": "3f18c59396471c87af635f74824e219c422a6ac25ac18410263c03c1a1c8a01a",
+   "max_evaluations": 64,
+   "methodology": "V065-COMPARISON-1 attribution",
+   "path_batch": [
+    "a54b505b01ab2540ba774948c8a1db15ae22d02b44664ec1c62f93f48c4ed9c2",
+    "3fcaa5b7a0541270b48eefc2362a6ba6203751fc6eda7ca8c3727d2c73392345",
+    "6c04f5af931459811dce8f24ba605f1296c5b18f7ec92288cea3d0cbabd2b2f4"
+   ],
+   "recovery_settings": "1ba1b424c9fa22a1af990381af8e00497af490e37937ba3f410d19ad106f9b1a",
+   "settings": "18b7e03b97f6301399bfa3f9d8b786129646fc11c5db31be77fe22360c46f358",
+   "supplied_alternative": null,
+   "timing": "115de1f8451e2b6692c0b26ddfc1513ffc758a0eca50d5ef5686111a6d17e569"
+  },
   "borrower": {
    "interaction_residual": {
     "decreased": 70,
@@ -380,7 +404,7 @@
     "dated_contract": "40207f7dc23a609bf05692fd0d9a8dbb71df8ee05c3962619f75ce4ec94e246c",
     "feasible": true,
     "groups": [],
-    "outcome_set": "64c2f31f7cfe6fcf7b23aac472bd0dbea0f4ac72dcb6d6b2fb983561e964ce4e",
+    "outcome_set": "e10c44cf337bbd749580ce6a92dfaf32c08ede291fb042c49ebee9c32b675b76",
     "reason": null
    },
    {
@@ -389,7 +413,7 @@
     "groups": [
      "amortization_5pct"
     ],
-    "outcome_set": "b37cd6412164cce4011ecb6338e28400d1dcae4a494660edc8c9fb2a8c3d0a5c",
+    "outcome_set": "35e03a5be64e61fda431d8f704f4ea1583f12d0dcf09c9044e1b25c729d617cc",
     "reason": null
    },
    {
@@ -398,7 +422,7 @@
     "groups": [
      "revolver_40"
     ],
-    "outcome_set": "ef403fa200ae0caddd4fc9e53fa6ff066364653d221093788675556857547be4",
+    "outcome_set": "00af66c3b8c16908e7fa07ffbf8290c4487bacd5d5a79f9a1d96ebb7a560b54a",
     "reason": null
    },
    {
@@ -407,7 +431,7 @@
     "groups": [
      "second_lien_spread"
     ],
-    "outcome_set": "5375ed99037a5bfd0ed6e2faa4ef630c1048bc206b6407950b70f25148232866",
+    "outcome_set": "f397031c2e6833515ad28c35b4e199befcaf96752cf0106eae87d05b50aaa876",
     "reason": null
    },
    {
@@ -417,7 +441,7 @@
      "amortization_5pct",
      "revolver_40"
     ],
-    "outcome_set": "77e8d40744e0cf92878cc156fb6c81a236b361bcacf00cf6066c375b7190e15a",
+    "outcome_set": "c980788560966ff976ed97fcbd0976466b9a7b4fed18dc2fa27555c2bac322ab",
     "reason": null
    },
    {
@@ -427,7 +451,7 @@
      "amortization_5pct",
      "second_lien_spread"
     ],
-    "outcome_set": "a593c98bafbe0e98eecc3e69b71bae77d55aeaa55e6579027bf1e62a45c7134b",
+    "outcome_set": "64b449ff366cddb3d736cc0e8e267d1a80547d91d95d3d73f972ac7502252a36",
     "reason": null
    },
    {
@@ -437,7 +461,7 @@
      "revolver_40",
      "second_lien_spread"
     ],
-    "outcome_set": "44224b0362cc779fb37c11c15dfa6b33559b9184963fb3c22a8f4e57d45f3acd",
+    "outcome_set": "10e106bb2386b7855a3640e9ad3e1bc803dc82b34d1bd1103c4ae270490533ff",
     "reason": null
    },
    {
@@ -448,11 +472,11 @@
      "revolver_40",
      "second_lien_spread"
     ],
-    "outcome_set": "c5c3489679ee6d2579b0aa9ae2a70a5d68d66be033d4fd2264f2d9d43ad31caa",
+    "outcome_set": "240e834e25d4830e5446b12d6606af22ced55d6ddd7be821421bbf87ee332306",
     "reason": null
    }
   ],
-  "fingerprint": "0d8d9def70d34586d7254b498a54a3c5fedf78c0046363254c3d220f3fcf4a7d",
+  "fingerprint": "c7b96fc469138364542b738119c08180f1bde846ef7eb4a724fb9aec6f2e7e73",
   "groups": [
    {
     "changes": 1,
@@ -3295,7 +3319,7 @@
   "baseline": {
    "dated_contract": "40207f7dc23a609bf05692fd0d9a8dbb71df8ee05c3962619f75ce4ec94e246c",
    "label": "baseline",
-   "outcome_set": "64c2f31f7cfe6fcf7b23aac472bd0dbea0f4ac72dcb6d6b2fb983561e964ce4e",
+   "outcome_set": "e10c44cf337bbd749580ce6a92dfaf32c08ede291fb042c49ebee9c32b675b76",
    "scope": {
     "kind": "all_contract_terms_executed"
    }
@@ -3439,7 +3463,7 @@
    }
   },
   "deterministic_sample": false,
-  "fingerprint": "fb3cc1cfbc42bfbe53c87f883fead4fd45bb3ef32f0260b593a9217ea119d063",
+  "fingerprint": "da23e4cd3d7860140af2f1a7e18e6fb23a871945e91f96d8f3c6e093ca4087cd",
   "methodology": "V065-COMPARISON-1",
   "notes": [
    "Paired on identical verified paths (common random numbers). Intervals are sampling uncertainty given the assumptions; not calibrated."
@@ -4071,7 +4095,7 @@
   "notes": [
    "Intervals describe simulation sampling uncertainty conditional on the stated assumptions; they are not the uncertainty of the borrower forecast and not calibrated probabilities. Default = no-grace payment/maturity proxy (TD19)."
   ],
-  "outcome_set": "64c2f31f7cfe6fcf7b23aac472bd0dbea0f4ac72dcb6d6b2fb983561e964ce4e",
+  "outcome_set": "e10c44cf337bbd749580ce6a92dfaf32c08ede291fb042c49ebee9c32b675b76",
   "path_count": 200,
   "recovery_complete": true,
   "scope": {

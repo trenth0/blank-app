@@ -138,6 +138,12 @@ Owner authorization, 2026-12-13 (manual session, "V065-TIME Tranche II — Owner
 | TD35 | Operating cash deficits | Explicitly flagged, not by themselves payment defaults; unfunded deficits tracked; negative cash is not funding; no payment from negative cash or unapproved funding; cures reconciled explicitly without double counting. |
 | TD39 | Reference-rate aggregation | Day-weighted annual aggregate preserved exactly, including leap years and stub-year ownership; the annual value is the full fiscal-year anchor; owned-period cash flows use only owned dates. |
 
+## V065-TIME tranche III correction cycle 1 (owner-approved exception, 2026-12-14)
+
+- **Temporary owner-approved exception (performance):** the owner accepts the documented V0.6.5 performance shortfalls (quarterly 10,000-path single process 182.8 s vs ≈60 s; monthly single-process ≈210 s vs ≈180 s and six-group 10,000-path Shapley ≈112 min vs ≈100 min, both unmeasured; outstanding memory/repetition measurements). Further optimization is deferred until after the Wednesday 2026-12-16 deliverable. Not a calibration or accuracy waiver.
+- Revolver funding of maturity principal stays refused; no new financing methodology authorized.
+- TIII-R01 to R03 are integrity corrections of the approved TD20–TD40 decisions; they add no financial methodology.
+
 ## Decision record template
 
 - ID:

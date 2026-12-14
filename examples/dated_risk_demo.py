@@ -219,7 +219,7 @@ def main(argv=None):
               f'lender dEL {m["lender"]["expected_loss"]["delta"]:+.4f}; timing '
               f'{e["timing_migration"]["earlier"]} earlier / {e["timing_migration"]["later"]} later')
 
-    section('10. Incremental expected-loss attribution (exact Shapley)')
+    section('10. Incremental BORROWER expected-loss attribution (exact Shapley; borrower EL, not lender EL)')
     groups = [ChangeGroup(k, (c,), label=txt) for k, txt, c in ALTERNATIVES]
     att = attribute_dated(v, t, groups, b, rs, ACCEPTED)
     out['attribution'] = att

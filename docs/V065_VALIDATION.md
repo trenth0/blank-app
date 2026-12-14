@@ -45,3 +45,8 @@ Synthetic data only. This records the testing that was **actually executed** for
 
 - With the shipped structure and a seven-year horizon, paths where the revolver is renewed at its maturity and the first lien later matures with a funding gap are **refused** (approved TII-R02 rule: revolver funding of maturity principal is not authorized). Such a set has no population PD/EL. The demonstration uses a five-year horizon; the benchmark uses a non-renewing revolver. Allowing revolver funding of maturity principal needs an owner decision.
 - Annual-vs-dated differences are reported only as a labelled resolution reconciliation, never as paired effects (TD25).
+
+
+## Owner decision and correction cycle 1
+
+The owner accepted the documented performance shortfalls and outstanding measurements as a temporary exception for V0.6.5 (DECISIONS.md); further optimization is deferred until after the 2026-12-16 deliverable. Correction cycle 1 (TIII-R01 to R03) adds 25 regression tests (tests/test_dated_tiii_fixes.py: population immutability and batch binding, substituted feeds, stale recovery settings, wrong-grid tax allocation, overlapping attribution groups, strict alternative identity, comparison label and population checks). These are source-level tests and independent CI, not institutional validation.

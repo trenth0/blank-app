@@ -38,3 +38,8 @@ Measured with `benchmarks/dated_bench.py`; raw JSON in `benchmarks/results/`. **
 ## Where the time goes (profile, 50 paths)
 
 The dated ledger itself (event processing, taxes, LTM snapshots) dominates; feeds (monthly allocation with exact fractions and its fingerprint) are about a third of the total in no-cache mode. Identity-preserving improvements already made are listed in METHODOLOGY §18.5. Further speed-ups (for example vectorizing feed construction or reducing per-event bookkeeping) were not attempted in this tranche to avoid changing verified financial code close to the deadline.
+
+
+## Owner decision and correction cycle 1
+
+The owner accepted the documented performance shortfalls and outstanding measurements as a temporary exception for V0.6.5 (DECISIONS.md); further optimization is deferred until after the 2026-12-16 deliverable. Correction cycle 1 (TIII-R01 to R03) adds 25 regression tests (tests/test_dated_tiii_fixes.py: population immutability and batch binding, substituted feeds, stale recovery settings, wrong-grid tax allocation, overlapping attribution groups, strict alternative identity, comparison label and population checks). These are source-level tests and independent CI, not institutional validation.

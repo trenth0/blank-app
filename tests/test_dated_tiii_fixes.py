@@ -175,5 +175,155 @@ class TestR02Validation(unittest.TestCase):
             _finish(dc.replace(o, unpaid_tax=float('nan')))
 
 
+# ------------------------------------------------------------------ R03
+from credit_engine.comparison.attribution import ChangeGroup, _build            # noqa: E402
+from credit_engine.timing import compare as cmp_mod                              # noqa: E402
+from credit_engine.timing.compare import (DatedComparisonRefused, attribute_dated,  # noqa: E402
+                                          compare_dated, rebind_timing,
+                                          resolution_reconciliation)
+from credit_engine.timing.ledger import DatedContract                            # noqa: E402
+from tests.dated_helpers import ALL, conv                                        # noqa: E402
+from tests.dated_risk_helpers import shipped_timing                              # noqa: E402
+from tests.test_dated_compare import GROUPS, ch                                  # noqa: E402
+from tests.timing_helpers import base_version                                    # noqa: E402
+
+FAST = dict(bootstrap_resamples=200)
+
+
+class TestR03Attribution(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.b = batch(12)                                    # mild paths
+        cls.v = base_version()
+        cls.t = shipped_timing(cls.v)
+        cls.rs = recovery(cls.b)
+        full_v = _build(cls.v, GROUPS, [0, 1])
+        cls.full_dc = DatedContract(full_v, rebind_timing(cls.t, full_v), cls.b.grid, conv(*ALL))
+        cls.full = evaluate_contract(cls.full_dc, cls.b, cls.rs)
+
+    def run_attr(self, groups, **kw):
+        return attribute_dated(self.v, self.t, groups, self.b, self.rs, conv(*ALL),
+                               settings=FAST, **kw)
+
+    def test_same_term_different_values_is_refused(self):
+        g = [ChangeGroup('s1', (ch('second_lien_tl', 'interest/cash_spread', 0.085),)),
+             ChangeGroup('s2', (ch('second_lien_tl', 'interest/cash_spread', 0.095),))]
+        with self.assertRaises(DatedComparisonRefused) as e:
+            self.run_attr(g)
+        self.assertIn('change the same terms', ' '.join(e.exception.reasons))
+
+    def test_parent_child_overlap_is_refused(self):
+        g = [ChangeGroup('child', (ch('second_lien_tl', 'interest/cash_spread', 0.085),)),
+             ChangeGroup('parent', (ch('second_lien_tl', 'interest',
+                                       {'cash_spread': 0.09}),))]
+        with self.assertRaises(DatedComparisonRefused):
+            self.run_attr(g)
+
+    def test_grouping_and_budget_validation(self):
+        two = (ch('second_lien_tl', 'interest/cash_spread', 0.085),
+               ch('first_lien_tl', 'amortization/pct_of_original_per_year', 0.05))
+        with self.assertRaises(DatedComparisonRefused):          # undocumented multi-change group
+            self.run_attr([ChangeGroup('bundle', two)])
+        for bad in (1, 'x', 2.5, True):
+            with self.assertRaises(DatedComparisonRefused):
+                self.run_attr(GROUPS, max_evaluations=bad)
+        with self.assertRaises(DatedComparisonRefused) as e:     # 4 subsets > 3
+            self.run_attr(GROUPS, max_evaluations=3)
+        self.assertIsNotNone(e.exception.basis)
+        with self.assertRaises(DatedComparisonRefused):
+            self.run_attr([])
+        with self.assertRaises(DatedComparisonRefused):
+            self.run_attr([GROUPS[0], ChangeGroup('spread', GROUPS[1].changes)])   # duplicate id
+
+    def test_no_full_enumeration_above_the_limit(self):
+        old = cmp_mod.MAX_SHAPLEY_GROUPS
+        cmp_mod.MAX_SHAPLEY_GROUPS = 1
+        try:
+            doc = self.run_attr(GROUPS)
+        finally:
+            cmp_mod.MAX_SHAPLEY_GROUPS = old
+        self.assertEqual(doc['evaluations'], 4)                  # empty, full, 2 singles
+        self.assertTrue(doc['status'].startswith('partial'))
+
+    def test_valid_attribution_carries_full_basis(self):
+        doc = self.run_attr(GROUPS, alternative=self.full)
+        self.assertEqual(doc['status'], 'exact_shapley')
+        for k in ('groups_fingerprint', 'baseline_version', 'timing', 'path_batch',
+                  'economic_inputs', 'recovery_settings', 'conventions', 'settings',
+                  'max_evaluations', 'supplied_alternative'):
+            self.assertIn(k, doc['basis'])
+        self.assertEqual(doc['basis']['supplied_alternative'], self.full.fingerprint)
+
+    def test_refusal_document_carries_basis(self):
+        upsize = ChangeGroup('upsize', (ch('first_lien_tl', 'principal/opening_funded', 220.0),))
+        doc = self.run_attr([upsize])
+        self.assertEqual(doc['status'], 'refused')
+        self.assertIn('recovery_settings', doc['basis'])
+        self.assertTrue(any(not r['feasible'] for r in doc['feasibility']))
+
+    def test_alternative_with_coincident_losses_but_wrong_basis(self):
+        zeros = [o.lender_claim_loss for o in self.full.adapter().outcomes]
+        # (a) other recovery settings, identical (zero) losses
+        wrong_rs = evaluate_contract(self.full_dc, self.b, recovery(self.b, months=3))
+        if any(zeros) or wrong_rs.fingerprint == self.full.fingerprint:
+            self.skipTest('fixture has defaults; coincident losses need a no-default batch')
+        with self.assertRaises(DatedComparisonRefused) as e:
+            self.run_attr(GROUPS, alternative=wrong_rs)
+        self.assertIsNotNone(e.exception.basis)
+        # (b) a different contract (only the spread change) with the same zero losses
+        v1 = _build(self.v, GROUPS, [0])
+        dc1 = DatedContract(v1, rebind_timing(self.t, v1), self.b.grid, conv(*ALL))
+        other = evaluate_contract(dc1, self.b, self.rs)
+        with self.assertRaises(DatedComparisonRefused):
+            self.run_attr(GROUPS, alternative=other)
+        # (c) not an outcome set
+        with self.assertRaises(DatedComparisonRefused):
+            self.run_attr(GROUPS, alternative=[0.0] * 12)
+
+    def test_truncated_alternative_is_rejected(self):
+        t = evaluate_contract(self.full_dc, self.b, self.rs)
+        _set(t, 'outcomes', t.outcomes[:-1])
+        with self.assertRaises(DatedComparisonRefused):
+            self.run_attr(GROUPS, alternative=t)
+
+
+class TestR03Comparison(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.b = batch(12)
+        cls.dc = shipped_contract(cls.b.grid)
+        cls.base = evaluate_contract(cls.dc, cls.b, recovery(cls.b))
+
+    def test_labels_and_collections_are_validated(self):
+        with self.assertRaises(DatedComparisonRefused):
+            compare_dated(self.base, [])
+        with self.assertRaises(DatedComparisonRefused):
+            compare_dated(self.base, [self.base, self.base], labels=['only_one'])
+        with self.assertRaises(DatedComparisonRefused):
+            compare_dated(self.base, [self.base, self.base], labels=['a', 'a'])
+        with self.assertRaises(DatedComparisonRefused):
+            compare_dated(self.base, [self.base], labels=[''])
+
+    def test_every_alternative_is_verified(self):
+        t = evaluate_contract(self.dc, self.b, recovery(self.b))
+        _set(t, 'outcomes', t.outcomes[:-1])
+        _set(t, 'path_ids', t.path_ids[:-1])
+        with self.assertRaises(DatedComparisonRefused):
+            compare_dated(self.base, [t])
+
+    def test_custom_reference_and_batch_populations_never_compare(self):
+        c = DatedOutcomeSet(self.base.outcomes, self.dc, self.b.grid, self.base.path_ids,
+                            self.b.deterministic_sample, self.b.seed)
+        with self.assertRaises(DatedComparisonRefused):
+            compare_dated(self.base, [c])
+
+    def test_reconciliation_is_labelled_unverified(self):
+        annual = dict(borrower=dict(horizon_default_frequency=0.0, expected_loss=0.0,
+                                    annual_default_count=[]))
+        rep = resolution_reconciliation(annual, dated_risk(self.base))
+        self.assertEqual(rep['verification']['status'], 'unverified_side_by_side')
+        self.assertIn('UNVERIFIED', rep['label'])
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -45,8 +45,8 @@ Discounted view (10%, ACT/365F): lender economic EL at closing 1.8453 (nominal i
   revolver commitment 25 -> 40 (liquidity): dPD -15.0 pp (avoided 30, new 0); borrower dEL -19.858; lender dEL -1.1190; timing 0 earlier / 27 later
   second-lien cash spread 6.5% -> 8.5%: dPD +5.5 pp (avoided 0, new 11); borrower dEL +8.071; lender dEL +0.4562; timing 43 earlier / 0 later
 
-10. Incremental expected-loss attribution (exact Shapley)
----------------------------------------------------------
+10. Incremental BORROWER expected-loss attribution (exact Shapley; borrower EL, not lender EL)
+----------------------------------------------------------------------------------------------
 Status: exact_shapley; 8 separately executed contracts
   amortization_5pct    Shapley +47.172   one-at-a-time +42.715
   revolver_40          Shapley -12.442   one-at-a-time -19.858
