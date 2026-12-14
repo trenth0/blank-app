@@ -112,9 +112,12 @@ def run_summary(s):
     for lab, row in (('default frequency', pd_), ('borrower-claim expected loss', el)):
         if row and row['difference'] is not None:
             parts.append(f'{lab} {fmt.by_unit(row["difference"], row["difference_unit"], True)}')
-    if parts and not err:
+    if r.comparison_refusal:
+        st.markdown('**Key difference:** not available - the backend refused the paired '
+                    'comparison. Standalone values above are not a paired result.')
+    elif parts and not err:
         st.markdown('**Key difference (Deal B minus Deal A, same paths):** ' + '; '.join(parts))
-    elif not parts:
+    elif not parts and not err:
         st.markdown('**Key difference:** not available for this run.')
     st.caption('Model-implied under stated assumptions; not a rating or a calibrated '
                'probability. ' + r.coverage['statement'])

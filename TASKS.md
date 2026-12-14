@@ -369,3 +369,7 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - Run summary now distinguishes a failed attempt, a completed evaluation with INCOMPLETE risk results (refused paths with counts and reasons, undetermined recovery, refused paired comparison, partial scope and acknowledged dependency limitations; unavailable metrics say 'Not available' with the backend reason) and a complete-population result. Borrower-claim expected loss is labelled as such.
 - A failed rerun shows the failure and labels any retained earlier run; the error is bound to the input identity, stored on the session (cleared by success, reset, restore) and HTML-escaped. `report.completeness` (labelling only) also labels exports (`result_completeness` in the envelope; button reads 'Download Report (incomplete results)').
 - Tests: 834 -> 842. Startup performance of progress.workflow remains a deferred, separate item.
+
+### UI-R01b (PR #16 review)
+
+- The headline key difference is suppressed whenever the backend refused the paired comparison ("not available"); standalone metrics, diagnostic navigation and the labelled export stay. A valid backend-supplied difference is still shown when recovery alone is unavailable. Tests: 842 -> 843.

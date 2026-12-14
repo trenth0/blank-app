@@ -20,9 +20,9 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task: UI-R01 on dev/workspace-ui-refinement (PR #16, not merged), against `CHATGPT REVIEW | 7f9a735`. UI/labelling only; backend, methodology and design unchanged.
-- Implemented: three distinct result states (failed attempt / incomplete evaluation / complete), refusal counts and reasons, undetermined-recovery and unavailable-metric explanations, partial scope, retained-earlier-run labelling, error bound to input identity and cleared on success/reset/restore, HTML escaping, completeness label in exports.
-- Tests: 842 pass (703 backend unchanged). CI for the final head must be verified.
+- Task: UI-R01b on dev/workspace-ui-refinement (PR #16, not merged), against `CHATGPT REVIEW | c066fa3`. One presentation guard only.
+- Implemented: key paired difference suppressed whenever comparison_refusal exists; standalone values, diagnostic navigation and labelled export preserved. One new test (complete standalone values, refused paired comparison fixture).
+- Tests: 843 pass (703 backend unchanged). CI for the final head must be verified.
 - Not tested: live AI extraction; mobile, cross-browser, accessibility. Deferred: progress.workflow startup performance.
-- Exact next action: owner/ChatGPT re-review of PR #16; never merge from Claude. Do not start V0.7.
+- Exact next action: re-review of PR #16; never merge from Claude. Do not start V0.7.
 - Lock: released in the final commit of this session.

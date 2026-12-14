@@ -284,6 +284,24 @@ class TestIncompleteAndFailedStates(unittest.TestCase):
         at.button(key='goto_results').click().run()
         self.assertEqual(at.sidebar.radio[0].value, P[5])
 
+    def test_refused_comparison_with_complete_standalone_values_shows_no_key_difference(self):
+        # Presentation fixture: complete standalone estimates, paired comparison refused.
+        at = ran(app())
+        ws = at.session_state['ws']
+        ws.run.comparison_refusal = ['fixture: paired comparison refused']
+        go(at, P[4])
+        text = md(at)
+        self.assertNotIn('Key difference (Deal B', text)
+        self.assertIn('Key difference:** not available', text)
+        self.assertIn('refused the paired comparison', text)
+        labels = {m.label: m.value for m in at.metric}
+        self.assertNotEqual(labels['Deal A default frequency'], 'Not available')
+        self.assertNotEqual(labels['Deal B borrower-claim expected loss (USD m)'],
+                            'Not available')                       # standalone kept
+        self.assertTrue(any('fixture: paired comparison refused' in e.value for e in at.error))
+        self.assertTrue({'goto_results', 'goto_attr', 'goto_audit'} <= {b.key for b in at.button})
+        self.assertIn('download_report_run', {d.key for d in at.get('download_button')})
+
     def test_undetermined_recovery_keeps_pd_but_not_the_loss(self):
         at = app()
         ws = undetermined_session(at)
