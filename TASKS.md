@@ -227,3 +227,43 @@ Commit verified work after each small milestone. Do not save credentials in Git.
 
 - TI-R02b: `timing.taxes.validate_settings` now enforces the F1 opening-vintage contract (expired, future, out-of-range, duplicate, unsorted, expiry > 100, indefinite shape). No new methodology; legacy files unchanged.
 - Tests: 545 -> 551 (+6 in tests/test_timing_review1.py). One earlier test fixture reordered to oldest-first.
+
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, T3 intra-year paths)
+
+- Baseline on merged main 40683ec: 551 tests OK. Branch dev/v0.65-tranche-2, lock taken.
+- Decisions TD8–TD12, TD14, TD15, TD18, TD19, TD26–TD29, TD35, TD39 recorded in DECISIONS.md.
+- T3: `credit_engine/timing/projection.py` (simplex and bounded-aggregate projections), `subannual_paths.py` (V065-PATHS-1: stream 3, latent AR(1) within year, R-B revenue shares, projected margins and day-weighted rates, verified-in-constructor immutable set, save/load with manifest, diagnostics), `feed.py` (per-path operating and rate feed for the dated engine). METHODOLOGY §17.1.
+- Tests: 551 -> 568 (+17 in tests/test_timing_paths.py: brute-force projection references, zero-volatility equality with T2, exact aggregation under extreme volatility, leap years, stubs, non-December fiscal years, zero weights, zero revenue, anchors at bounds, infeasible inputs, refused settings and operating inputs, stream independence, latent vs realized, immutability, save/load tampering, T9 with shocks).
+- Next: T4a dated term-loan engine.
+
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, T4a dated term-loan ledger)
+
+- `credit_engine/timing/ledger.py`: DatedContract (fail-closed preparation, explicit execution conventions, schedules) and run_dated (P0-P9 phases, actual-balance accrual, causal resets and floors, amortization, scheduled PIK, taxes with actual deductions via the unchanged T2 function, released snapshots, dated payment/maturity default proxy, operating cash deficits, ordering diagnostics, reconciliations; legacy_annual validation phase map). METHODOLOGY §17.2.
+- FYE-1 (open owner decision, documented): taxes stay on the fiscal year's last day; a balance change on that day that the P4 tax could not know is refused.
+- Tests: 568 -> 594 (+26 in tests/test_dated_term_loans.py: T1, T2 incl. in-arrears causality, T3, T5 stub interest, taxes with actual deductions and PIK, horizon provision, FYE-1 consistency and refusal, T13 release dates, T14 ordering, input-order invariance, no look-ahead, refusals, legacy equivalence on base/downside/severe, two structures on identical subannual paths).
+- Next: T4b revolver, fees, sweeps, maturity, refinancing.
+
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, T4b full debt structures)
+
+- `ledger.py` extended: revolver draws (obligations + accepted minimum-cash policy), repayments at ledger-period ends, commitment fees, sweeps on contract dates (lag >= 1, capped at cash above minimum, never a default), maturity with refinancing on the last released LTM (refused without one), funding methods and shortfall treatments unchanged, replacement facilities with inherited dated terms (accepted convention), lender exit/entry dates and lender cash-flow ledger; legacy_annual map extended to full structures. METHODOLOGY §17.3.
+- Tests: 594 -> 607 (+13 in tests/test_dated_full_structures.py: T6 table, T14a draw vs payment, T7a/b/c, T10a/b, sweeps, FYE-1 draw refusal, full-structure legacy equivalence on base/downside/severe and with cash_first + partial_closing).
+- Next: demonstration documentation, PR, review request.
+
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, FYE-1 resolved)
+
+- FYE-1 (owner-approved): taxes settle on the first day after the fiscal year under the accepted convention `tax_settlement_timing`; deductions are the actual accruals through the last day; `finalized_tax_liabilities` (due on or after the horizon end), `tax_settlements` and the noncash `horizon_tax_provision` are separate; `FiscalYearEndTimingRefusal` removed. Legacy engine and `legacy_annual` map unchanged.
+- Tests: 607 -> 621 (the two refusal tests replaced; +16 in tests/test_dated_fye1.py: convention, settlement date, year-end draws, principal, sweeps, PIK, insufficient cash, stub years, horizon boundaries, no circularity, no look-ahead, no double counting). 436 legacy unchanged.
+- Next: demonstration guide and script, then PR review request.
+
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, demonstration deliverable)
+
+- `docs/V065_DATED_ENGINE_GUIDE.md`: economic interpretation, reproducible synthetic example, supported/unsupported terms, assumptions and limitations, how to compare structures on common paths, how to defend the results. `examples/dated_demo.py` (deterministic, ~3 s) prints every number from the engine; output saved in `examples/dated_demo_output.txt`. No dated PD/LGD/EAD/EL is claimed (tranche III).
+- Tests: 621 -> 622 (+1 in tests/test_dated_demo.py: reproducible output, exact stress case). 436 legacy unchanged.
+- Next: owner review via ChatGPT on PR #13; do not merge; tranche III not started.
+
+
+
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, correction cycle 1)
+
+- TII-R01 (immutable feed/result, finite inputs, full fingerprint, `verify()`) and TII-R02 (maturity funding refusal with available revolver, no discretionary paydown after unpaid maturity, no post-default snapshot) resolved; METHODOLOGY 17.4.
+- Tests: 622 -> 631 (+9 in tests/test_dated_review_fixes.py). 436 legacy unchanged. Demonstration output unchanged.

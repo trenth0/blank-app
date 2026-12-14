@@ -1,0 +1,22 @@
+1. SYNTHETIC BORROWER AND COMMON STOCHASTIC PATHS
+   Borrower: Illustrative Software Co. (synthetic data); revenue 100.0, cash 15.0 (minimum 10.0); 3-year horizon 2027-01-01 to 2030-01-01
+   200 annual paths (fingerprint 6cccabc9c08f); monthly paths bound to them (fingerprint 0ac8ee2ec14a); identical for every structure
+   path 0 feed fingerprint 22ee69e9612b is the input of every structure
+
+   structure                          defaults first-year  mean cash  mean peak
+                                                 defaults   interest   RCF draw
+   S1  TL 250 @ +5.75% and RCF 15       0/200           0      74.31       0.48
+   S2  TL 250 @ +5.75%, no RCF          2/200           0      73.73       0.00
+   S3  TL 250 @ +6.75% and RCF 15       0/200           0      81.96       1.03
+   (defaults = model-implied no-grace payment-default proxy over the paths, NOT a calibrated PD)
+
+2. INTRA-YEAR LIQUIDITY STRESS THE ANNUAL VIEW MISSES
+   Term loan 100 at 10% (30E/360), quarterly interest of 2.5; opening cash 3.0;
+   operating receipts 12.0 in 2027 but lumpy (1.0 Jan, 2.0 Jul, 9.0 Oct); a 1.0 cost in Apr.
+   Annual view: 3.0 + 12.0 receipts - 1.0 cost - 10.0 interest = 4.0 at year end  -> looks solvent
+   Dated engine: payment_default on 2027-06-30 (first missed: interest, unpaid 2.00, cash after payments 0.00)
+
+3. TAX SETTLEMENT (FYE-1) ON ONE PERFORMING PATH OF S1
+   fiscal year 2027: tax determined from financing cost accrued through 2027-12-31, due and paid 2028-01-01: 3.680
+   fiscal year 2028: tax determined from financing cost accrued through 2028-12-31, due and paid 2029-01-01: 2.480
+   fiscal year 2029: finalized liability 4.688 due 2030-01-01 (on the horizon end: disclosed, not paid, not a default)

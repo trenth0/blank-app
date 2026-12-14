@@ -3,9 +3,9 @@
 Updated: 2026-12-13 (UTC)
 Repository: trenth0/blank-app
 Last merged: V065-TIME proposal (PR #11, docs only, 2c61c9e); last code milestone V06-COMPARE (PR #10, c269dff). Earlier: V05-RISK (PR #9, eea0b47), V042-CONTRACTS (PR #8), V041-INTEGRITY (PR #7), V04-PATHS (PR #6), V0.3 (PR #4), coordination (PR #5).
-Current task: V065-TIME tranche I (T0–T2), Ready for Review on dev/v0.65-tranche-1. Tranches II–III NOT approved.
+Current task: V065-TIME tranche II (T3, T4a, T4b), In Progress on dev/v0.65-tranche-2. Tranche I merged (PR #12, 40683ec). Tranche III NOT approved.
 Product vision expanded on 2026-12-13: a two-system design (System A quantitative backend = this repo; System B AI analyst workspace = separate, not started). See PRODUCT_VISION.md.
-Known issues: F1, F2, F6 implemented (V0.5); V6-D1–D11 approved and implemented (V0.6); F3, F4, F5, F7 and K1–K7 open; V065 tranche I decisions approved (DECISIONS.md); tranche II–III decisions open; R1 decided. Test baseline 436. Synthetic data only.
+Known issues: F1, F2, F6 implemented (V0.5); V6-D1–D11 approved and implemented (V0.6); F3, F4, F5, F7 and K1–K7 open; V065 tranche I decisions approved (DECISIONS.md); tranche II decisions approved (DECISIONS.md, incl. FYE-1); tranche III decisions open; R1 decided. Test baseline 436. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
 
@@ -21,8 +21,8 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V065-TIME tranche I (T0–T2) — Ready for Review on dev/v0.65-tranche-1, PR #12, correction cycles 1-2 of 3 applied (TI-R01, TI-R02, TI-R03, TI-R02b). Tranches II–III NOT approved.
-- Owner decision (2026-12-13 ~23:43 UTC): retain the separate contract timing document and time_grid input, subject to the identity and binding corrections of the review (now applied).
-- Cycle 1 summary: canonical immutable storage and verify() for TimeGrid, ContractTiming (combined fingerprint with base version and terms), OperatingAllocation (full-content fingerprint incl. tax rates, stocks, fiscal mapping), TimingAssessment and TaxResult; aggregation refuses other grids; tax cache removed, strict deduction/settings validation on every call, provisional horizon NOL separated from finalized NOL; adequacy covers reporting release dates, reset observation dates, cash-sweep timing, restricted availability (refused) and resolved PIK schedules. METHODOLOGY §16 updated.
-- Tests: 545 (436 legacy unchanged + 109 timing; 5 existing timing tests updated where behaviour deliberately changed). Python 3.10 and 3.13 locally; CI on the PR head.
-- Exact next action: wait for `CHATGPT REVIEW | <head SHA>`. FIX_REQUIRED → correct only documented in-scope defects (cycles used: 1 of 3). No merge, no tranche II/III, no schema migration. Claude never merges.
+- Task ID and status: V065-TIME tranche II — In Progress on dev/v0.65-tranche-2 (owner authorization 2026-12-13: T3, T4a, T4b only; decisions in DECISIONS.md).
+- Done: T3 intra-year paths (§17.1); T4a dated term-loan ledger (§17.2); T4b revolvers, fees, sweeps, maturity and refinancing (§17.3); FYE-1 tax timing resolved; demonstration guide and script. Tests 631 after correction cycle 1 (TII-R01, TII-R02; 436 legacy unchanged).
+- FYE-1 resolved by the owner (2026-12-14): tax settles on the first day after the fiscal year (convention tax_settlement_timing); tests 621 (436 legacy unchanged).
+- Correction cycle 1 (TII-R01, TII-R02) complete, CI green on 1f79d67; awaiting ChatGPT re-review of PR #13. Do not merge; tranche III not started.
+- Exact next action: respond to the ChatGPT review on PR #13 (CHATGPT REVIEW | SHA -> CLAUDE RESPONSE | reviewed SHA | new SHA; max 3 correction cycles); owner merges. Never merge.
