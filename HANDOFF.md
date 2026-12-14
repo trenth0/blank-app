@@ -5,7 +5,7 @@ Repository: trenth0/blank-app
 Last merged: V065-TIME proposal (PR #11, docs only, 2c61c9e); last code milestone V06-COMPARE (PR #10, c269dff). Earlier: V05-RISK (PR #9, eea0b47), V042-CONTRACTS (PR #8), V041-INTEGRITY (PR #7), V04-PATHS (PR #6), V0.3 (PR #4), coordination (PR #5).
 Current task: V065-TIME tranche II (T3, T4a, T4b), In Progress on dev/v0.65-tranche-2. Tranche I merged (PR #12, 40683ec). Tranche III NOT approved.
 Product vision expanded on 2026-12-13: a two-system design (System A quantitative backend = this repo; System B AI analyst workspace = separate, not started). See PRODUCT_VISION.md.
-Known issues: F1, F2, F6 implemented (V0.5); V6-D1–D11 approved and implemented (V0.6); F3, F4, F5, F7 and K1–K7 open; V065 tranche I decisions approved (DECISIONS.md); tranche II–III decisions open; R1 decided. Test baseline 436. Synthetic data only.
+Known issues: F1, F2, F6 implemented (V0.5); V6-D1–D11 approved and implemented (V0.6); F3, F4, F5, F7 and K1–K7 open; V065 tranche I decisions approved (DECISIONS.md); tranche II decisions approved (DECISIONS.md, incl. FYE-1); tranche III decisions open; R1 decided. Test baseline 436. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
 
