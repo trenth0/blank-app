@@ -16,10 +16,16 @@ from credit_engine.timing.time_grid import TimeGrid
 from .forecast import SCENARIO, build_assumptions, economic_fingerprint, horizon_end
 
 PRESETS = {
-    'Quick screen (200 paths)': 200,
-    'Interactive analysis (1,000 paths)': 1000,
-    'Detailed analysis (10,000 paths)': 10000,
+    'Quick': 200,
+    'Standard': 1000,
+    'Detailed': 10000,
 }
+PRESET_TEXT = {
+    'Quick': '200 paths: a fast screen, about 10 seconds for both deals.',
+    'Standard': '1,000 paths: about 35 seconds for both deals (measured: about 33 s per '
+                '1,000 paths on one worker).',
+    'Detailed': '10,000 paths: several minutes; use for a considered view. Uses the '
+                'memory-efficient path mode.'}
 PRESET_NOTE = ('Presets choose run time; they are not statements that a path count is '
                'statistically sufficient. Intervals report simulation sampling uncertainty.')
 

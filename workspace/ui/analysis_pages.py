@@ -35,9 +35,13 @@ def attribution(s):
         st.warning(f'{n} subset evaluations: this can take a long time. Run explicitly only '
                    'if needed; the first-release default is a small number of groups and a '
                    'screening path count.')
-    budget = st.number_input('Evaluation budget (max_evaluations)', 2, 64, min(64, max(n, 2)))
-    confirm = st.checkbox(f'I want to run {n} contract evaluations now', value=n <= 8)
-    if st.button('Run attribution', type='primary', disabled=not confirm):
+    with st.expander('Advanced: evaluation budget'):
+        budget = st.number_input('Maximum contract evaluations', 2, 64, min(64, max(n, 2)),
+                                 key='attr_budget')
+    confirm = st.checkbox(f'Yes, run {n} contract evaluations now', value=n <= 8,
+                          key='attr_confirm')
+    if st.button('Calculate Attribution', type='primary', disabled=not confirm,
+                 key='calc_attr'):
         with st.spinner('Executing every subset on the same paths'):
             s.attribution = service.attribution(r, max_evaluations=int(budget))
     att = s.attribution
@@ -97,7 +101,7 @@ def audit(s):
         st.info('No path in this class.')
         return
     pid = b.selectbox(f'Path ({len(ids)} in class)', ids)
-    if st.button('Replay this path under both deals', type='primary'):
+    if st.button('Inspect Path', type='primary', key='inspect_path'):
         st.session_state['audit'] = (pid, service.audit(r, pid))
     au = st.session_state.get('audit')
     if not au or au[0] not in r.os_a.path_ids:
@@ -138,9 +142,10 @@ def audit(s):
             rs = audit_view.recovery_summary(o)
             if rs:
                 st.markdown('Recovery valuation and claims')
-                st.json({k_: str(v) for k_, v in rs.items()})
                 st.dataframe(pd.DataFrame(audit_view.claims_rows(o)), width='stretch',
                              hide_index=True)
+                with st.expander('Advanced / technical details: valuation record'):
+                    st.json({k_: str(v) for k_, v in rs.items()})
             st.markdown('Lender cash flows (dated; outflows negative)')
             st.dataframe(pd.DataFrame(x['lender_ledger'] or [],
                                       columns=['date', 'facility', 'cohort', 'kind',

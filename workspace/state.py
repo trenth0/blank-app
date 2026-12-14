@@ -69,6 +69,7 @@ class WorkspaceSession:
         self.run = None
         self.attribution = None
         self.input_mode = 'synthetic_example'
+        self.mark_loaded()
 
     def _reset_documents_keep_approvals(self):
         """Clear every document attribute but keep the approvals already set."""
@@ -99,6 +100,34 @@ class WorkspaceSession:
         self._reset_documents()
         self.paths = self.run = self.attribution = None
         self.input_mode = 'manual'
+        self.mark_loaded()
+
+    # ---------------------------------------------------------------- facility controls
+    def deal(self, side):
+        return self.deal_a if side == 'A' else self.deal_b
+
+    def add_facility(self, side, fid, ftype):
+        return deals.add_facility(self.deal(side), fid, ftype)
+
+    def remove_facility(self, side, fid):
+        deals.remove_facility(self.deal(side), fid)
+
+    def duplicate_facility(self, side, fid, new_id=None):
+        return deals.duplicate_facility(self.deal(side), fid, new_id)
+
+    def mark_loaded(self):
+        """Remember the deals as loaded (example, blank, imported, mapped) for Reset."""
+        self.loaded = dict(A=copy.deepcopy(self.deal_a), B=copy.deepcopy(self.deal_b))
+
+    def reset_deal(self, side):
+        """Return one deal to the state it was loaded or mapped in (a document-mapped deal
+        returns to its mapping). Nothing else is touched."""
+        ap = self.applied.get(side)
+        src = ap['mapped_deal'] if (self.input_mode == 'document' and ap) else \
+            (getattr(self, 'loaded', {}) or {}).get(side)
+        if src is None:
+            raise deals.DealError(['there is no loaded version to reset to'])
+        setattr(self, 'deal_a' if side == 'A' else 'deal_b', copy.deepcopy(src))
 
     def copy_a_to_b(self):
         self.deal_b = deals.copy_deal(self.deal_a)

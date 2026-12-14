@@ -17,9 +17,8 @@ from .. import forecast as fc
 from .. import simulation as sim
 from ..state import WorkspaceSession
 
-PAGES = ('1. Deal documents', '2. Operating forecast', '3. Financing structure',
-         '4. Simulation', '5. Risk comparison', '6. Attribution', '7. Path audit',
-         '8. Export and reproducibility')
+from .. import progress
+PAGES = progress.PAGES
 
 CSS = """
 <style>
@@ -211,15 +210,39 @@ def page_forecast(s):
         note('Operating cash flow pre-tax, pre-financing = EBITDA - other operating cash costs '
              '- capex - working capital investment (sum of backend line items). Taxes and debt '
              'service are path- and structure-specific and are computed by the dated engine.')
-        st.success(f'Economic inputs valid (economic fingerprint '
-                   f'{fmt.short(fc.economic_fingerprint(a_))}).')
+        st.success('Economic inputs are valid.')
+        with st.expander('Advanced / technical details'):
+            st.write(f'Economic fingerprint: {fmt.short(fc.economic_fingerprint(a_))}')
         if s.input_mode != 'synthetic_example':
-            s.acknowledgements['forecast_confirmed'] = st.checkbox(
-                'I confirm this shared operating forecast for BOTH financing structures',
-                value=s.acknowledgements.get('forecast_confirmed', False), key=k('fconf'))
+            forecast_confirmation_panel(s)
     except fc.ForecastError as e:
         st.error('Forecast incomplete or invalid; the backend will not run until fixed:')
         st.write(pd.DataFrame({'problem': e.problems}))
+
+
+def forecast_confirmation_panel(s):
+    from .documents_page import analyst
+    st.subheader('Confirm the shared forecast')
+    f = s.forecast
+    if s.forecast_is_confirmed():
+        c = s.forecast_confirmation
+        st.success(f'Confirmed by {c["by"]} for borrower "{f["borrower"]}", closing '
+                   f'{f["closing_date"]}. Any later change to the forecast withdraws this '
+                   'confirmation.')
+        return
+    if s.forecast_confirmation:
+        st.warning('The forecast changed after it was confirmed: the confirmation was '
+                   'withdrawn. Confirm it again.')
+    note('Uploaded or manual deals are never paired with the example forecast silently. '
+         'State the borrower this forecast describes (field above); in document mode it must '
+         'match the borrower confirmed in both deal sheets, and the closing date must match.')
+    if st.button('Confirm this forecast for both deals', key='confirm_forecast',
+                 type='primary'):
+        if not analyst():
+            st.error('Enter your name in the sidebar first.')
+        else:
+            s.confirm_forecast(analyst())
+            st.rerun()
 
 
 def _num(col, label, value, key):
@@ -234,200 +257,9 @@ def _int(col, label, value, key):
 
 
 # ------------------------------------------------------------------ 3 financing
-FAC_COLS = [kk for kk, _, _, _ in deals.FACILITY_FIELDS]
-
-
-def deal_editor(s, which):
-    d = s.deal_a if which == 'A' else s.deal_b
-    labels = {kk: f'{lab} [{unit}]' for kk, lab, unit, _ in deals.FACILITY_FIELDS}
-    df = pd.DataFrame(d['facilities'], columns=FAC_COLS).rename(columns=labels)
-    cfg = {labels['type']: st.column_config.SelectboxColumn(labels['type'],
-                                                            options=['term_loan', 'revolver']),
-           labels['day_count']: st.column_config.SelectboxColumn(labels['day_count'],
-                                                                 options=list(deals.DAY_COUNTS))}
-    for kk, _, unit, _ in deals.FACILITY_FIELDS:
-        if unit in ('decimal',):
-            cfg[labels[kk]] = st.column_config.NumberColumn(labels[kk], format='%.5f')
-        elif unit == 'USD m':
-            cfg[labels[kk]] = st.column_config.NumberColumn(labels[kk], format='%.2f')
-    st.markdown(f'**Facilities** (rows can be added or removed; facility type and id are '
-                f'fixed per row). Source: {d.get("source")}')
-    ed = st.data_editor(df, num_rows='dynamic', key=k(f'fac{which}'), width='stretch',
-                        column_config=cfg, hide_index=True)
-    inv = {v: kk for kk, v in labels.items()}
-    rows = []
-    for _, r in ed.iterrows():
-        row = {}
-        for c, v in r.items():
-            kk = inv[c]
-            if v is None or (not isinstance(v, str) and pd.isna(v)):
-                row[kk] = None
-            elif kk in ('maturity_years', 'repayment_priority', 'recovery_priority',
-                        'interest_frequency_months', 'reset_frequency_months',
-                        'replacement_term_years'):
-                row[kk] = int(v)
-            elif kk in ('sweep_eligible', 'replacement_renew'):
-                row[kk] = bool(v)
-            elif kk in ('id', 'label', 'type', 'day_count'):
-                row[kk] = str(v)
-            else:
-                row[kk] = float(v)
-        rows.append(row)
-    d['facilities'] = rows
-    st.markdown('**Structure-level terms**')
-    cols = st.columns(len(deals.STRUCTURE_FIELDS))
-    opts = dict(sweep_method=[None, 'excess_cash_flow', 'cash_balance', 'none'],
-                repay_revolver_from_excess_cash=[None, True, False],
-                maturity_funding_method=[None, 'refinancing_first', 'cash_first'],
-                maturity_shortfall_treatment=[None, 'all_or_nothing', 'partial_closing'])
-    for col, (kk, lab, unit) in zip(cols, deals.STRUCTURE_FIELDS):
-        if kk in opts:
-            cur = d['structure'].get(kk)
-            d['structure'][kk] = col.selectbox(lab, opts[kk], index=opts[kk].index(cur)
-                                               if cur in opts[kk] else 0, key=k(f'{which}{kk}'))
-        else:
-            d['structure'][kk] = _num(col, f'{lab} [{unit}]', d['structure'].get(kk),
-                                      k(f'{which}{kk}'))
-    st.markdown('**Dated reporting and sweep timing**')
-    cols = st.columns(len(deals.TIMING_FIELDS))
-    for col, (kk, lab, unit) in zip(cols, deals.TIMING_FIELDS):
-        d['timing'][kk] = _int(col, f'{lab} [{unit}]', d['timing'].get(kk), k(f'{which}{kk}'))
-    info = d.get('information_only') or []
-    if info:
-        st.markdown('**Provisions represented for information only (NOT executed by V0.6.5)**')
-        st.dataframe(pd.DataFrame(info), width='stretch', hide_index=True)
-    up = st.file_uploader(f'Load a structured contract file into Deal {which} (workspace deal '
-                          'export, financing block or contract schema JSON)', type=['json'],
-                          key=k(f'up{which}'))
-    if up is not None and st.button(f'Import into Deal {which}', key=k(f'imp{which}')):
-        try:
-            new = deals.deal_from_json(json.loads(up.getvalue().decode('utf-8')),
-                                       'deal_a' if which == 'A' else 'deal_b', d['name'],
-                                       int(s.forecast['horizon_years']))
-            if which == 'A':
-                s.deal_a = new
-            else:
-                s.deal_b = new
-            s.input_mode = 'manual'
-            bump()
-            st.rerun()
-        except (deals.DealError, ValueError) as e:
-            st.error('Import refused: ' + '; '.join(getattr(e, 'problems', [str(e)])))
-    miss = deals.missing_fields(d)
-    if miss:
-        st.warning(f'Deal {which}: {len(miss)} required input(s) missing: ' + '; '.join(miss[:10]))
-
-
 def page_financing(s):
-    st.header('Financing structures')
-    note('Deal A is the baseline; Deal B the alternative. Both run on the same verified '
-         'economic paths. Terms map to the backend contract schema; Deal B is a child version '
-         'of Deal A built with typed change requests. Unsupported provisions are shown as '
-         'information and never executed.')
-    c1, c2, c3 = st.columns(3)
-    if c1.button('Copy Deal A to Deal B', key='copyab'):
-        s.copy_a_to_b()
-        bump()
-        st.rerun()
-    if c2.button('Reset both to the synthetic demonstration', key='resetfin'):
-        s.deal_a = deals.synthetic_deal_a()
-        s.load_synthetic_example()
-        bump()
-        st.rerun()
-    ta, tb, tc, td = st.tabs(['Deal A - baseline', 'Deal B - alternative',
-                              'Differences (A vs B)', 'Conventions and dependencies'])
-    with ta:
-        deal_editor(s, 'A')
-    with tb:
-        deal_editor(s, 'B')
-    prepared = None
-    try:
-        prepared = s.prepare()
-    except (fc.ForecastError, sim.SimulationError) as e:
-        st.info('Prepare the forecast and simulation settings first: ' + str(e)[:300])
-    with tc:
-        if prepared and prepared.version_a and prepared.version_b:
-            rows = deals.term_differences(prepared.version_a, prepared.version_b)
-            if rows:
-                st.dataframe(pd.DataFrame(rows), width='stretch', hide_index=True)
-            else:
-                st.info('Deal B has the same contract terms as Deal A.')
-            ok, why = prepared.attribution_availability()
-            if prepared.alt:
-                st.markdown('**Typed change groups (used by attribution):** ' + ', '.join(
-                    g.id for g in prepared.alt['groups']) if prepared.alt['groups'] else
-                    'none')
-            if not ok:
-                st.caption('Attribution availability: ' + '; '.join(why))
-        else:
-            st.info('Differences appear once both deals validate.')
-    with td:
-        conventions_panel(s)
-        dependency_panel(s, prepared)
-    if prepared:
-        checklist(prepared)
-
-
-def conventions_panel(s):
-    st.markdown('**Execution conventions** (modelling conventions the contract does not '
-                'state; each must be explicitly accepted, never assumed). Shared by both deals '
-                '(a paired comparison needs identical conventions).')
-    for c in deals.convention_catalogue():
-        cur = s.conventions.get(c['key'])
-        a, b, cc = st.columns([3, 1, 2])
-        a.markdown(f'`{c["key"]}` = `{c["value"]}`  \n<span class="ws-note">{c["text"]}</span>',
-                   unsafe_allow_html=True)
-        acc = b.checkbox('Accepted', value=cur is not None, key=k(f'conv{c["key"]}'))
-        who = cc.text_input('Accepted by / reason', value=(f'{cur["accepted_by"]} / '
-                                                         f'{cur["reason"]}' if cur else ''),
-                            key=k(f'convw{c["key"]}'))
-        if acc and who.strip():
-            by, _, why = who.partition('/')
-            s.conventions[c['key']] = dict(value=c['value'], accepted_by=by.strip() or 'analyst',
-                                           reason=why.strip() or 'accepted in workspace')
-        elif acc:
-            cc.caption('Enter "name / reason" to record the acceptance.')
-            s.conventions.pop(c['key'], None)
-        else:
-            s.conventions.pop(c['key'], None)
-
-
-def dependency_panel(s, prepared):
-    st.markdown('**Economic dependencies** (raised by the backend when funded debt changes; '
-                'opening cash, equity and uses are never adjusted automatically)')
-    deps = prepared.alt['open_dependencies'] if prepared and prepared.alt else []
-    changed = [g for g in (prepared.alt['groups'] if prepared and prepared.alt else [])
-               if g.id.endswith('principal.opening_funded')]
-    need = [g.id.split('.')[0] for g in changed]
-    if not need and not deps:
-        st.caption('No open dependency.')
-    for fid in need or (['__structure__'] if deps else []):
-        cur = s.resolutions.get(fid)
-        st.markdown(f'Dependency for `{fid}` (sources and uses): '
-                    + ('**resolved**' if cur else '**open**'))
-        a, b, c, d = st.columns(4)
-        method = a.selectbox('Method', ['documented_assumption', 'economic_inputs_reconciled'],
-                             key=k(f'depm{fid}'))
-        analyst = b.text_input('Analyst', value=(cur or {}).get('analyst', ''), key=k(f'depa{fid}'))
-        reason = c.text_input('Reason', value=(cur or {}).get('reason', ''), key=k(f'depr{fid}'))
-        assumption = d.text_input('Documented assumption (required for that method)',
-                                  value=(cur or {}).get('assumption', ''), key=k(f'depx{fid}'))
-        if st.button(f'Record resolution for {fid}', key=k(f'depb{fid}')):
-            if not analyst.strip() or not reason.strip() or (
-                    method == 'documented_assumption' and not assumption.strip()):
-                st.error('Analyst, reason and (for a documented assumption) the assumption '
-                         'are required.')
-            else:
-                res = dict(method=method, analyst=analyst.strip(), reason=reason.strip(),
-                           economic_inputs_fingerprint=s.path_context().economic_fingerprint)
-                if method == 'documented_assumption':
-                    res['assumption'] = assumption.strip()
-                s.resolutions[fid] = res
-                st.rerun()
-    s.acknowledgements['dependencies'] = st.checkbox(
-        'Acknowledge open dependencies instead of resolving them (results become a labelled '
-        'partial-contract illustration)', value=s.acknowledgements.get('dependencies', False),
-        key=k('ackdep'))
+    from . import financing_page
+    financing_page.render(s)
 
 
 def checklist(prepared):
@@ -441,76 +273,92 @@ def checklist(prepared):
 
 
 # ------------------------------------------------------------------ 4 simulation
+def _slider(col, label, lo, hi, value, step, key, help_=None, fmt_='%.3f'):
+    return float(col.slider(label, lo, hi, float(min(max(value, lo), hi)), step, key=key,
+                            help=help_, format=fmt_))
+
+
 def page_simulation(s):
-    st.header('Stochastic simulation configuration')
+    st.header('Simulation and run')
     note(sim.PRESET_NOTE)
     st_ = s.settings
-    a, b, c, d = st.columns(4)
-    preset = a.selectbox('Preset', ['(custom)'] + list(sim.PRESETS), key=k('preset'))
-    if preset != '(custom)' and sim.PRESETS[preset] != st_['path_count']:
+    cur = next((n for n, c in sim.PRESETS.items() if c == st_['path_count']), 'Custom')
+    names = list(sim.PRESETS) + ['Custom']
+    preset = st.radio('How many simulated paths?', names, index=names.index(cur), horizontal=True,
+                      key=k('preset'))
+    if preset != 'Custom':
         st_['path_count'] = sim.PRESETS[preset]
-    st_['path_count'] = int(b.number_input('Path count', 2, 20000, int(st_['path_count']),
-                                           key=k(f'pc{st_["path_count"]}')))
-    st_['seed'] = int(c.number_input('Random seed', 0, 2 ** 31 - 1, int(st_['seed']),
-                                     key=k('seed')))
-    st_['workers'] = d.selectbox('Workers (deterministic chunks)', [1, 2, 4],
-                                 index=[1, 2, 4].index(st_['workers']), key=k('workers'))
-    if st_['path_count'] >= 5000:
-        st.warning('Large run: about 18 s per 1,000 paths per structure on one worker was '
-                   'measured in the backend benchmarks (docs/V065_BENCHMARKS.md).')
-    st.markdown('**Annual latent shocks** (decimals: revenue log-volatility, margin and rate '
-                'shocks in absolute decimal units)')
+        st.caption(sim.PRESET_TEXT[preset])
+    else:
+        st_['path_count'] = int(st.number_input('Path count (2 to 20,000)', 2, 20000,
+                                                int(st_['path_count']), key=k('pcount')))
+    st.markdown('**Uncertainty of the operating forecast**')
     a, b, c, d = st.columns(4)
     v = st_['volatility']
-    v['revenue'] = a.number_input('Revenue volatility', 0.0, 2.0, float(v['revenue']),
-                                  format='%.4f', key=k('vr'))
-    v['ebitda_margin'] = b.number_input('EBITDA margin volatility', 0.0, 1.0,
-                                        float(v['ebitda_margin']), format='%.4f', key=k('vm'))
-    v['reference_rate'] = c.number_input('Reference rate volatility', 0.0, 0.5,
-                                         float(v['reference_rate']), format='%.4f', key=k('vx'))
-    st_['persistence'] = d.number_input('Persistence (AR(1) rho)', 0.0, 0.99,
-                                        float(st_['persistence']), format='%.3f', key=k('rho'))
-    corr = pd.DataFrame(st_['correlation'], index=['revenue', 'margin', 'rate'],
-                        columns=['revenue', 'margin', 'rate'])
-    st.caption('Correlation of latent shocks (symmetric, unit diagonal, positive '
-               'semidefinite; validated by the backend, never repaired)')
-    ce = st.data_editor(corr, key=k('corr'))
-    st_['correlation'] = [[float(x) for x in row] for row in ce.values.tolist()]
-    st.markdown('**Intra-year shocks** (V065-PATHS-1)')
-    a, b, c, d = st.columns(4)
-    iv = st_['intra_year']['volatility']
-    iv['revenue'] = a.number_input('Intra-year revenue volatility', 0.0, 1.0, float(iv['revenue']),
-                                   format='%.4f', key=k('ivr'))
-    iv['ebitda_margin'] = b.number_input('Intra-year margin volatility', 0.0, 1.0,
-                                         float(iv['ebitda_margin']), format='%.4f', key=k('ivm'))
-    iv['reference_rate'] = c.number_input('Intra-year rate volatility', 0.0, 0.5,
-                                          float(iv['reference_rate']), format='%.4f', key=k('ivx'))
-    st_['intra_year']['persistence'] = d.number_input(
-        'Intra-year persistence', 0.0, 0.99, float(st_['intra_year']['persistence']),
-        format='%.3f', key=k('irho'))
-    st.markdown('**Execution, recovery timing and reporting**')
-    a, b, c, d = st.columns(4)
-    st_['ledger_period_months'] = a.selectbox('Ledger resolution [months]', [1, 3],
-                                              index=[1, 3].index(st_['ledger_period_months']),
-                                              key=k('ledger'))
-    st_['recovery_delay_months'] = int(b.number_input('Recovery delay [months]', 0, 120,
-                                                      int(st_['recovery_delay_months']),
-                                                      key=k('rdel')))
-    disc = c.number_input('Fixed discount rate [decimal; 0 = none shown]', 0.0, 1.0,
-                          float(st_['discount_rate'] or 0.0), format='%.4f', key=k('disc'))
-    st_['discount_rate'] = None if disc == 0.0 else float(disc)
-    st_['bootstrap_resamples'] = int(d.number_input('Bootstrap resamples', 100, 5000,
-                                                    int(st_['bootstrap_resamples']),
-                                                    key=k('boot')))
-    with st.expander('Chosen settings (exact values passed to the backend)'):
+    v['revenue'] = _slider(a, 'Revenue volatility', 0.0, 0.5, v['revenue'], 0.005, k('vr'),
+                           'Annual revenue log-volatility (decimal; 0.10 = 10%).')
+    v['ebitda_margin'] = _slider(b, 'EBITDA margin volatility', 0.0, 0.2, v['ebitda_margin'],
+                                 0.0025, k('vm'), 'Annual shock to the margin, absolute decimal.',
+                                 '%.4f')
+    v['reference_rate'] = _slider(c, 'Reference rate volatility', 0.0, 0.05,
+                                  v['reference_rate'], 0.0005, k('vx'),
+                                  'Annual shock to the reference rate, absolute decimal.',
+                                  '%.4f')
+    st_['persistence'] = _slider(d, 'Persistence', 0.0, 0.95, st_['persistence'], 0.05, k('rho'),
+                                 'How much of a shock carries into the next year '
+                                 '(AR(1) coefficient).', '%.2f')
+    st.markdown('**Correlation between shocks** (how revenue, margin and rate move together)')
+    cm = st_['correlation']
+    a, b, c = st.columns(3)
+    r_rm = _slider(a, 'Revenue - margin', -0.95, 0.95, cm[0][1], 0.05, k('crm'), None, '%.2f')
+    r_rr = _slider(b, 'Revenue - rate', -0.95, 0.95, cm[0][2], 0.05, k('crr'), None, '%.2f')
+    r_mr = _slider(c, 'Margin - rate', -0.95, 0.95, cm[1][2], 0.05, k('cmr'), None, '%.2f')
+    st_['correlation'] = [[1.0, r_rm, r_rr], [r_rm, 1.0, r_mr], [r_rr, r_mr, 1.0]]
+    with st.expander('Advanced: detailed stochastic configuration'):
+        a, b, c, d = st.columns(4)
+        st_['seed'] = int(a.number_input('Random seed', 0, 2 ** 31 - 1, int(st_['seed']),
+                                         key=k('seed'), help='Same seed and inputs reproduce '
+                                                             'the same paths exactly.'))
+        st_['workers'] = b.selectbox('Parallel workers', [1, 2, 4],
+                                     index=[1, 2, 4].index(st_['workers']), key=k('workers'),
+                                     help='Deterministic: results do not depend on this.')
+        st_['ledger_period_months'] = c.selectbox('Ledger resolution [months]', [1, 3],
+                                                  index=[1, 3].index(
+                                                      st_['ledger_period_months']),
+                                                  key=k('ledger'))
+        st_['bootstrap_resamples'] = int(d.number_input('Bootstrap resamples', 100, 5000,
+                                                        int(st_['bootstrap_resamples']),
+                                                        key=k('boot')))
+        st.markdown('Intra-year shocks')
+        a, b, c, d = st.columns(4)
+        iv = st_['intra_year']['volatility']
+        iv['revenue'] = _slider(a, 'Intra-year revenue volatility', 0.0, 0.3, iv['revenue'],
+                                0.005, k('ivr'))
+        iv['ebitda_margin'] = _slider(b, 'Intra-year margin volatility', 0.0, 0.2,
+                                      iv['ebitda_margin'], 0.0025, k('ivm'), None, '%.4f')
+        iv['reference_rate'] = _slider(c, 'Intra-year rate volatility', 0.0, 0.05,
+                                       iv['reference_rate'], 0.0005, k('ivx'), None, '%.4f')
+        st_['intra_year']['persistence'] = _slider(d, 'Intra-year persistence', 0.0, 0.95,
+                                                   st_['intra_year']['persistence'], 0.05,
+                                                   k('irho'), None, '%.2f')
+        a, b = st.columns(2)
+        st_['recovery_delay_months'] = int(a.number_input('Recovery delay [months]', 0, 120,
+                                                          int(st_['recovery_delay_months']),
+                                                          key=k('rdel')))
+        disc = b.number_input('Discount rate for recoveries [%; 0 = none]', 0.0, 100.0,
+                              float((st_['discount_rate'] or 0.0) * 100), format='%.2f',
+                              key=k('disc'))
+        st_['discount_rate'] = None if disc == 0.0 else deals.from_display('sweep_pct', disc)
+        st.markdown('Exact settings passed to the backend')
         try:
             st.json(dict(annual=sim.annual_settings(st_), intra_year=sim.intra_settings(st_),
                          ledger_period_months=st_['ledger_period_months'],
                          recovery=service.recovery_settings(s.forecast, st_),
                          workers=st_['workers']))
         except (KeyError, TypeError, ValueError):
-            st.info('Recovery valuation inputs are incomplete (Operating forecast page); the '
-                    'settings are shown once they are entered.')
+            st.info('Recovery valuation inputs are incomplete (Operating forecast page).')
+    if st_['path_count'] >= 5000:
+        st.warning('Large run: roughly 33 s per 1,000 paths per structure on one worker.')
     status, why = s.result_status()
     if status == 'stale':
         st.markdown(f'<div class="ws-stale">Previous results are STALE: {why}.</div>',
@@ -521,21 +369,20 @@ def page_simulation(s):
         st.error('Cannot prepare: ' + '; '.join(getattr(e, 'problems', [str(e)])))
         return
     except ValueError as e:
-        st.error(f'Backend refused the economic inputs: {e}')
+        st.error(f'The backend refused the economic inputs: {e}')
         return
     checklist(prepared)
-    with st.expander('Advanced provenance (actual fingerprints)'):
+    with st.expander('Advanced / technical details (identities)'):
         st.json(dict(paths=s.paths.identities() if s.paths else None,
                      contracts=prepared.identities()))
-    if st.button('Run both structures on the same paths', type='primary',
-                 disabled=not prepared.ready, key='run'):
+    if st.button('Run Analysis', type='primary', disabled=not prepared.ready, key='run'):
         bar = st.progress(0.0, text='Starting')
         try:
             _, run = s.execute(progress=lambda p, t: bar.progress(p, text=t))
             bar.progress(1.0, text=f'Done in {run.seconds:.1f} s')
-            st.success('Live backend run complete. Open "5. Risk comparison".')
+            st.success('Analysis complete. Open "5. Risk comparison".')
         except Exception as e:                       # backend refusals shown verbatim
-            st.error(f'Backend refused the run: {e}')
+            st.error(f'The backend refused the run: {e}')
 
 
 # ------------------------------------------------------------------ 5 results
@@ -724,17 +571,32 @@ def page_export(s):
     analysis_pages.export_page(s)
 
 
+def page_home(s):
+    from . import home
+    home.render(s)
+
+
 def main():
     st.set_page_config(page_title='Credit Structuring Workspace', layout='wide')
     st.markdown(CSS, unsafe_allow_html=True)
     s = ws()
+    page = st.session_state.setdefault('page', PAGES[0])
+    header(s)
+    {PAGES[0]: page_home, PAGES[1]: page_documents, PAGES[2]: page_forecast,
+     PAGES[3]: page_financing, PAGES[4]: page_simulation, PAGES[5]: page_results,
+     PAGES[6]: page_attribution, PAGES[7]: page_audit, PAGES[8]: page_export}[page](s)
+    # The navigation is drawn AFTER the page so its completion marks always reflect the
+    # state the page has just produced (a run, an edit, an approval).
+    try:
+        marks = {x['page']: x['mark'] for x in progress.workflow(s)}
+    except Exception:                                   # status is advisory; never block
+        marks = {}
     with st.sidebar:
         st.markdown('**Credit Structuring Workspace**')
-        page = st.radio('Section', PAGES, key='page', label_visibility='collapsed')
-        st.caption('Analyst workspace V0.1 on the accepted V0.6.5 backend. Synthetic data only. '
-                   'Results are model-implied under stated assumptions; not ratings or '
-                   'calibrated probabilities.')
-    header(s)
-    {PAGES[0]: page_documents, PAGES[1]: page_forecast, PAGES[2]: page_financing,
-     PAGES[3]: page_simulation, PAGES[4]: page_results, PAGES[5]: page_attribution,
-     PAGES[6]: page_audit, PAGES[7]: page_export}[page](s)
+        st.text_input('Your name (recorded with every confirmation)', key='analyst')
+        st.radio('Section', PAGES, key='page', label_visibility='collapsed',
+                 format_func=lambda p: f'{marks[p]} {p}' if p in marks else p)
+        st.caption('✔ done  ○ to do  ⚠ attention  – optional')
+        st.caption('Analyst workspace V0.1 on the accepted V0.6.5 backend. Results are '
+                   'model-implied under stated assumptions; not ratings or calibrated '
+                   'probabilities.')

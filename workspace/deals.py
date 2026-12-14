@@ -22,6 +22,8 @@ import copy
 import datetime as _dt
 import math
 import numbers
+import re
+from decimal import Decimal
 
 from credit_engine.comparison.attribution import ChangeGroup, _build
 from credit_engine.contracts import financing_to_contract
@@ -77,6 +79,59 @@ TIMING_FIELDS = (
     ('sweep_measurement_frequency_months', 'Sweep measurement frequency', 'months'),
     ('sweep_payment_lag_days', 'Sweep payment lag', 'days'),
 )
+
+
+# ------------------------------------------------------------------ display units
+# The backend stores rates as decimals (0.045 = 4.5%). The interface shows margins and
+# fees in basis points and shares in percent, converted EXACTLY (decimal arithmetic, no
+# float drift) in both directions.
+DISPLAY = {
+    'cash_spread': ('bps', 10000), 'rate_floor': ('bps', 10000), 'pik_rate': ('bps', 10000),
+    'commitment_fee': ('bps', 10000), 'replacement_spread': ('bps', 10000),
+    'replacement_commitment_fee': ('bps', 10000),
+    'amortization_pct': ('% of original per year', 100), 'lender_share': ('%', 100),
+    'replacement_lender_share': ('%', 100), 'sweep_pct': ('%', 100),
+}
+
+
+def _scaled(v, factor, multiply):
+    if v is None:
+        return None
+    if isinstance(v, str):
+        v = v.strip()
+        if v == '':
+            return None
+        try:
+            v = float(v)
+        except ValueError:
+            raise DealError([f'{v!r} is not a number']) from None
+    if not _isreal(v):
+        raise DealError([f'{v!r} is not a finite number'])
+    d = Decimal(str(float(v)))
+    return float(d * factor if multiply else d / factor)
+
+
+def bps_to_decimal(bps):
+    """Basis points to the backend decimal: 450 -> 0.045 (exact)."""
+    return _scaled(bps, 10000, False)
+
+
+def decimal_to_bps(x):
+    return _scaled(x, 10000, True)
+
+
+def to_display(key, value):
+    """Backend value -> displayed value in the field's display unit (identity if none)."""
+    return _scaled(value, DISPLAY[key][1], True) if key in DISPLAY else value
+
+
+def from_display(key, shown):
+    """Displayed value -> backend value. Non-finite or non-numeric input is refused."""
+    return _scaled(shown, DISPLAY[key][1], False) if key in DISPLAY else shown
+
+
+def display_unit(key, default=''):
+    return DISPLAY[key][0] if key in DISPLAY else default
 
 
 class DealError(ValueError):
@@ -135,6 +190,95 @@ def blank_facility(fid, ftype='term_loan'):
     row = {k: None for k, _, _, _ in FACILITY_FIELDS}
     row.update(id=fid, type=ftype)
     return row
+
+
+_FACILITY_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$')
+
+
+def add_facility(deal, fid, ftype):
+    """Append an EMPTY facility row (every value missing): nothing is defaulted."""
+    fid = (fid or '').strip()
+    if not _FACILITY_ID.match(fid):
+        raise DealError(['facility id: letters, digits, "_" or "-" (1-41 characters, no '
+                         'spaces)'])
+    if ftype not in ('term_loan', 'revolver'):
+        raise DealError(['facility type must be term_loan or revolver'])
+    if any(f['id'] == fid for f in deal['facilities']):
+        raise DealError([f'a facility with id {fid!r} already exists'])
+    deal['facilities'].append(blank_facility(fid, ftype))
+    return fid
+
+
+def remove_facility(deal, fid):
+    n = len(deal['facilities'])
+    deal['facilities'] = [f for f in deal['facilities'] if f['id'] != fid]
+    if len(deal['facilities']) == n:
+        raise DealError([f'no facility {fid!r}'])
+
+
+def duplicate_facility(deal, fid, new_id=None):
+    """Copy one facility row (all its values) under a new unique id."""
+    src = next((f for f in deal['facilities'] if f['id'] == fid), None)
+    if src is None:
+        raise DealError([f'no facility {fid!r}'])
+    ids = {f['id'] for f in deal['facilities']}
+    if not new_id:
+        n = 2
+        while f'{fid}_copy{n if n > 2 else ""}' in ids:
+            n += 1
+        new_id = f'{fid}_copy{n if n > 2 else ""}'
+    new_id = new_id.strip()
+    if not _FACILITY_ID.match(new_id) or new_id in ids:
+        raise DealError([f'{new_id!r} is not a valid unused facility id'])
+    row = copy.deepcopy(src)
+    row.update(id=new_id, label=f'{src.get("label") or fid} (copy)')
+    deal['facilities'].insert(deal['facilities'].index(src) + 1, row)
+    return new_id
+
+
+def table_header(key):
+    """Column header of the facility table: label and DISPLAY unit (bps, %, USD m...)."""
+    for k, label, unit, _ in FACILITY_FIELDS:
+        if k == key:
+            return f'{label} [{display_unit(k, unit)}]'
+    raise KeyError(key)
+
+
+def to_table(deal):
+    """Facility rows as table records (display units, bps/percent converted exactly)."""
+    out = []
+    for f in deal['facilities']:
+        out.append({table_header(k): (to_display(k, f.get(k)) if f.get(k) is not None else None)
+                    for k, _, _, _ in FACILITY_FIELDS})
+    return out
+
+
+def from_table(records):
+    """Table records -> facility rows (backend units). Cleared cells become None (missing);
+    nothing is truncated or coerced: whole-number columns keep a non-integral entry so the
+    strict validators refuse it with a message."""
+    inv = {table_header(k): k for k, _, _, _ in FACILITY_FIELDS}
+    units = {k: u for k, _, u, _ in FACILITY_FIELDS}
+    rows = []
+    for rec in records:
+        row = {}
+        for h, v in rec.items():
+            k = inv[h]
+            if v is None or (not isinstance(v, str) and not _isbool(v) and
+                             isinstance(v, float) and math.isnan(v)) or type(v).__name__ == 'NAType':
+                row[k] = None
+            elif k in DISPLAY:
+                row[k] = from_display(k, v)
+            elif units[k] in ('years', 'months', 'rank'):
+                row[k] = int(v) if _isreal(v) and float(v).is_integer() else v
+            elif units[k] == 'bool':
+                row[k] = bool(v) if _isbool(v) else v
+            elif units[k] == 'USD m':
+                row[k] = float(v) if _isreal(v) else v
+            else:
+                row[k] = v if isinstance(v, str) else str(v)
+        rows.append(row)
+    return rows
 
 
 def missing_fields(deal):

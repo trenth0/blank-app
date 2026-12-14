@@ -54,7 +54,7 @@ def _who(analyst):
 
 
 def confirm(p, analyst):
-    if p['state'] in ('not_found', 'ambiguous', 'conflicting'):
+    if p['state'] in ('not_found', 'ambiguous', 'conflicting', 'unsupported'):
         raise ExtractionSchemaError([f'{p["field"]}: a {p["state"]} provision cannot be '
                                      'confirmed as is; supply or correct the value'])
     p.update(state='analyst_confirmed', confirmation='confirmed', analyst=_who(analyst))
@@ -79,6 +79,20 @@ def supply(p, value, analyst, note=None):
 
 def flag(p, analyst, note):
     p.update(state='ambiguous', confirmation='flagged', analyst=_who(analyst), note=note)
+    return p
+
+
+def revoke(p, analyst):
+    """Withdraw a confirmation: the provision returns to its proposed value and state
+    (extracted, or not_found if it never had a value)."""
+    _who(analyst)
+    if p['state'] not in CONFIRMED_STATES:
+        return p
+    if p['proposed_value'] is None:
+        p.update(state='not_found', value=None)
+    else:
+        p.update(state='extracted', value=p['proposed_value'])
+    p.update(confirmation='unconfirmed', analyst=None)
     return p
 
 
