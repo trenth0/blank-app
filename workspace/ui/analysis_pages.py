@@ -118,6 +118,14 @@ def audit(s):
                         'total debt per ledger period)')
             st.dataframe(led, height=260, width='stretch', hide_index=True)
             st.line_chart(led.set_index('date')[['closing_cash', 'debt']], height=180)
+            bal, why = audit_view.facility_balances(rr)
+            st.markdown('Facility principal balances (running sum of dated balance events, '
+                        'reconciled to the ledger debt at every date)')
+            if bal is None:
+                st.caption(why)
+            else:
+                bdf = pd.DataFrame(bal)
+                st.dataframe(bdf, height=200, width='stretch', hide_index=True)
             st.markdown('Dated events (interest, amortization, revolver draws/repayments, fees, '
                         'PIK, sweeps, taxes, refinancing, default)')
             st.dataframe(pd.DataFrame(audit_view.event_rows(rr)), height=240, width='stretch',

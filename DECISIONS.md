@@ -144,6 +144,15 @@ Owner authorization, 2026-12-13 (manual session, "V065-TIME Tranche II — Owner
 - Revolver funding of maturity principal stays refused; no new financing methodology authorized.
 - TIII-R01 to R03 are integrity corrections of the approved TD20–TD40 decisions; they add no financial methodology.
 
+## Analyst workspace V0.1 design choices (proposed; owner review — no financial methodology change)
+
+| ID | Topic | Treatment in the workspace |
+|---|---|---|
+| D-WS1 | Document covenants, cures, draw conditions, collateral | Extracted and confirmable as information-only provisions outside the contract terms; never executed; the analyst must acknowledge them before a run and results are labelled "partial document coverage". Alternative (put covenants in `terms.covenants`) would require `acknowledge_unexecuted_covenants` for every dated evaluation, which the accepted dated attribution interface does not pass, so attribution would always be infeasible. |
+| D-WS2 | Deal B representation | Deal B is a child contract version of Deal A built with typed change requests, one group per changed facility provision (spread, floor and the PIK provision as a whole; other leaves one by one); a funded-principal change is grouped with its explicit dependency resolution (documented). Structure-level, facility-set or timing differences use replace_structure / independent timing, and attribution is reported unavailable with the reason. |
+| D-WS3 | Path-set validation | Economic paths never read financing; the backend validator needs a financing block, so a neutral placeholder block is used for path generation and is excluded from every fingerprint (tested: economic and path-set fingerprints are independent of financing). |
+| D-WS4 | Maturity date | Dated maturity = closing date + maturity years (anniversary); the annual maturity_year equals the same number, so no legacy timing note arises. |
+
 ## Decision record template
 
 - ID:

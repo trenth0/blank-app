@@ -287,6 +287,16 @@ class TestAttributionAuditExport(unittest.TestCase):
         self.assertTrue(lines[0].startswith('Deal A:'))
         rec = export.audit_record(au)
         self.assertIn('ledger', rec['deal_a'])
+        from workspace.audit_view import facility_balances
+        for side in ('deal_a', 'deal_b'):
+            rows, why = facility_balances(au[side]['result'])
+            self.assertIsNone(why)
+            led = au[side]['result'].ledger
+            self.assertEqual(len(rows), len(led))
+            for row, lr in zip(rows, led):
+                self.assertAlmostEqual(sum(v for k_, v in row.items()
+                                           if k_ not in ('date', 'total_debt')), lr['debt'],
+                                       places=6)
 
     def test_export_has_no_secrets_and_reproduces(self):
         b = export.run_bundle(self.s)

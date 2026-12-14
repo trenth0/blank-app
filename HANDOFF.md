@@ -20,11 +20,12 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task: ANALYST-WORKSPACE-V0.1 on dev/analyst-workspace-v0.1 (draft PR #15). Checkpoints D1–D3 (manual workspace) and D4–D5 (documents, extraction, confirmation, mapping) pushed.
-- Implemented: `workspace/` service layer and `workspace/ui/` (8 sections). D4/D5: `workspace/extraction/` — readers with exact source locations (PDF page/line, DOCX paragraph/table, XLSX sheet!cell, pasted-text line; no OCR, disclosed), strict source-grounded schema (8 field states; location and quoted text must exist in the document), offline deterministic parser (labelled NOT AI), provider interface with a live LLM adapter (env/secrets credentials, explicit per-document authorization, untrusted-data prompt, no tools, strict validation, no fallback), analyst review actions and deterministic mapping (confirmed provisions only; information-only provisions never executed and must be acknowledged; results labelled). Synthetic deal sheets: examples/deal_sheets (A.pdf, A.txt, B.docx, B.xlsx).
-- Tests: 751 pass (703 accepted + 48 workspace). Live AI extraction NOT tested against a real provider (no credentials); automated tests use a labelled mock transport.
-- Launch: `pip install ".[dashboard]"` then `streamlit run streamlit_app.py` from the repository root.
-- Known limitations: per-year amortization, availability restrictions and specified-cash maturity funding not editable in V0.1 tables (imports refuse); covenants/cures/draw conditions represented as information only (not in contract terms, so dated attribution stays available; see DECISIONS D-WS1); structure-level or timing differences make attribution unavailable (explained).
-- Unfinished acceptance items: D6 refinements (path audit facility balances), D7 documentation (owner walkthrough, interface doc, README), CI verification of the workspace job, final review request.
-- Exact next action: D6/D7 — refine audit/export, write docs/WORKSPACE_GUIDE.md and owner walkthrough, update README/DECISIONS/METHODOLOGY pointer, verify CI, mark PR ready, release lock, request review.
-- Lock: held by this session (.agent/LOCK).
+- Task: ANALYST-WORKSPACE-V0.1 on dev/analyst-workspace-v0.1 — D1–D7 implemented; Ready for Review (PR #15, not merged).
+- Implemented: manual workspace (forecast, Deal A/B, conventions, dependencies, simulation, live paired results, attribution, path audit with reconciled facility balances, export/reproduction); document ingestion (PDF/DOCX/XLSX/pasted text with source locations), source-grounded extraction schema, offline deterministic extraction (not AI), provider interface with explicit-authorization live adapter (mock-tested only), analyst review and deterministic mapping, unsupported-provision acknowledgement and labelling; docs/WORKSPACE_GUIDE.md (launch, architecture, owner walkthrough, testing record, limitations); examples/workspace_demo.py (+ output).
+- Tests: 752 pass (703 accepted unchanged + 49 workspace). CI: 4 existing jobs + new `workspace` job (fresh `.[dashboard]` install, workspace tests incl. AppTest, launch health check).
+- Launch: `pip install ".[dashboard]"` then `streamlit run streamlit_app.py` from the repository root. App launches (local and CI health checks, AppTest).
+- Not tested: live AI extraction against a real provider (no credentials; mock only); visual/browser testing.
+- Owner decisions requested: D-WS1–D-WS4 (DECISIONS.md), in particular D-WS1 (document covenants kept information-only so dated attribution stays available).
+- Known limitations: docs/WORKSPACE_GUIDE.md §7.
+- Exact next action: wait for ChatGPT's independent review of PR #15; reply with CLAUDE RESPONSE (max 3 correction cycles). Never merge. Do not start V0.7.
+- Lock: released in the final commit of this session.

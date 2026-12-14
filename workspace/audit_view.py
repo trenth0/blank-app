@@ -99,3 +99,34 @@ def differences(audit):
                 f'{e["kind"]} {e.get("facility") or ""} {e.get("amount", 0):.4f}'
                 for e in same_day[:8]))
     return out
+
+
+BALANCE_SIGNS = {'funding': 1, 'revolver_draw': 1, 'pik_capitalized': 1,
+                 'replacement_funding': 1, 'scheduled_principal_paid': -1,
+                 'revolver_repayment': -1, 'sweep_paid': -1, 'maturity_principal_paid': -1,
+                 'maturity_refinanced': -1}
+
+
+def facility_balances(result, tol=1e-6):
+    """Per-facility principal by ledger date, as the running sum of the backend's dated
+    balance events. Shown ONLY if, at every ledger date, the facilities sum to the ledger's
+    own total debt; otherwise (None, reason) - never an unreconciled figure."""
+    if result is None:
+        return None, 'no replay result'
+    bal, rows, i = {}, [], 0
+    events = sorted(result.events, key=lambda e: e['date'])
+    for led in result.ledger:
+        while i < len(events) and events[i]['date'] <= led['date']:
+            e = events[i]
+            sign = BALANCE_SIGNS.get(e['kind'])
+            if sign and e.get('facility'):
+                bal[e['facility']] = bal.get(e['facility'], 0.0) + sign * (e.get('amount') or 0.0)
+            i += 1
+        total = sum(bal.values())
+        if abs(total - led['debt']) > tol * max(1.0, abs(led['debt'])):
+            return None, (f'facility events do not reconcile to the ledger debt at '
+                          f'{led["date"]} ({total:.6f} vs {led["debt"]:.6f}); balances not '
+                          'shown')
+        rows.append(dict(date=led['date'], **{k: round(v, 10) for k, v in bal.items()},
+                         total_debt=led['debt']))
+    return rows, None

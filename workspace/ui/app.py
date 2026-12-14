@@ -510,8 +510,9 @@ def page_simulation(s):
                          ledger_period_months=st_['ledger_period_months'],
                          recovery=service.recovery_settings(s.forecast, st_),
                          workers=st_['workers']))
-        except (KeyError, TypeError, ValueError) as e:
-            st.error(str(e))
+        except (KeyError, TypeError, ValueError):
+            st.info('Recovery valuation inputs are incomplete (Operating forecast page); the '
+                    'settings are shown once they are entered.')
     status, why = s.result_status()
     if status == 'stale':
         st.markdown(f'<div class="ws-stale">Previous results are STALE: {why}.</div>',

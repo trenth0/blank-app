@@ -937,3 +937,8 @@ Invariants checked on construction and by `verify()`: EAD equals its components;
 
 Actual testing performed is recorded in docs/V065_VALIDATION.md (reference cases, staged legacy equivalence through outcomes and risk, seeded randomized invariants, planted defects). Measured performance and the targets not met are in docs/V065_BENCHMARKS.md. The end-to-end demonstration is examples/dated_risk_demo.py (docs/V065_DATED_RISK_GUIDE.md). Not claimed: calibration, institutional validation, cross-platform bit-identity, unmeasured benchmark sizes.
 
+
+
+## 19. Analyst workspace V0.1 (System B interface; no methodology change)
+
+The Credit Structuring Workspace (`workspace/`, `streamlit_app.py`; docs/WORKSPACE_GUIDE.md) adds no financial rule. It converts analyst inputs into the existing validated formats (assumptions V0.3, financing, contract schema, V065-CONTRACT-3 timing, V04/V065 path settings, dated recovery settings), executes the accepted V0.6.5 dated engine, risk (V065-RISK-1), paired comparison and attribution (V065-COMPARISON-1) and audit replay, and displays their outputs. The only arithmetic outside the backend is labelled display arithmetic: the B − A difference of two backend values where the comparison document gives no delta, the pre-tax operating cash flow line (a sum of backend operating line items), and running sums of dated balance events, shown only when they reconcile with the ledger debt. Workspace design choices D-WS1 to D-WS4 are in DECISIONS.md.

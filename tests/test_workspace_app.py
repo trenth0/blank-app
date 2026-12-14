@@ -51,6 +51,20 @@ class TestWorkspaceApp(unittest.TestCase):
         at.sidebar.radio[0].set_value(at.sidebar.radio[0].options[4]).run()
         self.assertTrue(any('STALE' in m.value for m in at.markdown))
 
+    def test_blank_deal_renders_and_blocks_without_filling(self):
+        at = AppTest.from_file(APP, default_timeout=180)
+        at.run()
+        at.sidebar.radio[0].set_value(at.sidebar.radio[0].options[1]).run()
+        at.button(key='blank_deal').click().run()
+        ws = at.session_state['ws']
+        for p in at.sidebar.radio[0].options:
+            at.sidebar.radio[0].set_value(p).run()
+            self.assertFalse(at.exception, p)
+        self.assertEqual(ws.input_mode, 'manual')
+        self.assertTrue(all(v is None for v in ws.forecast['years'][0].values()))
+        self.assertIsNone(ws.forecast['company']['opening_revenue'])
+        self.assertIsNone(ws.run)
+
     def test_document_upload_extraction_and_mapping_through_the_ui(self):
         at = AppTest.from_file(APP, default_timeout=180)
         at.run()

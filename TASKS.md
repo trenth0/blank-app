@@ -337,3 +337,8 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - Readers with exact source locations (PDF/DOCX/XLSX/pasted text; no OCR, disclosed); strict schema with 8 field states and source verification; offline deterministic parser (not AI); provider interface with explicit-authorization live adapter and labelled mock; analyst confirm/correct/supply/flag; deterministic mapping of confirmed provisions only; unsupported provisions acknowledged and labelled; borrower/closing-date compatibility checks.
 - Synthetic deal sheets A (PDF, text) and B (DOCX, XLSX) differ in revolver commitment and renewal commitment, first-lien amortization, second-lien spread and covenant level; B states an ambiguous commitment fee range.
 - Tests: 730 -> 751.
+
+### Checkpoint: D6–D7 audit, export, documentation (Ready for Review)
+
+- Path audit facility balances (running sums of dated balance events, shown only when they reconcile to the ledger debt at every date); export bundle restores inputs and reproduces identical outcome-set fingerprints; docs/WORKSPACE_GUIDE.md with owner walkthrough and testing record; examples/workspace_demo.py; README, DECISIONS (D-WS1–D-WS4), METHODOLOGY §19, queue.
+- Tests: 751 -> 752. Live AI extraction not tested against a real provider (mock only).

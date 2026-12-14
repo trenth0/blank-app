@@ -178,7 +178,7 @@ Future task specs are proposals until separately reviewed and approved by the ow
 
 ## ANALYST-WORKSPACE-V0.1 — Credit Structuring Workspace (System B, limited acceleration)
 
-Status: In Progress on dev/analyst-workspace-v0.1 (one PR).
+Status: Ready for Review on dev/analyst-workspace-v0.1 (PR #15; not merged). Live AI extraction not tested against a real provider (no credentials); workspace design choices D-WS1–D-WS4 proposed for owner review (DECISIONS.md).
 Approval: owner instruction in a manual Claude session, 2026-12-14 ("OWNER AUTHORIZATION — ANALYST WORKSPACE V0.1"), after PR #14 merged (efccba3; backend baseline 703 tests incl. 436 legacy). Deadline Wednesday 2026-12-16 midday Central.
 Scope: D1 workspace foundation and service boundary; D2 operating forecast and two financing structures; D3 simulation configuration and live paired results (fallback deliverable); D4 dual-document ingestion and a provider-independent extraction interface (offline deterministic mode; live provider only with credentials AND explicit per-call user authorization); D5 source-grounded extraction schema, analyst confirmation and deterministic mapping to the contract schema; D6 attribution, path audit, export and reproducibility; D7 testing and interface refinement.
 Limits: System B only. The accepted backend (System A) is unchanged and remains usable without Streamlit or any AI provider; the AI never calculates risk, edits financial code, invents provisions or bypasses validation. Not authorized: V0.7/V0.8/V0.9, the full future AI workspace, covenant execution, interventions, lender returns, new financial methodology, paid API usage, automatic external calls, deployment, schedules, merges.
