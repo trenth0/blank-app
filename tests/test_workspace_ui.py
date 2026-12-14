@@ -307,6 +307,53 @@ class TestDocumentWorkflowThroughTheGui(unittest.TestCase):
 
 
 @unittest.skipIf(AppTest is None, 'streamlit not installed (pip install .[dashboard])')
+class TestBoundaries(unittest.TestCase):
+    """WS-R02b at the GUI boundary: manual transition, copy, and live-extraction consent."""
+
+    def test_structured_import_from_a_document_analysis_needs_explicit_detachment(self):
+        at = new_app()
+        at.sidebar.text_input(key='analyst').input(NAME).run()
+        ws = at.session_state['ws']
+        ws.ingest('A', 'a.txt', (SHEETS / 'deal_sheet_A.txt').read_bytes(),
+                  __import__('workspace.extraction.provider', fromlist=['x'])
+                  .OfflineDeterministicExtractor())
+        ws.input_mode = 'document'
+        go(at, P[3])
+        up = [u for u in at.file_uploader if u.key.startswith('upA')][0]
+        up.set_value(('d.json', json.dumps(deals.export_deal(deals.synthetic_deal_a())).encode(),
+                      'application/json')).run()
+        self.assertTrue(at.button(key=[b.key for b in at.button if b.key.startswith('impA')][0]).disabled)
+        at.checkbox(key=[c.key for c in at.checkbox if c.key.startswith('detachA')][0]).check().run()
+        at.button(key=[b.key for b in at.button if b.key.startswith('impA')][0]).click().run()
+        self.assertEqual(ws.input_mode, 'manual')
+        self.assertEqual(ws.documents, {})
+
+    def test_live_consent_is_bound_to_the_exact_file_and_model(self):
+        import os
+        from unittest import mock
+        env = dict(WORKSPACE_LLM_PROVIDER='anthropic', WORKSPACE_LLM_MODEL='test-model',
+                   ANTHROPIC_API_KEY='sk-test-NOT-REAL')
+        with mock.patch.dict(os.environ, env):
+            at = new_app()
+            at.sidebar.text_input(key='analyst').input(NAME).run()
+            go(at, P[1])
+            at.radio(key='modeA').set_value([o for o in at.radio(key='modeA').options
+                                             if o.startswith('Live')][0]).run()
+            f1, f2 = b'Borrower: One Co.\n', b'Borrower: Two Co.\n'
+            at.file_uploader(key='docupA').set_value(('deal.txt', f1, 'text/plain')).run()
+            k1 = [c.key for c in at.checkbox if c.key.startswith('authA_')]
+            self.assertEqual(len(k1), 1)
+            at.checkbox(key=k1[0]).check().run()
+            ext = at.button(key='extractA')
+            self.assertFalse(ext.disabled)                                  # ticked for f1
+            at.file_uploader(key='docupA').set_value(('deal.txt', f2, 'text/plain')).run()
+            k2 = [c.key for c in at.checkbox if c.key.startswith('authA_')]
+            self.assertNotEqual(k1, k2)
+            self.assertFalse(at.checkbox(key=k2[0]).value)                  # same name, new file
+            self.assertTrue(at.button(key='extractA').disabled)
+
+
+@unittest.skipIf(AppTest is None, 'streamlit not installed (pip install .[dashboard])')
 class TestReportAndSave(unittest.TestCase):
     def test_download_report_and_save_analysis_connect_to_the_export_service(self):
         at = new_app()

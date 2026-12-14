@@ -117,13 +117,14 @@ def extract_panel(s, side, live):
     if name and mode.startswith('Live'):
         st.warning(f'The text of "{name}" will be sent to {live[0]} ({live[1]}). Uploaded '
                    'content is treated as untrusted data; responses are validated.')
-        ok = st.checkbox(f'I authorize sending "{name}" to {live[0]} / {live[1]} for this '
-                         'extraction', key=f'auth{side}')
-        if ok and analyst():
-            import hashlib
-            auth = provider.Authorization(live[0], live[1], hashlib.sha256(data).hexdigest(),
-                                          analyst(), True)
-        elif ok:
+        ckey = provider.consent_key(side, data, live[0], live[1])
+        for old in [k for k in st.session_state if k.startswith(f'auth{side}_') and k != ckey]:
+            del st.session_state[old]           # consent for another file/model is void
+        ok = st.checkbox(f'I authorize sending "{name}" (SHA-256 '
+                         f'{ckey.split("_")[1][:8]}...) to {live[0]} / {live[1]} for this '
+                         'extraction only', key=ckey)
+        auth = provider.authorization_for(data, live[0], live[1], analyst(), ok)
+        if ok and auth is None:
             st.error('Enter your name in the sidebar first.')
     disabled = name is None or (mode.startswith('Live') and auth is None)
     if st.button(f'Read and Extract Deal Sheet {side}', key=f'extract{side}',
@@ -133,6 +134,8 @@ def extract_panel(s, side, live):
         else:
             ex = provider.OfflineDeterministicExtractor()
         s.ingest(side, name, data, ex, auth)
+        for old in [k for k in st.session_state if k.startswith(f'auth{side}_')]:
+            del st.session_state[old]           # consent is consumed by this extraction
         st.rerun()
     rec = s.documents.get(side)
     if not rec:

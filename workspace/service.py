@@ -116,8 +116,13 @@ class Prepared:
                             else 'review the derived maturity dates and payment timing on the '
                                  'Financing structure page and accept them (they are assumptions '
                                  'unless the document states them)')
-        info = [dict(x, deal=label) for label, d in (('A', deal_a), ('B', deal_b))
-                for x in (d.get('information_only') or [])]
+        # In document mode each side's omitted provisions are the ones of its APPLIED
+        # document mapping (authoritative; copying or editing executable terms cannot add or
+        # remove them). Every distinct source clause is kept.
+        by_side = ctx.get('omitted_by_side') or {}
+        info = [dict(x, deal=side) for side, d in (('A', deal_a), ('B', deal_b))
+                for x in ((by_side[side] if side in by_side
+                           else (d.get('information_only') or [])))]
         self.unexecuted_provisions = info
         self._check('Unsupported provisions disclosed',
                     not info or bool(acks.get('unexecuted_provisions')),
@@ -235,16 +240,20 @@ def coverage_of(prepared):
                             confirmation=x['confirmation'],
                             text_characters=redaction.length(str(x.get('text') or x.get('value') or '')),
                             text_sha256=_clause_id(x), executed=False))
-    key = lambda x: (x['provision'], x['facility'])
-    a = {key(x): x for x in omitted if x['deal'] == 'A'}
-    b = {key(x): x for x in omitted if x['deal'] == 'B'}
+    def group(side):
+        g = {}
+        for x in omitted:
+            if x['deal'] == side:
+                g.setdefault((x['provision'], x['facility']), []).append(x['text_sha256'])
+        return {k: sorted(v) for k, v in g.items()}
+    a, b = group('A'), group('B')
     diffs = []
     for k in sorted(set(a) | set(b), key=str):
         if k not in b:
             diffs.append(dict(provision=k[0], facility=k[1], difference='stated only in Deal A'))
         elif k not in a:
             diffs.append(dict(provision=k[0], facility=k[1], difference='stated only in Deal B'))
-        elif a[k]['text_sha256'] != b[k]['text_sha256']:
+        elif a[k] != b[k]:
             diffs.append(dict(provision=k[0], facility=k[1],
                               difference='stated differently in the two deals'))
     ack = bool(prepared.acks.get('unexecuted_provisions'))
@@ -262,6 +271,7 @@ def coverage_of(prepared):
         omitted_difference_note=('These provisions differ between the deals but are NOT part '
                                  'of the comparison or the attribution.' if diffs else None),
         uninterpreted_document_lines=dict(prepared.ctx.get('uninterpreted', {})),
+        document_overrides=dict(prepared.ctx.get('overrides', {})),
         input_mode=mode, data_origin=DATA_ORIGIN.get(mode, mode),
         synthetic_data_only=(mode == 'synthetic_example'))
 

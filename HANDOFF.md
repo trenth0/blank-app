@@ -20,10 +20,9 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task: ANALYST-WORKSPACE-V0.1 on dev/analyst-workspace-v0.1, PR #15 (not merged), correction cycle 1 against `CHATGPT REVIEW | 65f9198` (WS-R01, WS-R02, WS-R03) plus owner no-code usability requirements.
-- Implemented: result identity binding and invalidation, immutable run snapshots, coverage envelope (D-WS1 temporary, executed provisions only) in all outputs and exports, redacted exports with atomic restore, provision reconciliation and strict validation, timing acceptance, and a fully graphical workflow (Home, guided sections, document confirmation checkboxes, bps/% tables, facility controls, presets, sliders, run/attribution/path/report/save buttons).
-- Tests: 798 pass (703 backend unchanged). Launch health check and demo pass locally. CI for the final head must be verified.
+- Task: ANALYST-WORKSPACE-V0.1 on dev/analyst-workspace-v0.1, PR #15 (not merged), correction cycle 2 (WS-R02b only) against `CHATGPT REVIEW | 076b177`.
+- Implemented: per-side document-mapped omitted provisions authoritative for coverage (Copy A to B, edits); multiset comparison of distinct clauses; explicit manual transition on structured import; restore consistency checks; redaction of unrecognized lines (numeric flag preserved), live rejection reasons and ambiguity notes; live-extraction consent bound to document SHA-256, provider and model and consumed after use.
+- Tests: 818 pass (703 backend unchanged). CI for the final head must be verified.
 - Not tested: live AI extraction against a real provider (mock only); visual or browser testing.
-- Owner decisions: D-WS1–D-WS4 approved with safeguards; D-WS1 temporary.
-- Exact next action: wait for ChatGPT's re-review (max 3 cycles; this was cycle 1). Never merge. Do not start V0.7.
+- Exact next action: wait for ChatGPT's re-review (max 3 cycles; this was cycle 2). Never merge. Do not start V0.7.
 - Lock: released in the final commit of this session.

@@ -103,6 +103,22 @@ class Authorization:
                                   'document')
 
 
+def consent_key(side, data, provider, model):
+    """Widget key of the live-extraction consent box: bound to the exact document bytes,
+    provider and model, so a box ticked for one file/model can never authorize another."""
+    import hashlib
+    h = hashlib.sha256(f'{provider}|{model}'.encode()).hexdigest()[:8]
+    return f'auth{side}_{hashlib.sha256(data).hexdigest()[:16]}_{h}'
+
+
+def authorization_for(data, provider, model, who, ticked):
+    """The one-shot Authorization for exactly this document, provider and model, or None."""
+    import hashlib
+    if ticked is not True or not isinstance(who, str) or not who.strip():
+        return None
+    return Authorization(provider, model, hashlib.sha256(data).hexdigest(), who.strip(), True)
+
+
 class OfflineDeterministicExtractor:
     name = 'Offline deterministic parser (not AI)'
     method = 'offline_deterministic'

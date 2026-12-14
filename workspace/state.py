@@ -130,7 +130,36 @@ class WorkspaceSession:
         setattr(self, 'deal_a' if side == 'A' else 'deal_b', copy.deepcopy(src))
 
     def copy_a_to_b(self):
-        self.deal_b = deals.copy_deal(self.deal_a)
+        """Copy Deal A's executable terms into Deal B. In document mode Deal B keeps its OWN
+        document-derived omitted provisions (coverage stays tied to Deal B's mapped document;
+        the copied terms show up as labelled manual overrides of the mapping)."""
+        own = self.deal_b.get('information_only')
+        new = deals.copy_deal(self.deal_a)
+        if self.input_mode == 'document' and 'B' in self.applied:
+            new['information_only'] = copy.deepcopy(own or [])
+        self.deal_b = new
+
+    def detach_documents(self):
+        """Explicit transition from a document-derived analysis to a manual one: drops both
+        document records, the applied mappings and every approval that depended on them, so
+        no stale document provenance can describe a manual structure."""
+        self._reset_documents()
+        self.timing_acceptance = {}
+        self.forecast_confirmation = None
+        self.conventions = {}
+        self.resolutions = {}
+        self.acknowledgements.update(unexecuted_provisions=False, dependencies=False,
+                                     unexecuted_covenants=False)
+        self.input_mode = 'manual'
+
+    def import_structured(self, which, new_deal):
+        """Replace one deal by an imported structured deal. From a document analysis this
+        is a full, explicit transition to manual (see detach_documents)."""
+        if self.input_mode != 'manual':
+            self.detach_documents()
+        setattr(self, 'deal_a' if which == 'A' else 'deal_b', new_deal)
+        self.input_mode = 'manual'
+        self.mark_loaded()
 
     # ---------------------------------------------------------------- approvals
     def forecast_digest(self):
@@ -202,7 +231,8 @@ class WorkspaceSession:
         """Document lines containing numbers that the parser did not interpret."""
         import re
         rec = self.documents.get(side) or {}
-        return sum(1 for u in rec.get('unrecognized', []) if re.search(r'\d', u['text']))
+        return sum(1 for u in rec.get('unrecognized', [])
+                   if u.get('has_digit', bool(re.search(r'\d', u.get('text') or ''))))
 
     def overrides(self, side):
         ap = self.applied.get(side)
@@ -277,7 +307,10 @@ class WorkspaceSession:
                 checks = mapping.compatibility(
                     mapping.live(self.documents['A']['provisions']),
                     mapping.live(self.documents['B']['provisions']), self.forecast)
-        return dict(input_mode=self.input_mode, document_checks=checks,
+        omitted = {s: copy.deepcopy((self.applied[s]['mapped_deal'].get('information_only')
+                                     or []))
+                   for s in 'AB' if self.input_mode == 'document' and s in self.applied}
+        return dict(input_mode=self.input_mode, document_checks=checks, omitted_by_side=omitted,
                     document_status={s: self.document_status(s) for s in 'AB'},
                     overrides={s: len(self.overrides(s)) for s in 'AB'},
                     uninterpreted={s: self.uninterpreted(s) for s in 'AB'},

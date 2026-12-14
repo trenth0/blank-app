@@ -130,14 +130,19 @@ def deal_editor(s, which):
              'or a contract schema file. Nothing here is required for normal use.')
         up = st.file_uploader(f'Structured file for Deal {which} (JSON)', type=['json'],
                               key=k(f'up{which}'))
-        if up is not None and st.button(f'Import into Deal {which}', key=k(f'imp{which}')):
+        detach_ok = True
+        if s.input_mode == 'document':
+            detach_ok = st.checkbox(
+                'I understand this replaces the document-derived analysis: both deal-sheet '
+                'records, their confirmations and every approval are discarded and the '
+                'analysis becomes manual.', key=k(f'detach{which}'))
+        if up is not None and st.button(f'Import into Deal {which}', key=k(f'imp{which}'),
+                                        disabled=not detach_ok):
             try:
                 new = deals.deal_from_json(json.loads(up.getvalue().decode('utf-8')),
                                            'deal_a' if which == 'A' else 'deal_b', d['name'],
                                            int(s.forecast['horizon_years']))
-                setattr(s, 'deal_a' if which == 'A' else 'deal_b', new)
-                s.input_mode = 'manual'
-                s.mark_loaded()
+                s.import_structured(which, new)
                 bump()
                 st.rerun()
             except (deals.DealError, ValueError) as e:

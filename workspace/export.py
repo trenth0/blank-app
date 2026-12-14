@@ -21,6 +21,9 @@ import csv
 import io
 import json
 import math
+import re
+
+from credit_engine.timing.identity import fingerprint
 
 from . import WORKSPACE_VERSION, deals, redaction, service
 from . import forecast as fc
@@ -82,10 +85,31 @@ def _redact_deal(d, include):
     return d
 
 
+def _redact_unrecognized(items, include):
+    """Lines the parser did not interpret are literal source text. By default only the
+    location, length, hash and a numeric-line flag travel (the flag, not the marker, drives
+    the uninterpreted-number count after a restore)."""
+    out = []
+    for u in items or []:
+        t = u.get('text') if isinstance(u.get('text'), str) else ''
+        flag = u.get('has_digit', bool(re.search(r'\d', t)))
+        out.append(dict(u, text=redaction.maybe(t, include), has_digit=flag,
+                        characters=redaction.length(t), sha256=redaction.ref(t)))
+    return out
+
+
 def redact_documents(docs, include):
     out = copy.deepcopy(docs or {})
     for rec in out.values():
         rec['provisions'] = [_redact_provision(p, include) for p in rec['provisions']]
+        rec['unrecognized'] = _redact_unrecognized(rec.get('unrecognized'), include)
+        if not include:                       # reasons from live validation may quote text
+            rec['rejected'] = [dict(r, reasons=[redaction.maybe(x, False)
+                                                for x in (r.get('reasons') or [])])
+                               for r in rec.get('rejected') or []]
+            if rec.get('method') != 'offline_deterministic':
+                for p in rec['provisions']:
+                    p['ambiguity'] = redaction.maybe(p.get('ambiguity'), False)
         if rec.get('applied'):
             rec['applied']['mapped_deal'] = _redact_deal(rec['applied']['mapped_deal'], include)
     return out
@@ -194,6 +218,26 @@ def audit_record(session, audit):
 
 
 # ------------------------------------------------------------------ restore
+def _check_applied(side, rec, ap):
+    """A restored applied mapping must agree with its own records: the mapped deal matches
+    its recorded identity, belongs to the recorded document, and, while the reviewed
+    provisions are unchanged since the mapping, is exactly what the mapping rules derive
+    from them (so omitted provisions cannot be edited out of the file)."""
+    from .extraction import mapping
+    why = None
+    if ap.get('document_sha256') != rec['document']['sha256']:
+        why = 'the applied mapping belongs to a different document'
+    elif fingerprint(deals.identity_view(ap['mapped_deal'])) != ap.get('mapped_deal_digest'):
+        why = 'the mapped deal does not match its recorded identity'
+    elif mapping.provisions_digest(rec['provisions']) == ap.get('provisions_digest'):
+        d, _ = mapping.to_deal(rec['provisions'], ap['mapped_deal']['deal_id'],
+                               ap['mapped_deal']['name'], ap['mapped_deal']['source'])
+        if fingerprint(deals.identity_view(d)) != ap['mapped_deal_digest']:
+            why = 'the mapped deal is not what the reviewed provisions produce'
+    if why:
+        raise ValueError(f'document {side}: {why}')
+
+
 def restore_inputs(session, bundle):
     """Replace the WHOLE session with the bundle's content, atomically: everything is
     validated and its identity is recomputed first; on any problem the session is left
@@ -232,6 +276,7 @@ def restore_inputs(session, bundle):
                 unrecognized=rec.get('unrecognized', []),
                 mapping_report=rec.get('mapping_report'))
             if rec.get('applied'):
+                _check_applied(side, rec, rec['applied'])
                 new.applied[side] = rec['applied']
             if rec.get('rejected_ack'):
                 new.rejected_ack[side] = rec['rejected_ack']

@@ -350,3 +350,10 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - WS-R03: provision reconciliation (duplicates, supersession, conflicts), strict normalized-value validation, borrower/closing-date compatibility, maturity conflict refusal, explicit acceptance of derived timing terms, stricter live-provider response checks.
 - Usability: Home page, guided sections with completion marks, upload/extract/confirm checkboxes, spreadsheet-style facility tables in bps and %, add/remove/duplicate/reset facility, Copy A to B, presets and sliders, Run Analysis, Calculate Attribution, Inspect Path, Download Report, Save Analysis, Open Saved Analysis; technical detail only under Advanced expanders.
 - Tests: 752 -> 798 (703 backend unchanged; tests/test_workspace_review1.py, tests/test_workspace_ui.py). Headless AppTest and a launch health check; no visual or browser testing; live AI extraction not tested.
+
+### Correction cycle 2 (WS-R02b)
+
+- Coverage: in document mode each side's omitted provisions come from its applied document mapping (authoritative; Copy A to B keeps B's own, copied terms appear as labelled overrides); all distinct source clauses are kept and compared as multisets; coverage envelope reports `document_overrides`. A structured import from a document analysis requires an explicit transition (`import_structured`/`detach_documents`: documents, mappings and approvals discarded). Restore verifies the applied mapping against its document and reviewed provisions.
+- Privacy: unrecognized source lines, live rejection reasons and live ambiguity notes are redacted in default exports (location, length, SHA-256 and numeric-line flag kept; same identity and coverage after restore); excerpts remain opt-in.
+- Live consent: the consent box is keyed to the exact document SHA-256, provider and model, is voided when the file or model changes and consumed by the extraction; no paid calls.
+- Tests: 798 -> 818 (`tests/test_workspace_review2.py`, `tests/test_workspace_ui.py`).
