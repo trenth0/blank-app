@@ -927,3 +927,7 @@ Invariants checked on construction and by `verify()`: EAD equals its components;
 - **What is never shared.** Taxes, NOL, financing-dependent obligations, cash, defaults, recoveries, refinancing or intervention events: every contract (and every attribution subset) is executed in full on every path; there is no prefix reuse across Shapley subsets.
 - **Identity.** The fast paths in `_jsonable` and `_require_finite` give byte-identical canonical content; outcome-set fingerprints were checked identical before and after the changes. Cached/uncached, batch/single-path, audit on/off and 1/2/4 workers agree exactly (tests/test_dated_batch.py, tests/test_dated_risk.py); a foreign feed planted in the cache is detected; economic and timing changes produce new identities.
 
+### 18.6 Validation, benchmarks and demonstration (T7b, T7c)
+
+Actual testing performed is recorded in docs/V065_VALIDATION.md (reference cases, staged legacy equivalence through outcomes and risk, seeded randomized invariants, planted defects). Measured performance and the targets not met are in docs/V065_BENCHMARKS.md. The end-to-end demonstration is examples/dated_risk_demo.py (docs/V065_DATED_RISK_GUIDE.md). Not claimed: calibration, institutional validation, cross-platform bit-identity, unmeasured benchmark sizes.
+

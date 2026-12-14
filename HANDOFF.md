@@ -21,11 +21,11 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task: V065-TIME tranche III (T5, T6, T7), In Progress on dev/v0.65-tranche-3 (owner authorization 2026-12-14; owner asleep; decisions in DECISIONS.md). Tranche II merged (PR #13, f3dce9d).
-- Current block: T5 done (outcomes.py, §18.1–18.2); T6a done (batch.py, risk.py, §18.3); T6b done (compare.py, §18.4); T7a done (batch tests, speed-ups, §18.5); T7b validation done (tests/test_dated_validation.py, docs/V065_VALIDATION.md); benchmarks measured (benchmarks/dated_bench.py, benchmarks/results/); T7c demo script and output done (examples/dated_risk_demo.py). Next: guides, benchmark doc, README, finalize.
-- Tests: 675 pass (`python -m unittest discover -s tests`); 436 legacy unchanged. No known failing tests.
-- Lock: held by the execution id in .agent/LOCK on the branch.
-- Open financial questions: none.
-- Remaining acceptance: T7a, T7b, T7c; one PR; CI; release lock; ChatGPT review request. Never merge.
-- Exact next action: write docs/V065_BENCHMARKS.md from benchmarks/results/*.json, docs/V065_DATED_RISK_GUIDE.md (analyst guide + owner walkthrough + Q&A), update README, DEVELOPMENT_QUEUE, DECISIONS/METHODOLOGY pointers; push; open the tranche III PR; check CI; release lock; post CHATGPT REVIEW REQUEST.
-- Safe for further development; not ready for review.
+- Task: V065-TIME tranche III (T5, T6, T7) on dev/v0.65-tranche-3 — scope implemented; Ready for Review (one PR, not merged). Tranche II merged (PR #13, f3dce9d).
+- Implemented: T5 outcomes/claims/recovery/discounting/lender ledger (credit_engine/timing/outcomes.py, METHODOLOGY §18.1–18.2); T6a dated risk (batch.py, risk.py, §18.3); T6b comparison, attribution, resolution reconciliation (compare.py, §18.4); T7a performance architecture (§18.5); T7b validation (tests/test_dated_validation.py, docs/V065_VALIDATION.md) and benchmarks (benchmarks/dated_bench.py, docs/V065_BENCHMARKS.md); T7c demo (examples/dated_risk_demo.py, docs/V065_DATED_RISK_GUIDE.md, README).
+- Tests: 675 pass (`python -m unittest discover -s tests`); 436 legacy unchanged; no known failing tests.
+- Unfinished acceptance items (documented, not claimed): quarterly 10k single-process target (≈60 s) not met (measured 182.8 s); monthly single-process 10k not measured (estimate ≈210 s vs ≈180 s); six-group 10k Shapley not measured (estimate ≈112 min vs ≈100 min). Owner decision: accept the shortfall or authorize further optimization.
+- Open financial questions: revolver funding of maturity principal remains unapproved (shipped structure over 7 years produces refused paths; demo uses 5 years).
+- Lock: released at the end of this session (see git log).
+- Exact next action: wait for the ChatGPT review on the tranche III PR; reply with CLAUDE RESPONSE (max 3 correction cycles). Never merge. Do not start V0.7.
+- Safe for review.

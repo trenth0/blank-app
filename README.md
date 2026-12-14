@@ -119,6 +119,8 @@ Any operating input can be one number (used for every year) or a list with one v
 
 Tranche II demonstration (dated debt engine, FYE-1 tax timing, common-path comparisons): see [docs/V065_DATED_ENGINE_GUIDE.md](docs/V065_DATED_ENGINE_GUIDE.md) and `python examples/dated_demo.py`.
 
+**Latest demonstrations.** Annual engine: `python model.py` (unchanged). Dated debt engine (tranche II): `python examples/dated_demo.py` and [docs/V065_DATED_ENGINE_GUIDE.md](docs/V065_DATED_ENGINE_GUIDE.md). **Dated credit risk end to end (tranche III: outcomes, recovery, PD/EAD/LGD/EL, paired alternatives, Shapley attribution, audit):** `python examples/dated_risk_demo.py --json examples/dated_risk_demo_output.json`, explained in [docs/V065_DATED_RISK_GUIDE.md](docs/V065_DATED_RISK_GUIDE.md); validation record [docs/V065_VALIDATION.md](docs/V065_VALIDATION.md); benchmarks [docs/V065_BENCHMARKS.md](docs/V065_BENCHMARKS.md). Synthetic data; illustrative, not calibrated.
+
 ## Outputs
 
 - `outputs/<scenario>.csv`: one row per year for the whole borrower.

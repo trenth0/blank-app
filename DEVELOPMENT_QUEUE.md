@@ -159,7 +159,7 @@ Exclusions:
 |---|---|---|---|---|
 | V05-RISK | V0.5 | Contract-sensitive PD, LGD, EAD and expected loss | **Complete** (PR #9, eea0b47) | V042 merged |
 | V06-COMPARE | V0.6 | Paired contract comparisons and incremental credit-risk attribution (docs/V06_COMPARISON_PROPOSAL.md) | **Complete** (PR #10, c269dff) | V05-RISK merged |
-| V065-TIME | V0.6.5 | Subannual financial engine and contractual time architecture (docs/V065_TIME_ARCHITECTURE_PROPOSAL.md, docs/V065_FINANCIAL_REFERENCE_CASES.md, docs/V065_IMPLEMENTATION_PROPOSAL.md) | **Tranche I Complete** (PR #12 merged); **Tranche II In Progress** on dev/v0.65-tranche-2 (T3, T4a, T4b approved 2026-12-13); tranche III not approved | V06 merged; owner approval per tranche |
+| V065-TIME | V0.6.5 | Subannual financial engine and contractual time architecture (docs/V065_TIME_ARCHITECTURE_PROPOSAL.md, docs/V065_FINANCIAL_REFERENCE_CASES.md, docs/V065_IMPLEMENTATION_PROPOSAL.md) | **Tranche I Complete** (PR #12 merged); **Tranche II Complete** (PR #13 merged, f3dce9d); **Tranche III Ready for Review** on dev/v0.65-tranche-3 (T5, T6, T7 approved 2026-12-14; benchmark shortfalls documented) | V06 merged; owner approval per tranche |
 | V07-COVENANTS | V0.7 | Executable covenant rules and conditional contractual rights | Draft | V06; F2; **V065-TIME tranche III accepted** (or a separate explicit owner dependency decision, or acceptance of annual-only covenants) |
 | V08-INTERVENE | V0.8 | Conditional lender interventions and negotiated amendments | Draft | V07 |
 | V09-RETURNS | V0.9 | Lender IRR and comparative risk-adjusted economics | Draft | V08; F6 dated recovery cash flows |
@@ -176,9 +176,15 @@ Exclusions:
 
 Future task specs are proposals until separately reviewed and approved by the owner. Do not treat merging one completed milestone as authorization for an unapproved next one.
 
+## V065-TIME — Tranche III: dated outcomes, recovery, risk, comparison, performance (T5, T6, T7)
+
+Status: Ready for Review on dev/v0.65-tranche-3 (one PR; not merged). Benchmark targets partly not met (docs/V065_BENCHMARKS.md); owner may accept the documented shortfall or request further optimization.
+Approval: owner instruction in a manual Claude session, 2026-12-14 ("Owner Authorization — V065-TIME Tranche III"), after merging PR #13 (f3dce9d). Decisions TD20, TD21, TD22, TD25, TD30, TD31, TD32, TD37, TD40 approved (DECISIONS.md). V0.7, V0.8, V0.9, F3/F4/F5/F7/K1–K7, maturity funding permissions, calibration, schema migration and dashboards are not approved.
+Scope: T5 V065-OUTCOMES-1 (claims, released-LTM recovery, dated recovery and ACT/365F discounting, lender ledger; T3, T8, T8c, T8d, T10); T6 V065-RISK-1 and V065-COMPARISON-1 (complete-population policy, V0.5/V0.6 estimators on dated outcomes, TD25 paired comparison, exact Shapley attribution, resolution reconciliation; T12); T7 batch architecture, deterministic workers, audit replay, validation, benchmarks and the Wednesday demonstration.
+
 ## V065-TIME — Tranche II: intra-year paths and dated debt engine (T3, T4a, T4b)
 
-Status: In Progress on dev/v0.65-tranche-2 (T3, T4a, T4b checkpoints pushed; demo documentation and PR next).
+Status: Complete (PR #13 merged, f3dce9d).
 Approval: owner instruction in a manual Claude session, 2026-12-13 ("V065-TIME Tranche II — Owner Authorization"), after merging PR #12 (40683ec). Authorizes T3, T4a and T4b only, in sequence. Decisions TD8–TD12, TD14, TD15, TD18, TD19, TD26–TD29, TD35, TD39 approved (DECISIONS.md). Tranche III, V0.7, V0.8, K1–K7, schema migration, AI ingestion and dashboards are not approved.
 Scope: T3 V065-PATHS-1 intra-year paths bound to annual path sets; T4a dated term-loan ledger (exact dates, actual-balance accrual, resets and floors, amortisation, scheduled PIK, accrued vs settled, live ledger and released snapshots, dated payment-default proxy, same-date ordering diagnostics, taxes with actual financing deductions, annual-equivalent validation for term-loan-only structures; cases T1, T2, T3, T5, T13, T14); T4b revolver, commitment fees, dated availability, sweeps, maturity, refinancing on released LTM, replacement and partial funding (cases T6, T7, T10, T14a). Unsupported mechanics fail closed. Demonstration documentation for the owner's Wednesday review.
 Gate: full regression at each checkpoint (436 legacy tests unchanged), one tranche II PR, ChatGPT review (max three correction cycles), owner merge. Never merge automatically.

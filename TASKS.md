@@ -303,3 +303,10 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - Tests: 665 -> 674. 436 legacy unchanged.
 - Next: benchmarks (benchmarks/dated_bench.py, docs/V065_BENCHMARKS.md), then T7c.
 
+### Checkpoint: T7b benchmarks and T7c demonstration (tranche III complete for review)
+
+- benchmarks/dated_bench.py and benchmarks/results/*.json; docs/V065_BENCHMARKS.md (measured 100/1,000/10,000 paths; quarterly 10k single process 182.8 s vs ≈60 s target - not met; monthly 10k 2 workers 108.5 s, single process estimated ≈210 s vs ≈180 s; six-group Shapley 51.9 s at 100 paths, 10k estimated ≈112 min vs ≈100 min; outstanding measurements listed).
+- docs/V065_VALIDATION.md (actual testing record); examples/dated_risk_demo.py with saved text and JSON output; docs/V065_DATED_RISK_GUIDE.md (analyst guide, owner walkthrough, reference cases, Q&A); README pointers.
+- Tests: 675 (436 legacy unchanged).
+- Open owner items: accept or reject the benchmark shortfall; whether revolver funding of maturity principal should ever be approved (the 7-year shipped-structure refusals).
+
