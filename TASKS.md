@@ -342,3 +342,11 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 
 - Path audit facility balances (running sums of dated balance events, shown only when they reconcile to the ledger debt at every date); export bundle restores inputs and reproduces identical outcome-set fingerprints; docs/WORKSPACE_GUIDE.md with owner walkthrough and testing record; examples/workspace_demo.py; README, DECISIONS (D-WS1–D-WS4), METHODOLOGY §19, queue.
 - Tests: 751 -> 752. Live AI extraction not tested against a real provider (mock only).
+
+### Correction cycle 1 (WS-R01, WS-R02, WS-R03) and no-code usability
+
+- WS-R01: result identity binds document hashes, reviewed provisions, mapping, overrides, forecast confirmation, timing acceptance; replacing or withdrawing anything marks results stale with the reason; stale runs are not exportable; immutable run snapshot.
+- WS-R02: coverage envelope (executed financing provisions only) in header, comparison, attribution, audit and every export; omitted provisions portable by hash; privacy-safe redacted exports with identity-preserving atomic restore; CSV formula-injection protection.
+- WS-R03: provision reconciliation (duplicates, supersession, conflicts), strict normalized-value validation, borrower/closing-date compatibility, maturity conflict refusal, explicit acceptance of derived timing terms, stricter live-provider response checks.
+- Usability: Home page, guided sections with completion marks, upload/extract/confirm checkboxes, spreadsheet-style facility tables in bps and %, add/remove/duplicate/reset facility, Copy A to B, presets and sliders, Run Analysis, Calculate Attribution, Inspect Path, Download Report, Save Analysis, Open Saved Analysis; technical detail only under Advanced expanders.
+- Tests: 752 -> 798 (703 backend unchanged; tests/test_workspace_review1.py, tests/test_workspace_ui.py). Headless AppTest and a launch health check; no visual or browser testing; live AI extraction not tested.

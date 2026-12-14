@@ -16,6 +16,8 @@ streamlit run streamlit_app.py      # from the repository root
 python examples/workspace_demo.py   # headless reproduction of the dual-deal-sheet demo
 ```
 
+The workspace is fully graphical: a Home page (New Analysis, Load Example, Upload Deal Sheets, Open Saved Analysis), guided numbered sections with completion marks, editable tables, checkboxes, sliders and buttons. No code, JSON or terminal use is needed after launch.
+
 Guide, owner walkthrough, testing record and limitations: [docs/WORKSPACE_GUIDE.md](docs/WORKSPACE_GUIDE.md).
 
 ## Run locally or in GitHub Codespaces

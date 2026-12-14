@@ -44,6 +44,19 @@ Extension points for later approved milestones:
 
 None of these is implemented here.
 
+## 2b. Using the workspace without code
+
+Everything below is done with buttons, tables, checkboxes, sliders and dropdowns. Nothing needs Python, JSON or a terminal after launch.
+
+1. **Home.** Choose *New Analysis* (blank), *Load Example* (synthetic), *Upload Deal Sheets* or *Open Saved Analysis* (upload a file saved earlier). The sidebar lists the numbered sections with marks: ✔ done, ○ to do, ⚠ needs attention, – optional. Home shows the next step.
+2. **Your name.** Type it in the sidebar. It is recorded with every confirmation and is required before you can confirm anything.
+3. **Deal documents.** Upload a sheet for Deal A and Deal B (or tick the synthetic sample) and press *Read and Extract Deal Sheet A / B*. Tick the box beside each provision you have checked against its source text. Ambiguous items (for example a fee range) need a value typed in the same units as the form (bps for fees). Items the model does not execute are listed with a plain-language reason; tick *acknowledge* to proceed. *Apply confirmed terms* needs both sheets. Uploading a different file withdraws the previous confirmations, deals and results for that side.
+4. **Operating forecast.** Edit the table, then press *Confirm forecast* (document and manual modes).
+5. **Financing structure.** Edit each facility in the table (spreads, floor, PIK and fees in bps; shares and amortization in %). Use *Add facility*, *Duplicate selected facility*, *Remove*, *Reset Deal*, *Copy Deal A to Deal B*. Accept the execution conventions and, for non-synthetic inputs, the derived timing terms (maturity date and so on) for each deal. JSON import and exact contract terms are under *Advanced*.
+6. **Simulation.** Pick *Quick*, *Standard* or *Detailed* (or Custom), set volatility, persistence and correlation with sliders (an impossible correlation set is refused with a message), then press *Run Analysis*. The pre-run checklist says what is missing; the button is disabled until it passes.
+7. **Results, Attribution, Path audit.** *Calculate Attribution* and *Inspect Path* are separate buttons. Fingerprints and raw configuration are under *Advanced / Technical details*.
+8. **Report and save.** *Download Report* (refused while results are stale) and *Save Analysis* (inputs only, reopened with *Open Saved Analysis*). Exports hide clause text by default; the excerpt option is opt-in. Credentials, raw documents and provider metadata are never exported.
+
 ## 3. Owner walkthrough (Wednesday demonstration)
 
 The header on every page shows:
@@ -138,9 +151,7 @@ The schema validator rejects any cited location that does not exist in the docum
 
 **Scanned PDFs.** OCR is not implemented. Pages without extractable text are disclosed.
 
-**Decision D-WS1 (for owner review).** Document covenants, cures, draw conditions and collateral are kept as information-only provisions, outside the contract terms. They are displayed, confirmable, never executed, and must be acknowledged; results are labelled.
-
-Putting them into `terms.covenants` would make every dated evaluation require `acknowledge_unexecuted_covenants`. The accepted dated attribution interface does not pass that flag, so attribution would always be infeasible.
+**Decision D-WS1 (owner-approved, temporary).** Document covenants, cures, draw conditions and collateral are kept as information-only provisions, outside the contract terms, until executable covenants exist. They are displayed, confirmable, never executed, and must be acknowledged. Every analysis, comparison, attribution, audit and export states that it covers executed financing provisions only, and lists the omitted provisions (by hash in exports).
 
 ## 6. What was tested (this release)
 
@@ -153,7 +164,9 @@ Putting them into `terms.covenants` would make every dated evaluation require `a
   - document readers (PDF, DOCX, XLSX, text, blank PDF, corrupt file) and source provenance;
   - extraction schema, missing/ambiguous/conflicting provisions, unsupported-provision disclosure, analyst confirmation, deterministic mapping, borrower compatibility;
   - offline vs live distinction, mocked provider responses, credential handling and prompt-injection resistance.
-- Streamlit interaction is tested with `streamlit.testing` AppTest (headless): every page renders, a live run, attribution, path audit, the stale banner, and the document upload/extraction/review/mapping flow.
+- Correction-cycle tests (`tests/test_workspace_review1.py`): result identity and invalidation, coverage envelope and exports, reconciliation, strict normalization, timing acceptance, redaction and atomic restore.
+- GUI tests (`tests/test_workspace_ui.py`, headless AppTest): Home buttons, navigation marks, facility add/duplicate/remove/reset/copy, bps and % conversion, presets, sliders and correlation refusal, upload, extract, checkbox confirmation, apply, approvals, run, replace-upload invalidation, Download Report and Save Analysis availability, Open Saved Analysis including a damaged file.
+- Streamlit interaction is also tested with `streamlit.testing` AppTest (headless): every page renders, a live run, attribution, path audit, the stale banner, and the document upload/extraction/review/mapping flow.
 - CI job `workspace`: fresh `.[dashboard]` install, workspace tests and a launch health check.
 - Measured run times (2-CPU cloud workspace, Python 3.13, one repetition):
   - 200 paths, paired run: 6.6 s; attribution of 4 groups (16 evaluations): 46.6 s;

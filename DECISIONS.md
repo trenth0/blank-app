@@ -144,7 +144,9 @@ Owner authorization, 2026-12-13 (manual session, "V065-TIME Tranche II — Owner
 - Revolver funding of maturity principal stays refused; no new financing methodology authorized.
 - TIII-R01 to R03 are integrity corrections of the approved TD20–TD40 decisions; they add no financial methodology.
 
-## Analyst workspace V0.1 design choices (proposed; owner review — no financial methodology change)
+## Analyst workspace V0.1 design choices (owner-approved 2026-12-14 subject to the review safeguards; no financial methodology change)
+
+Owner approval of D-WS1–D-WS4 (2026-12-14, PR #15 correction cycle 1). **D-WS1 is a temporary workspace convention** until executable covenants exist (a later owner-approved milestone). Safeguards: every affected analysis states that it covers only executed financing provisions, in the header, comparison, attribution, audit, and exported reports and CSVs; omitted provisions are listed with hashes in portable exports; the analyst must acknowledge them; stale or unacknowledged results are not exportable; D-WS4 refuses 29-Feb closings, non-whole-year maturities and explicit maturity dates that conflict with the closing anniversary; derived timing terms need explicit analyst acceptance for non-synthetic inputs.
 
 | ID | Topic | Treatment in the workspace |
 |---|---|---|

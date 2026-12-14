@@ -20,12 +20,10 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task: ANALYST-WORKSPACE-V0.1 on dev/analyst-workspace-v0.1 — D1–D7 implemented; Ready for Review (PR #15, not merged).
-- Implemented: manual workspace (forecast, Deal A/B, conventions, dependencies, simulation, live paired results, attribution, path audit with reconciled facility balances, export/reproduction); document ingestion (PDF/DOCX/XLSX/pasted text with source locations), source-grounded extraction schema, offline deterministic extraction (not AI), provider interface with explicit-authorization live adapter (mock-tested only), analyst review and deterministic mapping, unsupported-provision acknowledgement and labelling; docs/WORKSPACE_GUIDE.md (launch, architecture, owner walkthrough, testing record, limitations); examples/workspace_demo.py (+ output).
-- Tests: 752 pass (703 accepted unchanged + 49 workspace). CI: 4 existing jobs + new `workspace` job (fresh `.[dashboard]` install, workspace tests incl. AppTest, launch health check).
-- Launch: `pip install ".[dashboard]"` then `streamlit run streamlit_app.py` from the repository root. App launches (local and CI health checks, AppTest).
-- Not tested: live AI extraction against a real provider (no credentials; mock only); visual/browser testing.
-- Owner decisions requested: D-WS1–D-WS4 (DECISIONS.md), in particular D-WS1 (document covenants kept information-only so dated attribution stays available).
-- Known limitations: docs/WORKSPACE_GUIDE.md §7.
-- Exact next action: wait for ChatGPT's independent review of PR #15; reply with CLAUDE RESPONSE (max 3 correction cycles). Never merge. Do not start V0.7.
+- Task: ANALYST-WORKSPACE-V0.1 on dev/analyst-workspace-v0.1, PR #15 (not merged), correction cycle 1 against `CHATGPT REVIEW | 65f9198` (WS-R01, WS-R02, WS-R03) plus owner no-code usability requirements.
+- Implemented: result identity binding and invalidation, immutable run snapshots, coverage envelope (D-WS1 temporary, executed provisions only) in all outputs and exports, redacted exports with atomic restore, provision reconciliation and strict validation, timing acceptance, and a fully graphical workflow (Home, guided sections, document confirmation checkboxes, bps/% tables, facility controls, presets, sliders, run/attribution/path/report/save buttons).
+- Tests: 798 pass (703 backend unchanged). Launch health check and demo pass locally. CI for the final head must be verified.
+- Not tested: live AI extraction against a real provider (mock only); visual or browser testing.
+- Owner decisions: D-WS1–D-WS4 approved with safeguards; D-WS1 temporary.
+- Exact next action: wait for ChatGPT's re-review (max 3 cycles; this was cycle 1). Never merge. Do not start V0.7.
 - Lock: released in the final commit of this session.
