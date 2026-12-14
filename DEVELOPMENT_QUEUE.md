@@ -178,7 +178,7 @@ Future task specs are proposals until separately reviewed and approved by the ow
 
 ## V065-TIME — Tranche II: intra-year paths and dated debt engine (T3, T4a, T4b)
 
-Status: In Progress on dev/v0.65-tranche-2 (T3 and T4a checkpoints pushed; T4b next).
+Status: In Progress on dev/v0.65-tranche-2 (T3, T4a, T4b checkpoints pushed; demo documentation and PR next).
 Approval: owner instruction in a manual Claude session, 2026-12-13 ("V065-TIME Tranche II — Owner Authorization"), after merging PR #12 (40683ec). Authorizes T3, T4a and T4b only, in sequence. Decisions TD8–TD12, TD14, TD15, TD18, TD19, TD26–TD29, TD35, TD39 approved (DECISIONS.md). Tranche III, V0.7, V0.8, K1–K7, schema migration, AI ingestion and dashboards are not approved.
 Scope: T3 V065-PATHS-1 intra-year paths bound to annual path sets; T4a dated term-loan ledger (exact dates, actual-balance accrual, resets and floors, amortisation, scheduled PIK, accrued vs settled, live ledger and released snapshots, dated payment-default proxy, same-date ordering diagnostics, taxes with actual financing deductions, annual-equivalent validation for term-loan-only structures; cases T1, T2, T3, T5, T13, T14); T4b revolver, commitment fees, dated availability, sweeps, maturity, refinancing on released LTM, replacement and partial funding (cases T6, T7, T10, T14a). Unsupported mechanics fail closed. Demonstration documentation for the owner's Wednesday review.
 Gate: full regression at each checkpoint (436 legacy tests unchanged), one tranche II PR, ChatGPT review (max three correction cycles), owner merge. Never merge automatically.

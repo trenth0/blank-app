@@ -9,7 +9,8 @@ from credit_engine.inputs import build_company
 from credit_engine.taxes import TaxLossSettings
 from credit_engine.timing.feed import scenario_feed
 from credit_engine.timing.ledger import (DatedContract, DatedExecutionRefusal,
-                                         FiscalYearEndTimingRefusal, NotYetFixedRefusal, run_dated)
+                                         FiscalYearEndTimingRefusal, NotYetFixedRefusal,
+                                         RefinancingInputRefusal, run_dated)
 from tests.dated_helpers import (ALL_T4A, CLOSED_MARKET, OPEN_MARKET, conv, fac_timing, feed,
                                  financing, grid, py, run, sched, term_loan, timing, version)
 from tests.helpers import SHIPPED_ASSUMPTIONS
@@ -365,11 +366,14 @@ class TestRefusals(unittest.TestCase):
         fin = financing([term_loan(principal=100.0, amort=0.1, maturity_year=3), rev])
         ft = dict(self.ft, R=fac_timing('2026-12-31', '2029-12-31', '30E/360_ISDA',
                                         sched(3, '2029-12-31'), fee=sched(3, '2029-12-31')))
-        with self.assertRaises(DatedExecutionRefusal):             # revolvers are T4b
+        with self.assertRaises(DatedExecutionRefusal):    # revolver timing must be accepted
             self.prepare(fin=fin, ft=ft)
-        with self.assertRaises(DatedExecutionRefusal):             # sweeps are T4b
+        self.prepare(fin=fin, ft=ft, conventions=ALL_T4A + ('revolver_cash_management',))
+        with self.assertRaises(DatedExecutionRefusal):    # a same-day sweep reads an open day
             self.prepare(fin=financing(self.fin['facilities'], sweep=('excess_cash_flow', 0.5)),
-                         sweep_timing=(12, 90))
+                         sweep_timing=(12, 0))
+        self.prepare(fin=financing(self.fin['facilities'], sweep=('excess_cash_flow', 0.5)),
+                     sweep_timing=(12, 90))
         order = ['P1_funding', 'P0_contract_version', 'P2_operating_flows', 'P3_accrual_close',
                  'P4_obligations', 'P5_funding_sources', 'P6_payments', 'P7_pik_capitalisation',
                  'P8_default_checks', 'P9_observations']
@@ -385,13 +389,13 @@ class TestRefusals(unittest.TestCase):
         with self.assertRaises(DatedExecutionRefusal):             # irregular instalment period
             self.prepare(ft=irregular)
 
-    def test_maturity_needing_refinancing_is_t4b(self):
+    def test_refinancing_needs_a_released_ltm(self):
         g = grid('2027-01-01', '2028-01-01')
         fd = feed(g, [py(1)], 0.04, opening_cash=500.0)
         fin = financing([term_loan(principal=100.0, maturity_year=1)])
         ft = {'A': fac_timing('2027-01-01', '2027-12-31', 'ACT/360', sched(3, '2027-12-31',
                                                                            first='short'))}
-        with self.assertRaises(DatedExecutionRefusal):
+        with self.assertRaises(RefinancingInputRefusal):          # no released LTM (TD26)
             run(fin, 1, ft, g, fd, conventions=('phase_order',), market=OPEN_MARKET)
         r = run(fin, 1, ft, g, fd, conventions=('phase_order',), market=CLOSED_MARKET)
         self.assertAlmostEqual(r.total('maturity_principal_paid'), 100.0)

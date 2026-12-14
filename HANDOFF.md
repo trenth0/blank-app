@@ -22,6 +22,6 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 ## Latest checkpoint
 
 - Task ID and status: V065-TIME tranche II — In Progress on dev/v0.65-tranche-2 (owner authorization 2026-12-13: T3, T4a, T4b only; decisions in DECISIONS.md).
-- Done: T3 intra-year paths (§17.1); T4a dated term-loan ledger (§17.2). Tests 594 (436 legacy unchanged).
+- Done: T3 intra-year paths (§17.1); T4a dated term-loan ledger (§17.2); T4b revolvers, fees, sweeps, maturity and refinancing (§17.3). Tests 607 (436 legacy unchanged).
 - Open owner decision FYE-1 (METHODOLOGY §17.2): fiscal-year tax settlement vs same-day balance changes on the last day; currently refused.
-- Exact next action: T4b (revolver draws/repayments, commitment fees, dated availability, sweeps, maturity, refinancing on released LTM, replacement and partial funding; cases T6, T7, T10, T14a). At each checkpoint: full suite, METHODOLOGY/TASKS/HANDOFF, non-force push with lock verification. When complete: one tranche II PR, release lock, request ChatGPT review. Never merge.
+- Exact next action: demonstration documentation (docs/V065_DATED_ENGINE_GUIDE.md, examples/dated_demo.py), then one tranche II PR, release the lock and request ChatGPT review. Never merge. At each checkpoint: full suite, METHODOLOGY/TASKS/HANDOFF, non-force push with lock verification. When complete: one tranche II PR, release lock, request ChatGPT review. Never merge.

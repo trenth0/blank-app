@@ -243,3 +243,9 @@ Commit verified work after each small milestone. Do not save credentials in Git.
 - Tests: 568 -> 594 (+26 in tests/test_dated_term_loans.py: T1, T2 incl. in-arrears causality, T3, T5 stub interest, taxes with actual deductions and PIK, horizon provision, FYE-1 consistency and refusal, T13 release dates, T14 ordering, input-order invariance, no look-ahead, refusals, legacy equivalence on base/downside/severe, two structures on identical subannual paths).
 - Next: T4b revolver, fees, sweeps, maturity, refinancing.
 
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, T4b full debt structures)
+
+- `ledger.py` extended: revolver draws (obligations + accepted minimum-cash policy), repayments at ledger-period ends, commitment fees, sweeps on contract dates (lag >= 1, capped at cash above minimum, never a default), maturity with refinancing on the last released LTM (refused without one), funding methods and shortfall treatments unchanged, replacement facilities with inherited dated terms (accepted convention), lender exit/entry dates and lender cash-flow ledger; legacy_annual map extended to full structures. METHODOLOGY §17.3.
+- Tests: 594 -> 607 (+13 in tests/test_dated_full_structures.py: T6 table, T14a draw vs payment, T7a/b/c, T10a/b, sweeps, FYE-1 draw refusal, full-structure legacy equivalence on base/downside/severe and with cash_first + partial_closing).
+- Next: demonstration documentation, PR, review request.
+

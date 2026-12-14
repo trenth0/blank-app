@@ -19,12 +19,25 @@ NO_TAX = TaxLossSettings()
 def conv(*names):
     values = {'phase_order': 'V065-P0-P9', 'amortization_instalments': 'equal_per_regular_period',
               'segment_allocation_30_360': 'cumulative_from_period_start',
-              'minimum_cash_policy': 'restore_at_ledger_period_end'}
+              'revolver_cash_management': 'restore_minimum_and_repay_at_ledger_period_ends',
+              'replacement_timing': 'inherit_from_replaced_facility'}
     return {n: dict(value=values[n], accepted_by='test analyst', reason='synthetic test case')
             for n in names}
 
 
 ALL_T4A = ('phase_order', 'amortization_instalments', 'segment_allocation_30_360')
+ALL = ALL_T4A + ('revolver_cash_management', 'replacement_timing')
+
+
+def revolver(fid='R', commitment=50.0, spread=0.08, fee=0.005, drawn=0.0, maturity_year=3,
+             repayment_priority=1, recovery_priority=1, lender_share=0.0, renew=False,
+             replacement=None):
+    rep = dict(lender_share=0.0, renew=renew)
+    rep.update(replacement or {})
+    return dict(id=fid, type='revolver', label=fid, opening_principal=drawn, commitment=commitment,
+                cash_spread=spread, rate_floor=0.0, commitment_fee=fee, maturity_year=maturity_year,
+                repayment_priority=repayment_priority, recovery_priority=recovery_priority,
+                lender_share=lender_share, replacement=rep)
 
 
 def term_loan(fid='A', principal=100.0, spread=0.05, floor=0.0, amort=0.0, pik=0.0, maturity_year=2,
