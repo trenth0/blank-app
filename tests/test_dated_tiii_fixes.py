@@ -7,6 +7,7 @@ import unittest
 
 from credit_engine.timing.batch import BatchError, PathBatch, audit_path, evaluate_contract
 from credit_engine.timing.errors import IdentityMismatchError
+from credit_engine.timing.feed import PathFeed
 from credit_engine.timing.outcomes import (DatedRecoverySettingsError, _finish,
                                            evaluate_dated_outcome, outcome_from_result,
                                            validate_recovery_settings)
@@ -323,6 +324,65 @@ class TestR03Comparison(unittest.TestCase):
         rep = resolution_reconciliation(annual, dated_risk(self.base))
         self.assertEqual(rep['verification']['status'], 'unverified_side_by_side')
         self.assertIn('UNVERIFIED', rep['label'])
+
+
+class TestR01bFeedIdentity(unittest.TestCase):
+    """Exact per-path feed identity in cached and uncached execution."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.b0 = batch(12, anchor_scenario='downside')
+        cls.dc = shipped_contract(cls.b0.grid)
+        cls.good = evaluate_contract(cls.dc, cls.b0, recovery(cls.b0)).fingerprint
+
+    def fresh(self, cache):
+        return PathBatch(self.b0.parent, self.b0.sub, self.b0.grid, cache_feeds=cache)
+
+    def forged_feed(self, b, i):
+        foreign = batch(12, anchor_scenario='severe').feed(i)    # valid but different economics
+        f = PathFeed(foreign.allocation, foreign.rate_months, b.grid,
+                     dict(b.feed(i).provenance))                  # valid feed, copied labels
+        assert f.fingerprint != b.feed(i).fingerprint
+        return foreign, f
+
+    def test_cold_cache_insertion_is_rejected(self):
+        b = self.fresh(True)
+        _, forged = self.forged_feed(self.fresh(True), 0)
+        b._feeds[0] = forged                                      # no trusted fingerprint
+        with self.assertRaises(IdentityMismatchError):
+            b.feed(0)
+
+    def test_uncached_full_population_substitution_is_rejected(self):
+        b = self.fresh(False)
+        os_ = evaluate_contract(self.dc, b, recovery(b))
+        self.assertEqual(os_.fingerprint, self.good)
+        self.assertEqual(b._feeds, {})                            # memory option preserved
+        ref = self.fresh(True)
+        _, forged = self.forged_feed(ref, 3)
+        o = evaluate_dated_outcome(self.dc, forged, b.grid, b.tax_settings(), b.market(),
+                                   recovery(b))[0]
+        outs = list(os_.outcomes)
+        outs[3] = o
+        fresh_uncached = self.fresh(False)                        # nothing recorded yet
+        with self.assertRaises(IdentityMismatchError):
+            DatedOutcomeSet(outs, self.dc, b.grid, os_.path_ids, b.deterministic_sample,
+                            b.seed, batch=fresh_uncached)
+        with self.assertRaises(IdentityMismatchError):            # also on a used batch
+            DatedOutcomeSet(outs, self.dc, b.grid, os_.path_ids, b.deterministic_sample,
+                            b.seed, batch=b)
+
+    def test_positive_controls_uncached_parallel_and_public_construction(self):
+        for cache, workers in ((False, 1), (False, 2), (True, 2)):
+            b = self.fresh(cache)
+            os_ = evaluate_contract(self.dc, b, recovery(b), workers=workers)
+            self.assertEqual(os_.fingerprint, self.good)
+            self.assertEqual(len(b._feed_fp), 12)                 # only fingerprints kept
+            if not cache:
+                self.assertEqual(b._feeds, {})
+        b = self.fresh(False)                                     # genuine public construction
+        again = DatedOutcomeSet(os_.outcomes, self.dc, b.grid, os_.path_ids,
+                                b.deterministic_sample, b.seed, batch=b)
+        self.assertEqual(again.fingerprint, self.good)
 
 
 if __name__ == '__main__':

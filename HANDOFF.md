@@ -28,5 +28,6 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 - Open financial questions: revolver funding of maturity principal remains unapproved (shipped structure over 7 years produces refused paths; demo uses 5 years).
 - Lock: released at the end of this session (see git log).
 - Correction cycle 1 (TIII-R01 to R03) implemented and tested (700 tests); performance shortfalls recorded as an owner-approved temporary exception (DECISIONS.md); optimization deferred until after Wednesday.
-- Exact next action: wait for the ChatGPT re-review of PR #14 (cycle 2 of 3 max); reply with CLAUDE RESPONSE. Never merge. Do not start V0.7.
+- Correction cycle 2 (TIII-R01b): exact per-path feed identity in cached and uncached execution (canonical fingerprints only, workers return feed identities, public DatedOutcomeSet(batch=) derives expected identities, cold cache entries rejected); 703 tests.
+- Exact next action: wait for the ChatGPT re-review of PR #14 (cycle 3 of 3 max); reply with CLAUDE RESPONSE. Never merge. Do not start V0.7.
 - Safe for review.

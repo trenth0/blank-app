@@ -92,22 +92,39 @@ class PathBatch:
         return tuple(self.parent.path_ids)
 
     def feed(self, i):
+        """The verified feed of path i, built from the verified path arrays. A cached feed
+        is used only if its fingerprint equals the canonical fingerprint recorded when the
+        batch built it; an entry without a trusted fingerprint is rejected."""
         f = self._feeds.get(i)
+        if f is not None and (i not in self._feed_fp or f.fingerprint != self._feed_fp[i]):
+            raise IdentityMismatchError('cached feed has no trusted expected fingerprint or is '
+                                        'not the feed built for this path')
         if f is None:
             f = path_feed(self.sub, self.parent, self.grid, i)
             f.verify(self.grid)
+            self._register_feed_fp(i, f.fingerprint)
             if self.cache_feeds:
                 self._feeds[i] = f          # run_dated re-verifies the feed on every use
-                self._feed_fp[i] = f.fingerprint
-        # a cached feed must be the very feed built for this slot (not merely carry its labels)
-        if i in self._feed_fp and f.fingerprint != self._feed_fp[i]:
-            raise IdentityMismatchError('cached feed is not the feed built for this path')
         prov = dict(f.provenance)
         if prov.get('subannual_path_set') != self.key[0] or \
                 prov.get('parent_path_set') != self.key[1] or \
                 prov.get('path_id') != self.parent.path_ids[i]:
             raise IdentityMismatchError('cached feed does not belong to this path batch')
         return f
+
+    def _register_feed_fp(self, i, fp):
+        """Record the canonical feed fingerprint of path i (only fingerprints are kept, so
+        the uncached memory mode stays memory-light)."""
+        old = self._feed_fp.setdefault(i, fp)
+        if old != fp:
+            raise IdentityMismatchError(f'feed identity of path {i} changed')
+
+    def expected_feed_fp(self, i):
+        """Canonical feed fingerprint of path i; derived from the verified arrays (the feed
+        is built once and discarded when the cache is off) if not yet recorded."""
+        if i not in self._feed_fp:
+            self.feed(i)
+        return self._feed_fp[i]
 
     def market(self):
         return self.parent.market
@@ -125,9 +142,10 @@ def _run_chunk(bounds):
     w = _WORK
     out = []
     for i in range(*bounds):
-        o, _ = evaluate_dated_outcome(w['contract'], w['batch'].feed(i), w['batch'].grid,
+        f = w['batch'].feed(i)                     # built from the verified arrays
+        o, _ = evaluate_dated_outcome(w['contract'], f, w['batch'].grid,
                                       w['tax'], w['market'], w['rs'])
-        out.append(o)
+        out.append((o, f.fingerprint))             # identity travels with the outcome
     return out
 
 
@@ -162,8 +180,10 @@ def evaluate_contract(contract, batch, recovery_settings, workers=1, label=None,
                 outcomes = [o for part in parts for o in part]
         finally:
             _WORK.clear()
-    for o in outcomes:
+    for i, (o, fp) in enumerate(outcomes):
         o.verify()
+        batch._register_feed_fp(i, fp)             # workers' feed identities (bound to the batch)
+    outcomes = [o for o, _ in outcomes]
     runtime = dict(workers=workers, seconds=time.perf_counter() - t0)
     return DatedOutcomeSet(outcomes, contract, batch.grid, batch.path_ids,
                            deterministic_sample=batch.deterministic_sample, seed=batch.seed,

@@ -98,7 +98,7 @@ class DatedOutcomeSet:
                         or bd.get('time_grid') != batch.key[2]:
                     raise IdentityMismatchError(f'outcome {o.path_id} was not produced from '
                                                 'this path batch')
-                if i in batch._feed_fp and bd.get('feed') != batch._feed_fp[i]:
+                if bd.get('feed') != batch.expected_feed_fp(i):
                     raise IdentityMismatchError(f'outcome {o.path_id} used a feed other than '
                                                 'the batch feed for that path')
         if shared and (shared['dated_contract'] != contract.fingerprint

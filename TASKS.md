@@ -316,3 +316,7 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - R01 immutable, self-verifying outcome populations bound to the verified path batch; read-only PathBatch with feed-identity check; lock around the process-global worker state. R02 unconditional recovery-settings validation (stale or forged fingerprints refused, non-finite outcomes refused) and no public tax allocation bypass. R03 V0.6 attribution eligibility reused (grouping, write-target overlaps, budget), no 2^K enumeration above the limit, strict alternative identity, full basis in outputs and refusals, comparison label/collection/population checks, reconciliation labelled unverified.
 - Tests: 675 -> 700 (+25 in tests/test_dated_tiii_fixes.py); 436 legacy unchanged; no existing test modified. Demo numbers unchanged (title clarified as borrower EL; JSON gains the attribution basis).
 - Owner-approved temporary exception recorded (DECISIONS.md): documented performance shortfalls accepted; optimization deferred until after the Wednesday deliverable.
+
+### Checkpoint: correction cycle 2 (TIII-R01b)
+
+- Exact per-path feed identity in cached and uncached execution, cold-cache entries rejected, public DatedOutcomeSet(batch=) derives expected identities; uncached memory mode and worker determinism preserved. Tests 700 -> 703 (+3, tests/test_dated_tiii_fixes.py); no existing test modified.
