@@ -22,7 +22,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 ## Latest checkpoint
 
 - Task ID and status: V065-TIME tranche II — In Progress on dev/v0.65-tranche-2 (owner authorization 2026-12-13: T3, T4a, T4b only; decisions in DECISIONS.md).
-- Done: T3 intra-year paths (§17.1); T4a dated term-loan ledger (§17.2); T4b revolvers, fees, sweeps, maturity and refinancing (§17.3); FYE-1 tax timing resolved; demonstration guide and script. Tests 622 (436 legacy unchanged).
+- Done: T3 intra-year paths (§17.1); T4a dated term-loan ledger (§17.2); T4b revolvers, fees, sweeps, maturity and refinancing (§17.3); FYE-1 tax timing resolved; demonstration guide and script. Tests 631 after correction cycle 1 (TII-R01, TII-R02; 436 legacy unchanged).
 - FYE-1 resolved by the owner (2026-12-14): tax settles on the first day after the fiscal year (convention tax_settlement_timing); tests 621 (436 legacy unchanged).
 - Scope complete; PR #13 awaiting independent ChatGPT review. Do not merge; tranche III not started.
 - Exact next action: respond to the ChatGPT review on PR #13 (CHATGPT REVIEW | SHA -> CLAUDE RESPONSE | reviewed SHA | new SHA; max 3 correction cycles); owner merges. Never merge.

@@ -261,3 +261,9 @@ Commit verified work after each small milestone. Do not save credentials in Git.
 - Tests: 621 -> 622 (+1 in tests/test_dated_demo.py: reproducible output, exact stress case). 436 legacy unchanged.
 - Next: owner review via ChatGPT on PR #13; do not merge; tranche III not started.
 
+
+
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, correction cycle 1)
+
+- TII-R01 (immutable feed/result, finite inputs, full fingerprint, `verify()`) and TII-R02 (maturity funding refusal with available revolver, no discretionary paydown after unpaid maturity, no post-default snapshot) resolved; METHODOLOGY 17.4.
+- Tests: 622 -> 631 (+9 in tests/test_dated_review_fixes.py). 436 legacy unchanged. Demonstration output unchanged.

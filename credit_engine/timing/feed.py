@@ -17,6 +17,8 @@ the provenance. Feeds are shared across contract structures (common random numbe
 nothing in a feed depends on financing.
 """
 import datetime as _dt
+import math
+from types import MappingProxyType
 
 from .calendar import fiscal_year_period, next_month_start
 from .errors import IdentityMismatchError, OperatingInputError
@@ -27,8 +29,13 @@ from .operating import FiscalYearRecord, MonthRecord, OperatingAllocation, alloc
 class PathFeed:
     def __init__(self, allocation, monthly_rates, time_grid, provenance):
         allocation.verify(time_grid)
-        rates = tuple((d if isinstance(d, _dt.date) else _dt.date.fromisoformat(d), float(r))
-                      for d, r in monthly_rates)
+        rates = []
+        for d, r in monthly_rates:
+            if isinstance(r, bool) or not isinstance(r, (int, float)) or not math.isfinite(r):
+                raise OperatingInputError([f'reference rate for {d} must be a finite number '
+                                           f'(not bool, text or NaN/inf), got {r!r}'])
+            rates.append((d if isinstance(d, _dt.date) else _dt.date.fromisoformat(d), float(r)))
+        rates = tuple(rates)
         expected = []
         fye = time_grid.fiscal_year_end_month
         for fy in time_grid.owned_fiscal_years():
@@ -41,7 +48,7 @@ class PathFeed:
             raise OperatingInputError(['monthly_rates must give one rate per calendar month of '
                                        'every owned fiscal year, in order, keyed by month start'])
         object.__setattr__(self, 'allocation', allocation)
-        object.__setattr__(self, '_rates', dict(rates))
+        object.__setattr__(self, '_rates', MappingProxyType(dict(rates)))
         object.__setattr__(self, 'rate_months', rates)
         object.__setattr__(self, 'time_grid_fingerprint', time_grid.fingerprint)
         object.__setattr__(self, 'provenance', readonly(provenance))
@@ -61,7 +68,8 @@ class PathFeed:
 
     def verify(self, time_grid):
         self.allocation.verify(time_grid)
-        if self.time_grid_fingerprint != time_grid.fingerprint or self._derive() != self.fingerprint:
+        if self.time_grid_fingerprint != time_grid.fingerprint or \
+                self._derive() != self.fingerprint or dict(self._rates) != dict(self.rate_months):
             raise IdentityMismatchError('path feed does not match its fingerprint or time grid')
         return self
 

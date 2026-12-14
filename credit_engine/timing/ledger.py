@@ -46,10 +46,14 @@ The 'legacy_annual' phase map is a validation configuration that settles each fi
 year's taxes and annual debt service on the first day after it, in the legacy order.
 """
 import copy
+import dataclasses as _dc
 import datetime as _dt
+import math
 import itertools
 from dataclasses import dataclass, field
+from collections.abc import Mapping
 from fractions import Fraction
+from types import MappingProxyType
 
 from ..contracts.adapter import contract_to_financing, evaluation_scope, execution_problems
 from ..facilities import FacilityState as LegacyFacilityState
@@ -464,14 +468,27 @@ class DatedResult:
 
     def __init__(self, **values):
         for k, v in values.items():
-            object.__setattr__(self, k, v)
+            object.__setattr__(self, k, _freeze(v))
+        for k in self._FIELDS:
+            _require_finite(getattr(self, k), k)
         object.__setattr__(self, 'fingerprint', fingerprint(self._payload()))
 
+    _FIELDS = ('status', 'default', 'events', 'ledger', 'snapshots', 'tax_years',
+               'tax_settlements', 'horizon_tax_provision', 'finalized_tax_liabilities',
+               'deficits', 'ordering', 'closing_state', 'conventions_in_force',
+               'evaluation_scope')
+
     def _payload(self):
-        return dict(basis=dict(self.basis), status=self.status,
-                    default=_jsonable(self.default),
-                    events=[_jsonable(e) for e in self.events],
-                    closing=_jsonable(self.closing_state))
+        out = dict(basis=_jsonable(self.basis))
+        out.update({k: _jsonable(getattr(self, k)) for k in self._FIELDS})
+        return out
+
+    def verify(self):
+        """Re-derive the fingerprint from every financially material field; consumers call
+        this before relying on a result."""
+        if fingerprint(self._payload()) != self.fingerprint:
+            raise IdentityMismatchError('dated result does not match its fingerprint')
+        return self
 
     def __setattr__(self, name, value):
         raise AttributeError('DatedResult is immutable')
@@ -504,15 +521,41 @@ class DatedResult:
 
 
 def _jsonable(x):
-    if isinstance(x, dict):
+    if _dc.is_dataclass(x) and not isinstance(x, type):
+        return _jsonable(_dc.asdict(x))
+    if isinstance(x, Mapping):
         return {str(k): _jsonable(v) for k, v in sorted(x.items(), key=lambda kv: str(kv[0]))}
-    if isinstance(x, (list, tuple)):
+    if isinstance(x, (list, tuple, set, frozenset)):
         return [_jsonable(v) for v in x]
     if isinstance(x, _dt.date):
         return x.isoformat()
     if isinstance(x, float):
         return repr(x)
+    if x is None or isinstance(x, (bool, int, str)):
+        return x
+    return repr(x)
+
+
+def _freeze(x):
+    """Deep read-only copy: mappings become read-only views, sequences tuples (TII-R01)."""
+    if isinstance(x, Mapping):
+        return MappingProxyType({k: _freeze(v) for k, v in x.items()})
+    if isinstance(x, (list, tuple)):
+        return tuple(_freeze(v) for v in x)
     return x
+
+
+def _require_finite(x, where):
+    if _dc.is_dataclass(x) and not isinstance(x, type):
+        x = _dc.asdict(x)
+    if isinstance(x, float) and not math.isfinite(x):
+        raise DatedExecutionRefusal([f'non-finite value {x!r} in {where}: refused'])
+    if isinstance(x, Mapping):
+        for k, v in x.items():
+            _require_finite(v, f'{where}.{k}')
+    elif isinstance(x, (list, tuple)):
+        for v in x:
+            _require_finite(v, where)
 
 
 # ------------------------------------------------------------------ engine
@@ -777,6 +820,10 @@ class _Engine:
             gap += sum(ob[k].values()) - sum(paid[k].values())
         return gap > TOLERANCE
 
+    @staticmethod
+    def maturity_unpaid(ob, paid):
+        return sum(ob['maturity'].values()) - sum(paid['maturity'].values()) > TOLERANCE
+
     # ------------------------------------------------------------ funding sources
     def draw(self, st, d, amount, reason, allow_on_maturity=False):
         need, total = amount, 0.0
@@ -858,6 +905,16 @@ class _Engine:
         cash_needed = total_due - refi_max
         gap = max(0.0, cash_needed - excess)
         gap = 0.0 if gap <= TOLERANCE else gap
+        if gap > 0 and not self.legacy:
+            avail = [f.id for f in self.live(st) if f.is_revolver and f.id not in due
+                     and d < f.schedule.maturity and f.commitment - f.principal > TOLERANCE]
+            if avail:
+                raise DatedExecutionRefusal([
+                    f'maturity on {d} leaves a funding gap of {gap!r} while undrawn availability '
+                    f'exists on {", ".join(avail)}: whether a revolver draw may fund maturity '
+                    'principal is not approved (TD27 draws are for cash obligations and the '
+                    'minimum-cash policy), so the interaction is refused rather than assumed '
+                    'or ignored'])
         self.ev(d, 'P5', 'refinancing_capacity', cap['total_capacity'], None, source=source,
                 new_money=new_money, gap=gap, ltm_measurement=cap.get('ltm_measurement_date'),
                 ltm_ebitda=cap.get('ltm_ebitda'))
@@ -1005,8 +1062,9 @@ class _Engine:
     def repay_revolvers(self, st, d, ob, paid):
         if not (self.structure.repay_revolver_from_excess_cash and self.policy):
             return
-        if self.mandatory_unpaid(ob, paid) or st.cash < self.min_cash - TOLERANCE:
-            return
+        if self.mandatory_unpaid(ob, paid) or self.maturity_unpaid(ob, paid) or \
+                st.cash < self.min_cash - TOLERANCE:
+            return                       # no discretionary paydown after an unpaid maturity
         excess = max(0.0, st.cash - self.min_cash)
         revs = [f for f in self.by_priority(self.live(st)) if f.is_revolver and f.principal > 0
                 and f.id not in ob['maturity']]
@@ -1025,9 +1083,10 @@ class _Engine:
         """Sweep on its contractual payment date from cash above the minimum (TD28). Under
         the existing approved basis it is capped at cash above the minimum, so a sweep is
         never an unpaid obligation and never a default trigger."""
-        if self.mandatory_unpaid(ob, paid) or st.cash < self.min_cash - TOLERANCE:
-            self.ev(d, 'P6', 'sweep_skipped', 0.0, reason='unpaid mandatory obligation or cash '
-                                                          'below minimum')
+        if self.mandatory_unpaid(ob, paid) or self.maturity_unpaid(ob, paid) or \
+                st.cash < self.min_cash - TOLERANCE:
+            self.ev(d, 'P6', 'sweep_skipped', 0.0, reason='unpaid mandatory or maturity '
+                                                          'obligation, or cash below minimum')
             return
         excess = max(0.0, st.cash - self.min_cash)
         if self.structure.sweep_method == SWEEP_EXCESS_CASH_FLOW:
@@ -1156,7 +1215,7 @@ class _Engine:
             paid = self.settle(st, d, ob, PAYMENT_CLASSES, draw_first=True)
             if self.diagnostics:
                 self.order_diagnostics(d, pre, ob, n_events)
-        if d in self.measure_dates:
+        if d in self.measure_dates and st.default is None:   # never after a P8 default
             self.take_snapshot(st, d)
             if self.measure_before is not None:
                 after = self.snapshots[-1].debt
@@ -1167,7 +1226,7 @@ class _Engine:
                     outcomes=dict(measure_before_payments=self.measure_before,
                                   measure_after_payments=after),
                     convention='measurement at P9 after payments'))
-        if d in self.sweep_measures:
+        if d in self.sweep_measures and st.default is None:
             self.measure_sweep(st, d)
         self.ledger.append(dict(
             date=d, opening_cash=opening_cash, operating_flow=flow, taxes_paid=paid['tax'],
