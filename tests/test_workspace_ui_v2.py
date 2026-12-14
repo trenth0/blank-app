@@ -154,14 +154,15 @@ class TestPostRunSummary(unittest.TestCase):
         self.assertIn('5 Risk comparison', text)
         labels = {m.label: m.value for m in at.metric}
         for lab in ('Deal A default frequency', 'Deal B default frequency',
-                    'Deal A expected loss (USD m)', 'Deal B expected loss (USD m)', 'Paths per structure'):
+                    'Deal A borrower-claim expected loss (USD m)',
+                    'Deal B borrower-claim expected loss (USD m)', 'Paths per structure'):
             self.assertIn(lab, labels)
         r = at.session_state['ws'].run
         rows = {x['metric']: x for x in report.summary_rows(r)}
         pdr = rows['Model-implied borrower default frequency']
         elr = rows['Borrower claim expected loss']
         self.assertEqual(labels['Deal A default frequency'], fmt.by_unit(pdr['deal_a'], pdr['unit']))
-        self.assertEqual(labels['Deal B expected loss (USD m)'], fmt.by_unit(elr['deal_b'], elr['unit']))
+        self.assertEqual(labels['Deal B borrower-claim expected loss (USD m)'], fmt.by_unit(elr['deal_b'], elr['unit']))
         self.assertEqual(labels['Paths per structure'], '20')
         self.assertIn('Key difference', text)
         self.assertIn(fmt.by_unit(elr['difference'], elr['difference_unit'], True), text)
@@ -205,7 +206,7 @@ class TestPostRunSummary(unittest.TestCase):
         at.button(key='run').click().run()
         ws.execute = orig
         text = md(at)
-        self.assertIn('The run failed', text)
+        self.assertIn('The latest run attempt failed', text)
         self.assertIn('synthetic backend refusal', text)
         self.assertNotIn('Analysis complete', text)
         self.assertIsNone(ws.run)
@@ -220,6 +221,151 @@ class TestPostRunSummary(unittest.TestCase):
         at = ran(app())
         at.button(key='goto_results').click().run()
         self.assertTrue(any('EXECUTED FINANCING PROVISIONS ONLY' in w.value for w in at.warning))
+
+
+def refused_session(at):
+    from workspace import forecast as fc
+    ws = at.session_state['ws']
+    ws.settings.update(path_count=20, bootstrap_resamples=200)
+    ws.forecast = fc.synthetic_example(7)             # shipped structure, 7 years: refusals
+    ws.execute()
+    return ws
+
+
+def undetermined_session(at):
+    ws = at.session_state['ws']
+    ws.settings.update(path_count=20, bootstrap_resamples=200)
+    ws.forecast['history'] = []
+    ws.forecast['company']['opening_cash'] = 10.0
+    for y in ws.forecast['years']:
+        y['ebitda_margin'] = 0.05
+    ws.execute()
+    return ws
+
+
+@unittest.skipIf(AppTest is None, 'streamlit not installed')
+class TestIncompleteAndFailedStates(unittest.TestCase):
+    """UI-R01: execution failure, completed evaluation with incomplete risk results, and a
+    complete result are three different states."""
+
+    def test_refused_paths_are_not_reported_as_a_complete_analysis(self):
+        at = app()
+        ws = refused_session(at)
+        go(at, P[4])
+        text = md(at)
+        self.assertNotIn('Analysis complete', text)
+        self.assertIn('risk results are INCOMPLETE', text)
+        n = ws.run.risk_a['status_counts']['refused']
+        self.assertGreater(n, 0)
+        errs = ' '.join(e.value for e in at.error)
+        self.assertIn(f'Deal A: {n} of 20 paths REFUSED', errs)
+        self.assertIn('neither excluded nor counted as zero', errs)
+        self.assertIn('Paired comparison refused', errs)
+        labels = {m.label: m.value for m in at.metric}
+        self.assertEqual(labels['Deal A default frequency'], 'Not available')
+        self.assertEqual(labels['Deal B borrower-claim expected loss (USD m)'], 'Not available')
+        self.assertTrue(any('Not available: refused paths present' in c.value for c in at.caption))
+        self.assertIn('Key difference:** not available', text)
+
+    def test_incomplete_results_keep_diagnostic_navigation_and_a_labelled_export(self):
+        at = app()
+        ws = refused_session(at)
+        go(at, P[4])
+        self.assertTrue({'goto_results', 'goto_attr', 'goto_audit'} <= {b.key for b in at.button})
+        dl = {d.key: d for d in at.get('download_button')}
+        self.assertIn('download_report_run', dl)
+        self.assertIn('incomplete results', dl['download_report_run'].proto.label)
+        from workspace import export
+        env = export.run_bundle(ws)['envelope']['result_completeness']
+        self.assertEqual(env['status'], 'incomplete')
+        self.assertEqual({i['kind'] for i in env['issues']}, {'refused_paths', 'comparison_refused'})
+        self.assertEqual([i['count'] for i in env['issues'] if i['kind'] == 'refused_paths'][0],
+                         ws.run.risk_a['status_counts']['refused'])
+        at.button(key='goto_results').click().run()
+        self.assertEqual(at.sidebar.radio[0].value, P[5])
+
+    def test_undetermined_recovery_keeps_pd_but_not_the_loss(self):
+        at = app()
+        ws = undetermined_session(at)
+        go(at, P[4])
+        text = md(at)
+        self.assertNotIn('Analysis complete', text)
+        self.assertIn('INCOMPLETE', text)
+        self.assertTrue(any('recoveries are undetermined' in w.value for w in at.warning))
+        labels = {m.label: m.value for m in at.metric}
+        self.assertNotEqual(labels['Deal A default frequency'], 'Not available')
+        self.assertEqual(labels['Deal A borrower-claim expected loss (USD m)'], 'Not available')
+        self.assertEqual(ws.run.risk_a['recovery_complete'], False)
+
+    def test_complete_result_is_labelled_complete_in_the_export(self):
+        at = ran(app())
+        from workspace import export
+        self.assertEqual(export.run_bundle(at.session_state['ws'])['envelope']
+                         ['result_completeness'], dict(status='complete', issues=[]))
+
+    def fail_next_run(self, at, message):
+        ws = at.session_state['ws']
+        orig = ws.execute
+
+        def boom(*a, **k):
+            raise RuntimeError(message)
+        ws.execute = boom
+        at.button(key='run').click().run()
+        ws.execute = orig
+        return ws
+
+    def test_failed_rerun_is_distinguished_from_the_retained_earlier_run(self):
+        at = ran(app())
+        ws = self.fail_next_run(at, 'transient backend refusal')
+        text = md(at)
+        self.assertIn('The latest run attempt failed', text)
+        self.assertIn('transient backend refusal', text)
+        self.assertIn('Earlier run retained', text)
+        self.assertNotIn('Analysis complete', text)
+        self.assertNotIn('Key difference (Deal B', text)
+        self.assertIsNotNone(ws.run)                       # kept, but not presented as new
+        at.button(key='run').click().run()                 # a successful rerun clears it
+        self.assertNotIn('latest run attempt failed', md(at))
+        self.assertIn('Analysis complete', md(at))
+        self.assertIsNone(ws.run_error)
+
+    def test_error_text_is_html_escaped(self):
+        at = app()
+        at.session_state['ws'].settings.update(path_count=20, bootstrap_resamples=200)
+        go(at, P[4])
+        self.fail_next_run(at, '<script>alert(1)</script> & <b>x</b>')
+        text = md(at)
+        self.assertNotIn('<script>', text)
+        self.assertIn('&lt;script&gt;alert(1)&lt;/script&gt; &amp; &lt;b&gt;x&lt;/b&gt;', text)
+
+    def test_error_is_bound_to_the_inputs_and_cleared_by_reset_and_restore(self):
+        at = app()
+        ws = at.session_state['ws']
+        ws.settings.update(path_count=20, bootstrap_resamples=200)
+        go(at, P[4])
+        self.fail_next_run(at, 'boom')
+        self.assertIn('latest run attempt failed', md(at))
+        ws.deal_b['facilities'][0]['commitment'] = 31.0          # inputs changed: obsolete
+        go(at, P[0])
+        at.button(key='home_new').click().run()
+        go(at, P[4])
+        self.assertNotIn('latest run attempt failed', md(at))
+        # reset: a new example session carries no error, also on Home
+        go(at, P[0])
+        at.button(key='home_example').click().run()
+        go(at, P[0])
+        self.assertNotIn('latest run attempt failed', md(at))
+        self.assertIsNone(at.session_state['ws'].run_error)
+
+    def test_restore_does_not_carry_a_failure_over(self):
+        from workspace import export
+        from workspace.state import WorkspaceSession
+        src = WorkspaceSession()
+        src.run_error = dict(message='old', key=src.current_key())
+        r = WorkspaceSession()
+        export.restore_inputs(r, __import__('json').loads(
+            __import__('json').dumps(export.analysis_bundle(src))))
+        self.assertIsNone(r.run_error)
 
 
 if __name__ == '__main__':

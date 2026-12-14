@@ -370,9 +370,9 @@ def page_simulation(s):
         try:
             _, run = s.execute(progress=lambda p, t: bar.progress(p, text=t))
             bar.progress(1.0, text=f'Done in {run.seconds:.1f} s')
-            st.session_state.pop('run_error', None)
+            s.run_error = None
         except Exception as e:                       # backend refusals shown verbatim
-            st.session_state['run_error'] = str(e)
+            s.run_error = dict(message=str(e), key=s.current_key())
     summary.run_summary(s)
     with st.expander('Readiness checklist', expanded=not prepared.ready):
         checklist(prepared)

@@ -123,6 +123,11 @@ def redact_inputs(inputs, include):
 
 
 # ------------------------------------------------------------------ envelope
+def _completeness(run):
+    from . import report
+    return report.completeness(run)
+
+
 def envelope(session, run=None):
     """The run-level identity and scope that every download carries."""
     r = run or session.run
@@ -137,7 +142,7 @@ def envelope(session, run=None):
                 synthetic_data_only=cov['synthetic_data_only'],
                 omitted_provisions=cov['omitted_count'],
                 omitted_acknowledged=cov['omitted_acknowledged'],
-                created=r.created)
+                created=r.created, result_completeness=_completeness(r))
 
 
 def _require_current(session):

@@ -20,9 +20,9 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task: WORKSPACE UI REFINEMENT on dev/workspace-ui-refinement (follow-up to merged PR #15, bd8031f on main), owner-requested navigation, dark theme and post-run summary. UI layer only; backend, methodology and safeguards unchanged.
-- Implemented: dark theme config + theme module, step indicator, Back/Next footer, redesigned Home, readiness/progress/success/failure on the run page, post-run summary with navigation and download buttons.
-- Tests: 834 pass (703 backend unchanged). CI for the final head must be verified.
-- Not tested: live AI extraction against a real provider (mock only); cross-browser, mobile or accessibility audit (one headless Chromium look only).
-- Exact next action: owner review of the new PR; never merge it from Claude. Do not start V0.7.
+- Task: UI-R01 on dev/workspace-ui-refinement (PR #16, not merged), against `CHATGPT REVIEW | 7f9a735`. UI/labelling only; backend, methodology and design unchanged.
+- Implemented: three distinct result states (failed attempt / incomplete evaluation / complete), refusal counts and reasons, undetermined-recovery and unavailable-metric explanations, partial scope, retained-earlier-run labelling, error bound to input identity and cleared on success/reset/restore, HTML escaping, completeness label in exports.
+- Tests: 842 pass (703 backend unchanged). CI for the final head must be verified.
+- Not tested: live AI extraction; mobile, cross-browser, accessibility. Deferred: progress.workflow startup performance.
+- Exact next action: owner/ChatGPT re-review of PR #16; never merge from Claude. Do not start V0.7.
 - Lock: released in the final commit of this session.

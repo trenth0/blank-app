@@ -54,6 +54,8 @@ div[data-testid="stVerticalBlockBorderWrapper"] {border-color: #2a3248 !importan
     border-radius: 6px; margin: .2rem 0 .9rem 0; color: #c9d0ee;}
 .ws-banner-ok {border: 1px solid #1f6f57; border-left: 4px solid #4cd3a0; background: #0f2a22;
     border-radius: 8px; padding: .6rem .9rem; color: #c8f5e4; margin-bottom: .6rem;}
+.ws-banner-warn {border: 1px solid #7a5a1c; border-left: 4px solid #f2b84b; background: #2a2210;
+    border-radius: 8px; padding: .6rem .9rem; color: #ffe3a3; margin-bottom: .6rem;}
 .ws-banner-bad {border: 1px solid #7a2f3a; border-left: 4px solid #ff6b7a; background: #2b1219;
     border-radius: 8px; padding: .6rem .9rem; color: #ffd0d6; margin-bottom: .6rem;}
 .ws-ready {border: 1px solid #2a3248; border-radius: 8px; padding: .5rem .8rem;
