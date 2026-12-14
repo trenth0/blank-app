@@ -14,6 +14,10 @@ regenerate them) return outcomes that are re-verified and put back in canonical 
 Worker counts 1, 2 and 4 give identical outcomes and fingerprints. Where the fork start
 method is unavailable, workers > 1 is refused (no cross-platform claim).
 
+Memory: the feed cache holds one allocation per path (about 0.3 MB each); for very large
+batches PathBatch(cache_feeds=False) builds each feed on use from the verified arrays
+(workers then build their own chunk's feeds; paths are never regenerated).
+
 Audit (TD32): batches keep only the minimal outcome (audit off). audit_path() reruns one
 path with the same verified inputs and returns the full DatedResult and lender ledger; its
 outcome must equal the batch outcome bit for bit.
@@ -44,12 +48,13 @@ def _deterministic(parent, sub):
 
 
 class PathBatch:
-    def __init__(self, parent, sub, time_grid):
+    def __init__(self, parent, sub, time_grid, cache_feeds=True):
         parent.require_verified()
         sub.verify(parent, time_grid)
         self.parent, self.sub, self.grid = parent, sub, time_grid
         self.key = (sub.fingerprint, parent.fingerprint(), time_grid.fingerprint)
         self._feeds = {}
+        self.cache_feeds = bool(cache_feeds)   # False: build each feed on use (bounded memory)
         self.deterministic_sample = _deterministic(parent, sub)
         self.seed = int(parent.metadata['inputs']['settings']['seed'])
 
@@ -62,7 +67,8 @@ class PathBatch:
         if f is None:
             f = path_feed(self.sub, self.parent, self.grid, i)
             f.verify(self.grid)
-            self._feeds[i] = f              # run_dated re-verifies the feed on every use
+            if self.cache_feeds:
+                self._feeds[i] = f          # run_dated re-verifies the feed on every use
         if dict(f.provenance).get('subannual_path_set') != self.key[0] or \
                 dict(f.provenance).get('path_id') != self.parent.path_ids[i]:
             raise IdentityMismatchError('cached feed does not belong to this path batch')
@@ -111,8 +117,9 @@ def evaluate_contract(contract, batch, recovery_settings, workers=1, label=None,
             if 'fork' not in _mp.get_all_start_methods():
                 raise BatchError('parallel workers need the fork start method (supported '
                                  'environment: Linux); use workers=1')
-            for i in range(n):
-                batch.feed(i)                       # build feeds once, before forking
+            if batch.cache_feeds:
+                for i in range(n):
+                    batch.feed(i)                   # build feeds once, before forking
             ctx = _mp.get_context('fork')
             with ctx.Pool(workers) as pool:
                 parts = pool.map(_run_chunk, _chunks(n, workers))

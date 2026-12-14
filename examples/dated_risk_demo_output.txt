@@ -1,0 +1,69 @@
+
+1. Analyst assumptions
+----------------------
+Borrower: Illustrative Software Co. (synthetic data); opening revenue 100.0, cash 15.0 (minimum 10.0)
+  revolver        revolver  principal    0.0 commitment  25.0 spread 4.0% PIK 0.0% recovery rank 1 lender share 0.0%
+  first_lien_tl   term_loan principal  200.0 commitment   0.0 spread 4.5% PIK 0.0% recovery rank 1 lender share 10.0%
+  second_lien_tl  term_loan principal   50.0 commitment   0.0 spread 6.5% PIK 2.0% recovery rank 2 lender share 0.0%
+Anchor forecast: "downside" scenario; 200 paths, seed 20261212, annual volatility {'revenue': 0.1, 'ebitda_margin': 0.04, 'reference_rate': 0.01}, persistence 0.5
+Intra-year (analyst latent inputs): {'revenue': 0.05, 'ebitda_margin': 0.03, 'reference_rate': 0.003}, persistence 0.5; horizon 2027-01-01 to 2032-01-01
+Recovery: last released LTM EBITDA x 6.5, cost 5.0%, priority claims 2.0, received 12 months after default; 10% ACT/365F discount view
+
+2. Annual stochastic paths
+--------------------------
+Path set fingerprint 3fcaa5b7a0541270; year-1 revenue range 77.3 to 135.4 (mean 101.80)
+
+3. Intra-year allocation
+------------------------
+Monthly path set a54b505b01ab2540, bound to the annual set; largest aggregation error vs annual totals: 1.13e-15
+
+4. Dated contract preparation
+-----------------------------
+Dated contract 40207f7dc23a609b; scope: all_contract_terms_executed
+  convention: amortization_instalments = 'equal_per_regular_period': the annual amortization percentage of the base contract
+  convention: phase_order = 'V065-P0-P9': P0-P9 phase order of architecture 7.2 (TD18) as the analyst convention (the contra
+  convention: replacement_timing = 'inherit_from_replaced_facility': a replacement facility created at a maturity has the da
+  convention: revolver_cash_management = 'restore_minimum_and_repay_at_ledger_period_ends': month-end minimum-cash policy (T
+  convention: segment_allocation_30_360 = 'cumulative_from_period_start': 30/360 interest of a period split at a balance cha
+  convention: tax_settlement_timing = 'first_day_after_fiscal_year_end': FYE-1: a completed fiscal year's tax is determined 
+
+5-6. Dated execution and default detection (all paths)
+------------------------------------------------------
+Status counts: {'performing': 143, 'defaulted': 57, 'default_recovery_undetermined': 0, 'refused': 0}
+Defaults by fiscal year [2027, 2028, 2029, 2030, 2031]: [0, 0, 11, 25, 21]; types {'payment_default': 57, 'maturity_default': 0}
+
+7-8. Exposure, recovery and PD/EAD/LGD/EL
+-----------------------------------------
+Borrower default frequency 28.5% (Wilson 22.7% to 35.1%; simulation sampling only)
+Conditional EAD 272.68; exposure-weighted LGD 52.6% (simple mean 52.6%); EL 40.911 = PD x CEAD x LGD: True
+Lender (10% of first lien): exposed at default 57, loss-positive 57, EL 2.2451 (11.2% of opening exposure)
+Discounted view (10%, ACT/365F): lender economic EL at closing 1.8453 (nominal is primary)
+
+9. Paired financing alternatives (same verified paths)
+------------------------------------------------------
+  first-lien amortization 1% -> 5% a year: dPD +52.0 pp (avoided 0, new 104); borrower dEL +42.715; lender dEL +1.4326; timing 57 earlier / 0 later
+  revolver commitment 25 -> 40 (liquidity): dPD -15.0 pp (avoided 30, new 0); borrower dEL -19.858; lender dEL -1.1190; timing 0 earlier / 27 later
+  second-lien cash spread 6.5% -> 8.5%: dPD +5.5 pp (avoided 0, new 11); borrower dEL +8.071; lender dEL +0.4562; timing 43 earlier / 0 later
+
+10. Incremental expected-loss attribution (exact Shapley)
+---------------------------------------------------------
+Status: exact_shapley; 8 separately executed contracts
+  amortization_5pct    Shapley +47.172   one-at-a-time +42.715
+  revolver_40          Shapley -12.442   one-at-a-time -19.858
+  second_lien_spread   Shapley +7.443   one-at-a-time +8.071
+  total +42.173 = sum of Shapley +42.173
+
+11. Audit of one defaulting path (hand-checkable)
+-------------------------------------------------
+Path P000005: payment_default on 2030-01-01; first missed interest of second_lien_tl (1.2067)
+  first_lien_tl   claim  194.5000 = principal 194.5000 + accrued PIK 0.0000 + accrued interest 0.0000 + unpaid interest 0.0000 + fees 0.0000; rank 1; recovery 147.9644
+  revolver        claim   25.0000 = principal 25.0000 + accrued PIK 0.0000 + accrued interest 0.0000 + unpaid interest 0.0000 + fees 0.0000; rank 1; recovery 19.0186
+  second_lien_tl  claim   54.3376 = principal 53.1309 + accrued PIK 0.0000 + accrued interest 0.0000 + unpaid interest 1.2067 + fees 0.0000; rank 2; recovery 0.0000
+  LTM EBITDA 27.3657 (measured 2029-09-30, released 2029-11-14, source allocation_only)
+  EV = 27.3657 x 6.5 = 177.8768; distributable = EV x 0.95 + excess cash 0.0000 - 2.0 = 166.9829
+  borrower claim loss 106.8547; recovery received 2031-01-01
+  lender ledger row: 2027-01-01 first_lien_tl original funding -20.0000
+  lender ledger row: 2031-01-01 first_lien_tl original recovery +14.7964
+  (25 dated lender rows; funding negative, receipts positive)
+
+Structured output written to examples/dated_risk_demo_output.json

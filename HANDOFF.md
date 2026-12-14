@@ -22,10 +22,10 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 ## Latest checkpoint
 
 - Task: V065-TIME tranche III (T5, T6, T7), In Progress on dev/v0.65-tranche-3 (owner authorization 2026-12-14; owner asleep; decisions in DECISIONS.md). Tranche II merged (PR #13, f3dce9d).
-- Current block: T5 done (outcomes.py, §18.1–18.2); T6a done (batch.py, risk.py, §18.3); T6b done (compare.py, §18.4); T7a done (batch tests, speed-ups, §18.5); T7b validation tests done (tests/test_dated_validation.py). Next: T7b benchmarks.
-- Tests: 674 pass (`python -m unittest discover -s tests`); 436 legacy unchanged. No known failing tests.
+- Current block: T5 done (outcomes.py, §18.1–18.2); T6a done (batch.py, risk.py, §18.3); T6b done (compare.py, §18.4); T7a done (batch tests, speed-ups, §18.5); T7b validation done (tests/test_dated_validation.py, docs/V065_VALIDATION.md); benchmarks measured (benchmarks/dated_bench.py, benchmarks/results/); T7c demo script and output done (examples/dated_risk_demo.py). Next: guides, benchmark doc, README, finalize.
+- Tests: 675 pass (`python -m unittest discover -s tests`); 436 legacy unchanged. No known failing tests.
 - Lock: held by the execution id in .agent/LOCK on the branch.
 - Open financial questions: none.
 - Remaining acceptance: T7a, T7b, T7c; one PR; CI; release lock; ChatGPT review request. Never merge.
-- Exact next action: write benchmarks/dated_bench.py and run bounded measurements (100/1,000 paths quarterly and monthly; 10,000 only if time allows), record in docs/V065_BENCHMARKS.md with hardware; then T7c demo (examples/dated_risk_demo.py + JSON + guides + README); then docs/V065_VALIDATION.md, PR, CI, lock release, review request.
+- Exact next action: write docs/V065_BENCHMARKS.md from benchmarks/results/*.json, docs/V065_DATED_RISK_GUIDE.md (analyst guide + owner walkthrough + Q&A), update README, DEVELOPMENT_QUEUE, DECISIONS/METHODOLOGY pointers; push; open the tranche III PR; check CI; release lock; post CHATGPT REVIEW REQUEST.
 - Safe for further development; not ready for review.

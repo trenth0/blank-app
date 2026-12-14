@@ -1,0 +1,45 @@
+{
+ "configuration": {
+  "paths": 100,
+  "horizon": "2027-01-01..2034-01-01 (7 years)",
+  "facilities": 3,
+  "ledger_period_months": 1,
+  "workers": 2,
+  "anchor": "downside",
+  "repetitions": 1,
+  "contract": "shipped three-facility structure, revolver not renewed"
+ },
+ "environment": {
+  "python": "3.13.18",
+  "numpy": "2.5.3",
+  "platform": "Linux-6.18.44-fc-v1607-x86_64-with-glibc2.39",
+  "cpu_count": 2,
+  "processor": "x86_64"
+ },
+ "seconds": {
+  "annual_paths": 0.014,
+  "subannual_paths": 0.0587,
+  "path_feeds": 0.592,
+  "financial_execution_ledger_1_process": 1.4277,
+  "outcome_and_recovery_1_process": 0.0391,
+  "batch_evaluate_contract_workers_2": 0.8288,
+  "risk_aggregation": 0.0212,
+  "alternative_evaluate_workers_2": 0.8579,
+  "paired_comparison": 0.0183,
+  "audit_replay_per_path": 0.0211,
+  "attribution_6_groups": 51.9285,
+  "attribution_status": "exact_shapley"
+ },
+ "audit_overhead_ratio": 2.54,
+ "status_counts": {
+  "performing": 0,
+  "defaulted": 100,
+  "default_recovery_undetermined": 0,
+  "refused": 0
+ },
+ "comparison_completed": true,
+ "peak_memory": {
+  "self_kib": 159808,
+  "children_kib": 159808
+ }
+}
