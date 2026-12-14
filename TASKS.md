@@ -297,3 +297,9 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - Tests: 657 -> 665 (+8 in tests/test_dated_batch.py). 436 legacy unchanged.
 - Next: T7b validation (legacy equivalence through outcomes and risk, randomized invariants, planted defects) and benchmarks.
 
+### Checkpoint: T7b financial validation (tests)
+
+- tests/test_dated_validation.py (+9): legacy annual-equivalent validation through outcomes and recoveries (deterministic downside/severe, facility EAD, recovery, claim, principal and lender losses to 1e-9) and through stochastic risk (base and downside anchors, 30 paths each: default years, EAD, losses, EL); seeded randomized structures (8 cases x 12 paths: spreads, amortization, equal/unequal recovery ranks, revolver size, lender participation, history present/absent, delays 0-18 months, discounting on/off) with all invariants re-verified; planted defects (double-counted PIK, principal-only EAD, future/post-default snapshot, pro rata across ranks, 30/360 discounting, silently dropped path, simple-mean LGD) each caught.
+- Tests: 665 -> 674. 436 legacy unchanged.
+- Next: benchmarks (benchmarks/dated_bench.py, docs/V065_BENCHMARKS.md), then T7c.
+
