@@ -26,6 +26,8 @@ LINE = re.compile(r'^\s*([A-Za-z][A-Za-z0-9 /&()\-]*?)\s*:\s*(.+)$')
 PCT = re.compile(r'(-?\d+(?:\.\d+)?)\s*%')
 USD = re.compile(r'USD\s*(\d+(?:\.\d+)?)\s*(million|m)\b', re.I)
 YEARS = re.compile(r'(\d+)\s*years?', re.I)
+WHOLE_YEARS = re.compile(r'(?<![\d.])(\d+)\s*years?', re.I)
+FRACTIONAL_YEARS = re.compile(r'\d\.\d+\s*years?', re.I)
 MONTHS = re.compile(r'\((\d+)\s*months?\)', re.I)
 DAYS = re.compile(r'(\d+)\s*days', re.I)
 NONE = re.compile(r'^\s*(none|not applicable|n/a|nil)\b', re.I)
@@ -246,8 +248,9 @@ FACILITY_LABELS = {
     'pik interest': _pik,
     'commitment fee': _one('commitment_fee', _pct, absent=0.0),
     'amortization': _amort,
-    'maturity': _one('maturity_years', lambda v: int(YEARS.findall(v)[0])
-                     if len(YEARS.findall(v)) == 1 and 'closing' in v.lower() else None),
+    'maturity': _one('maturity_years', lambda v: int(WHOLE_YEARS.findall(v)[0])
+                     if len(WHOLE_YEARS.findall(v)) == 1 and 'closing' in v.lower()
+                     and not FRACTIONAL_YEARS.search(v) else None),
     'repayment priority': _one('repayment_priority', _int_lead),
     'recovery ranking': _one('recovery_priority', _int_lead),
     'interest periods': _one('interest_frequency_months', _months),
@@ -284,7 +287,14 @@ PREAMBLE_LABELS = {
 
 def extract(document):
     """Proposed provisions (schema records) for one Document. Deterministic."""
-    out = []
+    return extract_with_report(document)[0]
+
+
+def extract_with_report(document):
+    """(provisions, unrecognized): the second list holds every non-empty line the parser did
+    NOT interpret (free text, unknown preamble labels). The parser understands only the
+    supported synthetic layout; whatever it skips is shown, never silently dropped."""
+    out, unrec = [], []
     section, fid, ftype = 'preamble', None, {}
     labels = {}
     for seg in document.segments:
@@ -300,6 +310,8 @@ def extract(document):
             continue
         lm = LINE.match(seg.text)
         if not lm:
+            if seg.text.strip():
+                unrec.append(dict(location=seg.location, text=seg.text.strip()))
             continue
         label, value = lm.group(1).strip().lower(), lm.group(2).strip()
         table = dict(facility=FACILITY_LABELS, general=GENERAL_LABELS,
@@ -311,6 +323,8 @@ def extract(document):
                                 seg.location, seg.text, METHOD,
                                 ambiguity='unrecognized term: kept for information, not '
                                           'executed'))
+            else:
+                unrec.append(dict(location=seg.location, text=seg.text.strip()))
             continue
         for field, val, state, amb in handler(value):
             p = make(field, fid if section == 'facility' else None, val, state, document,
@@ -320,7 +334,7 @@ def extract(document):
             out.append(p)
     out = _conflicts(out)
     out += _not_found(out, ftype, document)
-    return out
+    return out, unrec
 
 
 def _conflicts(props):
@@ -350,7 +364,7 @@ def _not_found(props, ftype, document):
             if (fid, f) not in have:
                 out.append(make(f, fid, None, 'not_found', document, None, None, METHOD,
                                 ambiguity='not stated in the document: analyst must supply'))
-    for f in STRUCTURE_FIELDS + TIMING_FIELDS:
+    for f in ('borrower', 'closing_date') + tuple(STRUCTURE_FIELDS) + tuple(TIMING_FIELDS):
         if (None, f) not in have:
             out.append(make(f, None, None, 'not_found', document, None, None, METHOD,
                             ambiguity='not stated in the document: analyst must supply'))

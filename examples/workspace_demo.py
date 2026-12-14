@@ -56,7 +56,10 @@ def main(argv=None):
     s.conventions = {c['key']: dict(value=c['value'], accepted_by=ANALYST,
                                     reason='reviewed for the demonstration')
                      for c in deals.convention_catalogue()}
-    s.acknowledgements.update(forecast_confirmed=True, unexecuted_provisions=True)
+    s.confirm_forecast(ANALYST)             # same borrower and closing date as the documents
+    s.accept_timing('A', ANALYST)           # derived maturity dates / payment timing
+    s.accept_timing('B', ANALYST)
+    s.acknowledgements.update(unexecuted_provisions=True)
     info = sorted({x['provision'] for d in (s.deal_a, s.deal_b) for x in d['information_only']})
     print(f'   not executed (acknowledged, labelled): {", ".join(info)}')
     print('3. Pre-execution checklist')

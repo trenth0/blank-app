@@ -285,8 +285,9 @@ class TestAttributionAuditExport(unittest.TestCase):
                          self.r.os_a.outcomes[i].fingerprint)
         lines = differences(au)
         self.assertTrue(lines[0].startswith('Deal A:'))
-        rec = export.audit_record(au)
-        self.assertIn('ledger', rec['deal_a'])
+        rec = export.audit_record(self.s, au)
+        self.assertIn('ledger', rec['audit']['deal_a'])
+        self.assertEqual(rec['envelope']['scope'], 'executed_financing_provisions_only')
         from workspace.audit_view import facility_balances
         for side in ('deal_a', 'deal_b'):
             rows, why = facility_balances(au[side]['result'])
@@ -300,9 +301,16 @@ class TestAttributionAuditExport(unittest.TestCase):
 
     def test_export_has_no_secrets_and_reproduces(self):
         b = export.run_bundle(self.s)
-        text = json.dumps(b)
-        for h in export.SECRET_HINTS:
-            self.assertNotIn(f'"{h}', text.lower())
+        def keys(o):
+            if isinstance(o, dict):
+                for k, v in o.items():
+                    yield str(k).lower()
+                    yield from keys(v)
+            elif isinstance(o, list):
+                for v in o:
+                    yield from keys(v)
+        for k_ in keys(b):
+            self.assertFalse(any(h in k_ for h in export.SECRET_HINTS), k_)
         self.assertEqual(export.scrub({'api_key': 'x', 'a': {'Token': 1, 'b': 2}}),
                          {'a': {'b': 2}})
         s2 = WorkspaceSession()
@@ -310,8 +318,9 @@ class TestAttributionAuditExport(unittest.TestCase):
         _, r2 = s2.execute()
         self.assertEqual(r2.os_a.fingerprint, b['identities']['outcome_sets']['deal_a'])
         self.assertEqual(r2.os_b.fingerprint, b['identities']['outcome_sets']['deal_b'])
-        self.assertTrue(export.summary_csv(report.summary_rows(self.r)).startswith('metric,'))
-        self.assertEqual(len(export.outcomes_csv(self.r).strip().splitlines()), 31)
+        self.assertIn('metric', export.summary_csv(self.s, report.summary_rows(self.r))
+                      .splitlines()[0])
+        self.assertEqual(len(export.outcomes_csv(self.s).strip().splitlines()), 31)
 
 
 if __name__ == '__main__':

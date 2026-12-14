@@ -20,12 +20,15 @@ as information only and are never executed.
 """
 import copy
 import datetime as _dt
+import math
+import numbers
 
 from credit_engine.comparison.attribution import ChangeGroup, _build
 from credit_engine.contracts import financing_to_contract
 from credit_engine.contracts.changes import ChangeRequest, apply_change
 from credit_engine.contracts.schema import flatten
 from credit_engine.timing.contract_time import ContractTiming
+from credit_engine.timing.identity import fingerprint
 from credit_engine.timing.ledger import CONVENTION_TEXT, EXECUTION_CONVENTIONS
 from credit_engine.validation import AssumptionError, validate_financing
 
@@ -161,48 +164,154 @@ def missing_fields(deal):
     return out
 
 
-def _num(x):
-    return float(x)
+def _isbool(x):
+    return isinstance(x, bool) or type(x).__name__ == 'bool_'
+
+
+def _isreal(x):
+    return isinstance(x, numbers.Real) and not _isbool(x) and math.isfinite(float(x))
+
+
+def _isint(x):
+    return _isreal(x) and float(x).is_integer()
+
+
+def type_problem(unit, v):
+    """None if `v` is a valid raw value for the field unit (no coercion of any kind:
+    'false' is not False, 1.9 is not 1, NaN/inf are not numbers), else a message."""
+    if v is None:
+        return None
+    if unit in ('bool',):
+        return None if _isbool(v) else 'must be true or false'
+    if unit in ('years', 'months', 'rank'):
+        return None if _isint(v) and v >= 1 else 'must be a whole number >= 1'
+    if unit == 'days':
+        return None if _isint(v) and v >= 0 else 'must be a whole number >= 0'
+    if unit in ('USD m', 'decimal'):
+        if not _isreal(v):
+            return 'must be a finite number'
+        return None if v >= 0 else 'must not be negative'
+    if unit == 'text':
+        return None if isinstance(v, str) else 'must be text'
+    if unit in ('term_loan | revolver',):
+        return None if v in ('term_loan', 'revolver') else 'must be term_loan or revolver'
+    if '|' in unit:                                   # enumerations written 'a|b|c'
+        opts = [o.strip() for o in unit.split('|')]
+        return None if v in opts else f'must be one of {", ".join(opts)}'
+    return None
+
+
+def check_deal_shape(d):
+    """Strict structural and type validation of a deal dict (imports, restores): known
+    keys only, every value of its unit's exact raw type. Raises DealError."""
+    probs = []
+    keys = {'deal_id', 'name', 'source', 'facilities', 'structure', 'timing',
+            'information_only', 'dependency_resolutions'}
+    if not isinstance(d, dict):
+        raise DealError(['the deal must be an object'])
+    extra, miss = sorted(set(d) - keys - {'timing_notes'}), sorted(keys - set(d))
+    if extra or miss:
+        probs.append(f'deal keys: unexpected {extra}, missing {miss}')
+    fk = {k: u for k, _, u, _ in FACILITY_FIELDS}
+    if not isinstance(d.get('facilities'), list):
+        probs.append('facilities must be a list')
+    for f in d.get('facilities') or []:
+        if not isinstance(f, dict):
+            probs.append('every facility must be an object')
+            continue
+        if set(f) - set(fk):
+            probs.append(f'{f.get("id")}: unknown facility fields {sorted(set(f) - set(fk))}')
+        for k, v in f.items():
+            if k in fk and (m := type_problem(fk[k], v)):
+                probs.append(f'{f.get("id")}: {k} {m} (got {v!r})')
+    for part, spec in (('structure', STRUCTURE_FIELDS), ('timing', TIMING_FIELDS)):
+        sub = d.get(part)
+        if not isinstance(sub, dict):
+            probs.append(f'{part} must be an object')
+            continue
+        known = {k: u for k, _, u in spec}
+        if set(sub) - set(known):
+            probs.append(f'{part}: unknown fields {sorted(set(sub) - set(known))}')
+        for k, v in sub.items():
+            if k in known and (m := type_problem(known[k], v)):
+                probs.append(f'{part}: {k} {m} (got {v!r})')
+    if not isinstance(d.get('information_only', []), list):
+        probs.append('information_only must be a list')
+    if probs:
+        raise DealError(probs)
+    return d
 
 
 def financing(deal):
-    """V0.3 financing block of the deal (validated by the backend)."""
+    """V0.3 financing block of the deal (validated by credit_engine). Values are converted
+    only if they are already of the exact type (no truncation, no truthiness): anything
+    else is refused before the backend sees it."""
     miss = missing_fields(deal)
     if miss:
         raise DealError([f'missing: {m}' for m in miss])
+    check_deal_shape(deal)
     s = deal['structure']
+    probs = []
+
+    def num(v, where):
+        if _isreal(v):
+            return float(v)
+        probs.append(f'{where}: {v!r} is not a finite number')
+        return 0.0
+
+    def whole(v, where):
+        if _isint(v):
+            return int(v)
+        probs.append(f'{where}: {v!r} is not a whole number')
+        return 0
+
+    def flag(v, where):
+        if _isbool(v):
+            return bool(v)
+        probs.append(f'{where}: {v!r} is not true/false')
+        return False
+
     facs = []
     for f in deal['facilities']:
+        w = str(f['id'])
         rev = f['type'] == 'revolver'
-        d = dict(id=str(f['id']), label=str(f.get('label') or f['id']), type=f['type'],
-                 opening_principal=_num(f['opening_principal']),
-                 cash_spread=_num(f['cash_spread']), rate_floor=_num(f['rate_floor']),
-                 maturity_year=int(f['maturity_years']),
-                 repayment_priority=int(f['repayment_priority']),
-                 recovery_priority=int(f['recovery_priority']),
-                 lender_share=_num(f['lender_share']), sweep_eligible=bool(f['sweep_eligible']))
+        d = dict(id=w, label=str(f.get('label') or f['id']), type=f['type'],
+                 opening_principal=num(f['opening_principal'], f'{w} principal'),
+                 cash_spread=num(f['cash_spread'], f'{w} spread'),
+                 rate_floor=num(f['rate_floor'], f'{w} floor'),
+                 maturity_year=whole(f['maturity_years'], f'{w} maturity'),
+                 repayment_priority=whole(f['repayment_priority'], f'{w} repayment priority'),
+                 recovery_priority=whole(f['recovery_priority'], f'{w} recovery priority'),
+                 lender_share=num(f['lender_share'], f'{w} lender share'),
+                 sweep_eligible=flag(f['sweep_eligible'], f'{w} sweep eligible'))
         if rev:
-            d['commitment'] = _num(f['commitment'])
-            d['commitment_fee'] = _num(f['commitment_fee'])
-            rep = dict(lender_share=_num(f['replacement_lender_share']),
-                       renew=bool(f['replacement_renew']))
+            d['commitment'] = num(f['commitment'], f'{w} commitment')
+            d['commitment_fee'] = num(f['commitment_fee'], f'{w} commitment fee')
+            rep = dict(lender_share=num(f['replacement_lender_share'], f'{w} replacement share'),
+                       renew=flag(f['replacement_renew'], f'{w} renewal'))
             if rep['renew']:
-                rep.update(commitment=_num(f['replacement_commitment']),
-                           spread=_num(f['replacement_spread']),
-                           commitment_fee=_num(f['replacement_commitment_fee']),
-                           term_years=int(f['replacement_term_years']))
+                rep.update(commitment=num(f['replacement_commitment'], f'{w} renewal commitment'),
+                           spread=num(f['replacement_spread'], f'{w} renewal spread'),
+                           commitment_fee=num(f['replacement_commitment_fee'],
+                                              f'{w} renewal fee'),
+                           term_years=whole(f['replacement_term_years'], f'{w} renewal term'))
             d['replacement'] = rep
         else:
-            d['amortization_pct'] = _num(f['amortization_pct'])
-            if _num(f.get('pik_rate') or 0.0) > 0:
-                d['pik_rate'] = _num(f['pik_rate'])
-            d['replacement'] = dict(lender_share=_num(f['replacement_lender_share']))
+            d['amortization_pct'] = num(f['amortization_pct'], f'{w} amortization')
+            pik = num(f['pik_rate'], f'{w} PIK')
+            if pik > 0:
+                d['pik_rate'] = pik
+            d['replacement'] = dict(lender_share=num(f['replacement_lender_share'],
+                                                     f'{w} replacement share'))
         facs.append(d)
-    fin = dict(cash_sweep=dict(method=s['sweep_method'], pct=_num(s['sweep_pct'])),
-               repay_revolver_from_excess_cash=bool(s['repay_revolver_from_excess_cash']),
+    fin = dict(cash_sweep=dict(method=s['sweep_method'], pct=num(s['sweep_pct'], 'sweep pct')),
+               repay_revolver_from_excess_cash=flag(s['repay_revolver_from_excess_cash'],
+                                                    'repay revolver'),
                maturity_funding=dict(method=s['maturity_funding_method']),
                maturity_shortfall_treatment=s['maturity_shortfall_treatment'],
                facilities=facs)
+    if probs:
+        raise DealError(probs)
     return fin
 
 
@@ -216,13 +325,79 @@ def validate(deal, horizon_years):
 
 
 def maturity_date(closing, years):
-    c = _dt.date.fromisoformat(closing)
+    """Closing-date anniversary after a WHOLE number of years (D-WS4). A 29 February
+    closing is refused: its anniversary in a common year is ambiguous and is never guessed."""
+    if not _isint(years) or years < 1:
+        raise DealError([f'maturity must be a whole number of years >= 1 (got {years!r})'])
+    try:
+        c = _dt.date.fromisoformat(closing)
+    except (TypeError, ValueError):
+        raise DealError([f'closing date {closing!r} is not a valid ISO date']) from None
+    if (c.month, c.day) == (2, 29):
+        raise DealError(['closing date 29 February: the anniversary maturity date in a '
+                         'non-leap year is ambiguous (28 February or 1 March); choose a '
+                         'different convention explicitly - refused rather than guessed'])
     return c.replace(year=c.year + int(years)).isoformat()
 
 
 def _sched(freq, anchor):
     return dict(frequency_months=int(freq), anchor=anchor, roll='same_day', first_stub='none',
                 final_stub='none')
+
+
+def identity_view(deal):
+    """The deal as it enters identities: clause text of information-only provisions is
+    replaced by its SHA-256 (so redacted and unredacted exports share one identity)."""
+    from . import redaction
+    d = copy.deepcopy(deal)
+    for x in d.get('information_only') or []:
+        for k in ('text', 'value'):
+            if isinstance(x.get(k), str):
+                x[k] = redaction.ref(x[k])
+    return d
+
+
+def derived_timing_terms(deal, closing):
+    """The dated-timing assumptions the workspace DERIVES from the deal's tenor and
+    frequencies (they are not separate inputs and are not stated by a document unless the
+    document says so). Shown to the analyst; for any non-synthetic deal they must be
+    accepted explicitly before a run (see WorkspaceSession.accept_timing)."""
+    rows = []
+
+    def add(fac, term, value, basis):
+        rows.append(dict(facility=fac, term=term, value=value, basis=basis))
+
+    add('(all)', 'Funding date', closing, 'equals the closing date')
+    add('(all)', 'Business-day adjustment', 'unadjusted; no holiday calendar',
+        'payment dates fall on calendar dates, weekends and holidays are not adjusted')
+    for f in deal.get('facilities', []):
+        fid = f.get('id')
+        try:
+            mat = maturity_date(closing, f.get('maturity_years'))
+        except DealError as e:
+            add(fid, 'Maturity date', 'REFUSED: ' + '; '.join(e.problems), 'anniversary rule')
+            continue
+        fm = f.get('interest_frequency_months')
+        add(fid, 'Maturity date', mat, f'closing-date anniversary after {f.get("maturity_years")} '
+            'whole years (not a separately stated calendar date)')
+        add(fid, 'Interest payment dates', f'every {fm} months, same day of month as the '
+            f'maturity date ({mat})', 'anchored on the maturity date, no stub periods')
+        add(fid, 'Rate reset', f'in advance, no lookback, every '
+            f'{f.get("reset_frequency_months")} months', 'reset at the start of each period')
+        if (f.get('commitment_fee') or 0) > 0:
+            add(fid, 'Commitment-fee payment dates', f'same as interest ({fm} months)',
+                'fee payment frequency equals interest payment frequency')
+        if (f.get('amortization_pct') or 0) > 0:
+            add(fid, 'Amortization payment dates', f'same as interest ({fm} months)',
+                'amortization payment frequency equals interest payment frequency')
+        if (f.get('pik_rate') or 0) > 0:
+            add(fid, 'PIK capitalization', 'on interest payment dates',
+                'scheduled PIK interest is capitalized when cash interest is paid')
+    return rows
+
+
+def timing_digest(deal, closing):
+    return fingerprint(derived_timing_terms(deal, closing))
 
 
 def timing_document(deal, version, closing):
@@ -471,7 +646,7 @@ def deal_from_json(doc, deal_id, name, horizon_years):
     if doc.get('workspace_deal_format') == 1:
         d = copy.deepcopy(doc['deal'])
         d.update(deal_id=deal_id, name=name, source='imported workspace deal')
-        return d
+        return check_deal_shape(d)
     if 'contract_schema_version' in doc:
         try:
             v = ContractVersion(doc)

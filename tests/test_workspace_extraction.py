@@ -176,7 +176,9 @@ class TestDocumentWorkflow(unittest.TestCase):
             d['structure']['maturity_shortfall_treatment'] = 'all_or_nothing'
         s.conventions = {k: dict(v, accepted_by='analyst', reason='reviewed')
                          for k, v in deals.synthetic_conventions().items()}
-        s.acknowledgements['forecast_confirmed'] = True
+        s.confirm_forecast('analyst')
+        s.accept_timing('A', 'analyst')
+        s.accept_timing('B', 'analyst')
         s.acknowledgements['unexecuted_provisions'] = ack
         return s
 
@@ -272,7 +274,7 @@ class TestProviderInterface(unittest.TestCase):
         self.assertNotIn('SECRET', json.dumps(call['payload']))
         s = WorkspaceSession()
         s.ingest('A', 'a.txt', TEXT_A.encode(), ex, self.auth(d))
-        self.assertNotIn('SECRET', json.dumps(export.run_bundle(s), default=str))
+        self.assertNotIn('SECRET', json.dumps(export.analysis_bundle(s), default=str))
 
     def test_invalid_responses_fail_without_fallback(self):
         d = doc_a()

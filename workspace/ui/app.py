@@ -69,11 +69,9 @@ def header(s):
         f'{miss_f + miss_a + miss_b} missing inputs'
     scope = 'not run'
     if s.run is not None:
-        scopes = {s.run.risk_a['scope']['kind'], s.run.risk_b['scope']['kind']}
-        scope = ', '.join(sorted(scopes))
-        if s.run.prepared.unexecuted_provisions:
-            scope += (f' + {len(s.run.prepared.unexecuted_provisions)} document provision(s) '
-                      'NOT executed')
+        scope = 'executed financing provisions only'
+        if s.run.coverage['omitted_count']:
+            scope += f' ({s.run.coverage["omitted_count"]} document provision(s) NOT executed)'
     sim_status = {'none': 'no results', 'current': 'results current'}.get(status, 'results STALE')
     borrower = f.get('borrower') or '(not entered)'
     try:
@@ -83,7 +81,7 @@ def header(s):
     st.markdown(
         f'<div class="ws-header"><b>Credit Structuring Workspace</b>'
         f'<span class="ws-tag">{s.input_mode.replace("_", " ")}</span>'
-        f'<span class="ws-tag">synthetic data only</span><br>'
+        f'<span class="ws-tag">{"synthetic example" if s.input_mode == "synthetic_example" else "user inputs"}</span><br>'
         f'Borrower: <b>{borrower}</b> &nbsp;|&nbsp; Baseline: <b>{s.deal_a["name"]}</b> '
         f'&nbsp;|&nbsp; Alternative: <b>{s.deal_b["name"]}</b><br>'
         f'Horizon: {horizon} &nbsp;|&nbsp; Simulation: {sim_status} &nbsp;|&nbsp; Inputs: '
@@ -553,17 +551,35 @@ def stale_banner(s):
     return True
 
 
+def coverage_banner(s):
+    """The mandatory partial-coverage disclosure of the run on screen (D-WS1). It comes from
+    the run's own coverage envelope, so it is the same text that every export carries."""
+    cov = s.run.coverage
+    omitted = cov['omitted_provisions']
+    st.warning('**EXECUTED FINANCING PROVISIONS ONLY.** ' + cov['statement'])
+    if omitted:
+        ack = 'acknowledged' if cov['omitted_acknowledged'] else 'NOT acknowledged'
+        with st.expander(f'{len(omitted)} document provision(s) not executed ({ack})',
+                         expanded=False):
+            st.dataframe(pd.DataFrame([dict(deal=x['deal'], provision=x['provision'],
+                                            facility=x['facility'], source=x['source'],
+                                            state=x['state'], executed=False)
+                                       for x in omitted]), hide_index=True, width='stretch')
+    if cov['omitted_differences']:
+        st.error('Provisions that differ between the deals but are NOT analysed or '
+                 'attributed: ' + '; '.join(f'{d["provision"]}'
+                                            f'{" / " + d["facility"] if d["facility"] else ""}'
+                                            f' ({d["difference"]})'
+                                            for d in cov['omitted_differences']))
+
+
 def page_results(s):
     st.header('Risk comparison: Deal A vs Deal B (same verified paths)')
     if not stale_banner(s):
         return
     r = s.run
     note(service.MODEL_NOTE)
-    if r.prepared.unexecuted_provisions:
-        st.warning('PARTIAL DOCUMENT COVERAGE: these document provisions are represented but '
-                   'NOT executed by V0.6.5; results cover the executed financing terms only: '
-                   + '; '.join(sorted({f'{x["provision"]} ({x["source"]})'
-                                       for x in r.prepared.unexecuted_provisions})))
+    coverage_banner(s)
     for label, risk in (('Deal A', r.risk_a), ('Deal B', r.risk_b)):
         if risk['scope']['kind'] != 'all_contract_terms_executed':
             st.warning(f'{label}: PARTIAL-CONTRACT ILLUSTRATION - '

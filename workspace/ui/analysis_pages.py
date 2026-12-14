@@ -5,7 +5,7 @@ import pandas as pd
 import streamlit as st
 
 from .. import audit_view, export, fmt, report, service
-from .app import note, stale_banner
+from .app import coverage_banner, note, stale_banner
 
 
 def attribution(s):
@@ -18,6 +18,7 @@ def attribution(s):
         return
     r = s.run
     p = r.prepared
+    coverage_banner(s)
     ok, why = p.attribution_availability()
     groups = p.alt['groups'] if p.alt else []
     st.markdown('**Detected contractual differences (typed change groups)**')
@@ -87,6 +88,7 @@ def audit(s):
     if not stale_banner(s):
         return
     r = s.run
+    coverage_banner(s)
     cls = service.path_classes(r)
     a, b = st.columns(2)
     label = a.selectbox('Path class', [c for c in CLASSES if cls[CLASSES[c]]] or list(CLASSES))
@@ -144,45 +146,75 @@ def audit(s):
                                       columns=['date', 'facility', 'cohort', 'kind',
                                                'amount']), height=200, width='stretch',
                          hide_index=True)
-    st.download_button('Download this path audit (JSON)',
-                       json.dumps(export.audit_record(res), indent=1, default=str),
-                       file_name=f'path_audit_{pid}.json', mime='application/json')
+    try:
+        st.download_button('Download this path audit (JSON)',
+                           json.dumps(export.audit_record(s, res), indent=1, default=str),
+                           file_name=f'path_audit_{pid}.json', mime='application/json')
+    except export.ExportRefused as e:
+        st.caption(f'Download unavailable: {e}')
 
 
 def export_page(s):
-    st.header('Export and reproducibility')
-    note('Exports contain inputs, contracts, identities and backend reports. They contain no '
-         'credentials, no raw uploaded documents and no provider metadata. Uploaded documents '
-         'and generated outputs are not stored in the repository.')
-    from .. import deals
-    c1, c2 = st.columns(2)
-    c1.download_button('Deal A (workspace deal JSON)', json.dumps(deals.export_deal(s.deal_a),
-                                                                   indent=1),
-                       file_name='deal_a.json', mime='application/json')
-    c2.download_button('Deal B (workspace deal JSON)', json.dumps(deals.export_deal(s.deal_b),
-                                                                   indent=1),
-                       file_name='deal_b.json', mime='application/json')
-    bundle = export.run_bundle(s, attribution=s.attribution)
-    st.download_button('Complete run bundle (inputs, contracts, identities, reports; JSON)',
-                       json.dumps(bundle, indent=1), file_name='workspace_run_bundle.json',
-                       mime='application/json', type='primary')
-    if s.run is not None:
-        status, why = s.result_status()
-        if status == 'stale':
-            st.warning(f'The run in this bundle is STALE ({why}); the bundle records this.')
-        st.download_button('Summary metrics (CSV)', export.summary_csv(report.summary_rows(s.run)),
+    st.header('Report and saved analyses')
+    note('Exports contain inputs, contracts, identities and backend reports, each labelled '
+         'with its run, its result status and its scope. They contain no credentials, no raw '
+         'uploaded documents and no provider metadata. Uploaded documents and generated '
+         'outputs are not stored in the repository.')
+    incl = st.checkbox('Include source excerpts and clause text in files (confidential - off '
+                       'by default; otherwise only their length and SHA-256 are written)',
+                       key='excerpts')
+    st.subheader('Save Analysis')
+    st.caption('Your current inputs, reviewed document terms and approvals (no results). '
+               'Open it later from the Home page.')
+    st.download_button('Save Analysis', json.dumps(export.analysis_bundle(s, incl), indent=1),
+                       file_name='credit_structuring_analysis.json', mime='application/json',
+                       key='save_analysis')
+    st.subheader('Download Report')
+    status, why = s.result_status()
+    if status == 'none':
+        st.info('No results yet. Press Run Analysis first.')
+    elif status == 'stale':
+        st.warning(f'The last run is STALE ({why}). A stale result is not exported as a '
+                   'current result: press Run Analysis again to refresh it.')
+    else:
+        coverage_banner(s)
+        st.download_button('Download Report (JSON: scope, inputs, contracts, identities, '
+                           'reports)', json.dumps(export.run_bundle(
+                               s, attribution=s.attribution, include_excerpts=incl), indent=1),
+                           file_name='credit_structuring_report.json',
+                           mime='application/json', type='primary', key='download_report')
+        c1, c2 = st.columns(2)
+        c1.download_button('Summary metrics (CSV)',
+                           export.summary_csv(s, report.summary_rows(s.run)),
                            file_name='summary_metrics.csv', mime='text/csv')
-        st.download_button('Per-path outcomes, both deals (CSV)', export.outcomes_csv(s.run),
+        c2.download_button('Per-path outcomes, both deals (CSV)', export.outcomes_csv(s),
                            file_name='path_outcomes.csv', mime='text/csv')
-        st.markdown('**Run identities**')
-        st.json(s.run.identities())
-    st.subheader('Reproduce a prior run')
-    up = st.file_uploader('Load a run bundle (JSON) to restore its inputs', type=['json'])
-    if up is not None and st.button('Restore inputs from bundle'):
+    with st.expander('Advanced / technical details'):
+        if s.run is not None:
+            st.markdown('**Run identities**')
+            st.json(s.run.identities())
+        c1, c2 = st.columns(2)
+        c1.download_button('Deal A (workspace deal JSON)',
+                           json.dumps(export.redact_inputs(s.snapshot(), incl)['deal_a'],
+                                      indent=1), file_name='deal_a.json',
+                           mime='application/json')
+        c2.download_button('Deal B (workspace deal JSON)',
+                           json.dumps(export.redact_inputs(s.snapshot(), incl)['deal_b'],
+                                      indent=1), file_name='deal_b.json',
+                           mime='application/json')
+    st.subheader('Open a saved analysis')
+    open_saved_panel(s, key='export_open')
+
+
+def open_saved_panel(s, key):
+    """Upload + restore (atomic, identity-checked). Replaces the whole session."""
+    up = st.file_uploader('Saved analysis or report file', type=['json'], key=f'{key}_up')
+    if up is not None and st.button('Open Saved Analysis', key=f'{key}_btn'):
         try:
             export.restore_inputs(s, json.loads(up.getvalue().decode('utf-8')))
             st.session_state['ver'] = st.session_state.get('ver', 0) + 1
-            st.success('Inputs restored. Run on the Simulation page to reproduce; the outcome '
-                       'set fingerprints should match the bundle.')
+            st.session_state.pop('audit', None)
+            st.success('Analysis restored (identity verified). Press Run Analysis to '
+                       'reproduce the results.')
         except (ValueError, KeyError) as e:
-            st.error(f'Not restored: {e}')
+            st.error(f'Not opened (nothing was changed): {e}')

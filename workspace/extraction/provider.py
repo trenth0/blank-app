@@ -58,6 +58,32 @@ class ExtractionError(RuntimeError):
     pass
 
 
+def expected_but_absent(provisions):
+    """Fields a COMPLETE extraction must at least mention (even as not_found) but that the
+    response never mentions: a short or truncated live response must not look complete.
+    They stay missing and block execution until the analyst supplies them."""
+    from .schema import FACILITY_FIELDS_BY_TYPE, STRUCTURE_FIELDS, TIMING_FIELDS
+    have = {(p['facility'], p['field']) for p in provisions}
+    ftype = {p['facility']: p['value'] for p in provisions
+             if p['field'] == 'type' and p['value'] in ('term_loan', 'revolver')}
+    facs = {p['facility'] for p in provisions if p['scope'] == 'facility' and p['facility']}
+    out = []
+    for fid in sorted(facs):
+        if fid not in ftype:
+            out.append(dict(facility=fid, field='type'))
+            continue
+        for f in FACILITY_FIELDS_BY_TYPE[ftype[fid]]:
+            if f.startswith('replacement_') and f not in ('replacement_renew',
+                                                          'replacement_lender_share'):
+                continue
+            if (fid, f) not in have:
+                out.append(dict(facility=fid, field=f))
+    for f in ('borrower', 'closing_date') + tuple(STRUCTURE_FIELDS) + tuple(TIMING_FIELDS):
+        if (None, f) not in have:
+            out.append(dict(facility=None, field=f))
+    return out
+
+
 @_dc.dataclass(frozen=True)
 class Authorization:
     """Explicit user authorization to send ONE document to ONE provider/model, once."""
@@ -83,11 +109,12 @@ class OfflineDeterministicExtractor:
     is_live = False
 
     def extract(self, document, authorization=None):
-        props = offline.extract(document)
+        props, unrec = offline.extract_with_report(document)
         bad = [x for p in props for x in validate(p, document)]
         if bad:                                   # defence in depth
             raise ExtractionError('offline parser produced invalid records: ' + '; '.join(bad))
-        return dict(provisions=props, rejected=[], method=self.method, provider=self.name)
+        return dict(provisions=props, rejected=[], method=self.method, provider=self.name,
+                    omitted=[], unrecognized=unrec)
 
 
 def configured_live(environ=None, secrets=None):
@@ -153,6 +180,10 @@ class LiveLLMExtractor:
         return self.parse(resp, document)
 
     def parse(self, resp, document):
+        stop = resp.get('stop_reason') if isinstance(resp, dict) else None
+        if stop is not None and stop not in ('end_turn', 'stop_sequence'):
+            raise ExtractionError(f'the provider stopped early (stop reason {stop!r}): the '
+                                  'response may be truncated, so nothing was extracted')
         try:
             blocks = resp['content']
             if any(b.get('type') != 'text' for b in blocks):
@@ -180,13 +211,19 @@ class LiveLLMExtractor:
                 rejected.append(dict(index=i, item=item, reasons=problems))
             else:
                 out.append(p)
-        return dict(provisions=out, rejected=rejected, method=self.method, provider=self.name)
+        return dict(provisions=out, rejected=rejected, method=self.method, provider=self.name,
+                    omitted=expected_but_absent(out), unrecognized=[])
 
     def _record(self, item, document):
         keys = {'field', 'facility', 'value', 'state', 'location', 'original_text',
                 'confidence', 'ambiguity'}
         if not isinstance(item, dict) or set(item) - keys or 'field' not in item:
             raise ExtractionSchemaError([f'unexpected item shape (allowed keys {sorted(keys)})'])
+        for k in ('facility', 'location', 'original_text', 'ambiguity'):
+            if item.get(k) is not None and not isinstance(item[k], str):
+                raise ExtractionSchemaError([f'{k} must be text or null (got {item[k]!r})'])
+        if not isinstance(item.get('field'), str):
+            raise ExtractionSchemaError(['field must be text'])
         if item.get('field') not in FIELDS:
             raise ExtractionSchemaError([f'unknown field {item.get("field")!r}'])
         if item.get('state') not in LIVE_STATES:

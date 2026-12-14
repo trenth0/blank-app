@@ -7,11 +7,13 @@ backend support status. Extracted data are kept separate from executable terms: 
 deterministic mapping (mapping.py) turns CONFIRMED executable provisions into deal terms.
 Missing information is never zero: not_found stays missing until the analyst supplies it.
 """
+import math
 import re
 
 STATES = ('extracted', 'explicitly_absent', 'not_found', 'ambiguous', 'conflicting',
           'unsupported', 'analyst_supplied', 'analyst_confirmed')
 CONFIRMED_STATES = ('analyst_supplied', 'analyst_confirmed')
+CONFIRMATIONS = ('unconfirmed', 'confirmed', 'corrected', 'supplied', 'flagged', 'superseded')
 METHODS = ('offline_deterministic', 'live_ai', 'manual', 'synthetic_example', 'mock_provider')
 SUPPORT = ('executable', 'information_only')
 FACILITY_ID = re.compile(r'^[A-Za-z0-9][A-Za-z0-9_-]{0,40}$')
@@ -91,10 +93,11 @@ def value_ok(unit, value):
     if unit in ('years', 'months', 'days', 'rank'):
         return type(value) is int and value >= (1 if unit != 'days' else 0)
     if unit in ('USD m',):
-        return isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0
+        return isinstance(value, (int, float)) and not isinstance(value, bool) and \
+            math.isfinite(value) and value >= 0
     if unit == 'decimal':
         return isinstance(value, (int, float)) and not isinstance(value, bool) and \
-            0 <= value <= 1
+            math.isfinite(value) and 0 <= value <= 1
     return False
 
 
@@ -139,8 +142,13 @@ def validate(provision, document=None):
         p.append(f'{f}: a facility-level provision needs a valid facility id')
     if not value_ok(unit, provision['value']):
         p.append(f'{f}: value {provision["value"]!r} is not a valid {unit}')
+    if provision['confirmation'] not in CONFIRMATIONS:
+        p.append(f'{f}: unknown confirmation {provision["confirmation"]!r}')
+    if scope in ('structure', 'timing', 'deal') and provision['facility'] is not None:
+        p.append(f'{f}: a deal-level provision carries no facility id')
     c = provision['confidence']
-    if c is not None and not (isinstance(c, (int, float)) and 0 <= c <= 1):
+    if c is not None and not (isinstance(c, (int, float)) and not isinstance(c, bool) and
+                              math.isfinite(c) and 0 <= c <= 1):
         p.append(f'{f}: confidence must be null or in [0, 1]')
     if provision['state'] in ('extracted', 'explicitly_absent', 'ambiguous', 'conflicting',
                               'unsupported'):

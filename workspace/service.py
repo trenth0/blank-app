@@ -24,9 +24,23 @@ from credit_engine.timing.ledger import DatedContract
 from credit_engine.timing.outcomes import validate_recovery_settings
 from credit_engine.timing.risk import dated_risk
 
-from . import WORKSPACE_VERSION, deals
+from . import WORKSPACE_VERSION, deals, redaction
 from . import simulation as sim_mod
 from .forecast import ForecastError
+
+EXECUTED_ONLY = (
+    'This analysis covers ONLY the financing provisions executed by the V0.6.5 backend: '
+    'facility terms, interest, fees, amortization, cash sweep, maturity funding and dated '
+    'payment timing. Covenants, cure rights, collateral, lender rights and revolver draw '
+    'conditions are NOT executed: no covenant test, cure, default trigger or draw '
+    'restriction was simulated, and any difference between the deals in those provisions '
+    'is neither analysed nor attributed. The backend scope label refers only to the terms '
+    'it was given. (Temporary workspace convention D-WS1, until executable covenants are '
+    'implemented.)')
+DATA_ORIGIN = dict(
+    synthetic_example='synthetic example shipped with the repository',
+    document='user-supplied documents (not verified as synthetic)',
+    manual='analyst-entered values (not verified as synthetic)')
 
 MODEL_NOTE = ('Model-implied under the stated synthetic assumptions (no-grace payment/maturity '
               'default proxy). Not empirical default probabilities, not credit ratings, not '
@@ -63,6 +77,7 @@ class Prepared:
         self.alt = None
         self.conventions = copy.deepcopy(conventions)
         acks = dict(dict(unexecuted_covenants=False, dependencies=False), **(acknowledgements or {}))
+        self.input_mode = ctx.get('input_mode', 'synthetic_example')
         n = int(forecast['horizon_years'])
         closing = forecast['closing_date']
         efp = paths.economic_fingerprint
@@ -73,10 +88,36 @@ class Prepared:
                     'synthetic example (labelled)' if mode == 'synthetic_example' else
                     ('confirmed by the analyst' if acks.get('forecast_confirmed') else
                      'confirm the shared forecast on the Operating forecast page'))
+        self.ctx, self.acks, self.deal_a, self.deal_b = ctx, acks, deal_a, deal_b
+        if mode == 'document':
+            for side in 'AB':
+                code, text = ctx.get('document_status', {}).get(side, ('none', 'no document'))
+                self._check(f'Deal sheet {side}: reviewed terms applied and current',
+                            code == 'applied', text)
+                u = ctx.get('uninterpreted', {}).get(side, 0)
+                if u:
+                    self._check(f'Deal sheet {side}: every numeric line interpreted', True,
+                                f'{u} line(s) containing numbers were NOT interpreted by the '
+                                'parser (listed on the Deal documents page): terms stated '
+                                'only there are not in the analysis', warn=True)
+                n = ctx.get('overrides', {}).get(side, 0)
+                if n:
+                    self._check(f'Deal {side}: manual changes after mapping', True,
+                                f'{n} field(s) differ from the document mapping (listed on the '
+                                'Deal documents page and recorded with the result)', warn=True)
         for c in ctx.get('document_checks', []):
             self._check(f'Documents: {c["check"]}', c['status'] != 'blocked', c['detail'],
                         warn=c['status'] == 'warning')
-        info = [x for d in (deal_a, deal_b) for x in (d.get('information_only') or [])]
+        if mode != 'synthetic_example':
+            for side, label in (('A', 'Deal A'), ('B', 'Deal B')):
+                self._check(f'{label}: derived timing terms accepted',
+                            bool(ctx.get('timing_accepted', {}).get(side)),
+                            'accepted by the analyst' if ctx.get('timing_accepted', {}).get(side)
+                            else 'review the derived maturity dates and payment timing on the '
+                                 'Financing structure page and accept them (they are assumptions '
+                                 'unless the document states them)')
+        info = [dict(x, deal=label) for label, d in (('A', deal_a), ('B', deal_b))
+                for x in (d.get('information_only') or [])]
         self.unexecuted_provisions = info
         self._check('Unsupported provisions disclosed',
                     not info or bool(acks.get('unexecuted_provisions')),
@@ -177,20 +218,76 @@ class Prepared:
         return out
 
 
-def inputs_key(forecast, deal_a, deal_b, settings, conventions, resolutions, acks):
-    """Identity of every analyst input that a result depends on."""
-    return fingerprint(dict(forecast=forecast, deal_a=deal_a, deal_b=deal_b,
+def _clause_id(x):
+    t = x.get('text') or x.get('value')
+    return redaction.ref(t) if t is not None else None
+
+
+def coverage_of(prepared):
+    """The run-level coverage envelope (workspace scope, D-WS1): which deal provisions were
+    NOT executed, whether the analyst acknowledged that, and which of them differ between
+    the deals. Contains no clause text (hashes and lengths only), so it travels in every
+    export unredacted. The backend's own reports are never altered."""
+    omitted = []
+    for x in prepared.unexecuted_provisions:
+        omitted.append(dict(deal=x['deal'], provision=x['provision'], facility=x['facility'],
+                            source=x['source'], state=x['state'],
+                            confirmation=x['confirmation'],
+                            text_characters=redaction.length(str(x.get('text') or x.get('value') or '')),
+                            text_sha256=_clause_id(x), executed=False))
+    key = lambda x: (x['provision'], x['facility'])
+    a = {key(x): x for x in omitted if x['deal'] == 'A'}
+    b = {key(x): x for x in omitted if x['deal'] == 'B'}
+    diffs = []
+    for k in sorted(set(a) | set(b), key=str):
+        if k not in b:
+            diffs.append(dict(provision=k[0], facility=k[1], difference='stated only in Deal A'))
+        elif k not in a:
+            diffs.append(dict(provision=k[0], facility=k[1], difference='stated only in Deal B'))
+        elif a[k]['text_sha256'] != b[k]['text_sha256']:
+            diffs.append(dict(provision=k[0], facility=k[1],
+                              difference='stated differently in the two deals'))
+    ack = bool(prepared.acks.get('unexecuted_provisions'))
+    mode = prepared.input_mode
+    dc_a, dc_b = prepared.dc_a, prepared.dc_b
+    return dict(
+        scope='executed_financing_provisions_only', statement=EXECUTED_ONLY,
+        comparison_label='Deal A vs Deal B: executed financing terms only',
+        backend_evaluation_scope=dict(
+            deal_a=list(dc_a.evaluation_scope) if dc_a else None,
+            deal_b=list(dc_b.evaluation_scope) if dc_b else None),
+        omitted_provisions=omitted, omitted_count=len(omitted),
+        omitted_acknowledged=ack if omitted else None,
+        omitted_differences=diffs,
+        omitted_difference_note=('These provisions differ between the deals but are NOT part '
+                                 'of the comparison or the attribution.' if diffs else None),
+        uninterpreted_document_lines=dict(prepared.ctx.get('uninterpreted', {})),
+        input_mode=mode, data_origin=DATA_ORIGIN.get(mode, mode),
+        synthetic_data_only=(mode == 'synthetic_example'))
+
+
+def inputs_key(forecast, deal_a, deal_b, settings, conventions, resolutions, acks,
+               binding=None):
+    """Identity of every analyst input that a result depends on, including the input mode,
+    document identities, reviewed records, mapping and approvals (``binding``)."""
+    return fingerprint(dict(forecast=forecast, deal_a=deals.identity_view(deal_a),
+                            deal_b=deals.identity_view(deal_b),
                             settings={k: v for k, v in settings.items() if k != 'workers'},
                             conventions=conventions, resolutions=resolutions,
-                            acks=acks or {}))
+                            acks=acks or {}, binding=binding or {}))
 
 
 class RunRecord:
     """Live results of one paired run, stamped with the identities of its inputs."""
 
     def __init__(self, key, paths, prepared, rs, os_a, os_b, risk_a, risk_b, comparison,
-                 comparison_refusal, seconds, settings):
+                 comparison_refusal, seconds, settings, inputs=None, binding=None,
+                 documents=None):
         self.key = key
+        self.documents = copy.deepcopy(documents)    # reviewed document records at run time
+        self.inputs = copy.deepcopy(inputs)          # immutable snapshot of the run's inputs
+        self.binding = copy.deepcopy(binding)        # documents, mapping, approvals
+        self.coverage = coverage_of(prepared)
         self.paths = paths
         self.prepared = prepared
         self.recovery_settings = rs
@@ -208,10 +305,12 @@ class RunRecord:
                     recovery_settings=validate_recovery_settings(self.recovery_settings)
                     ['fingerprint'],
                     outcome_sets=dict(deal_a=self.os_a.fingerprint, deal_b=self.os_b.fingerprint),
-                    comparison=(self.comparison or {}).get('fingerprint'))
+                    comparison=(self.comparison or {}).get('fingerprint'),
+                    workspace_coverage=fingerprint(self.coverage))
 
 
-def run_pair(prepared, paths, forecast, settings, key, progress=None):
+def run_pair(prepared, paths, forecast, settings, key, progress=None, inputs=None,
+             binding=None, documents=None):
     """Execute both prepared contracts on the SAME verified batch and report."""
     if not prepared.ready:
         raise RuntimeError('pre-execution checklist has blocked items')
@@ -236,7 +335,8 @@ def run_pair(prepared, paths, forecast, settings, key, progress=None):
     except DatedComparisonRefused as e:
         refusal = e.reasons
     return RunRecord(key, paths, prepared, rs, os_a, os_b, risk_a, risk_b, comparison, refusal,
-                     time.perf_counter() - t0, settings)
+                     time.perf_counter() - t0, settings, inputs=inputs, binding=binding,
+                     documents=documents)
 
 
 # ------------------------------------------------------------------ path classes and audit
