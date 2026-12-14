@@ -22,10 +22,10 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 ## Latest checkpoint
 
 - Task: V065-TIME tranche III (T5, T6, T7), In Progress on dev/v0.65-tranche-3 (owner authorization 2026-12-14; owner asleep; decisions in DECISIONS.md). Tranche II merged (PR #13, f3dce9d).
-- Current block: T5 done (outcomes.py, §18.1–18.2); T6a done (batch.py, risk.py, §18.3); T6b done (compare.py, §18.4). Next block: T7a performance architecture.
-- Tests: 657 pass (`python -m unittest discover -s tests`); 436 legacy unchanged. No known failing tests.
+- Current block: T5 done (outcomes.py, §18.1–18.2); T6a done (batch.py, risk.py, §18.3); T6b done (compare.py, §18.4); T7a done (batch tests, speed-ups, §18.5). Next block: T7b validation and benchmarks.
+- Tests: 665 pass (`python -m unittest discover -s tests`); 436 legacy unchanged. No known failing tests.
 - Lock: held by the execution id in .agent/LOCK on the branch.
 - Open financial questions: none.
 - Remaining acceptance: T7a, T7b, T7c; one PR; CI; release lock; ChatGPT review request. Never merge.
-- Exact next action: T7a: add cache/batch/audit/worker agreement and invalidation tests (tests/test_dated_batch.py), measure stage timings; then T7b staged legacy equivalence through outcomes and risk, seeded randomized invariant tests, planted-defect tests, benchmarks (benchmarks/dated_bench.py, docs/V065_BENCHMARKS.md); then T7c demo (examples/dated_risk_demo.py), guides, README.
+- Exact next action: T7b: tests/test_dated_validation.py (legacy annual-equivalent outcomes/recovery/risk vs legacy engine; seeded randomized invariants; planted defects); benchmarks/dated_bench.py and docs/V065_BENCHMARKS.md (100/1,000/10,000 paths where practical, quarterly and monthly); then T7c demo (examples/dated_risk_demo.py, JSON output, analyst guide, owner walkthrough, README).
 - Safe for further development; not ready for review.

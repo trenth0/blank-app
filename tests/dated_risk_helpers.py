@@ -30,10 +30,14 @@ def shipped_grid(horizon='2032-01-01', hist=True, ledger=1):
     return TimeGrid(time_grid_block(**kw))
 
 
-def shipped_timing(v):
+def shipped_timing(v, lag_days=None):
     """Shipped three-facility structure with quarterly clocks on quarter START dates
-    (regular periods from a 1 January closing)."""
+    (regular periods from a 1 January closing). lag_days=1 puts statement releases and
+    sweep payments on quarter-start dates (adequate for a quarterly ledger)."""
     d = timing_document(v)
+    if lag_days is not None:
+        d['reporting']['lag_days'] = lag_days
+        d['cash_sweep']['payment_lag_days'] = lag_days
     for fid, f in d['facilities'].items():
         f['maturity_date'] = MATURITY[fid]
         for k in ('interest_payment', 'fee_payment', 'amortization'):
@@ -43,9 +47,9 @@ def shipped_timing(v):
     return ContractTiming(d, v)
 
 
-def shipped_contract(g, version=None):
+def shipped_contract(g, version=None, lag_days=None):
     v = version or base_version()
-    return DatedContract(v, shipped_timing(v), g, conv(*ALL))
+    return DatedContract(v, shipped_timing(v, lag_days), g, conv(*ALL))
 
 
 _CACHE = {}

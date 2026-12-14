@@ -61,8 +61,8 @@ class PathBatch:
         f = self._feeds.get(i)
         if f is None:
             f = path_feed(self.sub, self.parent, self.grid, i)
-            self._feeds[i] = f
-        f.verify(self.grid)
+            f.verify(self.grid)
+            self._feeds[i] = f              # run_dated re-verifies the feed on every use
         if dict(f.provenance).get('subannual_path_set') != self.key[0] or \
                 dict(f.provenance).get('path_id') != self.parent.path_ids[i]:
             raise IdentityMismatchError('cached feed does not belong to this path batch')

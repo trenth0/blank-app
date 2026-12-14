@@ -291,3 +291,9 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - The complete dated workflow (paths -> ledger -> outcomes -> risk -> comparison -> attribution) is demonstrable from here.
 - Next: T7a performance architecture (batch/caching/workers exist; add cache-invalidation tests, timing measurements), T7b validation and benchmarks, T7c demo.
 
+### Checkpoint: T7a performance architecture
+
+- Batch/caching/audit/workers (batch.py) plus identity-preserving speed-ups (ledger hashing fast paths, LTM inputs per run, single allocation verify per run, memoized calendar weights); METHODOLOGY §18.5. Measured on 50 paths, 7-year horizon, 3 facilities: execution about 13 ms/path (quarterly ledger) and 20 ms/path (monthly) on one process, feeds about 5-7 ms/path.
+- Tests: 657 -> 665 (+8 in tests/test_dated_batch.py). 436 legacy unchanged.
+- Next: T7b validation (legacy equivalence through outcomes and risk, randomized invariants, planted defects) and benchmarks.
+

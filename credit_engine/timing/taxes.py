@@ -238,7 +238,8 @@ def _provision_record(y, pre, deduction, ti, opening, state, settings):
                    f['nol_used'], f['nol_generated'], f['nol_expired'], f['nol_closing'])
 
 
-def compute_annual_taxes(allocation, settings, financing_deductions, time_grid):
+def compute_annual_taxes(allocation, settings, financing_deductions, time_grid, *,
+                         allocation_verified=False):
     """Annual F1 taxes on the owned fiscal years of `allocation`.
 
     settings:             credit_engine.taxes.TaxLossSettings (build_tax_loss of the
@@ -246,9 +247,13 @@ def compute_annual_taxes(allocation, settings, financing_deductions, time_grid):
     financing_deductions: {fiscal year: amount >= 0} for EVERY owned fiscal year -
                           supplied, fixed inputs in tranche I
     time_grid:            the TimeGrid the allocation was built on
+    allocation_verified:  True only when the caller has verified THIS allocation against
+                          THIS grid earlier in the same call (the dated engine verifies the
+                          feed once at run entry); skips the repeated re-derivation
     """
     try:
-        allocation.verify(time_grid)
+        if not allocation_verified:
+            allocation.verify(time_grid)
     except IdentityMismatchError as e:
         raise TaxInputError(f'operating allocation does not belong to this time grid: {e}') \
             from None

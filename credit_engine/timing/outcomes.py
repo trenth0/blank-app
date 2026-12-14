@@ -362,7 +362,11 @@ def evaluate_dated_outcome(contract, feed, time_grid, tax_settings, market, reco
         binding = _binding(contract, feed, time_grid, tax_settings, market, rs)
         o = _refused(binding, str(e))
         return o, None
-    o = outcome_from_result(result, contract, feed, time_grid, tax_settings, market, rs)
+    # the result was created by this call and has not left it: its fingerprint was derived
+    # from its frozen content a moment ago, so it is not re-verified here (consumers of a
+    # stored result call outcome_from_result, which verifies)
+    o = outcome_from_result(result, contract, feed, time_grid, tax_settings, market, rs,
+                            _fresh=True)
     return o, (result if keep_result else None)
 
 
@@ -381,12 +385,13 @@ def _refused(binding, reason):
                               'nor default)',)))
 
 
-def outcome_from_result(result, contract, feed, time_grid, tax_settings, market, rs):
+def outcome_from_result(result, contract, feed, time_grid, tax_settings, market, rs, _fresh=False):
     """DatedOutcome of a verified DatedResult; the result must have been produced from
     exactly these inputs (checked against its basis)."""
     if not isinstance(result, DatedResult):
         raise TypeError('a DatedResult is required')
-    result.verify()
+    if not _fresh:
+        result.verify()
     basis = dict(result.basis)
     expect = dict(contract=contract.fingerprint, feed=feed.fingerprint,
                   time_grid=time_grid.fingerprint, tax_settings=repr(tax_settings),

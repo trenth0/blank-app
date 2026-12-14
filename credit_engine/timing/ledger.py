@@ -521,6 +521,17 @@ class DatedResult:
 
 
 def _jsonable(x):
+    t = type(x)                       # exact-type fast paths; identical output to the general rules
+    if t is float:
+        return repr(x)
+    if t is str or t is int or t is bool or x is None:
+        return x
+    if t is dict or t is MappingProxyType:
+        return {str(k): _jsonable(v) for k, v in sorted(x.items(), key=lambda kv: str(kv[0]))}
+    if t is tuple or t is list:
+        return [_jsonable(v) for v in x]
+    if t is _dt.date:
+        return x.isoformat()
     if _dc.is_dataclass(x) and not isinstance(x, type):
         return _jsonable(_dc.asdict(x))
     if isinstance(x, Mapping):
@@ -545,17 +556,33 @@ def _freeze(x):
     return x
 
 
-def _require_finite(x, where):
+def _require_finite(x, where, key=None):
+    t = type(x)
+    if t is float:
+        if not math.isfinite(x):
+            raise DatedExecutionRefusal([f'non-finite value {x!r} in {where}'
+                                         f'{"" if key is None else "." + str(key)}: refused'])
+        return
+    if t is str or t is int or t is bool or x is None or t is _dt.date:
+        return
+    if t is dict or t is MappingProxyType:
+        for k, v in x.items():
+            _require_finite(v, where, k)
+        return
+    if t is tuple or t is list:
+        for v in x:
+            _require_finite(v, where, key)
+        return
     if _dc.is_dataclass(x) and not isinstance(x, type):
         x = _dc.asdict(x)
     if isinstance(x, float) and not math.isfinite(x):
         raise DatedExecutionRefusal([f'non-finite value {x!r} in {where}: refused'])
     if isinstance(x, Mapping):
         for k, v in x.items():
-            _require_finite(v, f'{where}.{k}')
+            _require_finite(v, where, k)
     elif isinstance(x, (list, tuple)):
         for v in x:
-            _require_finite(v, where)
+            _require_finite(v, where, key)
 
 
 # ------------------------------------------------------------------ engine
@@ -593,6 +620,7 @@ class _Engine:
                     if pay < span[1]:
                         self.sweep_pays[pay] = d
         self.events, self.snapshots, self.ledger, self.ordering = [], [], [], []
+        self._ltm = None
         self.pending = set()
         self.measure_before = None
 
@@ -737,7 +765,8 @@ class _Engine:
             ded += self.open_interest(fs, d, 'the fiscal-year tax determination', fy)
         st.tax_used[fy] = ded
         deductions = {y: st.tax_used.get(y, 0.0) for y in self.c.fiscal_years}
-        result = compute_annual_taxes(self.alloc, self.tax, deductions, self.grid)
+        result = compute_annual_taxes(self.alloc, self.tax, deductions, self.grid,
+                                      allocation_verified=True)
         rec = next(y for y in result.years if y.fiscal_year == fy)
         st.tax_years[fy] = rec
         return rec.taxes_paid
@@ -1159,14 +1188,20 @@ class _Engine:
                                'default, no acceleration implied')
         self.ev(d, 'P8', kind, sum(a for _, _, a in unpaid), first[1], first_kind=first[0])
 
+    def ltm_inputs(self):
+        """Read-only inputs of the LTM measure, built once per run (immutable per run)."""
+        if self._ltm is None:
+            self._ltm = dict(history=tuple(observations(self.grid.history)),
+                             post_closing=tuple(self.alloc.series('ebitda')),
+                             contract_stated=tuple(self.c.pre_history),
+                             fallbacks=tuple(f for f in self.grid.history_fallbacks
+                                             if f.get('accepted') is True))
+        return self._ltm
+
     def take_snapshot(self, st, d):
         m = trailing_measure('ebitda', d + _dt.timedelta(days=1), 12,
                              closing=self.grid.closing, horizon_end=self.grid.horizon_end,
-                             history=observations(self.grid.history),
-                             post_closing=self.alloc.series('ebitda'),
-                             contract_stated=self.c.pre_history,
-                             fallbacks=[f for f in self.grid.history_fallbacks
-                                        if f.get('accepted') is True])
+                             **self.ltm_inputs())
         debt = sum(f.principal for f in self.live(st))
         self.snapshots.append(Snapshot(d, d + self.lag, debt, st.cash,
                                        m.value if m.defined else None,
@@ -1386,7 +1421,8 @@ def run_dated(contract, feed, time_grid, tax_settings, market=None, ordering_dia
                 deductions[fy] = sum(f.booked.get(fy, 0.0) + eng.open_interest(
                     f, end - _dt.timedelta(days=1), 'the horizon tax provision', fy)
                     for f in st.facilities if f.active)
-        final = compute_annual_taxes(alloc, tax_settings, deductions, time_grid)
+        final = compute_annual_taxes(alloc, tax_settings, deductions, time_grid,
+                                     allocation_verified=True)
         for y in final.years:
             if y.status == 'finalized':
                 booked = st.tax_years.get(y.fiscal_year)
