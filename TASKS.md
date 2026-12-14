@@ -204,4 +204,26 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Tests: 436/436 unchanged (no code changed).
 - Next: ChatGPT re-review; owner decision on tranche I (architecture §13.1) only. No implementation.
 
+## Checkpoint: 2026-12-13 (V065-TIME tranche I, T0–T2)
+
+- Approved by the owner after PR #11 (2c61c9e); branch dev/v0.65-tranche-1. Decisions TD1–TD7, TD13, TD16, TD17, TD23, TD24, TD33, TD34, TD36, TD38 recorded in DECISIONS.md.
+- T0 credit_engine/timing/calendar.py: half-open periods, exact named day counts (ACT/360, ACT/365F, 30E/360 ISDA with explicit termination date, 30/360 Bond Basis), anchor-based schedules with declared stubs, 1/3/6/12-month grids with stubs, fiscal and investment years, adequacy helper.
+- T1 contract_time.py, time_grid.py: V065-CONTRACT-3 timing terms bound to the base contract fingerprint (legacy untouched, no migration); V065-TIME-GRID-1 block (separate from assumptions); fail-closed gate; never executable.
+- T2 operating.py, history.py, taxes.py: day-weighted allocation, seasonality and explicit monthly forecasts with reconciliation, stubs, history and exact-cover trailing measures, annual F1 taxes with supplied financing deductions, horizon provisions, no shared tax results.
+- Tests: 436 -> 521 (436 existing unchanged; +85 in tests/test_timing_*.py, including reference cases T1, T2, T4, T5, T8d, T9, T11, randomized references and 11 planted defects). Python 3.10, 3.12, 3.13 locally.
+- Next: tranche I PR and ChatGPT review. Tranches II–III not approved.
+
+## Checkpoint: 2026-12-13 (V065-TIME tranche I, review correction cycle 1)
+
+- ChatGPT FIX_REQUIRED (PR #12 comment 7682800568): TI-R01 identity/immutability, TI-R02 tax validation and horizon provision state, TI-R03 adequacy clocks. Owner approved retaining the separate timing document and time_grid input subject to these binding corrections.
+- TI-R01: canonical-text storage for TimeGrid/ContractTiming (fresh copies on read), combined fingerprint bound to the base version and terms, full-content allocation fingerprint (tax rates, stocks, fiscal mapping, conventions), read-only views and verify(), aggregation refuses other grids and requires exact coverage, immutable assessments.
+- TI-R02: tax cache removed; strict validation of deductions and settings on every call (including verify_for); provisional horizon NOL fields separate from finalized movements; roll-forward checks.
+- TI-R03: reporting release dates, reset observation dates with look-back, cash-sweep timing (deferred, data only), restricted availability refused, resolved PIK schedule requirements.
+- Tests: 521 -> 545 (+24 in tests/test_timing_review1.py, 8 planted defects); 436 legacy tests unchanged; 5 existing timing tests updated where behaviour deliberately changed (tax cache removed; quarterly grids with 45-day releases now inadequate - aligned control fixture added).
+
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.
+
+## Checkpoint: 2026-12-13 (V065-TIME tranche I, correction cycle 2 of 3, TI-R02b)
+
+- TI-R02b: `timing.taxes.validate_settings` now enforces the F1 opening-vintage contract (expired, future, out-of-range, duplicate, unsorted, expiry > 100, indefinite shape). No new methodology; legacy files unchanged.
+- Tests: 545 -> 551 (+6 in tests/test_timing_review1.py). One earlier test fixture reordered to oldest-first.

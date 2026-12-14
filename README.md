@@ -104,6 +104,7 @@ Any operating input can be one number (used for every year) or a list with one v
 | `simulate.py`, `credit_engine/paths/` | Stochastic path generation, storage, diagnostics and single-path evaluation (V0.4) |
 | `credit_engine/comparison/` | Paired comparisons and attribution (V0.6) |
 | `credit_engine/contracts/` | Contract schema, versions, change requests, dependency resolution and adapter (V0.4.2, V0.5) |
+| `credit_engine/timing/` | V065 tranche I foundations: calendar, day counts and grids; dated contract timing terms and fail-closed adequacy gate (representation only, never executed); monthly operating allocation, history and annual taxes with supplied financing deductions (METHODOLOGY §16) |
 | `examples/risk/` | V0.5 demo: economic inputs with a tax-loss carryforward, a contract with a revolver draw stop, risk settings |
 | `benchmarks/` | Benchmark script for path generation and evaluation |
 | `pyproject.toml` | Package definition: Python 3.10+, NumPy; optional `dashboard` extra (Streamlit) |
