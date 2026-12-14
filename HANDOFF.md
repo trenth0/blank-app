@@ -22,7 +22,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 ## Latest checkpoint
 
 - Task ID and status: V065-TIME tranche II — In Progress on dev/v0.65-tranche-2 (owner authorization 2026-12-13: T3, T4a, T4b only; decisions in DECISIONS.md).
-- Done: T3 intra-year paths (§17.1); T4a dated term-loan ledger (§17.2); T4b revolvers, fees, sweeps, maturity and refinancing (§17.3). Tests 607 (436 legacy unchanged).
+- Done: T3 intra-year paths (§17.1); T4a dated term-loan ledger (§17.2); T4b revolvers, fees, sweeps, maturity and refinancing (§17.3); FYE-1 tax timing resolved; demonstration guide and script. Tests 622 (436 legacy unchanged).
 - FYE-1 resolved by the owner (2026-12-14): tax settles on the first day after the fiscal year (convention tax_settlement_timing); tests 621 (436 legacy unchanged).
-- Stopped at a safe checkpoint (owner: credits low). T3, T4a, T4b complete and pushed; lock released; tranche II PR opened.
-- Exact next action: take the lock; write the Part 6 demonstration documentation (docs/V065_DATED_ENGINE_GUIDE.md: economic interpretation, reproducible synthetic example from actual engine outputs, supported/unsupported terms, assumptions and limitations, comparing structures on common paths); then release the lock and post the ChatGPT review request on the PR. Never merge. At each checkpoint: full suite, METHODOLOGY/TASKS/HANDOFF, non-force push with lock verification. When complete: one tranche II PR, release lock, request ChatGPT review. Never merge.
+- Scope complete; PR #13 awaiting independent ChatGPT review. Do not merge; tranche III not started.
+- Exact next action: respond to the ChatGPT review on PR #13 (CHATGPT REVIEW | SHA -> CLAUDE RESPONSE | reviewed SHA | new SHA; max 3 correction cycles); owner merges. Never merge.

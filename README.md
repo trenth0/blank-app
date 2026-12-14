@@ -117,6 +117,8 @@ Any operating input can be one number (used for every year) or a list with one v
 | `TASKS.md` | Progress, open questions and roadmap |
 | `CLAUDE.md` | Instructions for AI coding sessions |
 
+Tranche II demonstration (dated debt engine, FYE-1 tax timing, common-path comparisons): see [docs/V065_DATED_ENGINE_GUIDE.md](docs/V065_DATED_ENGINE_GUIDE.md) and `python examples/dated_demo.py`.
+
 ## Outputs
 
 - `outputs/<scenario>.csv`: one row per year for the whole borrower.

@@ -254,3 +254,10 @@ Commit verified work after each small milestone. Do not save credentials in Git.
 - FYE-1 (owner-approved): taxes settle on the first day after the fiscal year under the accepted convention `tax_settlement_timing`; deductions are the actual accruals through the last day; `finalized_tax_liabilities` (due on or after the horizon end), `tax_settlements` and the noncash `horizon_tax_provision` are separate; `FiscalYearEndTimingRefusal` removed. Legacy engine and `legacy_annual` map unchanged.
 - Tests: 607 -> 621 (the two refusal tests replaced; +16 in tests/test_dated_fye1.py: convention, settlement date, year-end draws, principal, sweeps, PIK, insufficient cash, stub years, horizon boundaries, no circularity, no look-ahead, no double counting). 436 legacy unchanged.
 - Next: demonstration guide and script, then PR review request.
+
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, demonstration deliverable)
+
+- `docs/V065_DATED_ENGINE_GUIDE.md`: economic interpretation, reproducible synthetic example, supported/unsupported terms, assumptions and limitations, how to compare structures on common paths, how to defend the results. `examples/dated_demo.py` (deterministic, ~3 s) prints every number from the engine; output saved in `examples/dated_demo_output.txt`. No dated PD/LGD/EAD/EL is claimed (tranche III).
+- Tests: 621 -> 622 (+1 in tests/test_dated_demo.py: reproducible output, exact stress case). 436 legacy unchanged.
+- Next: owner review via ChatGPT on PR #13; do not merge; tranche III not started.
+
