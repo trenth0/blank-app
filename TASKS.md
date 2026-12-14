@@ -357,3 +357,9 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - Privacy: unrecognized source lines, live rejection reasons and live ambiguity notes are redacted in default exports (location, length, SHA-256 and numeric-line flag kept; same identity and coverage after restore); excerpts remain opt-in.
 - Live consent: the consent box is keyed to the exact document SHA-256, provider and model, is voided when the file or model changes and consumed by the extraction; no paid calls.
 - Tests: 798 -> 818 (`tests/test_workspace_review2.py`, `tests/test_workspace_ui.py`).
+
+### Workspace UI refinement (follow-up to merged PR #15; branch dev/workspace-ui-refinement)
+
+- Dark institutional theme (purple/blue accents) via `.streamlit/config.toml` and `workspace/ui/theme.py`; top step indicator (Inputs / Run / Outputs); Back/Next footer on every section; redesigned Home (hero, four action cards, single progress bar, Continue button; per-step progress list removed as duplicate navigation).
+- Run page: readiness banner, progress bar, success/failure banner, compact post-run summary with buttons to Risk Comparison, Attribution, Path Audit and Download Report; stale results hide the summary and the download. Partial-coverage statement kept in the summary.
+- No backend, methodology, validation or disclosure change. Tests: 818 -> 834 (`tests/test_workspace_ui_v2.py`). Layout was also viewed in a headless Chromium screenshot (Home, run page, results); no cross-browser or mobile testing.
