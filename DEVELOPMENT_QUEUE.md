@@ -176,9 +176,16 @@ Exclusions:
 
 Future task specs are proposals until separately reviewed and approved by the owner. Do not treat merging one completed milestone as authorization for an unapproved next one.
 
+## ANALYST-WORKSPACE-V0.1 — Credit Structuring Workspace (System B, limited acceleration)
+
+Status: In Progress on dev/analyst-workspace-v0.1 (one PR).
+Approval: owner instruction in a manual Claude session, 2026-12-14 ("OWNER AUTHORIZATION — ANALYST WORKSPACE V0.1"), after PR #14 merged (efccba3; backend baseline 703 tests incl. 436 legacy). Deadline Wednesday 2026-12-16 midday Central.
+Scope: D1 workspace foundation and service boundary; D2 operating forecast and two financing structures; D3 simulation configuration and live paired results (fallback deliverable); D4 dual-document ingestion and a provider-independent extraction interface (offline deterministic mode; live provider only with credentials AND explicit per-call user authorization); D5 source-grounded extraction schema, analyst confirmation and deterministic mapping to the contract schema; D6 attribution, path audit, export and reproducibility; D7 testing and interface refinement.
+Limits: System B only. The accepted backend (System A) is unchanged and remains usable without Streamlit or any AI provider; the AI never calculates risk, edits financial code, invents provisions or bypasses validation. Not authorized: V0.7/V0.8/V0.9, the full future AI workspace, covenant execution, interventions, lender returns, new financial methodology, paid API usage, automatic external calls, deployment, schedules, merges.
+
 ## V065-TIME — Tranche III: dated outcomes, recovery, risk, comparison, performance (T5, T6, T7)
 
-Status: Ready for Review on dev/v0.65-tranche-3 (one PR; not merged). Benchmark targets partly not met (docs/V065_BENCHMARKS.md); owner may accept the documented shortfall or request further optimization.
+Status: Complete — merged by the owner via PR #14 (efccba3, 2026-12-14) after correction cycles 1–2 (TIII-R01, R01b, R02, R03); final independent acceptance PR #14 comment 7703090233. Performance shortfalls accepted as a temporary owner-approved exception (DECISIONS.md).
 Approval: owner instruction in a manual Claude session, 2026-12-14 ("Owner Authorization — V065-TIME Tranche III"), after merging PR #13 (f3dce9d). Decisions TD20, TD21, TD22, TD25, TD30, TD31, TD32, TD37, TD40 approved (DECISIONS.md). V0.7, V0.8, V0.9, F3/F4/F5/F7/K1–K7, maturity funding permissions, calibration, schema migration and dashboards are not approved.
 Scope: T5 V065-OUTCOMES-1 (claims, released-LTM recovery, dated recovery and ACT/365F discounting, lender ledger; T3, T8, T8c, T8d, T10); T6 V065-RISK-1 and V065-COMPARISON-1 (complete-population policy, V0.5/V0.6 estimators on dated outcomes, TD25 paired comparison, exact Shapley attribution, resolution reconciliation; T12); T7 batch architecture, deterministic workers, audit replay, validation, benchmarks and the Wednesday demonstration.
 

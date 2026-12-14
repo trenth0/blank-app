@@ -1,11 +1,10 @@
 # Development handoff
 
-Updated: 2026-12-13 (UTC)
+Updated: 2026-12-14 (UTC)
 Repository: trenth0/blank-app
-Last merged: V065-TIME proposal (PR #11, docs only, 2c61c9e); last code milestone V06-COMPARE (PR #10, c269dff). Earlier: V05-RISK (PR #9, eea0b47), V042-CONTRACTS (PR #8), V041-INTEGRITY (PR #7), V04-PATHS (PR #6), V0.3 (PR #4), coordination (PR #5).
-Current task: V065-TIME tranche II (T3, T4a, T4b), In Progress on dev/v0.65-tranche-2. Tranche I merged (PR #12, 40683ec). Tranche III NOT approved.
-Product vision expanded on 2026-12-13: a two-system design (System A quantitative backend = this repo; System B AI analyst workspace = separate, not started). See PRODUCT_VISION.md.
-Known issues: F1, F2, F6 implemented (V0.5); V6-D1–D11 approved and implemented (V0.6); F3, F4, F5, F7 and K1–K7 open; V065 tranche I decisions approved (DECISIONS.md); tranche II decisions approved (DECISIONS.md, incl. FYE-1); tranche III decisions open; R1 decided. Test baseline 436. Synthetic data only.
+Last merged: V065-TIME tranche III (PR #14, efccba3; backend baseline 703 tests incl. 436 legacy). Earlier: tranche II (PR #13), tranche I (PR #12), V06-COMPARE (PR #10), V05-RISK (PR #9), V042-CONTRACTS (PR #8), V041-INTEGRITY (PR #7), V04-PATHS (PR #6), V0.3 (PR #4).
+Current task: ANALYST-WORKSPACE-V0.1 (System B, Credit Structuring Workspace), In Progress on dev/analyst-workspace-v0.1 (DEVELOPMENT_QUEUE.md).
+Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
 
@@ -21,13 +20,11 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task: V065-TIME tranche III (T5, T6, T7) on dev/v0.65-tranche-3 — scope implemented; Ready for Review (one PR, not merged). Tranche II merged (PR #13, f3dce9d).
-- Implemented: T5 outcomes/claims/recovery/discounting/lender ledger (credit_engine/timing/outcomes.py, METHODOLOGY §18.1–18.2); T6a dated risk (batch.py, risk.py, §18.3); T6b comparison, attribution, resolution reconciliation (compare.py, §18.4); T7a performance architecture (§18.5); T7b validation (tests/test_dated_validation.py, docs/V065_VALIDATION.md) and benchmarks (benchmarks/dated_bench.py, docs/V065_BENCHMARKS.md); T7c demo (examples/dated_risk_demo.py, docs/V065_DATED_RISK_GUIDE.md, README).
-- Tests: 675 pass (`python -m unittest discover -s tests`); 436 legacy unchanged; no known failing tests.
-- Unfinished acceptance items (documented, not claimed): quarterly 10k single-process target (≈60 s) not met (measured 182.8 s); monthly single-process 10k not measured (estimate ≈210 s vs ≈180 s); six-group 10k Shapley not measured (estimate ≈112 min vs ≈100 min). Owner decision: accept the shortfall or authorize further optimization.
-- Open financial questions: revolver funding of maturity principal remains unapproved (shipped structure over 7 years produces refused paths; demo uses 5 years).
-- Lock: released at the end of this session (see git log).
-- Correction cycle 1 (TIII-R01 to R03) implemented and tested (700 tests); performance shortfalls recorded as an owner-approved temporary exception (DECISIONS.md); optimization deferred until after Wednesday.
-- Correction cycle 2 (TIII-R01b): exact per-path feed identity in cached and uncached execution (canonical fingerprints only, workers return feed identities, public DatedOutcomeSet(batch=) derives expected identities, cold cache entries rejected); 703 tests.
-- Exact next action: wait for the ChatGPT re-review of PR #14 (cycle 3 of 3 max); reply with CLAUDE RESPONSE. Never merge. Do not start V0.7.
-- Safe for review.
+- Task: ANALYST-WORKSPACE-V0.1 on dev/analyst-workspace-v0.1. Checkpoint D1–D3 (manual underwriting workspace, the fallback Wednesday deliverable).
+- Implemented: `workspace/` service layer (forecast, deals, simulation, service, state, report, export, audit_view; no Streamlit imports) and `workspace/ui/` + `streamlit_app.py` (8 sections: documents placeholder, operating forecast, financing structures A/B with difference table, conventions and dependency resolution, simulation settings with checklist and provenance, live risk comparison with charts and EL reconciliation, attribution, path audit A vs B, export/reproducibility). Backend unchanged.
+- Tests: 730 pass (703 accepted + 27 workspace: tests/test_workspace_service.py, tests/test_workspace_app.py [AppTest, skipped without Streamlit]). CI gains a `workspace` job (fresh venv with `.[dashboard]`, workspace tests, launch health check).
+- Launch: `pip install ".[dashboard]"` then `streamlit run streamlit_app.py` from the repository root. App launches (local health check and AppTest).
+- Known limitations: per-year amortization schedules, availability restrictions and specified-cash maturity funding are not editable in the V0.1 tables (imports refuse rather than alter); structure-level and timing differences make attribution unavailable (explained); 10,000-path runs are slow (accepted benchmark exception).
+- Unfinished acceptance items: D4 document ingestion and provider interface; D5 extraction schema, confirmation and mapping; D6 refinements; D7 docs/walkthrough, final review request.
+- Exact next action: D4 — document readers with source locations (PDF/DOCX/XLSX/text), two synthetic deal sheets, offline deterministic extraction, provider interface.
+- Lock: held by this session (.agent/LOCK).

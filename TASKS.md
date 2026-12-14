@@ -320,3 +320,14 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 ### Checkpoint: correction cycle 2 (TIII-R01b)
 
 - Exact per-path feed identity in cached and uncached execution, cold-cache entries rejected, public DatedOutcomeSet(batch=) derives expected identities; uncached memory mode and worker determinism preserved. Tests 700 -> 703 (+3, tests/test_dated_tiii_fixes.py); no existing test modified.
+
+## ANALYST-WORKSPACE-V0.1 (In Progress, dev/analyst-workspace-v0.1)
+
+### Checkpoint: D1–D3 manual underwriting workspace
+
+- Service boundary `workspace/` (System B) calling the accepted backend; Streamlit UI in `workspace/ui/`, entry `streamlit_app.py`.
+- Shared forecast validated by the backend validator; operating projection read from `build_scenario`; blank deals start empty (missing is never zero or example data).
+- Deal A = contract v1 (financing_to_contract); Deal B = child version via typed change requests grouped by provision (attribution groups); funded changes raise backend dependencies that need an explicit analyst resolution; structure-level changes use replace_structure (attribution unavailable, explained).
+- One verified annual + subannual path context per economic key; financing edits never regenerate paths; economic edits invalidate paths and results; stale results are labelled.
+- Live results: summary (borrower and lender levels, populations, units), EL reconciliation, default timing, payment vs maturity, paired migration, incremental loss distribution, facility table, intervals; refused paths suppress population PD/EL; undetermined recoveries keep default information.
+- Tests: 703 -> 730.

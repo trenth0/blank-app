@@ -1,0 +1,281 @@
+"""Backend orchestration for the analyst workspace (no UI code, no financial formulas).
+
+Every number produced here is read from credit_engine results. The service:
+
+* prepares Deal A and Deal B as dated contracts on one time grid (backend gates);
+* generates ONE verified economic path context per economic input set and reuses it
+  for both structures (a financing change never regenerates paths);
+* executes both contracts, the dated risk reports and the paired comparison;
+* records the identity of every input so a result is labelled STALE once inputs change;
+* exposes attribution, path classification and single-path audit replay.
+"""
+import copy
+import time
+
+from credit_engine.contracts.adapter import UnsupportedContractError
+from credit_engine.contracts.changes import ContractChangeError
+from credit_engine.contracts.schema import ContractValidationError
+from credit_engine.timing.batch import audit_path, evaluate_contract
+from credit_engine.timing.compare import (DatedComparisonRefused, attribute_dated, compare_dated,
+                                          rebind_timing)
+from credit_engine.timing.errors import TimingRefusal
+from credit_engine.timing.identity import fingerprint
+from credit_engine.timing.ledger import DatedContract
+from credit_engine.timing.outcomes import validate_recovery_settings
+from credit_engine.timing.risk import dated_risk
+
+from . import WORKSPACE_VERSION, deals
+from . import simulation as sim_mod
+from .forecast import ForecastError
+
+MODEL_NOTE = ('Model-implied under the stated synthetic assumptions (no-grace payment/maturity '
+              'default proxy). Not empirical default probabilities, not credit ratings, not '
+              'calibrated.')
+
+
+def recovery_settings(forecast, settings):
+    r = forecast['recovery']
+    val = dict(method=r['method'], multiple=float(r['multiple']),
+               restructuring_cost_pct=float(r['restructuring_cost_pct']),
+               priority_claims=float(r['priority_claims']))
+    if r['method'] == 'normalized_ebitda':
+        val['normalized_ebitda'] = float(r['normalized_ebitda'])
+    return dict(valuation=val, recovery_delay_months=settings['recovery_delay_months'],
+                discount_rate=settings['discount_rate'])
+
+
+def _err(e):
+    for attr in ('problems', 'reasons', 'errors'):
+        if getattr(e, attr, None):
+            return [str(x) for x in getattr(e, attr)]
+    return [str(e)]
+
+
+class Prepared:
+    """Deal A and Deal B prepared for dated execution, with a pre-execution checklist."""
+
+    def __init__(self, forecast, deal_a, deal_b, conventions, resolutions, acknowledgements,
+                 paths):
+        self.checklist = []
+        self.dc_a = self.dc_b = self.version_a = self.version_b = None
+        self.timing_a = self.timing_b = None
+        self.alt = None
+        self.conventions = copy.deepcopy(conventions)
+        acks = dict(dict(unexecuted_covenants=False, dependencies=False), **(acknowledgements or {}))
+        n = int(forecast['horizon_years'])
+        closing = forecast['closing_date']
+        efp = paths.economic_fingerprint
+        self._check('Shared economic forecast valid', True, 'validated by credit_engine')
+        for label, d in (('Deal A', deal_a), ('Deal B', deal_b)):
+            miss = deals.missing_fields(d)
+            self._check(f'{label}: required inputs present', not miss,
+                        '; '.join(miss[:8]) + (' ...' if len(miss) > 8 else ''))
+        try:
+            self.version_a = deals.baseline_version(deal_a, n)
+            self.timing_a = deals.timing(deal_a, self.version_a, closing)
+            self._check('Deal A: contract terms validated', True,
+                        f'contract {self.version_a.contract_id} v{self.version_a.version_number}')
+        except (deals.DealError, ContractValidationError, TimingRefusal, ValueError) as e:
+            self._check('Deal A: contract terms validated', False, '; '.join(_err(e)))
+            return
+        try:
+            self.alt = deals.derive_alternative(self.version_a, deal_b, n,
+                                                resolutions_by_facility=resolutions)
+            self.version_b = self.alt['version']
+            self.timing_b = deals.timing(deal_b, self.version_b, closing)
+            self._check('Deal B: contract terms validated', True,
+                        f'child version v{self.version_b.version_number} of Deal A')
+        except (deals.DealError, ContractValidationError, ContractChangeError, TimingRefusal,
+                ValueError) as e:
+            self._check('Deal B: contract terms validated', False, '; '.join(_err(e)))
+            return
+        deps = self.alt['open_dependencies']
+        self._check('Financing sources and uses reconciled', not deps or acks['dependencies'],
+                    'no open economic dependency' if not deps else
+                    f'{len(deps)} open dependency(ies) ' + ('ACKNOWLEDGED: results are a '
+                                                            'partial-contract illustration'
+                                                            if acks['dependencies'] else
+                                                            'need an explicit analyst resolution'),
+                    warn=bool(deps and acks['dependencies']))
+        for label, v, t in (('Deal A', self.version_a, self.timing_a),
+                            ('Deal B', self.version_b, self.timing_b)):
+            try:
+                dc = DatedContract(v, t, paths.grid, conventions,
+                                   acknowledge_unexecuted_covenants=acks['unexecuted_covenants'],
+                                   acknowledge_dependencies=acks['dependencies'],
+                                   economic_inputs_fingerprint=efp)
+                setattr(self, 'dc_a' if label == 'Deal A' else 'dc_b', dc)
+                scope = dc.evaluation_scope
+                self._check(f'{label}: dated timing requirements satisfied', True,
+                            f'scope: {scope[0]}', warn=scope[0] != 'all_contract_terms_executed')
+            except (TimingRefusal, UnsupportedContractError, ContractValidationError,
+                    ValueError) as e:
+                self._check(f'{label}: dated timing requirements satisfied', False,
+                            '; '.join(_err(e)))
+
+    def _check(self, item, ok, detail, warn=False):
+        self.checklist.append(dict(item=item, status='ok' if ok and not warn else
+                                   ('warning' if ok else 'blocked'), detail=detail))
+
+    @property
+    def ready(self):
+        return self.dc_a is not None and self.dc_b is not None and \
+            all(c['status'] != 'blocked' for c in self.checklist)
+
+    def attribution_availability(self):
+        """(available, reasons) under the accepted identity requirements."""
+        if not self.ready:
+            return False, ['both deals must be prepared first']
+        reasons = list(self.alt['reasons'])
+        if not self.alt['attributable']:
+            return False, reasons or ['Deal B is not expressible as typed provision changes']
+        rebound = rebind_timing(self.timing_a, self.version_b).document()
+        if rebound != self.timing_b.document():
+            diff = sorted(k for k in rebound['facilities']
+                          if rebound['facilities'][k] != self.timing_b.document()
+                          ['facilities'].get(k))
+            reasons.append('Deal B dated timing terms differ from Deal A ' +
+                           (f'(facilities {", ".join(diff)})' if diff else '(reporting/sweep '
+                                                                          'timing)') +
+                           ': typed change requests cannot change timing terms, so the full '
+                           'change set cannot reproduce Deal B')
+            return False, reasons
+        return True, []
+
+    def identities(self):
+        out = {}
+        for k in ('a', 'b'):
+            v, dc = getattr(self, f'version_{k}'), getattr(self, f'dc_{k}')
+            if v is not None:
+                out[f'deal_{k}'] = dict(contract_id=v.contract_id, version=v.version_number,
+                                        version_fingerprint=v.version_fingerprint,
+                                        terms_fingerprint=v.terms_fingerprint,
+                                        dated_contract=dc.fingerprint if dc else None,
+                                        evaluation_scope=list(dc.evaluation_scope[0:1])
+                                        if dc else None)
+        return out
+
+
+def inputs_key(forecast, deal_a, deal_b, settings, conventions, resolutions, acks):
+    """Identity of every analyst input that a result depends on."""
+    return fingerprint(dict(forecast=forecast, deal_a=deal_a, deal_b=deal_b,
+                            settings={k: v for k, v in settings.items() if k != 'workers'},
+                            conventions=conventions, resolutions=resolutions,
+                            acks=acks or {}))
+
+
+class RunRecord:
+    """Live results of one paired run, stamped with the identities of its inputs."""
+
+    def __init__(self, key, paths, prepared, rs, os_a, os_b, risk_a, risk_b, comparison,
+                 comparison_refusal, seconds, settings):
+        self.key = key
+        self.paths = paths
+        self.prepared = prepared
+        self.recovery_settings = rs
+        self.os_a, self.os_b = os_a, os_b
+        self.risk_a, self.risk_b = risk_a, risk_b
+        self.comparison = comparison
+        self.comparison_refusal = comparison_refusal
+        self.seconds = seconds
+        self.settings = copy.deepcopy(settings)
+        self.created = time.strftime('%Y-%m-%d %H:%M:%S')
+
+    def identities(self):
+        return dict(workspace=WORKSPACE_VERSION, inputs_key=self.key,
+                    paths=self.paths.identities(), contracts=self.prepared.identities(),
+                    recovery_settings=validate_recovery_settings(self.recovery_settings)
+                    ['fingerprint'],
+                    outcome_sets=dict(deal_a=self.os_a.fingerprint, deal_b=self.os_b.fingerprint),
+                    comparison=(self.comparison or {}).get('fingerprint'))
+
+
+def run_pair(prepared, paths, forecast, settings, key, progress=None):
+    """Execute both prepared contracts on the SAME verified batch and report."""
+    if not prepared.ready:
+        raise RuntimeError('pre-execution checklist has blocked items')
+    rs = recovery_settings(forecast, settings)
+    risk_settings = dict(bootstrap_resamples=settings['bootstrap_resamples'])
+    t0 = time.perf_counter()
+    if progress:
+        progress(0.1, 'Executing Deal A on every path')
+    os_a = evaluate_contract(prepared.dc_a, paths.batch, rs, workers=settings['workers'],
+                             label='Deal A')
+    if progress:
+        progress(0.45, 'Executing Deal B on the same paths')
+    os_b = evaluate_contract(prepared.dc_b, paths.batch, rs, workers=settings['workers'],
+                             label='Deal B')
+    if progress:
+        progress(0.8, 'Risk reports and paired comparison')
+    risk_a = dated_risk(os_a, risk_settings)
+    risk_b = dated_risk(os_b, risk_settings)
+    comparison, refusal = None, None
+    try:
+        comparison = compare_dated(os_a, [os_b], ['Deal B'], risk_settings)
+    except DatedComparisonRefused as e:
+        refusal = e.reasons
+    return RunRecord(key, paths, prepared, rs, os_a, os_b, risk_a, risk_b, comparison, refusal,
+                     time.perf_counter() - t0, settings)
+
+
+# ------------------------------------------------------------------ path classes and audit
+def path_classes(run):
+    """Path ids by class (from the backend outcomes)."""
+    out = {k: [] for k in ('performing_both', 'defaulting_a', 'defaulting_b', 'avoided_defaults',
+                           'new_defaults', 'common_defaults', 'refused')}
+    for a, b in zip(run.os_a.outcomes, run.os_b.outcomes):
+        if a.status == 'refused' or b.status == 'refused':
+            out['refused'].append(a.path_id)
+            continue
+        if a.defaulted:
+            out['defaulting_a'].append(a.path_id)
+        if b.defaulted:
+            out['defaulting_b'].append(a.path_id)
+        if a.defaulted and b.defaulted:
+            out['common_defaults'].append(a.path_id)
+        elif a.defaulted:
+            out['avoided_defaults'].append(a.path_id)
+        elif b.defaulted:
+            out['new_defaults'].append(a.path_id)
+        else:
+            out['performing_both'].append(a.path_id)
+    return out
+
+
+def audit(run, path_id):
+    """Deterministic replay of one path under both deals (TD32). The replayed outcome must
+    equal the batch outcome bit for bit (checked by the backend)."""
+    i = run.os_a.path_ids.index(str(path_id))
+    out = {}
+    for k, dc, os_ in (('deal_a', run.prepared.dc_a, run.os_a),
+                       ('deal_b', run.prepared.dc_b, run.os_b)):
+        out[k] = audit_path(dc, run.paths.batch, run.recovery_settings, path_id,
+                            expected=os_.outcomes[i])
+    return out
+
+
+def attribution(run, max_evaluations=64, progress=None):
+    """Accepted V0.6.5 attribution of Deal A -> Deal B on the run's verified paths."""
+    ok, reasons = run.prepared.attribution_availability()
+    if not ok:
+        return dict(status='unavailable', reasons=reasons)
+    p = run.prepared
+    s = dict(bootstrap_resamples=run.settings['bootstrap_resamples'])
+    try:
+        return attribute_dated(p.version_a, p.timing_a, p.alt['groups'], run.paths.batch,
+                               run.recovery_settings, p.conventions, alternative=run.os_b,
+                               settings=s,
+                               workers=run.settings['workers'],
+                               max_evaluations=max_evaluations)
+    except DatedComparisonRefused as e:
+        return dict(status='refused', reasons=e.reasons, basis=e.basis)
+
+
+def subset_count(prepared):
+    k = len(prepared.alt['groups']) if prepared.alt else 0
+    from credit_engine.comparison.attribution import MAX_SHAPLEY_GROUPS
+    return (2 ** k) if k <= MAX_SHAPLEY_GROUPS else 2 + k, k
+
+
+__all__ = ['MODEL_NOTE', 'Prepared', 'RunRecord', 'attribution', 'audit', 'inputs_key',
+           'path_classes', 'recovery_settings', 'run_pair', 'sim_mod', 'ForecastError']
