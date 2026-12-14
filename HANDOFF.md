@@ -21,8 +21,11 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V065-TIME tranche II — In Progress on dev/v0.65-tranche-2 (owner authorization 2026-12-13: T3, T4a, T4b only; decisions in DECISIONS.md).
-- Done: T3 intra-year paths (§17.1); T4a dated term-loan ledger (§17.2); T4b revolvers, fees, sweeps, maturity and refinancing (§17.3); FYE-1 tax timing resolved; demonstration guide and script. Tests 631 after correction cycle 1 (TII-R01, TII-R02; 436 legacy unchanged).
-- FYE-1 resolved by the owner (2026-12-14): tax settles on the first day after the fiscal year (convention tax_settlement_timing); tests 621 (436 legacy unchanged).
-- Correction cycle 1 (TII-R01, TII-R02) complete, CI green on 1f79d67; awaiting ChatGPT re-review of PR #13. Do not merge; tranche III not started.
-- Exact next action: respond to the ChatGPT review on PR #13 (CHATGPT REVIEW | SHA -> CLAUDE RESPONSE | reviewed SHA | new SHA; max 3 correction cycles); owner merges. Never merge.
+- Task: V065-TIME tranche III (T5, T6, T7), In Progress on dev/v0.65-tranche-3 (owner authorization 2026-12-14; owner asleep; decisions in DECISIONS.md). Tranche II merged (PR #13, f3dce9d).
+- Current block: T5 done (T5a claims/outcomes + T5b recovery, dates, discounting, lender ledger: credit_engine/timing/outcomes.py, METHODOLOGY §18.1–18.2). Next block: T6a dated risk aggregation.
+- Tests: 644 pass (`python -m unittest discover -s tests`); 436 legacy unchanged. No known failing tests.
+- Lock: held by the execution id in .agent/LOCK on the branch.
+- Open financial questions: none.
+- Remaining acceptance: T6a, T6b, T7a, T7b, T7c; one PR; CI; release lock; ChatGPT review request. Never merge.
+- Exact next action: implement credit_engine/timing/risk.py (dated risk aggregation over DatedOutcome lists: statuses, completeness, fiscal-year buckets, reuse V0.5 aggregate/uncertainty via PathOutcome adapters), tests, METHODOLOGY §18.3.
+- Safe for further development; not ready for review.

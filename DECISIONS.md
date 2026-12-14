@@ -154,3 +154,19 @@ Owner authorization, 2026-12-13 (manual session, "V065-TIME Tranche II — Owner
 - Requirements: legacy annual engine and its tax timing unchanged; finalized tax liabilities, cash settlement and noncash horizon provisions distinguished; finalized liabilities due on or after the horizon end are disclosed, not discarded and not defaults; no double counting, circular funding or look-ahead.
 - Owner decision / date / source: owner message, 2026-12-14 (tranche II resumption); recommended in METHODOLOGY 17.2.
 - Scope: V065-TIME tranche II only. Implementation: PR #13; tests in tests/test_dated_fye1.py.
+
+## V065-TIME tranche III decisions (approved)
+
+Owner authorization, 2026-12-14 ("Owner Authorization — V065-TIME Tranche III", manual session). Authorizes tranche III only (T5, T6, T7). PR #13 merged at f3dce9d. Scope exclusions: V0.7, V0.8, V0.9, F3/F4/F5/F7/K1–K7, maturity funding permissions, calibration, schema migration, dashboard.
+
+| ID | Topic | Approved treatment |
+|---|---|---|
+| TD20 | Dated claim basis | Principal (incl. capitalized PIK) + accrued uncapitalized PIK + accrued and due-unpaid cash interest + accrued and due-unpaid fees at the default date (half-open accrual); no double counting; undrawn commitments not EAD; no post-default/default interest or acceleration; unpaid tax separate (never EAD); analyst modelling assumption, not a legal claim determination. |
+| TD21 | Recovery valuation | Last RELEASED LTM EBITDA at the default date and phase; TD36 hierarchy (history, contract value, accepted fallback, else undetermined/refusal); known default kept when recovery is undetermined; existing valuation, costs, cash, priority claims, floor and absolute-priority waterfall unchanged; legacy default-year EBITDA only in the legacy annual-equivalent validation map. |
+| TD22 | Recovery timing | Nominal primary; explicit non-negative integer recovery_delay_months, anchored date roll; 0 = default date; defaults in the horizon counted even if recovery is later; actual receipt date kept; post-horizon receipts never dropped; annual F6 recovery_delay_years not converted. |
+| TD25 | Cross-resolution comparisons | Paired comparisons only on identical verified annual and subannual paths, path ids/order, grid, time methodology, compatible horizon, recovery/discounting and estimator settings; no annual-vs-dated paired attribution; separate resolution reconciliation report. |
+| TD30 | Lender cash-flow ledger | Sparse dated ledger (funding, draws, interest, fees, principal, refinancing proceeds to exiting lenders, replacement funding, recoveries); outflows negative; facility lender shares; original and replacement positions separate; post-horizon recoveries kept; optional, never changes outcomes; no IRR/MOIC. |
+| TD31 | Deterministic parallel execution | Fixed path ids and chunking, canonical order restored; bit-identical for 1, 2 and 4 workers in one supported environment; runtime metadata excluded from identity; no path regeneration in workers; no cross-platform claim. |
+| TD32 | Audit traces | Audit off by default in batches; minimal outcomes and provenance kept; deterministic single-path audit replay; audit on/off identical outcomes; refused/undetermined results keep path id, contract identity and reason. |
+| TD37 | Discount year fraction | ACT/365F between actual dates, independent of facility day counts; recovery PV at default R/(1+r)^((R_date-D)/365); economic loss at default EAD - PV; at closing / (1+r)^((D-C)/365); fixed F6 rate; nominal EL primary. |
+| TD40 | Common default and recovery dates | All outstanding facilities measured at the same borrower default date and share one recovery date; claims, priorities, lender shares and entry/exit dates per facility; a model convention, not a legal conclusion; facilities repaid before default have no claim. |

@@ -267,3 +267,13 @@ Commit verified work after each small milestone. Do not save credentials in Git.
 
 - TII-R01 (immutable feed/result, finite inputs, full fingerprint, `verify()`) and TII-R02 (maturity funding refusal with available revolver, no discretionary paydown after unpaid maturity, no post-default snapshot) resolved; METHODOLOGY 17.4.
 - Tests: 622 -> 631 (+9 in tests/test_dated_review_fixes.py). 436 legacy unchanged. Demonstration output unchanged.
+
+## V065-TIME tranche III (In Progress, dev/v0.65-tranche-3)
+
+Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD32, TD37, TD40 recorded in DECISIONS.md.
+
+### Checkpoint: T5a + T5b dated outcomes, claims, recovery, discounting, lender ledger
+
+- `credit_engine/timing/outcomes.py` (V065-OUTCOMES-1); METHODOLOGY §18.1–18.2.
+- Tests: 631 -> 644 (+13 in tests/test_dated_outcomes.py: T3, T8, T8c, T8d, T10a, T10b, settings, date roll, identity). 436 legacy unchanged.
+- Next: T6a dated risk aggregation.
