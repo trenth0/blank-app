@@ -1,0 +1,62 @@
+1. Documents (offline deterministic extraction - NOT AI)
+   A: deal_sheet_A.pdf pdf 65 segments; proposals by state {'extracted': 61, 'explicitly_absent': 2, 'unsupported': 5}
+   B: deal_sheet_B.docx docx 65 segments; proposals by state {'extracted': 60, 'ambiguous': 1, 'explicitly_absent': 2, 'unsupported': 5}
+2. Analyst review
+   A: 63 unambiguous executable values confirmed as shown
+   B: 62 unambiguous executable values confirmed as shown
+   B: ambiguous revolver.commitment_fee at paragraph 12: "Commitment Fee: 0.375% - 0.50% per annum on the undrawn commitment, depending on utilisation" -> analyst supplies 0.00375 (stated assumption)
+   not executed (acknowledged, labelled): collateral, cure_provision, leverage_covenant, revolver_usage_restriction
+3. Pre-execution checklist
+   [ok] Shared economic forecast valid
+   [ok] Shared economic forecast confirmed
+   [ok] Deal sheet A: reviewed terms applied and current
+   [warning] Deal A: manual changes after mapping
+   [ok] Deal sheet B: reviewed terms applied and current
+   [warning] Deal B: manual changes after mapping
+   [ok] Documents: same borrower
+   [ok] Documents: same closing date
+   [ok] Documents: forecast borrower = document borrower
+   [ok] Documents: document closing date = analysis closing date
+   [ok] Deal A: derived timing terms accepted
+   [ok] Deal B: derived timing terms accepted
+   [warning] Unsupported provisions disclosed
+   [ok] Deal A: required inputs present
+   [ok] Deal B: required inputs present
+   [ok] Deal A: contract terms validated
+   [ok] Deal B: contract terms validated
+   [ok] Financing sources and uses reconciled
+   [ok] Deal A: dated timing requirements satisfied
+   [ok] Deal B: dated timing requirements satisfied
+   Contract differences A -> B:
+     /terms/facilities/first_lien_tl/amortization/pct_of_original_per_year: 0.01 -> 0.025
+     /terms/facilities/revolver/principal/commitment: 25.0 -> 40.0
+     /terms/facilities/revolver/replacement/commitment: 25.0 -> 40.0
+     /terms/facilities/second_lien_tl/interest/cash_spread: 0.065 -> 0.085
+4. Live paired run (200 paths, both deals on one verified path set)
+   7.5 s; status A {'performing': 150, 'defaulted': 50, 'default_recovery_undetermined': 0, 'refused': 0}, B {'performing': 141, 'defaulted': 59, 'default_recovery_undetermined': 0, 'refused': 0}
+   Model-implied borrower default frequency                   A     25.0%  B     29.5%  B-A    +4.5 pp
+   Conditional EAD (borrower claim)                           A    272.44  B    276.87  B-A      +4.43
+   Exposure-weighted LGD (borrower claim)                     A     53.7%  B     54.1%  B-A    +0.4 pp
+   Borrower claim expected loss                               A     36.60  B     44.18  B-A      +7.58
+   Borrower EL / opening borrower debt                        A     14.6%  B     17.7%  B-A    +3.0 pp
+   Lender expected loss                                       A      2.03  B      2.30  B-A      +0.27
+   Lender EL / lender opening exposure                        A     10.2%  B     11.5%  B-A    +1.3 pp
+   Lender exposure-positive (exposed at default) frequency    A     25.0%  B     29.5%  B-A    +4.5 pp
+   Lender loss-positive frequency                             A     25.0%  B     29.5%  B-A    +4.5 pp
+   Lender discounted economic loss at closing (10.0% ACT/365F) A      1.65  B      1.81  B-A      +0.17
+   EL identity (A): 0.2500 x 272.4414 x 0.5374 = 36.6008; holds True
+5. Attribution (accepted dated interface)
+   status exact_shapley (16 evaluations, 55.1 s)
+   borrower EL change +7.5802 = revolver.principal.commitment -22.5774 + revolver.replacement.commitment +0.0000 + first_lien_tl.amortization.pct_of_original_per_year +19.6755 + second_lien_tl.cash_spread +10.4821
+   lender EL change +0.2651 = revolver.principal.commitment -1.2037 + revolver.replacement.commitment +0.0000 + first_lien_tl.amortization.pct_of_original_per_year +0.9079 + second_lien_tl.cash_spread +0.5609
+6. Path audit
+   Deal A: no default by the horizon.
+   Deal B: payment_default on 2031-01-01; first missed obligation scheduled of first_lien_tl (0.1268 USD m); cash after default 0.0000.
+   Ledger at 2031-01-01: closing cash A 1.7941 vs B 0.0000; total debt A 271.2165 vs B 274.3432 (USD m).
+   Up to 2031-01-01: revolver draws A 47.1797 vs B 67.6520 (USD m, from dated events).
+   Up to 2031-01-01: cash interest paid A 101.5269 vs B 106.3598 (USD m, from dated events).
+   Up to 2031-01-01: scheduled principal paid A 8.0000 vs B 19.8732 (USD m, from dated events).
+   Up to 2031-01-01: commitment fees paid A 0.1890 vs B 0.3014 (USD m, from dated events).
+   Events on 2031-01-01 under Deal A: interest_due revolver 0.5383; interest_due first_lien_tl 4.3910; interest_due second_lien_tl 1.5061; scheduled_principal_due first_lien_tl 0.5000; tax_due  0.0244; tax_paid  0.0244; interest_paid first_lien_tl 4.3910; interest_paid revolver 0.5383
+   Events on 2031-01-01 under Deal B: interest_due revolver 0.8613; interest_due first_lien_tl 4.1343; interest_due second_lien_tl 1.7818; scheduled_principal_due first_lien_tl 1.2500; tax_due  0.0000; interest_paid first_lien_tl 4.1343; interest_paid revolver 0.8613; interest_paid second_lien_tl 1.7818
+Identities: path set 2ebe0a4fe1566d9d, outcome sets A ee71b93660f37703 B ceee679cc790a0b4

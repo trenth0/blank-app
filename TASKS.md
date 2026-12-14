@@ -320,3 +320,40 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 ### Checkpoint: correction cycle 2 (TIII-R01b)
 
 - Exact per-path feed identity in cached and uncached execution, cold-cache entries rejected, public DatedOutcomeSet(batch=) derives expected identities; uncached memory mode and worker determinism preserved. Tests 700 -> 703 (+3, tests/test_dated_tiii_fixes.py); no existing test modified.
+
+## ANALYST-WORKSPACE-V0.1 (In Progress, dev/analyst-workspace-v0.1)
+
+### Checkpoint: D1–D3 manual underwriting workspace
+
+- Service boundary `workspace/` (System B) calling the accepted backend; Streamlit UI in `workspace/ui/`, entry `streamlit_app.py`.
+- Shared forecast validated by the backend validator; operating projection read from `build_scenario`; blank deals start empty (missing is never zero or example data).
+- Deal A = contract v1 (financing_to_contract); Deal B = child version via typed change requests grouped by provision (attribution groups); funded changes raise backend dependencies that need an explicit analyst resolution; structure-level changes use replace_structure (attribution unavailable, explained).
+- One verified annual + subannual path context per economic key; financing edits never regenerate paths; economic edits invalidate paths and results; stale results are labelled.
+- Live results: summary (borrower and lender levels, populations, units), EL reconciliation, default timing, payment vs maturity, paired migration, incremental loss distribution, facility table, intervals; refused paths suppress population PD/EL; undetermined recoveries keep default information.
+- Tests: 703 -> 730.
+
+### Checkpoint: D4–D5 documents, extraction, confirmation and mapping
+
+- Readers with exact source locations (PDF/DOCX/XLSX/pasted text; no OCR, disclosed); strict schema with 8 field states and source verification; offline deterministic parser (not AI); provider interface with explicit-authorization live adapter and labelled mock; analyst confirm/correct/supply/flag; deterministic mapping of confirmed provisions only; unsupported provisions acknowledged and labelled; borrower/closing-date compatibility checks.
+- Synthetic deal sheets A (PDF, text) and B (DOCX, XLSX) differ in revolver commitment and renewal commitment, first-lien amortization, second-lien spread and covenant level; B states an ambiguous commitment fee range.
+- Tests: 730 -> 751.
+
+### Checkpoint: D6–D7 audit, export, documentation (Ready for Review)
+
+- Path audit facility balances (running sums of dated balance events, shown only when they reconcile to the ledger debt at every date); export bundle restores inputs and reproduces identical outcome-set fingerprints; docs/WORKSPACE_GUIDE.md with owner walkthrough and testing record; examples/workspace_demo.py; README, DECISIONS (D-WS1–D-WS4), METHODOLOGY §19, queue.
+- Tests: 751 -> 752. Live AI extraction not tested against a real provider (mock only).
+
+### Correction cycle 1 (WS-R01, WS-R02, WS-R03) and no-code usability
+
+- WS-R01: result identity binds document hashes, reviewed provisions, mapping, overrides, forecast confirmation, timing acceptance; replacing or withdrawing anything marks results stale with the reason; stale runs are not exportable; immutable run snapshot.
+- WS-R02: coverage envelope (executed financing provisions only) in header, comparison, attribution, audit and every export; omitted provisions portable by hash; privacy-safe redacted exports with identity-preserving atomic restore; CSV formula-injection protection.
+- WS-R03: provision reconciliation (duplicates, supersession, conflicts), strict normalized-value validation, borrower/closing-date compatibility, maturity conflict refusal, explicit acceptance of derived timing terms, stricter live-provider response checks.
+- Usability: Home page, guided sections with completion marks, upload/extract/confirm checkboxes, spreadsheet-style facility tables in bps and %, add/remove/duplicate/reset facility, Copy A to B, presets and sliders, Run Analysis, Calculate Attribution, Inspect Path, Download Report, Save Analysis, Open Saved Analysis; technical detail only under Advanced expanders.
+- Tests: 752 -> 798 (703 backend unchanged; tests/test_workspace_review1.py, tests/test_workspace_ui.py). Headless AppTest and a launch health check; no visual or browser testing; live AI extraction not tested.
+
+### Correction cycle 2 (WS-R02b)
+
+- Coverage: in document mode each side's omitted provisions come from its applied document mapping (authoritative; Copy A to B keeps B's own, copied terms appear as labelled overrides); all distinct source clauses are kept and compared as multisets; coverage envelope reports `document_overrides`. A structured import from a document analysis requires an explicit transition (`import_structured`/`detach_documents`: documents, mappings and approvals discarded). Restore verifies the applied mapping against its document and reviewed provisions.
+- Privacy: unrecognized source lines, live rejection reasons and live ambiguity notes are redacted in default exports (location, length, SHA-256 and numeric-line flag kept; same identity and coverage after restore); excerpts remain opt-in.
+- Live consent: the consent box is keyed to the exact document SHA-256, provider and model, is voided when the file or model changes and consumed by the extraction; no paid calls.
+- Tests: 798 -> 818 (`tests/test_workspace_review2.py`, `tests/test_workspace_ui.py`).

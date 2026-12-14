@@ -6,6 +6,20 @@ An independent, educational prototype for transparent cash-flow underwriting, de
 - **Data:** a synthetic borrower only.
 - **Status:** not calibrated or validated for investment decisions. Default flags are rule-based proxies, and simulated default frequencies and losses are model-implied under stated assumptions: they are not calibrated probabilities of default or credit ratings.
 
+## Credit Structuring Workspace (analyst workspace V0.1)
+
+A Streamlit analyst workspace (System B) on the backend: shared operating forecast, two financing structures (Deal A / Deal B), stochastic settings, live paired runs on identical verified paths, attribution, path audit, export, and two-deal-sheet upload with source-grounded extraction (offline deterministic; optional live AI only with explicit authorization). Synthetic data only; model-implied results, not ratings.
+
+```bash
+pip install ".[dashboard]"
+streamlit run streamlit_app.py      # from the repository root
+python examples/workspace_demo.py   # headless reproduction of the dual-deal-sheet demo
+```
+
+The workspace is fully graphical: a Home page (New Analysis, Load Example, Upload Deal Sheets, Open Saved Analysis), guided numbered sections with completion marks, editable tables, checkboxes, sliders and buttons. No code, JSON or terminal use is needed after launch.
+
+Guide, owner walkthrough, testing record and limitations: [docs/WORKSPACE_GUIDE.md](docs/WORKSPACE_GUIDE.md).
+
 ## Run locally or in GitHub Codespaces
 
 Supports Python 3.10 to 3.13 (3.12 is the default in `.python-version`). No API keys are needed.

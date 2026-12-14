@@ -70,3 +70,29 @@ jobs:
           "$RUNNER_TEMP/venv/bin/python" -m simulate evaluate --path-set out/paths --path-id P000100 --financing "$GITHUB_WORKSPACE/examples/financing_unitranche.json"
       - name: Run the test suite against the installed environment
         run: '"$RUNNER_TEMP/venv/bin/python" -m unittest'
+
+  workspace:
+    # Analyst workspace (System B): install with the dashboard extra in a fresh
+    # environment, run the workspace tests (including headless Streamlit AppTest) and
+    # check that the application launches. No secrets, no external calls.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fresh environment with the dashboard extra
+        run: |
+          python -m venv "$RUNNER_TEMP/wsvenv"
+          "$RUNNER_TEMP/wsvenv/bin/python" -m pip install --upgrade pip
+          "$RUNNER_TEMP/wsvenv/bin/python" -m pip install ".[dashboard]"
+      - name: Workspace tests (service, documents, extraction, app)
+        run: '"$RUNNER_TEMP/wsvenv/bin/python" -m unittest discover -s tests -p "test_workspace*.py" -v'
+      - name: Application launches (headless health check)
+        run: |
+          "$RUNNER_TEMP/wsvenv/bin/python" -m streamlit run streamlit_app.py --server.port 8599 --server.headless true &
+          for i in $(seq 1 30); do sleep 2; curl -sf localhost:8599/_stcore/health && break; done
+          curl -sf localhost:8599/_stcore/health

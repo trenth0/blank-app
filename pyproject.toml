@@ -17,9 +17,13 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-# Future analyst dashboard only (streamlit_app.py placeholder). Not used by the engine.
+# Analyst workspace (System B: streamlit_app.py + workspace/, run from the repository
+# checkout). Not used by the engine; the backend installs and runs without it.
 dashboard = [
     "streamlit>=1.61.1",
+    "pypdf>=4.0",
+    "python-docx>=1.1",
+    "openpyxl>=3.1",
 ]
 
 [tool.setuptools]

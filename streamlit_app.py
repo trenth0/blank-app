@@ -1,6 +1,10 @@
-import streamlit as st
+"""Credit Structuring Workspace (analyst workspace V0.1, System B).
 
-st.title("🎈 My new app")
-st.write(
-    "Let's start building! For help and inspiration, head over to [docs.streamlit.io](https://docs.streamlit.io/)."
-)
+    pip install .[dashboard]
+    streamlit run streamlit_app.py
+
+The quantitative backend (credit_engine) never imports this app and works without it.
+"""
+from workspace.ui.app import main
+
+main()
