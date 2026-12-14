@@ -23,6 +23,7 @@ path with the same verified inputs and returns the full DatedResult and lender l
 outcome must equal the batch outcome bit for bit.
 """
 import multiprocessing as _mp
+import threading
 import time
 
 from .errors import IdentityMismatchError
@@ -33,6 +34,11 @@ from .outcomes import evaluate_dated_outcome, lender_ledger, outcome_from_result
 from .risk import DatedOutcomeSet
 
 _WORK = {}
+# _WORK is process-global state read by the (forked) workers. evaluate_contract holds this lock
+# for its whole run, so simultaneous calls in one process (for example concurrent requests
+# from a dashboard) are serialized and can never see each other's contract or batch. This is a
+# guard, not a concurrency feature.
+_WORK_LOCK = threading.Lock()
 
 
 class BatchError(ValueError):
@@ -48,15 +54,38 @@ def _deterministic(parent, sub):
 
 
 class PathBatch:
+    """Read-only after construction: the identity attributes cannot be reassigned, and
+    verify() re-derives key, deterministic flag and seed from the verified path sets (it
+    also catches a bypass of the read-only guard)."""
+
     def __init__(self, parent, sub, time_grid, cache_feeds=True):
         parent.require_verified()
         sub.verify(parent, time_grid)
-        self.parent, self.sub, self.grid = parent, sub, time_grid
-        self.key = (sub.fingerprint, parent.fingerprint(), time_grid.fingerprint)
-        self._feeds = {}
-        self.cache_feeds = bool(cache_feeds)   # False: build each feed on use (bounded memory)
-        self.deterministic_sample = _deterministic(parent, sub)
-        self.seed = int(parent.metadata['inputs']['settings']['seed'])
+        s = object.__setattr__
+        s(self, 'parent', parent)
+        s(self, 'sub', sub)
+        s(self, 'grid', time_grid)
+        s(self, 'key', (sub.fingerprint, parent.fingerprint(), time_grid.fingerprint))
+        s(self, '_feeds', {})
+        s(self, '_feed_fp', {})                # path index -> fingerprint of the feed built
+        s(self, 'cache_feeds', bool(cache_feeds))  # False: build each feed on use
+        s(self, 'deterministic_sample', _deterministic(parent, sub))
+        s(self, 'seed', int(parent.metadata['inputs']['settings']['seed']))
+        s(self, '_frozen', True)
+
+    def __setattr__(self, name, value):
+        raise BatchError(f'PathBatch is read-only ({name} cannot be reassigned)')
+
+    def verify(self):
+        """Re-derive the batch identity from its verified inputs; raises on any drift."""
+        self.parent.require_verified()
+        key = (self.sub.fingerprint, self.parent.fingerprint(), self.grid.fingerprint)
+        if key != self.key:
+            raise IdentityMismatchError('path batch identity does not match its path sets/grid')
+        if self.deterministic_sample != _deterministic(self.parent, self.sub) or \
+                self.seed != int(self.parent.metadata['inputs']['settings']['seed']):
+            raise IdentityMismatchError('path batch deterministic flag or seed was altered')
+        return self
 
     @property
     def path_ids(self):
@@ -69,8 +98,14 @@ class PathBatch:
             f.verify(self.grid)
             if self.cache_feeds:
                 self._feeds[i] = f          # run_dated re-verifies the feed on every use
-        if dict(f.provenance).get('subannual_path_set') != self.key[0] or \
-                dict(f.provenance).get('path_id') != self.parent.path_ids[i]:
+                self._feed_fp[i] = f.fingerprint
+        # a cached feed must be the very feed built for this slot (not merely carry its labels)
+        if i in self._feed_fp and f.fingerprint != self._feed_fp[i]:
+            raise IdentityMismatchError('cached feed is not the feed built for this path')
+        prov = dict(f.provenance)
+        if prov.get('subannual_path_set') != self.key[0] or \
+                prov.get('parent_path_set') != self.key[1] or \
+                prov.get('path_id') != self.parent.path_ids[i]:
             raise IdentityMismatchError('cached feed does not belong to this path batch')
         return f
 
@@ -99,8 +134,8 @@ def _run_chunk(bounds):
 def evaluate_contract(contract, batch, recovery_settings, workers=1, label=None,
                       tax_settings=None, market=None):
     """DatedOutcomeSet of `contract` on every path of `batch`, canonical order."""
-    rs = validate_recovery_settings(recovery_settings) if 'fingerprint' not in recovery_settings \
-        else recovery_settings
+    batch.verify()
+    rs = validate_recovery_settings(recovery_settings)     # always re-derived (TIII-R02)
     if contract.basis['time_grid'] != batch.grid.fingerprint:
         raise IdentityMismatchError('contract prepared for a different time grid')
     if type(workers) is not int or workers < 1:
@@ -109,29 +144,30 @@ def evaluate_contract(contract, batch, recovery_settings, workers=1, label=None,
     mkt = market if market is not None else batch.market()
     n = len(batch.parent.path_ids)
     t0 = time.perf_counter()
-    _WORK.update(contract=contract, batch=batch, tax=tax, market=mkt, rs=rs)
-    try:
-        if workers == 1 or n < 2:
-            outcomes = _run_chunk((0, n))
-        else:
-            if 'fork' not in _mp.get_all_start_methods():
-                raise BatchError('parallel workers need the fork start method (supported '
-                                 'environment: Linux); use workers=1')
-            if batch.cache_feeds:
-                for i in range(n):
-                    batch.feed(i)                   # build feeds once, before forking
-            ctx = _mp.get_context('fork')
-            with ctx.Pool(workers) as pool:
-                parts = pool.map(_run_chunk, _chunks(n, workers))
-            outcomes = [o for part in parts for o in part]
-    finally:
-        _WORK.clear()
+    with _WORK_LOCK:                 # serialize: _WORK is process-global (see top of module)
+        _WORK.update(contract=contract, batch=batch, tax=tax, market=mkt, rs=rs)
+        try:
+            if workers == 1 or n < 2:
+                outcomes = _run_chunk((0, n))
+            else:
+                if 'fork' not in _mp.get_all_start_methods():
+                    raise BatchError('parallel workers need the fork start method (supported '
+                                     'environment: Linux); use workers=1')
+                if batch.cache_feeds:
+                    for i in range(n):
+                        batch.feed(i)                   # build feeds once, before forking
+                ctx = _mp.get_context('fork')
+                with ctx.Pool(workers) as pool:
+                    parts = pool.map(_run_chunk, _chunks(n, workers))
+                outcomes = [o for part in parts for o in part]
+        finally:
+            _WORK.clear()
     for o in outcomes:
         o.verify()
     runtime = dict(workers=workers, seconds=time.perf_counter() - t0)
     return DatedOutcomeSet(outcomes, contract, batch.grid, batch.path_ids,
                            deterministic_sample=batch.deterministic_sample, seed=batch.seed,
-                           label=label, runtime=runtime)
+                           label=label, runtime=runtime, batch=batch)
 
 
 def audit_path(contract, batch, recovery_settings, path_id, expected=None,
@@ -140,8 +176,8 @@ def audit_path(contract, batch, recovery_settings, path_id, expected=None,
     batch outcome) is given, the replayed outcome must be identical. With
     ordering_diagnostics=True a SEPARATE diagnostic run is added (its result identity
     differs by its diagnostics only; the outcome is taken from the plain run)."""
-    rs = validate_recovery_settings(recovery_settings) if 'fingerprint' not in recovery_settings \
-        else recovery_settings
+    batch.verify()
+    rs = validate_recovery_settings(recovery_settings)
     i = batch.path_ids.index(str(path_id))
     tax = tax_settings if tax_settings is not None else batch.tax_settings()
     mkt = market if market is not None else batch.market()

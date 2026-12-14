@@ -76,7 +76,8 @@ def validate_recovery_settings(s):
         raise DatedRecoverySettingsError(
             'recovery_delay_years is the annual F6 setting; the dated engine needs an explicit '
             'integer "recovery_delay_months" (fractional years are not converted, TD22)')
-    allowed = {'valuation', 'recovery_delay_months', 'discount_rate'}
+    supplied_fp = s.get('fingerprint')          # a supplied identity is only ever CHECKED
+    allowed = {'valuation', 'recovery_delay_months', 'discount_rate', 'fingerprint'}
     if set(s) - allowed or not {'valuation', 'recovery_delay_months'} <= set(s):
         raise DatedRecoverySettingsError(f'dated recovery settings need valuation and '
                                          f'recovery_delay_months (optional discount_rate); got '
@@ -114,6 +115,10 @@ def validate_recovery_settings(s):
         restructuring_cost_pct=repr(float(v.restructuring_cost_pct)),
         priority_claims=repr(float(v.priority_claims)), recovery_delay_months=m,
         discount_rate=None if r is None else repr(float(r)), version=OUTCOME_VERSION))
+    if supplied_fp is not None and supplied_fp != out['fingerprint']:
+        raise DatedRecoverySettingsError('stale or forged recovery settings fingerprint: the '
+                                         'settings were changed after validation (re-validate '
+                                         'the plain settings)')
     return out
 
 
@@ -270,9 +275,21 @@ def _close(a, b):
     return abs(a - b) <= RELTOL * max(1.0, abs(a), abs(b))
 
 
+def _finite(x):
+    if isinstance(x, float):
+        return math.isfinite(x)
+    if _dc.is_dataclass(x) and not isinstance(x, type):
+        return all(_finite(getattr(x, f.name)) for f in _dc.fields(x))
+    if isinstance(x, (list, tuple)):
+        return all(_finite(v) for v in x)
+    return True
+
+
 def _check_invariants(o):
     """Conservation and the TD20/T5b invariants (a failure is a defect, never a result)."""
     bad = []
+    if not _finite(o):
+        bad.append('a non-finite number in the outcome')
     if o.status not in STATUSES:
         bad.append(f'unknown status {o.status}')
     for f in o.facilities:
@@ -351,8 +368,7 @@ def evaluate_dated_outcome(contract, feed, time_grid, tax_settings, market, reco
     """Run the dated ledger on one feed and build its outcome. An execution refusal
     (TimingRefusal and subclasses) becomes a 'refused' outcome with the reason; integrity
     and input errors propagate. Returns (outcome, result or None)."""
-    rs = recovery_settings if 'fingerprint' in recovery_settings else \
-        validate_recovery_settings(recovery_settings)
+    rs = validate_recovery_settings(recovery_settings)     # unconditional (TIII-R02)
     try:
         result = run_dated(contract, feed, time_grid, tax_settings, market,
                            ordering_diagnostics=ordering_diagnostics)
@@ -390,6 +406,7 @@ def outcome_from_result(result, contract, feed, time_grid, tax_settings, market,
     exactly these inputs (checked against its basis)."""
     if not isinstance(result, DatedResult):
         raise TypeError('a DatedResult is required')
+    rs = validate_recovery_settings(rs)                    # unconditional (TIII-R02)
     if not _fresh:
         result.verify()
     basis = dict(result.basis)

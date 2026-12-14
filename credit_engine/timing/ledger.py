@@ -67,7 +67,7 @@ from .contract_time import EVENT_PHASES, _period_end_dates, assess_timing
 from .errors import IdentityMismatchError, TimingRefusal
 from .history import observations, trailing_measure
 from .identity import canonical, fingerprint, load, readonly
-from .taxes import compute_annual_taxes, validate_settings
+from .taxes import compute_annual_taxes, compute_annual_taxes_verified, validate_settings
 
 ENGINE_VERSION = 'V065-DATED-LEDGER-1'
 TOLERANCE = 1e-9
@@ -765,8 +765,7 @@ class _Engine:
             ded += self.open_interest(fs, d, 'the fiscal-year tax determination', fy)
         st.tax_used[fy] = ded
         deductions = {y: st.tax_used.get(y, 0.0) for y in self.c.fiscal_years}
-        result = compute_annual_taxes(self.alloc, self.tax, deductions, self.grid,
-                                      allocation_verified=True)
+        result = compute_annual_taxes_verified(self.alloc, self.tax, deductions, self.grid)
         rec = next(y for y in result.years if y.fiscal_year == fy)
         st.tax_years[fy] = rec
         return rec.taxes_paid
@@ -1421,8 +1420,7 @@ def run_dated(contract, feed, time_grid, tax_settings, market=None, ordering_dia
                 deductions[fy] = sum(f.booked.get(fy, 0.0) + eng.open_interest(
                     f, end - _dt.timedelta(days=1), 'the horizon tax provision', fy)
                     for f in st.facilities if f.active)
-        final = compute_annual_taxes(alloc, tax_settings, deductions, time_grid,
-                                     allocation_verified=True)
+        final = compute_annual_taxes_verified(alloc, tax_settings, deductions, time_grid)
         for y in final.years:
             if y.status == 'finalized':
                 booked = st.tax_years.get(y.fiscal_year)

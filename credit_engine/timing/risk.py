@@ -30,6 +30,7 @@ uncertainty of the borrower forecast; deterministic (all-zero-volatility) inputs
 them, coincident stochastic samples do not.
 """
 import datetime as _dt
+from types import MappingProxyType as _MappingProxy
 
 from ..contracts.adapter import PARTIAL
 from ..risk.aggregate import aggregate, undefined, value
@@ -51,14 +52,39 @@ class DatedRiskError(ValueError):
 
 
 class DatedOutcomeSet:
+    """Immutable, self-verifying population of per-path outcomes (TIII-R01).
+
+    Batch-produced sets (batch=<PathBatch>) are bound to that verified batch: ids, order,
+    deterministic flag, seed, path-set and grid identities and (when the batch cached them)
+    per-path feed fingerprints must match it exactly; the caller cannot choose a subset or
+    another flag/seed. A set built WITHOUT a batch is a labelled 'custom_reference'
+    population (explicit fixtures only); it is never comparable with a batch population.
+    Attributes cannot be reassigned; verify() re-derives the fingerprint from the current
+    content and is called at every risk, comparison and attribution boundary."""
+
     def __init__(self, outcomes, contract, time_grid, path_ids, deterministic_sample, seed,
-                 label=None, runtime=None):
+                 label=None, runtime=None, batch=None):
         outcomes = tuple(outcomes)
         ids = tuple(str(p) for p in path_ids)
+        if not ids or not outcomes:
+            raise IdentityMismatchError('an outcome set needs a non-empty path population')
+        if len(set(ids)) != len(ids):
+            raise IdentityMismatchError('duplicate path ids in the outcome population')
         if tuple(o.path_id for o in outcomes) != ids:
             raise IdentityMismatchError('outcomes are not in canonical path order / incomplete')
+        if batch is not None:
+            batch.verify()
+            if ids != batch.path_ids:
+                raise IdentityMismatchError('outcome population is not the full canonical '
+                                            'population of its path batch')
+            if bool(deterministic_sample) != batch.deterministic_sample or seed != batch.seed:
+                raise IdentityMismatchError('deterministic flag or seed disagree with the batch')
+            population = dict(kind='verified_batch', batch_key=list(batch.key),
+                              path_count=len(ids))
+        else:
+            population = dict(kind='custom_reference', path_count=len(ids))
         shared = None
-        for o in outcomes:
+        for i, o in enumerate(outcomes):
             o.verify()
             b = {k: v for k, v in o.binding if k not in PER_PATH_KEYS}
             if shared is None:
@@ -66,25 +92,59 @@ class DatedOutcomeSet:
             elif b != shared:
                 diff = sorted(k for k in set(b) | set(shared) if b.get(k) != shared.get(k))
                 raise IdentityMismatchError(f'outcomes do not share one basis: {diff}')
+            if batch is not None:
+                bd = dict(o.binding)
+                if (bd.get('subannual_path_set'), bd.get('parent_path_set')) != batch.key[:2] \
+                        or bd.get('time_grid') != batch.key[2]:
+                    raise IdentityMismatchError(f'outcome {o.path_id} was not produced from '
+                                                'this path batch')
+                if i in batch._feed_fp and bd.get('feed') != batch._feed_fp[i]:
+                    raise IdentityMismatchError(f'outcome {o.path_id} used a feed other than '
+                                                'the batch feed for that path')
         if shared and (shared['dated_contract'] != contract.fingerprint
                        or shared['time_grid'] != time_grid.fingerprint):
             raise IdentityMismatchError('outcomes were produced by another contract or grid')
-        self.outcomes = outcomes
-        self.path_ids = ids
-        self.shared_basis = dict(shared or {})
-        self.contract = contract
-        self.grid = time_grid
-        self.fiscal_years = tuple(contract.fiscal_years)
-        self.legacy = contract.phase_map == 'legacy_annual'
-        self.deterministic_sample = bool(deterministic_sample)
-        self.seed = seed
-        self.label = label
-        self.runtime = dict(runtime or {})                # excluded from identity
-        self.scope = contract.evaluation_scope
-        self.fingerprint = fingerprint(dict(
-            methodology=RISK_VERSION, shared=self.shared_basis,
-            outcomes=[o.fingerprint for o in outcomes], path_ids=list(ids),
-            deterministic_sample=self.deterministic_sample, seed=seed))
+        s = object.__setattr__
+        s(self, 'outcomes', outcomes)
+        s(self, 'path_ids', ids)
+        s(self, 'shared_basis', _MappingProxy(dict(shared or {})))
+        s(self, 'population', _MappingProxy(population))
+        s(self, 'contract', contract)
+        s(self, 'grid', time_grid)
+        s(self, 'fiscal_years', tuple(contract.fiscal_years))
+        s(self, 'legacy', contract.phase_map == 'legacy_annual')
+        s(self, 'deterministic_sample', bool(deterministic_sample))
+        s(self, 'seed', seed)
+        s(self, 'label', label)
+        s(self, 'runtime', _MappingProxy(dict(runtime or {})))   # excluded from identity
+        s(self, 'scope', contract.evaluation_scope)
+        s(self, 'fingerprint', self._derive())
+        s(self, '_sealed', True)
+
+    def __setattr__(self, name, value):
+        raise AttributeError(f'DatedOutcomeSet is immutable ({name} cannot be reassigned)')
+
+    def _derive(self):
+        return fingerprint(dict(
+            methodology=RISK_VERSION, shared=dict(self.shared_basis),
+            population=dict(self.population),
+            outcomes=[o.fingerprint for o in self.outcomes], path_ids=list(self.path_ids),
+            deterministic_sample=self.deterministic_sample, seed=self.seed))
+
+    def verify(self):
+        """Re-derive the set identity from its CURRENT content (catches any bypass of the
+        read-only guard such as a truncated or reordered population)."""
+        if not self.outcomes or len(set(self.path_ids)) != len(self.path_ids) or \
+                tuple(o.path_id for o in self.outcomes) != self.path_ids:
+            raise IdentityMismatchError('outcome set population is empty, duplicated or '
+                                        'misordered')
+        if self.population['path_count'] != len(self.outcomes):
+            raise IdentityMismatchError('outcome set population was truncated')
+        for o in self.outcomes:
+            o.verify()
+        if self._derive() != self.fingerprint:
+            raise IdentityMismatchError('outcome set does not match its fingerprint')
+        return self
 
     # ---- buckets
     def bucket(self, d):
@@ -239,6 +299,7 @@ def _timing(os_, defaults):
 
 def dated_risk(os_, settings=None):
     """Dated risk report (JSON-able) for a DatedOutcomeSet."""
+    os_.verify()
     s = validate_settings(settings)
     n = len(os_.outcomes)
     counts = os_.counts()
