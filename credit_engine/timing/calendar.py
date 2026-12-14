@@ -19,6 +19,7 @@ All fractions are exact `fractions.Fraction` values so tests compare exact formu
 Nothing here executes any financing mechanic.
 """
 import calendar as _cal
+import functools
 import datetime as _dt
 import re
 from dataclasses import dataclass
@@ -346,6 +347,7 @@ def accounting_grid(closing, horizon_end, grid_months=1, fiscal_year_end_month=1
     return out
 
 
+@functools.lru_cache(maxsize=65536)
 def month_ownership(year, month, owned):
     """Owned fraction o_m of a calendar month given the owned span: exact Fraction."""
     m = Period(_dt.date(year, month, 1), next_month_start(_dt.date(year, month, 1)))

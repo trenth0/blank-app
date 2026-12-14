@@ -267,3 +267,56 @@ Commit verified work after each small milestone. Do not save credentials in Git.
 
 - TII-R01 (immutable feed/result, finite inputs, full fingerprint, `verify()`) and TII-R02 (maturity funding refusal with available revolver, no discretionary paydown after unpaid maturity, no post-default snapshot) resolved; METHODOLOGY 17.4.
 - Tests: 622 -> 631 (+9 in tests/test_dated_review_fixes.py). 436 legacy unchanged. Demonstration output unchanged.
+
+## V065-TIME tranche III (In Progress, dev/v0.65-tranche-3)
+
+Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD32, TD37, TD40 recorded in DECISIONS.md.
+
+### Checkpoint: T5a + T5b dated outcomes, claims, recovery, discounting, lender ledger
+
+- `credit_engine/timing/outcomes.py` (V065-OUTCOMES-1); METHODOLOGY §18.1–18.2.
+- Tests: 631 -> 644 (+13 in tests/test_dated_outcomes.py: T3, T8, T8c, T8d, T10a, T10b, settings, date roll, identity). 436 legacy unchanged.
+- Next: T6a dated risk aggregation.
+
+### Checkpoint: T6a dated risk aggregation
+
+- `credit_engine/timing/batch.py` (PathBatch, evaluate_contract with deterministic workers, audit_path) and `credit_engine/timing/risk.py` (DatedOutcomeSet, dated_risk); METHODOLOGY §18.3.
+- Tests: 644 -> 650 (+6 in tests/test_dated_risk.py: refused-path policy, undetermined recovery, identities on stochastic paths, workers 1/2/4 and audit replay, set identity, deterministic sample). 436 legacy unchanged.
+- Next: T6b dated comparison and attribution.
+
+### Checkpoint: T6b dated comparison and attribution
+
+- `credit_engine/timing/compare.py`: compare_dated (TD25 basis, V0.6 estimators on adapters, timing migration), attribute_dated (exact Shapley / partial with infeasible subsets), resolution_reconciliation; METHODOLOGY §18.4.
+- Tests: 650 -> 657 (+7 in tests/test_dated_compare.py: T12, paired identities, identical comparison, path-set/recovery/cross-resolution refusals, exact Shapley reproducing the alternative, infeasible subset, resolution report). 436 legacy unchanged.
+- The complete dated workflow (paths -> ledger -> outcomes -> risk -> comparison -> attribution) is demonstrable from here.
+- Next: T7a performance architecture (batch/caching/workers exist; add cache-invalidation tests, timing measurements), T7b validation and benchmarks, T7c demo.
+
+### Checkpoint: T7a performance architecture
+
+- Batch/caching/audit/workers (batch.py) plus identity-preserving speed-ups (ledger hashing fast paths, LTM inputs per run, single allocation verify per run, memoized calendar weights); METHODOLOGY §18.5. Measured on 50 paths, 7-year horizon, 3 facilities: execution about 13 ms/path (quarterly ledger) and 20 ms/path (monthly) on one process, feeds about 5-7 ms/path.
+- Tests: 657 -> 665 (+8 in tests/test_dated_batch.py). 436 legacy unchanged.
+- Next: T7b validation (legacy equivalence through outcomes and risk, randomized invariants, planted defects) and benchmarks.
+
+### Checkpoint: T7b financial validation (tests)
+
+- tests/test_dated_validation.py (+9): legacy annual-equivalent validation through outcomes and recoveries (deterministic downside/severe, facility EAD, recovery, claim, principal and lender losses to 1e-9) and through stochastic risk (base and downside anchors, 30 paths each: default years, EAD, losses, EL); seeded randomized structures (8 cases x 12 paths: spreads, amortization, equal/unequal recovery ranks, revolver size, lender participation, history present/absent, delays 0-18 months, discounting on/off) with all invariants re-verified; planted defects (double-counted PIK, principal-only EAD, future/post-default snapshot, pro rata across ranks, 30/360 discounting, silently dropped path, simple-mean LGD) each caught.
+- Tests: 665 -> 674. 436 legacy unchanged.
+- Next: benchmarks (benchmarks/dated_bench.py, docs/V065_BENCHMARKS.md), then T7c.
+
+### Checkpoint: T7b benchmarks and T7c demonstration (tranche III complete for review)
+
+- benchmarks/dated_bench.py and benchmarks/results/*.json; docs/V065_BENCHMARKS.md (measured 100/1,000/10,000 paths; quarterly 10k single process 182.8 s vs ≈60 s target - not met; monthly 10k 2 workers 108.5 s, single process estimated ≈210 s vs ≈180 s; six-group Shapley 51.9 s at 100 paths, 10k estimated ≈112 min vs ≈100 min; outstanding measurements listed).
+- docs/V065_VALIDATION.md (actual testing record); examples/dated_risk_demo.py with saved text and JSON output; docs/V065_DATED_RISK_GUIDE.md (analyst guide, owner walkthrough, reference cases, Q&A); README pointers.
+- Tests: 675 (436 legacy unchanged).
+- Open owner items: accept or reject the benchmark shortfall; whether revolver funding of maturity principal should ever be approved (the 7-year shipped-structure refusals).
+
+
+### Checkpoint: tranche III correction cycle 1 (TIII-R01, R02, R03)
+
+- R01 immutable, self-verifying outcome populations bound to the verified path batch; read-only PathBatch with feed-identity check; lock around the process-global worker state. R02 unconditional recovery-settings validation (stale or forged fingerprints refused, non-finite outcomes refused) and no public tax allocation bypass. R03 V0.6 attribution eligibility reused (grouping, write-target overlaps, budget), no 2^K enumeration above the limit, strict alternative identity, full basis in outputs and refusals, comparison label/collection/population checks, reconciliation labelled unverified.
+- Tests: 675 -> 700 (+25 in tests/test_dated_tiii_fixes.py); 436 legacy unchanged; no existing test modified. Demo numbers unchanged (title clarified as borrower EL; JSON gains the attribution basis).
+- Owner-approved temporary exception recorded (DECISIONS.md): documented performance shortfalls accepted; optimization deferred until after the Wednesday deliverable.
+
+### Checkpoint: correction cycle 2 (TIII-R01b)
+
+- Exact per-path feed identity in cached and uncached execution, cold-cache entries rejected, public DatedOutcomeSet(batch=) derives expected identities; uncached memory mode and worker determinism preserved. Tests 700 -> 703 (+3, tests/test_dated_tiii_fixes.py); no existing test modified.

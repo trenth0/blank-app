@@ -28,6 +28,7 @@ Analyst inputs (all optional):
 Conflicts with the annual assumptions are rejected (relative tolerance 1e-9), never
 rescaled. Nothing here generates stochastic paths or executes debt.
 """
+import functools
 import copy
 import math
 from dataclasses import dataclass
@@ -261,13 +262,19 @@ class OperatingAllocation:
 
 
 def _day_weights(fy, fye_month):
+    return list(_day_weights_cached(fy, fye_month))      # fresh list per caller
+
+
+@functools.lru_cache(maxsize=4096)
+def _day_weights_cached(fy, fye_month):
+    """Pure calendar function (exact Fractions), memoized: identical for every path."""
     p = fiscal_year_period(fy, fye_month)
     out, d = [], p.start
     while d < p.end:
         n = next_month_start(d)
         out.append(Fraction((n - d).days, p.days))
         d = n
-    return out
+    return tuple(out)
 
 
 def _quarter_split(qw, fy, fye_month):

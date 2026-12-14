@@ -246,12 +246,25 @@ def compute_annual_taxes(allocation, settings, financing_deductions, time_grid):
     financing_deductions: {fiscal year: amount >= 0} for EVERY owned fiscal year -
                           supplied, fixed inputs in tranche I
     time_grid:            the TimeGrid the allocation was built on
+    The allocation is ALWAYS verified against the grid here (no public bypass, TIII-R02);
+    the dated engine uses compute_annual_taxes_verified after its own exact verification.
     """
     try:
         allocation.verify(time_grid)
     except IdentityMismatchError as e:
         raise TaxInputError(f'operating allocation does not belong to this time grid: {e}') \
             from None
+    return _annual_taxes(allocation, settings, financing_deductions, time_grid)
+
+
+def compute_annual_taxes_verified(allocation, settings, financing_deductions, time_grid):
+    """INTERNAL: compute_annual_taxes for an allocation the CALLER has already verified
+    against THIS grid in the same call (the dated engine verifies each feed at run entry).
+    Not a public entry point."""
+    return _annual_taxes(allocation, settings, financing_deductions, time_grid)
+
+
+def _annual_taxes(allocation, settings, financing_deductions, time_grid):
     validate_settings(settings)
     ded = validate_deductions(financing_deductions, [y.fiscal_year for y in allocation.years])
     conventions = ['taxes determined per fiscal year with F1 unchanged; paid once at fiscal '

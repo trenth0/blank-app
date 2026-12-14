@@ -21,8 +21,13 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V065-TIME tranche II — In Progress on dev/v0.65-tranche-2 (owner authorization 2026-12-13: T3, T4a, T4b only; decisions in DECISIONS.md).
-- Done: T3 intra-year paths (§17.1); T4a dated term-loan ledger (§17.2); T4b revolvers, fees, sweeps, maturity and refinancing (§17.3); FYE-1 tax timing resolved; demonstration guide and script. Tests 631 after correction cycle 1 (TII-R01, TII-R02; 436 legacy unchanged).
-- FYE-1 resolved by the owner (2026-12-14): tax settles on the first day after the fiscal year (convention tax_settlement_timing); tests 621 (436 legacy unchanged).
-- Correction cycle 1 (TII-R01, TII-R02) complete, CI green on 1f79d67; awaiting ChatGPT re-review of PR #13. Do not merge; tranche III not started.
-- Exact next action: respond to the ChatGPT review on PR #13 (CHATGPT REVIEW | SHA -> CLAUDE RESPONSE | reviewed SHA | new SHA; max 3 correction cycles); owner merges. Never merge.
+- Task: V065-TIME tranche III (T5, T6, T7) on dev/v0.65-tranche-3 — scope implemented; Ready for Review (one PR, not merged). Tranche II merged (PR #13, f3dce9d).
+- Implemented: T5 outcomes/claims/recovery/discounting/lender ledger (credit_engine/timing/outcomes.py, METHODOLOGY §18.1–18.2); T6a dated risk (batch.py, risk.py, §18.3); T6b comparison, attribution, resolution reconciliation (compare.py, §18.4); T7a performance architecture (§18.5); T7b validation (tests/test_dated_validation.py, docs/V065_VALIDATION.md) and benchmarks (benchmarks/dated_bench.py, docs/V065_BENCHMARKS.md); T7c demo (examples/dated_risk_demo.py, docs/V065_DATED_RISK_GUIDE.md, README).
+- Tests: 675 pass (`python -m unittest discover -s tests`); 436 legacy unchanged; no known failing tests.
+- Unfinished acceptance items (documented, not claimed): quarterly 10k single-process target (≈60 s) not met (measured 182.8 s); monthly single-process 10k not measured (estimate ≈210 s vs ≈180 s); six-group 10k Shapley not measured (estimate ≈112 min vs ≈100 min). Owner decision: accept the shortfall or authorize further optimization.
+- Open financial questions: revolver funding of maturity principal remains unapproved (shipped structure over 7 years produces refused paths; demo uses 5 years).
+- Lock: released at the end of this session (see git log).
+- Correction cycle 1 (TIII-R01 to R03) implemented and tested (700 tests); performance shortfalls recorded as an owner-approved temporary exception (DECISIONS.md); optimization deferred until after Wednesday.
+- Correction cycle 2 (TIII-R01b): exact per-path feed identity in cached and uncached execution (canonical fingerprints only, workers return feed identities, public DatedOutcomeSet(batch=) derives expected identities, cold cache entries rejected); 703 tests.
+- Exact next action: wait for the ChatGPT re-review of PR #14 (cycle 3 of 3 max); reply with CLAUDE RESPONSE. Never merge. Do not start V0.7.
+- Safe for review.

@@ -1,0 +1,4502 @@
+{
+ "assumptions": {
+  "closing": "2027-01-01",
+  "financing": {
+   "cash_sweep": {
+    "method": "excess_cash_flow",
+    "pct": 0.5
+   },
+   "facilities": [
+    {
+     "cash_spread": 0.04,
+     "commitment": 25.0,
+     "commitment_fee": 0.00375,
+     "id": "revolver",
+     "label": "Super senior revolving credit facility",
+     "lender_share": 0.0,
+     "maturity_year": 5,
+     "opening_principal": 0.0,
+     "rate_floor": 0.0,
+     "recovery_priority": 1,
+     "repayment_priority": 1,
+     "replacement": {
+      "commitment": 25.0,
+      "commitment_fee": 0.00375,
+      "lender_share": 0.0,
+      "renew": true,
+      "spread": 0.0425,
+      "term_years": 5
+     },
+     "type": "revolver"
+    },
+    {
+     "amortization_pct": 0.01,
+     "cash_spread": 0.045,
+     "id": "first_lien_tl",
+     "label": "First lien term loan",
+     "lender_share": 0.1,
+     "maturity_year": 6,
+     "opening_principal": 200.0,
+     "rate_floor": 0.005,
+     "recovery_priority": 1,
+     "repayment_priority": 2,
+     "replacement": {
+      "lender_share": 0.0
+     },
+     "type": "term_loan"
+    },
+    {
+     "cash_spread": 0.065,
+     "id": "second_lien_tl",
+     "label": "Second lien term loan (cash + PIK)",
+     "lender_share": 0.0,
+     "maturity_year": 7,
+     "opening_principal": 50.0,
+     "pik_rate": 0.02,
+     "rate_floor": 0.005,
+     "recovery_priority": 2,
+     "repayment_priority": 3,
+     "sweep_eligible": false,
+     "type": "term_loan"
+    }
+   ],
+   "maturity_funding": {
+    "method": "refinancing_first"
+   },
+   "maturity_shortfall_treatment": "all_or_nothing",
+   "repay_revolver_from_excess_cash": true
+  },
+  "horizon_end": "2032-01-01",
+  "intra_year": {
+   "correlation": "annual_default",
+   "description": "illustrative intra-year settings (analyst latent inputs)",
+   "persistence": 0.5,
+   "schema_version": "V065-PATHS-1",
+   "volatility": {
+    "ebitda_margin": 0.03,
+    "reference_rate": 0.003,
+    "revenue": 0.05
+   }
+  },
+  "recovery": {
+   "discount_rate": 0.1,
+   "method": "default_year_ebitda",
+   "multiple": 6.5,
+   "priority_claims": 2.0,
+   "recovery_delay_months": 12,
+   "restructuring_cost_pct": 0.05
+  },
+  "simulation": {
+   "anchor_scenario": "downside",
+   "bounds": {
+    "ebitda_margin": [
+     -0.5,
+     0.6
+    ],
+    "reference_rate": [
+     0.0,
+     0.2
+    ]
+   },
+   "correlation": [
+    [
+     1.0,
+     0.6,
+     -0.2
+    ],
+    [
+     0.6,
+     1.0,
+     -0.2
+    ],
+    [
+     -0.2,
+     -0.2,
+     1.0
+    ]
+   ],
+   "description": "Synthetic, illustrative settings only - not calibrated to any data. Volatilities and correlation are the DEVELOPMENT_QUEUE.md V04-PATHS examples; persistence and bounds are illustrative placeholders chosen for this example.",
+   "path_count": 200,
+   "persistence": 0.5,
+   "schema_version": "V04-PATHS-1",
+   "seed": 20261212,
+   "volatility": {
+    "ebitda_margin": 0.04,
+    "reference_rate": 0.01,
+    "revenue": 0.1
+   }
+  }
+ },
+ "attribution": {
+  "basis": {
+   "baseline_terms": "3060c6c7f61ee2dfecbde4b2f0023d2862543418c943fb1418b8d7138a8bccd1",
+   "baseline_version": "09ae830e9b424558643a58a5e56a641abdcf1567d3c08b4847f53d7293bc7d8d",
+   "conventions": "e45bce0f07207bb4f7eb4a9e393cbbc8d2fdffe1232d4f861a5dcf4cf7875d15",
+   "economic_inputs": "b6b891e529eb1dc39bf4e10affdf487339e6a2ab6f9040d37d0e714e6c35ba37",
+   "evaluations": 8,
+   "groups": [
+    "amortization_5pct",
+    "revolver_40",
+    "second_lien_spread"
+   ],
+   "groups_fingerprint": "3f18c59396471c87af635f74824e219c422a6ac25ac18410263c03c1a1c8a01a",
+   "max_evaluations": 64,
+   "methodology": "V065-COMPARISON-1 attribution",
+   "path_batch": [
+    "a54b505b01ab2540ba774948c8a1db15ae22d02b44664ec1c62f93f48c4ed9c2",
+    "3fcaa5b7a0541270b48eefc2362a6ba6203751fc6eda7ca8c3727d2c73392345",
+    "6c04f5af931459811dce8f24ba605f1296c5b18f7ec92288cea3d0cbabd2b2f4"
+   ],
+   "recovery_settings": "1ba1b424c9fa22a1af990381af8e00497af490e37937ba3f410d19ad106f9b1a",
+   "settings": "18b7e03b97f6301399bfa3f9d8b786129646fc11c5db31be77fe22360c46f358",
+   "supplied_alternative": null,
+   "timing": "115de1f8451e2b6692c0b26ddfc1513ffc758a0eca50d5ef5686111a6d17e569"
+  },
+  "borrower": {
+   "interaction_residual": {
+    "decreased": 70,
+    "estimate": 11.244905892225212,
+    "flags": [],
+    "increased": 91,
+    "interval": {
+     "reason": null,
+     "value": {
+      "confidence": 0.95,
+      "lower": 0.3760804936900133,
+      "method": "normal",
+      "upper": 22.113731290760413
+     }
+    },
+    "paths": 200,
+    "paths_with_material_difference": 161,
+    "standard_error": {
+     "reason": null,
+     "value": 5.545420979297125
+    }
+   },
+   "one_at_a_time": {
+    "amortization_5pct": {
+     "decreased": 36,
+     "estimate": 42.71515799683811,
+     "flags": [],
+     "increased": 124,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": 34.80617526736548,
+       "method": "normal",
+       "upper": 50.624140726310735
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 160,
+     "standard_error": {
+      "reason": null,
+      "value": 4.035269419161613
+     }
+    },
+    "revolver_40": {
+     "decreased": 44,
+     "estimate": -19.858392989531332,
+     "flags": [],
+     "increased": 13,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": -26.955100382251878,
+       "method": "normal",
+       "upper": -12.761685596810787
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 57,
+     "standard_error": {
+      "reason": null,
+      "value": 3.6208356116226974
+     }
+    },
+    "second_lien_spread": {
+     "decreased": 22,
+     "estimate": 8.071029178090168,
+     "flags": [],
+     "increased": 46,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": 3.415619365327636,
+       "method": "normal",
+       "upper": 12.7264389908527
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 68,
+     "standard_error": {
+      "reason": null,
+      "value": 2.3752527339705276
+     }
+    }
+   },
+   "pairwise_interactions": {
+    "amortization_5pct|revolver_40": {
+     "decreased": 80,
+     "estimate": 10.150936537839732,
+     "flags": [],
+     "increased": 80,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": -0.05409891643902398,
+       "method": "normal",
+       "upper": 20.355971992118487
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 160,
+     "standard_error": {
+      "reason": null,
+      "value": 5.206746417166221
+     }
+    },
+    "amortization_5pct|second_lien_spread": {
+     "decreased": 80,
+     "estimate": -5.938450766759798,
+     "flags": [],
+     "increased": 87,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": -11.627687702003417,
+       "method": "normal",
+       "upper": -0.24921383151618048
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 167,
+     "standard_error": {
+      "reason": null,
+      "value": 2.9027252439940705
+     }
+    },
+    "revolver_40|second_lien_spread": {
+     "decreased": 35,
+     "estimate": -0.01987960154010338,
+     "flags": [],
+     "increased": 33,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": -7.019257400246985,
+       "method": "normal",
+       "upper": 6.979498197166778
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 68,
+     "standard_error": {
+      "reason": null,
+      "value": 3.571176742999914
+     }
+    }
+   },
+   "shapley": {
+    "reason": null,
+    "value": {
+     "components": {
+      "amortization_5pct": {
+       "decreased": 18,
+       "estimate": 47.17216745660653,
+       "flags": [],
+       "increased": 149,
+       "interval": {
+        "reason": null,
+        "value": {
+         "confidence": 0.95,
+         "lower": 40.691163587828676,
+         "method": "normal",
+         "upper": 53.653171325384385
+        }
+       },
+       "paths": 200,
+       "paths_with_material_difference": 167,
+       "standard_error": {
+        "reason": null,
+        "value": 3.306695388231207
+       }
+      },
+      "revolver_40": {
+       "decreased": 116,
+       "estimate": -12.442097947153059,
+       "flags": [],
+       "increased": 51,
+       "interval": {
+        "reason": null,
+        "value": {
+         "confidence": 0.95,
+         "lower": -16.15389007522235,
+         "method": "normal",
+         "upper": -8.730305819083767
+        }
+       },
+       "paths": 200,
+       "paths_with_material_difference": 167,
+       "standard_error": {
+        "reason": null,
+        "value": 1.8938062930479516
+       }
+      },
+      "second_lien_spread": {
+       "decreased": 53,
+       "estimate": 7.442630568168679,
+       "flags": [],
+       "increased": 114,
+       "interval": {
+        "reason": null,
+        "value": {
+         "confidence": 0.95,
+         "lower": 5.313923663590361,
+         "method": "normal",
+         "upper": 9.571337472746997
+        }
+       },
+       "paths": 200,
+       "paths_with_material_difference": 167,
+       "standard_error": {
+        "reason": null,
+        "value": 1.086094908564283
+       }
+      }
+     },
+     "efficiency_checked": true,
+     "method": "exact Shapley over all 2^K subsets"
+    }
+   },
+   "total": {
+    "decreased": 29,
+    "estimate": 42.17270007762216,
+    "flags": [],
+    "increased": 111,
+    "interval": {
+     "reason": null,
+     "value": {
+      "confidence": 0.95,
+      "lower": 34.355686151363045,
+      "method": "normal",
+      "upper": 49.989714003881275
+     }
+    },
+    "paths": 200,
+    "paths_with_material_difference": 140,
+    "standard_error": {
+     "reason": null,
+     "value": 3.988345698144824
+    }
+   }
+  },
+  "evaluations": 8,
+  "feasibility": [
+   {
+    "dated_contract": "40207f7dc23a609bf05692fd0d9a8dbb71df8ee05c3962619f75ce4ec94e246c",
+    "feasible": true,
+    "groups": [],
+    "outcome_set": "e10c44cf337bbd749580ce6a92dfaf32c08ede291fb042c49ebee9c32b675b76",
+    "reason": null
+   },
+   {
+    "dated_contract": "a10afb82c82104071ff7b0b87dc382b046e2da832968618a9d49cb26141c333c",
+    "feasible": true,
+    "groups": [
+     "amortization_5pct"
+    ],
+    "outcome_set": "35e03a5be64e61fda431d8f704f4ea1583f12d0dcf09c9044e1b25c729d617cc",
+    "reason": null
+   },
+   {
+    "dated_contract": "834a6032ccee5b9c69b185da6aa3b492e4f161e4caa6ea02551ca7af538dd3f4",
+    "feasible": true,
+    "groups": [
+     "revolver_40"
+    ],
+    "outcome_set": "00af66c3b8c16908e7fa07ffbf8290c4487bacd5d5a79f9a1d96ebb7a560b54a",
+    "reason": null
+   },
+   {
+    "dated_contract": "c393c7c9a6e15e7f61056a8bab64e9c70a7a35890ffb3a477697ecce3188e5ad",
+    "feasible": true,
+    "groups": [
+     "second_lien_spread"
+    ],
+    "outcome_set": "f397031c2e6833515ad28c35b4e199befcaf96752cf0106eae87d05b50aaa876",
+    "reason": null
+   },
+   {
+    "dated_contract": "0bccba2bc5bfa647d13fb5a113580ca8d38d18984cc0844bf8d6acbac812c3f7",
+    "feasible": true,
+    "groups": [
+     "amortization_5pct",
+     "revolver_40"
+    ],
+    "outcome_set": "c980788560966ff976ed97fcbd0976466b9a7b4fed18dc2fa27555c2bac322ab",
+    "reason": null
+   },
+   {
+    "dated_contract": "a7d3f131362ed0160ad7b9feb1a6b2752b6e3f385555e3f1d4a2dced5cddd00d",
+    "feasible": true,
+    "groups": [
+     "amortization_5pct",
+     "second_lien_spread"
+    ],
+    "outcome_set": "64b449ff366cddb3d736cc0e8e267d1a80547d91d95d3d73f972ac7502252a36",
+    "reason": null
+   },
+   {
+    "dated_contract": "54ed77b2d4ae9f4e5b0343f5b2a9035782940e900319f1bdd26409e881e3814e",
+    "feasible": true,
+    "groups": [
+     "revolver_40",
+     "second_lien_spread"
+    ],
+    "outcome_set": "10e106bb2386b7855a3640e9ad3e1bc803dc82b34d1bd1103c4ae270490533ff",
+    "reason": null
+   },
+   {
+    "dated_contract": "82fe6f2296ce89139911ea6c07231c6a355e6513f11cf6f573b59109ece5e8cb",
+    "feasible": true,
+    "groups": [
+     "amortization_5pct",
+     "revolver_40",
+     "second_lien_spread"
+    ],
+    "outcome_set": "240e834e25d4830e5446b12d6606af22ced55d6ddd7be821421bbf87ee332306",
+    "reason": null
+   }
+  ],
+  "fingerprint": "c7b96fc469138364542b738119c08180f1bde846ef7eb4a724fb9aec6f2e7e73",
+  "groups": [
+   {
+    "changes": 1,
+    "documentation": "",
+    "id": "amortization_5pct",
+    "label": "first-lien amortization 1% -> 5% a year"
+   },
+   {
+    "changes": 1,
+    "documentation": "",
+    "id": "revolver_40",
+    "label": "revolver commitment 25 -> 40 (liquidity)"
+   },
+   {
+    "changes": 1,
+    "documentation": "",
+    "id": "second_lien_spread",
+    "label": "second-lien cash spread 6.5% -> 8.5%"
+   }
+  ],
+  "lender": {
+   "interaction_residual": {
+    "decreased": 68,
+    "estimate": 0.700775537342646,
+    "flags": [],
+    "increased": 84,
+    "interval": {
+     "reason": null,
+     "value": {
+      "confidence": 0.95,
+      "lower": 0.05450203019819866,
+      "method": "normal",
+      "upper": 1.3470490444870933
+     }
+    },
+    "paths": 200,
+    "paths_with_material_difference": 152,
+    "standard_error": {
+     "reason": null,
+     "value": 0.3297374401989886
+    }
+   },
+   "one_at_a_time": {
+    "amortization_5pct": {
+     "decreased": 36,
+     "estimate": 1.4326329837645948,
+     "flags": [],
+     "increased": 110,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": 0.9994402596749046,
+       "method": "normal",
+       "upper": 1.865825707854285
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 146,
+     "standard_error": {
+      "reason": null,
+      "value": 0.22102075727240872
+     }
+    },
+    "revolver_40": {
+     "decreased": 46,
+     "estimate": -1.119039427797456,
+     "flags": [],
+     "increased": 11,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": -1.5285284657300586,
+       "method": "normal",
+       "upper": -0.7095503898648534
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 57,
+     "standard_error": {
+      "reason": null,
+      "value": 0.20892681761634396
+     }
+    },
+    "second_lien_spread": {
+     "decreased": 22,
+     "estimate": 0.45624752525430246,
+     "flags": [],
+     "increased": 46,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": 0.1869472916800599,
+       "method": "normal",
+       "upper": 0.725547758828545
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 68,
+     "standard_error": {
+      "reason": null,
+      "value": 0.13740060312253108
+     }
+    }
+   },
+   "pairwise_interactions": {
+    "amortization_5pct|revolver_40": {
+     "decreased": 72,
+     "estimate": 0.7173747682658075,
+     "flags": [],
+     "increased": 77,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": 0.13376123348736157,
+       "method": "normal",
+       "upper": 1.3009883030442535
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 149,
+     "standard_error": {
+      "reason": null,
+      "value": 0.2977674790873277
+     }
+    },
+    "amortization_5pct|second_lien_spread": {
+     "decreased": 73,
+     "estimate": -0.3610070974869087,
+     "flags": [],
+     "increased": 80,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": -0.7095924355694553,
+       "method": "normal",
+       "upper": -0.012421759404362076
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 153,
+     "standard_error": {
+      "reason": null,
+      "value": 0.17785293037634536
+     }
+    },
+    "revolver_40|second_lien_spread": {
+     "decreased": 36,
+     "estimate": 0.0009854756880444614,
+     "flags": [],
+     "increased": 32,
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": -0.40634721612918223,
+       "method": "normal",
+       "upper": 0.40831816750527117
+      }
+     },
+     "paths": 200,
+     "paths_with_material_difference": 68,
+     "standard_error": {
+      "reason": null,
+      "value": 0.207826620810492
+     }
+    }
+   },
+   "shapley": {
+    "reason": null,
+    "value": {
+     "components": {
+      "amortization_5pct": {
+       "decreased": 21,
+       "estimate": 1.725290949445945,
+       "flags": [],
+       "increased": 137,
+       "interval": {
+        "reason": null,
+        "value": {
+         "confidence": 0.95,
+         "lower": 1.4037626750506875,
+         "method": "normal",
+         "upper": 2.0468192238412026
+        }
+       },
+       "paths": 200,
+       "paths_with_material_difference": 158,
+       "standard_error": {
+        "reason": null,
+        "value": 0.16404805237822304
+       }
+      },
+      "revolver_40": {
+       "decreased": 104,
+       "estimate": -0.6453851755286293,
+       "flags": [],
+       "increased": 54,
+       "interval": {
+        "reason": null,
+        "value": {
+         "confidence": 0.95,
+         "lower": -0.8718793499499125,
+         "method": "normal",
+         "upper": -0.4188910011073461
+        }
+       },
+       "paths": 200,
+       "paths_with_material_difference": 158,
+       "standard_error": {
+        "reason": null,
+        "value": 0.11556037570477845
+       }
+      },
+      "second_lien_spread": {
+       "decreased": 49,
+       "estimate": 0.3907108446467712,
+       "flags": [],
+       "increased": 109,
+       "interval": {
+        "reason": null,
+        "value": {
+         "confidence": 0.95,
+         "lower": 0.26991914524011196,
+         "method": "normal",
+         "upper": 0.5115025440534304
+        }
+       },
+       "paths": 200,
+       "paths_with_material_difference": 158,
+       "standard_error": {
+        "reason": null,
+        "value": 0.06162955052207531
+       }
+      }
+     },
+     "efficiency_checked": true,
+     "method": "exact Shapley over all 2^K subsets"
+    }
+   },
+   "total": {
+    "decreased": 37,
+    "estimate": 1.470616618564087,
+    "flags": [],
+    "increased": 98,
+    "interval": {
+     "reason": null,
+     "value": {
+      "confidence": 0.95,
+      "lower": 1.0724867528670103,
+      "method": "normal",
+      "upper": 1.8687464842611636
+     }
+    },
+    "paths": 200,
+    "paths_with_material_difference": 135,
+    "standard_error": {
+     "reason": null,
+     "value": 0.2031312150822537
+    }
+   }
+  },
+  "methodology": "V065-COMPARISON-1 attribution",
+  "notes": [
+   "Every subset is a separately executed dated contract on the same verified paths; infeasible subsets are reported, never skipped or substituted.",
+   "A small pairwise interaction does not prove independence; higher-order interactions may exist."
+  ],
+  "status": "exact_shapley"
+ },
+ "audit": {
+  "lender_ledger": [
+   [
+    "2027-01-01",
+    "first_lien_tl",
+    "original",
+    "funding",
+    -20.0
+   ],
+   [
+    "2027-04-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.5551972831833151
+   ],
+   [
+    "2027-04-01",
+    "first_lien_tl",
+    "original",
+    "scheduled_principal_paid",
+    0.05
+   ],
+   [
+    "2027-07-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.5686726502841637
+   ],
+   [
+    "2027-07-01",
+    "first_lien_tl",
+    "original",
+    "scheduled_principal_paid",
+    0.05
+   ],
+   [
+    "2027-10-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.5710202302783306
+   ],
+   [
+    "2027-10-01",
+    "first_lien_tl",
+    "original",
+    "scheduled_principal_paid",
+    0.05
+   ],
+   [
+    "2028-01-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.5581300794548335
+   ],
+   [
+    "2028-01-01",
+    "first_lien_tl",
+    "original",
+    "scheduled_principal_paid",
+    0.05
+   ],
+   [
+    "2028-04-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.5179963867847508
+   ],
+   [
+    "2028-04-01",
+    "first_lien_tl",
+    "original",
+    "scheduled_principal_paid",
+    0.05
+   ],
+   [
+    "2028-07-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.5239121586184334
+   ],
+   [
+    "2028-07-01",
+    "first_lien_tl",
+    "original",
+    "scheduled_principal_paid",
+    0.05
+   ],
+   [
+    "2028-10-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.49957095393689627
+   ],
+   [
+    "2028-10-01",
+    "first_lien_tl",
+    "original",
+    "scheduled_principal_paid",
+    0.05
+   ],
+   [
+    "2029-01-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.4977026766385968
+   ],
+   [
+    "2029-01-01",
+    "first_lien_tl",
+    "original",
+    "scheduled_principal_paid",
+    0.05
+   ],
+   [
+    "2029-04-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.48031905163619726
+   ],
+   [
+    "2029-04-01",
+    "first_lien_tl",
+    "original",
+    "scheduled_principal_paid",
+    0.05
+   ],
+   [
+    "2029-07-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.49037134065509647
+   ],
+   [
+    "2029-07-01",
+    "first_lien_tl",
+    "original",
+    "scheduled_principal_paid",
+    0.05
+   ],
+   [
+    "2029-10-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.5064282603417277
+   ],
+   [
+    "2029-10-01",
+    "first_lien_tl",
+    "original",
+    "scheduled_principal_paid",
+    0.05
+   ],
+   [
+    "2030-01-01",
+    "first_lien_tl",
+    "original",
+    "interest_paid",
+    0.49612920420771095
+   ],
+   [
+    "2031-01-01",
+    "first_lien_tl",
+    "original",
+    "recovery",
+    14.796437555771261
+   ]
+  ],
+  "outcome": {
+   "binding": [
+    [
+     "allocation",
+     "17b193e0a5050e1da51411079b0ac8deaed135f7955b5d779db1a49ebd606299"
+    ],
+    [
+     "base_contract_version",
+     "09ae830e9b424558643a58a5e56a641abdcf1567d3c08b4847f53d7293bc7d8d"
+    ],
+    [
+     "closing",
+     "2027-01-01"
+    ],
+    [
+     "contract_timing",
+     "5d5b7b716e342f4b491191cc776b5928ba606c1196f4799839d299c4ab953d94"
+    ],
+    [
+     "dated_contract",
+     "40207f7dc23a609bf05692fd0d9a8dbb71df8ee05c3962619f75ce4ec94e246c"
+    ],
+    [
+     "dated_result",
+     "57f189b93bb8175028222f656c2f0c0cda94dc20335c3153517ce22e8e1f4928"
+    ],
+    [
+     "engine",
+     "V065-DATED-LEDGER-1"
+    ],
+    [
+     "evaluation_scope",
+     "('all_contract_terms_executed', [])"
+    ],
+    [
+     "execution_conventions",
+     "e45bce0f07207bb4f7eb4a9e393cbbc8d2fdffe1232d4f861a5dcf4cf7875d15"
+    ],
+    [
+     "feed",
+     "7631b239fa1afecb3f3c187b1d26e8a0d664ee12fc0d3618c6fbc0f6200c695c"
+    ],
+    [
+     "feed_kind",
+     "subannual_path"
+    ],
+    [
+     "horizon_end",
+     "2032-01-01"
+    ],
+    [
+     "market",
+     "RefinancingMarket(max_leverage=4.0, min_interest_coverage=2.0, spread=0.06, term_years=5, available=True)"
+    ],
+    [
+     "outcome_methodology",
+     "V065-OUTCOMES-1"
+    ],
+    [
+     "parent_path_set",
+     "3fcaa5b7a0541270b48eefc2362a6ba6203751fc6eda7ca8c3727d2c73392345"
+    ],
+    [
+     "path_id",
+     "P000005"
+    ],
+    [
+     "phase_map",
+     "default"
+    ],
+    [
+     "recovery_settings",
+     "1ba1b424c9fa22a1af990381af8e00497af490e37937ba3f410d19ad106f9b1a"
+    ],
+    [
+     "subannual_path_set",
+     "a54b505b01ab2540ba774948c8a1db15ae22d02b44664ec1c62f93f48c4ed9c2"
+    ],
+    [
+     "tax_settings",
+     "TaxLossSettings(mode='legacy_none', utilization_cap_pct=1.0, expiry_years=None, opening_vintages=())"
+    ],
+    [
+     "time_grid",
+     "6c04f5af931459811dce8f24ba605f1296c5b18f7ec92288cea3d0cbabd2b2f4"
+    ]
+   ],
+   "borrower_ead": "273.83760723235605",
+   "borrower_principal": "272.63086001567183",
+   "cash_after_default": "-3.885780586188048e-16",
+   "claim_loss": "106.8546744050146",
+   "default_date": "2030-01-01",
+   "default_fiscal_year": 2030,
+   "default_type": "payment_default",
+   "discount": [
+    [
+     "closing_to_default_days",
+     1096
+    ],
+    [
+     "closing_to_recovery_days",
+     1461
+    ],
+    [
+     "day_count",
+     "ACT/365F"
+    ],
+    [
+     "default_to_recovery_days",
+     365
+    ],
+    [
+     "economic_loss_at_closing",
+     "91.66271897874294"
+    ],
+    [
+     "economic_loss_at_default",
+     "122.034941025682"
+    ],
+    [
+     "lender_economic_loss_at_closing",
+     "4.505730228538241"
+    ],
+    [
+     "lender_economic_loss_at_default",
+     "5.99869313111704"
+    ],
+    [
+     "lender_recovery_pv_at_closing",
+     "10.10352732632349"
+    ],
+    [
+     "lender_recovery_pv_at_default",
+     "13.451306868882963"
+    ],
+    [
+     "rate",
+     "0.1"
+    ],
+    [
+     "recovery_pv_at_default",
+     "151.80266620667405"
+    ]
+   ],
+   "distributable_value": "166.98293282734147",
+   "enterprise_value": "177.87677139720157",
+   "facilities": [
+    {
+     "accrued_cash_interest": "0.0",
+     "accrued_fees": "0.0",
+     "accrued_pik": "0.0",
+     "claim_loss": "46.5356244422874",
+     "closed_date": null,
+     "cohort": "original",
+     "created_date": "2027-01-01",
+     "ead": "194.5",
+     "facility_id": "first_lien_tl",
+     "facility_type": "term_loan",
+     "lender_claim_loss": "4.65356244422874",
+     "lender_ead": "19.450000000000003",
+     "lender_entry": "2027-01-01",
+     "lender_exit": null,
+     "lender_funded": "20.0",
+     "lender_principal": "19.450000000000003",
+     "lender_principal_loss": "4.65356244422874",
+     "lender_recovery": "14.796437555771261",
+     "lender_share": "0.1",
+     "opening_principal": "200.0",
+     "pik_capitalized_to_date": "0.0",
+     "principal": "194.5",
+     "principal_loss": "46.5356244422874",
+     "recovery": "147.9643755577126",
+     "recovery_priority": 1,
+     "replaces": "",
+     "status_at_end": "claim_at_default",
+     "unpaid_cash_interest": "0.0",
+     "unpaid_fees": "0.0",
+     "unpaid_maturity_principal": "0.0",
+     "unpaid_scheduled_principal": "0.5"
+    },
+    {
+     "accrued_cash_interest": "0.0",
+     "accrued_fees": "0.0",
+     "accrued_pik": "0.0",
+     "claim_loss": "5.981442730371132",
+     "closed_date": null,
+     "cohort": "original",
+     "created_date": "2027-01-01",
+     "ead": "25.0",
+     "facility_id": "revolver",
+     "facility_type": "revolver",
+     "lender_claim_loss": "0.0",
+     "lender_ead": "0.0",
+     "lender_entry": null,
+     "lender_exit": null,
+     "lender_funded": "0.0",
+     "lender_principal": "0.0",
+     "lender_principal_loss": "0.0",
+     "lender_recovery": "0.0",
+     "lender_share": "0.0",
+     "opening_principal": "0.0",
+     "pik_capitalized_to_date": "0.0",
+     "principal": "25.0",
+     "principal_loss": "5.981442730371132",
+     "recovery": "19.018557269628868",
+     "recovery_priority": 1,
+     "replaces": "",
+     "status_at_end": "claim_at_default",
+     "unpaid_cash_interest": "0.0",
+     "unpaid_fees": "0.0",
+     "unpaid_maturity_principal": "0.0",
+     "unpaid_scheduled_principal": "0.0"
+    },
+    {
+     "accrued_cash_interest": "0.0",
+     "accrued_fees": "0.0",
+     "accrued_pik": "0.0",
+     "claim_loss": "54.33760723235607",
+     "closed_date": null,
+     "cohort": "original",
+     "created_date": "2027-01-01",
+     "ead": "54.33760723235607",
+     "facility_id": "second_lien_tl",
+     "facility_type": "term_loan",
+     "lender_claim_loss": "0.0",
+     "lender_ead": "0.0",
+     "lender_entry": null,
+     "lender_exit": null,
+     "lender_funded": "0.0",
+     "lender_principal": "0.0",
+     "lender_principal_loss": "0.0",
+     "lender_recovery": "0.0",
+     "lender_share": "0.0",
+     "opening_principal": "50.0",
+     "pik_capitalized_to_date": "3.130860015671831",
+     "principal": "53.13086001567184",
+     "principal_loss": "53.13086001567184",
+     "recovery": "0.0",
+     "recovery_priority": 2,
+     "replaces": "",
+     "status_at_end": "claim_at_default",
+     "unpaid_cash_interest": "1.2067472166842264",
+     "unpaid_fees": "0.0",
+     "unpaid_maturity_principal": "0.0",
+     "unpaid_scheduled_principal": "0.0"
+    }
+   ],
+   "first_missed_obligation": [
+    "interest",
+    "second_lien_tl",
+    "1.2067472166842264"
+   ],
+   "lender_claim_loss": "4.65356244422874",
+   "lender_ead": "19.450000000000003",
+   "lender_opening_exposure": "20.0",
+   "lender_principal": "19.450000000000003",
+   "lender_principal_loss": "4.65356244422874",
+   "lender_recovery": "14.796437555771261",
+   "notes": [
+    "TD20 analyst modelling assumption: principal (incl. capitalized PIK) + accrued uncapitalized PIK + accrued and due-unpaid cash interest + accrued and due-unpaid fees at the default date; not a legal determination of allowed creditor claims; no post-default interest or acceleration."
+   ],
+   "path_id": "P000005",
+   "principal_loss": "105.64792718833037",
+   "recovery": "166.98293282734147",
+   "recovery_date": "2031-01-01",
+   "recovery_reason": null,
+   "recovery_status": "determined",
+   "refusal_reason": null,
+   "residual_equity_value": "0.0",
+   "status": "defaulted",
+   "unpaid_tax": "0.0",
+   "valuation_measure": [
+    [
+     "availability_date",
+     "2029-11-14"
+    ],
+    [
+     "ebitda",
+     "27.36565713803101"
+    ],
+    [
+     "measurement_date",
+     "2029-09-30"
+    ],
+    [
+     "source",
+     "allocation_only"
+    ]
+   ]
+  },
+  "path_id": "P000005"
+ },
+ "calibration_note": "illustrative parameters; not empirically calibrated",
+ "comparison": {
+  "alternatives": [
+   {
+    "borrower_default_migration": {
+     "alternative": 0.805,
+     "baseline": 0.285,
+     "discordant_paths": 104,
+     "estimate": 0.52,
+     "flags": [],
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": 0.44479186734465753,
+       "method": "Newcombe (1998) paired hybrid score, method 10",
+       "phi": 0.29675586163936896,
+       "upper": 0.5838676788089454
+      }
+     },
+     "table": {
+      "n00": 39,
+      "n01": 104,
+      "n10": 0,
+      "n11": 57
+     }
+    },
+    "contract": {
+     "dated_contract": "a10afb82c82104071ff7b0b87dc382b046e2da832968618a9d49cb26141c333c",
+     "version": "fad90b9edc632c9db23b15944e8ee2522ef8489ada94b882803f6c5704c65c25"
+    },
+    "identical": false,
+    "label": "amortization_5pct",
+    "losses": {
+     "reason": null,
+     "value": {
+      "bucket_note": "year indices are fiscal-year buckets of the dated default date",
+      "decomposition": {
+       "borrower": {
+        "path_level": {
+         "avoided_default_effect": 0.0,
+         "common_default_exposure_effect": -2.1903093954366977,
+         "common_default_lgd_effect": -1.58811612805455,
+         "common_default_severity_effect": -3.7784255234912454,
+         "common_defaults_with_zero_exposure_on_a_side": 0,
+         "new_default_effect": 46.493583520329366,
+         "note": null,
+         "perspective": "path_level (primary)",
+         "reconciled": true,
+         "total_delta_expected_loss": 42.71515799683811
+        },
+        "portfolio_shapley": {
+         "reason": null,
+         "value": {
+          "conditional_ead_effect": -5.410189637537496,
+          "factors": {
+           "alternative": {
+            "conditional_ead": 251.15200250697566,
+            "lgd_exposure_weighted": 0.4136271629164621,
+            "pd": 0.805
+           },
+           "baseline": {
+            "conditional_ead": 272.68284709806716,
+            "lgd_exposure_weighted": 0.5264246955826439,
+            "pd": 0.285
+           }
+          },
+          "lgd_effect": -15.996042941271774,
+          "note": "Answers a different question from the path-level split; the two exposure effects can have opposite signs.",
+          "pd_effect": 64.12139057564738,
+          "perspective": "portfolio_shapley (secondary)",
+          "total_delta_expected_loss": 42.715157996838116
+         }
+        }
+       },
+       "lender": {
+        "path_level": {
+         "avoided_default_effect": 0.0,
+         "common_default_exposure_effect": -0.1485273730496939,
+         "common_default_lgd_effect": -0.1634280020893308,
+         "common_default_severity_effect": -0.3119553751390246,
+         "common_defaults_with_zero_exposure_on_a_side": 0,
+         "new_default_effect": 1.7445883589036189,
+         "note": null,
+         "perspective": "path_level (primary)",
+         "reconciled": true,
+         "total_delta_expected_loss": 1.4326329837645948
+        },
+        "portfolio_shapley": {
+         "reason": null,
+         "value": {
+          "conditional_ead_effect": -0.3623731919826028,
+          "factors": {
+           "alternative": {
+            "conditional_ead": 17.263013804836504,
+            "lgd_exposure_weighted": 0.26464822609156724,
+            "pd": 0.805
+           },
+           "baseline": {
+            "conditional_ead": 19.309431711915643,
+            "lgd_exposure_weighted": 0.4079655129050209,
+            "pd": 0.285
+           }
+          },
+          "lgd_effect": -1.4155897423037116,
+          "note": "Answers a different question from the path-level split; the two exposure effects can have opposite signs.",
+          "pd_effect": 3.2105959180509096,
+          "perspective": "portfolio_shapley (secondary)",
+          "total_delta_expected_loss": 1.432632983764595
+         }
+        }
+       }
+      },
+      "incremental_loss_distribution": {
+       "borrower": {
+        "decreased": 36,
+        "flags": [],
+        "histogram": {
+         "reason": null,
+         "value": {
+          "bin_edges": [
+           -78.44428677849821,
+           -66.07287359544982,
+           -53.701460412401424,
+           -41.33004722935303,
+           -28.95863404630464,
+           -16.58722086325625,
+           -4.2158076802078455,
+           8.155605502840544,
+           20.527018685888933,
+           32.89843186893732,
+           45.26984505198571,
+           57.6412582350341,
+           70.01267141808252,
+           82.38408460113091,
+           94.7554977841793,
+           107.12691096722769,
+           119.49832415027608,
+           131.86973733332445,
+           144.24115051637284,
+           156.61256369942123,
+           168.98397688246962
+          ],
+          "counts": [
+           4,
+           2,
+           5,
+           9,
+           11,
+           4,
+           47,
+           7,
+           6,
+           8,
+           6,
+           14,
+           12,
+           19,
+           13,
+           14,
+           11,
+           5,
+           2,
+           1
+          ]
+         }
+        },
+        "increased": 124,
+        "mean": 42.71515799683811,
+        "mean_decrease_where_decreased": {
+         "reason": null,
+         "value": -34.50653369471335
+        },
+        "mean_increase_where_increased": {
+         "reason": null,
+         "value": 78.91344203530082
+        },
+        "median": 38.824941307171144,
+        "paths": 200,
+        "probability_of_increase": {
+         "estimate": 0.62,
+         "flags": [],
+         "interval": {
+          "reason": null,
+          "value": {
+           "lower": 0.5510671801561923,
+           "upper": 0.6844099415132637
+          }
+         }
+        },
+        "quantile_flags": [],
+        "quantiles": {
+         "0.01": -69.23408782242028,
+         "0.05": -42.415591058995304,
+         "0.1": -28.504844528011834,
+         "0.25": 0.0,
+         "0.5": 38.824941307171144,
+         "0.75": 92.50416728665002,
+         "0.9": 114.28185480983244,
+         "0.95": 126.85068949551108,
+         "0.99": 150.00902643469854
+        },
+        "state": "stochastic_sample",
+        "unchanged": 40,
+        "worst_1pct_mean_increase": {
+         "convention": "k = ceil(0.01 N) largest path differences (largest loss increases); mean of those k values; ties at the boundary do not change the value",
+         "flags": [],
+         "label": "Descriptive statistic only: mean incremental loss over the worst 1% of simulated paths. NOT regulatory capital, a calibrated expected shortfall or an approved risk limit.",
+         "paths_in_tail": 2,
+         "value": 159.79264471528677
+        }
+       },
+       "lender": {
+        "decreased": 36,
+        "flags": [],
+        "histogram": {
+         "reason": null,
+         "value": {
+          "bin_edges": [
+           -6.730942337767898,
+           -5.8870376932235216,
+           -5.043133048679144,
+           -4.199228404134768,
+           -3.3553237595903913,
+           -2.5114191150460146,
+           -1.6675144705016383,
+           -0.8236098259572611,
+           0.020294818587115238,
+           0.8641994631314915,
+           1.7081041076758687,
+           2.552008752220246,
+           3.3959133967646213,
+           4.2398180413089985,
+           5.083722685853376,
+           5.927627330397751,
+           6.771531974942128,
+           7.6154366194865055,
+           8.459341264030881,
+           9.303245908575258,
+           10.147150553119635
+          ],
+          "counts": [
+           4,
+           1,
+           2,
+           5,
+           9,
+           8,
+           4,
+           57,
+           11,
+           14,
+           16,
+           14,
+           13,
+           16,
+           8,
+           9,
+           5,
+           1,
+           2,
+           1
+          ]
+         }
+        },
+        "increased": 110,
+        "mean": 1.4326329837645948,
+        "mean_decrease_where_decreased": {
+         "reason": null,
+         "value": -2.990133298519379
+        },
+        "mean_increase_where_increased": {
+         "reason": null,
+         "value": 3.583376322723787
+        },
+        "median": 0.7658587304572564,
+        "paths": 200,
+        "probability_of_increase": {
+         "estimate": 0.55,
+         "flags": [],
+         "interval": {
+          "reason": null,
+          "value": {
+           "lower": 0.48075615138475697,
+           "upper": 0.6173593159775165
+          }
+         }
+        },
+        "quantile_flags": [],
+        "quantiles": {
+         "0.01": -6.016936154811684,
+         "0.05": -3.547551667160729,
+         "0.1": -2.5450746372078834,
+         "0.25": 0.0,
+         "0.5": 0.7658587304572564,
+         "0.75": 3.6347984537615647,
+         "0.9": 5.445884107973687,
+         "0.95": 6.5225276061426465,
+         "0.99": 8.529601945089462
+        },
+        "state": "stochastic_sample",
+        "unchanged": 54,
+        "worst_1pct_mean_increase": {
+         "convention": "k = ceil(0.01 N) largest path differences (largest loss increases); mean of those k values; ties at the boundary do not change the value",
+         "flags": [],
+         "label": "Descriptive statistic only: mean incremental loss over the worst 1% of simulated paths. NOT regulatory capital, a calibrated expected shortfall or an approved risk limit.",
+         "paths_in_tail": 2,
+         "value": 9.364931921634296
+        }
+       }
+      },
+      "metrics": {
+       "borrower": {
+        "conditional_ead_on_borrower_defaults": {
+         "alternative": {
+          "reason": null,
+          "value": 251.15200250697566
+         },
+         "baseline": {
+          "reason": null,
+          "value": 272.68284709806716
+         },
+         "delta": {
+          "reason": null,
+          "value": -21.530844591091494
+         }
+        },
+        "default_frequency": {
+         "alternative": 0.805,
+         "baseline": 0.285,
+         "delta": 0.52
+        },
+        "expected_loss": {
+         "alternative": 83.62604865748757,
+         "baseline": 40.910890660649464,
+         "delta": 42.71515799683811
+        },
+        "expected_principal_loss": {
+         "alternative": 83.0404337378483,
+         "baseline": 40.51374743070412,
+         "delta": 42.52668630714418
+        },
+        "lgd_exposure_weighted": {
+         "alternative": {
+          "reason": null,
+          "value": 0.4136271629164621
+         },
+         "baseline": {
+          "reason": null,
+          "value": 0.5264246955826439
+         },
+         "delta": {
+          "reason": null,
+          "value": -0.11279753266618181
+         }
+        },
+        "reconciled_with_v05_aggregates": true
+       },
+       "borrower_migration": {
+        "avoided_defaults_by_year": [
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "common_default_timing": {
+         "earlier": 54,
+         "later": 0,
+         "same_year": 3
+        },
+        "common_default_type_change": {
+         "payment_default": {
+          "payment_default": 57
+         }
+        },
+        "common_default_year_shift": {
+         "-1": 35,
+         "-2": 19,
+         "0": 3
+        },
+        "new_defaults_by_year": [
+         0,
+         0,
+         35,
+         47,
+         22
+        ],
+        "table": {
+         "n00": 39,
+         "n01": 104,
+         "n10": 0,
+         "n11": 57
+        }
+       },
+       "lender": {
+        "conditional_ead_on_borrower_defaults": {
+         "alternative": {
+          "reason": null,
+          "value": 17.263013804836504
+         },
+         "baseline": {
+          "reason": null,
+          "value": 19.309431711915643
+         },
+         "delta": {
+          "reason": null,
+          "value": -2.046417907079139
+         }
+        },
+        "conditional_ead_on_lender_exposed_defaults": {
+         "alternative": {
+          "reason": null,
+          "value": 17.263013804836504
+         },
+         "baseline": {
+          "reason": null,
+          "value": 19.309431711915643
+         },
+         "delta": {
+          "reason": null,
+          "value": -2.046417907079139
+         }
+        },
+        "expected_loss": {
+         "alternative": 3.6777439142575954,
+         "baseline": 2.2451109304930004,
+         "delta": 1.4326329837645948
+        },
+        "expected_principal_loss": {
+         "alternative": 3.658919088522369,
+         "baseline": 2.2314574789746326,
+         "delta": 1.427461609547736
+        },
+        "exposed_at_default_frequency": {
+         "alternative": 0.805,
+         "baseline": 0.285,
+         "delta": 0.52,
+         "migration": {
+          "n00": 39,
+          "n01": 104,
+          "n10": 0,
+          "n11": 57
+         }
+        },
+        "lgd_exposure_weighted": {
+         "alternative": {
+          "reason": null,
+          "value": 0.26464822609156724
+         },
+         "baseline": {
+          "reason": null,
+          "value": 0.4079655129050209
+         },
+         "delta": {
+          "reason": null,
+          "value": -0.14331728681345368
+         }
+        },
+        "loss_positive_frequency": {
+         "alternative": 0.73,
+         "baseline": 0.285,
+         "delta": 0.445,
+         "migration": {
+          "n00": 54,
+          "n01": 89,
+          "n10": 0,
+          "n11": 57
+         }
+        },
+        "reconciled_with_v05_aggregates": true
+       }
+      },
+      "migration": {
+       "avoided_defaults_by_year": [
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "common_default_timing": {
+        "earlier": 54,
+        "later": 0,
+        "same_year": 3
+       },
+       "common_default_type_change": {
+        "payment_default": {
+         "payment_default": 57
+        }
+       },
+       "common_default_year_shift": {
+        "-1": 35,
+        "-2": 19,
+        "0": 3
+       },
+       "new_defaults_by_year": [
+        0,
+        0,
+        35,
+        47,
+        22
+       ],
+       "table": {
+        "n00": 39,
+        "n01": 104,
+        "n10": 0,
+        "n11": 57
+       }
+      },
+      "uncertainty": {
+       "borrower_expected_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.5650341529600875
+        },
+        "decreased": 36,
+        "estimate": 42.71515799683811,
+        "flags": [],
+        "increased": 124,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 6.01223582308631
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 34.80617526736548,
+          "method": "normal",
+          "upper": 50.624140726310735
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 160,
+        "standard_error": {
+         "reason": null,
+         "value": 4.035269419161613
+        }
+       },
+       "borrower_expected_principal_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.5604993557461656
+        },
+        "decreased": 36,
+        "estimate": 42.52668630714418,
+        "flags": [],
+        "increased": 124,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 5.963333196668167
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 34.64800025690883,
+          "method": "normal",
+          "upper": 50.405372357379534
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 160,
+        "standard_error": {
+         "reason": null,
+         "value": 4.0198116457146265
+        }
+       },
+       "lender_expected_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.6171918305525016
+        },
+        "decreased": 36,
+        "estimate": 1.4326329837645948,
+        "flags": [],
+        "increased": 110,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 0.35294878091359283
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 0.9994402596749046,
+          "method": "normal",
+          "upper": 1.865825707854285
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 146,
+        "standard_error": {
+         "reason": null,
+         "value": 0.22102075727240872
+        }
+       },
+       "lender_expected_principal_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.6127431447571352
+        },
+        "decreased": 36,
+        "estimate": 1.427461609547736,
+        "flags": [],
+        "increased": 110,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 0.3512352825078102
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 0.9941398268615955,
+          "method": "normal",
+          "upper": 1.8607833922338763
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 146,
+        "standard_error": {
+         "reason": null,
+         "value": 0.2210866047050494
+        }
+       },
+       "lender_exposed_at_default": {
+        "alternative": 0.805,
+        "baseline": 0.285,
+        "discordant_paths": 104,
+        "estimate": 0.52,
+        "flags": [],
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 0.44479186734465753,
+          "method": "Newcombe (1998) paired hybrid score, method 10",
+          "phi": 0.29675586163936896,
+          "upper": 0.5838676788089454
+         }
+        },
+        "table": {
+         "n00": 39,
+         "n01": 104,
+         "n10": 0,
+         "n11": 57
+        }
+       },
+       "lender_loss_positive": {
+        "alternative": 0.73,
+        "baseline": 0.285,
+        "discordant_paths": 89,
+        "estimate": 0.445,
+        "flags": [],
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 0.3712314466566811,
+          "method": "Newcombe (1998) paired hybrid score, method 10",
+          "phi": 0.37148898328803387,
+          "upper": 0.5093726161469395
+         }
+        },
+        "table": {
+         "n00": 54,
+         "n01": 89,
+         "n10": 0,
+         "n11": 57
+        }
+       }
+      }
+     }
+    },
+    "scope": {
+     "kind": "all_contract_terms_executed",
+     "limitations": []
+    },
+    "timing_migration": {
+     "common_defaults": 57,
+     "default_date_shift_days": {
+      "reason": null,
+      "value": {
+       "max": -92,
+       "median": -457,
+       "min": -820
+      }
+     },
+     "earlier": 57,
+     "later": 0,
+     "same_date": 0
+    }
+   },
+   {
+    "borrower_default_migration": {
+     "alternative": 0.135,
+     "baseline": 0.285,
+     "discordant_paths": 30,
+     "estimate": -0.15,
+     "flags": [],
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": -0.20244459646986748,
+       "method": "Newcombe (1998) paired hybrid score, method 10",
+       "phi": 0.6095270070757579,
+       "upper": -0.10024694338464511
+      }
+     },
+     "table": {
+      "n00": 143,
+      "n01": 0,
+      "n10": 30,
+      "n11": 27
+     }
+    },
+    "contract": {
+     "dated_contract": "834a6032ccee5b9c69b185da6aa3b492e4f161e4caa6ea02551ca7af538dd3f4",
+     "version": "9fbb33a4b0badb2f6423186245c338eaaefed28c87fb38f1ef5cd42c6a3f7add"
+    },
+    "identical": false,
+    "label": "revolver_40",
+    "losses": {
+     "reason": null,
+     "value": {
+      "bucket_note": "year indices are fiscal-year buckets of the dated default date",
+      "decomposition": {
+       "borrower": {
+        "path_level": {
+         "avoided_default_effect": -19.864508698646542,
+         "common_default_exposure_effect": 1.0001661260108359,
+         "common_default_lgd_effect": -0.9940504168956283,
+         "common_default_severity_effect": 0.006115709115207721,
+         "common_defaults_with_zero_exposure_on_a_side": 0,
+         "new_default_effect": 0.0,
+         "note": null,
+         "perspective": "path_level (primary)",
+         "reconciled": true,
+         "total_delta_expected_loss": -19.858392989531332
+        },
+        "portfolio_shapley": {
+         "reason": null,
+         "value": {
+          "conditional_ead_effect": 1.6282805488821956,
+          "factors": {
+           "alternative": {
+            "conditional_ead": 287.21083959871186,
+            "lgd_exposure_weighted": 0.5429614962003232,
+            "pd": 0.135
+           },
+           "baseline": {
+            "conditional_ead": 272.68284709806716,
+            "lgd_exposure_weighted": 0.5264246955826439,
+            "pd": 0.285
+           }
+          },
+          "lgd_effect": 0.9691761962782343,
+          "note": "Answers a different question from the path-level split; the two exposure effects can have opposite signs.",
+          "pd_effect": -22.455849734691757,
+          "perspective": "portfolio_shapley (secondary)",
+          "total_delta_expected_loss": -19.85839298953133
+         }
+        }
+       },
+       "lender": {
+        "path_level": {
+         "avoided_default_effect": -1.0305148493321012,
+         "common_default_exposure_effect": -0.014524474212890404,
+         "common_default_lgd_effect": -0.07400010425246445,
+         "common_default_severity_effect": -0.08852457846535486,
+         "common_defaults_with_zero_exposure_on_a_side": 0,
+         "new_default_effect": 0.0,
+         "note": null,
+         "perspective": "path_level (primary)",
+         "reconciled": true,
+         "total_delta_expected_loss": -1.119039427797456
+        },
+        "portfolio_shapley": {
+         "reason": null,
+         "value": {
+          "conditional_ead_effect": -0.009223819567647434,
+          "factors": {
+           "alternative": {
+            "conditional_ead": 19.20474859847322,
+            "lgd_exposure_weighted": 0.4343337455091964,
+            "pd": 0.135
+           },
+           "baseline": {
+            "conditional_ead": 19.309431711915643,
+            "lgd_exposure_weighted": 0.4079655129050209,
+            "pd": 0.285
+           }
+          },
+          "lgd_effect": 0.10666734468182854,
+          "note": "Answers a different question from the path-level split; the two exposure effects can have opposite signs.",
+          "pd_effect": -1.216482952911637,
+          "perspective": "portfolio_shapley (secondary)",
+          "total_delta_expected_loss": -1.119039427797456
+         }
+        }
+       }
+      },
+      "incremental_loss_distribution": {
+       "borrower": {
+        "decreased": 44,
+        "flags": [
+         "unreliable_rare_increases"
+        ],
+        "histogram": {
+         "reason": null,
+         "value": {
+          "bin_edges": [
+           -179.7799441880679,
+           -166.5696617084347,
+           -153.35937922880146,
+           -140.14909674916825,
+           -126.93881426953503,
+           -113.72853178990181,
+           -100.5182493102686,
+           -87.30796683063538,
+           -74.09768435100216,
+           -60.88740187136894,
+           -47.677119391735715,
+           -34.46683691210251,
+           -21.2565544324693,
+           -8.046271952836065,
+           5.164010526797142,
+           18.374293006430378,
+           31.584575486063585,
+           44.79485796569679,
+           58.00514044533003,
+           71.21542292496324,
+           84.42570540459647
+          ],
+          "counts": [
+           4,
+           5,
+           4,
+           4,
+           4,
+           4,
+           3,
+           1,
+           3,
+           2,
+           2,
+           2,
+           4,
+           146,
+           3,
+           1,
+           3,
+           3,
+           1,
+           1
+          ]
+         }
+        },
+        "increased": 13,
+        "mean": -19.858392989531332,
+        "mean_decrease_where_decreased": {
+         "reason": null,
+         "value": -101.02436535567345
+        },
+        "mean_increase_where_increased": {
+         "reason": null,
+         "value": 36.41488290333579
+        },
+        "median": 0.0,
+        "paths": 200,
+        "probability_of_increase": {
+         "estimate": 0.065,
+         "flags": [
+          "unreliable_rare_increases"
+         ],
+         "interval": {
+          "reason": null,
+          "value": {
+           "lower": 0.03837635464915299,
+           "upper": 0.10801907929906893
+          }
+         }
+        },
+        "quantile_flags": [],
+        "quantiles": {
+         "0.01": -174.17114318999927,
+         "0.05": -147.10946610994367,
+         "0.1": -119.2349875278644,
+         "0.25": 0.0,
+         "0.5": 0.0,
+         "0.75": 0.0,
+         "0.9": 0.0,
+         "0.95": 16.793972308438526,
+         "0.99": 53.29740855597871
+        },
+        "state": "stochastic_sample",
+        "unchanged": 143,
+        "worst_1pct_mean_increase": {
+         "convention": "k = ceil(0.01 N) largest path differences (largest loss increases); mean of those k values; ties at the boundary do not change the value",
+         "flags": [
+          "unreliable_insufficient_loss_increases"
+         ],
+         "label": "Descriptive statistic only: mean incremental loss over the worst 1% of simulated paths. NOT regulatory capital, a calibrated expected shortfall or an approved risk limit.",
+         "paths_in_tail": 2,
+         "value": 72.55955746695135
+        }
+       },
+       "lender": {
+        "decreased": 46,
+        "flags": [
+         "unreliable_rare_increases"
+        ],
+        "histogram": {
+         "reason": null,
+         "value": {
+          "bin_edges": [
+           -11.307976578655794,
+           -10.41058323203244,
+           -9.513189885409089,
+           -8.615796538785736,
+           -7.718403192162382,
+           -6.82100984553903,
+           -5.923616498915678,
+           -5.026223152292324,
+           -4.128829805668972,
+           -3.2314364590456197,
+           -2.3340431124222665,
+           -1.4366497657989132,
+           -0.5392564191755618,
+           0.35813692744779146,
+           1.2555302740711447,
+           2.152923620694496,
+           3.0503169673178494,
+           3.9477103139412026,
+           4.845103660564554,
+           5.742497007187907,
+           6.639890353811261
+          ],
+          "counts": [
+           3,
+           2,
+           4,
+           3,
+           6,
+           3,
+           4,
+           4,
+           4,
+           4,
+           4,
+           3,
+           145,
+           2,
+           1,
+           3,
+           3,
+           1,
+           0,
+           1
+          ]
+         }
+        },
+        "increased": 11,
+        "mean": -1.119039427797456,
+        "mean_decrease_where_decreased": {
+         "reason": null,
+         "value": -5.567963931381717
+        },
+        "mean_increase_where_increased": {
+         "reason": null,
+         "value": 2.9380413894607056
+        },
+        "median": 0.0,
+        "paths": 200,
+        "probability_of_increase": {
+         "estimate": 0.055,
+         "flags": [
+          "unreliable_rare_increases"
+         ],
+         "interval": {
+          "reason": null,
+          "value": {
+           "lower": 0.030985341703458846,
+           "upper": 0.0957869987723084
+          }
+         }
+        },
+        "quantile_flags": [],
+        "quantiles": {
+         "0.01": -10.629797068298057,
+         "0.05": -8.230341081314164,
+         "0.1": -5.987120399480651,
+         "0.25": 0.0,
+         "0.5": 0.0,
+         "0.75": 0.0,
+         "0.9": 0.0,
+         "0.95": 0.6061239009053578,
+         "0.99": 3.778919554377648
+        },
+        "state": "stochastic_sample",
+        "unchanged": 143,
+        "worst_1pct_mean_increase": {
+         "convention": "k = ceil(0.01 N) largest path differences (largest loss increases); mean of those k values; ties at the boundary do not change the value",
+         "flags": [
+          "unreliable_insufficient_loss_increases"
+         ],
+         "label": "Descriptive statistic only: mean incremental loss over the worst 1% of simulated paths. NOT regulatory capital, a calibrated expected shortfall or an approved risk limit.",
+         "paths_in_tail": 2,
+         "value": 5.623024374321284
+        }
+       }
+      },
+      "metrics": {
+       "borrower": {
+        "conditional_ead_on_borrower_defaults": {
+         "alternative": {
+          "reason": null,
+          "value": 287.21083959871186
+         },
+         "baseline": {
+          "reason": null,
+          "value": 272.68284709806716
+         },
+         "delta": {
+          "reason": null,
+          "value": 14.5279925006447
+         }
+        },
+        "default_frequency": {
+         "alternative": 0.135,
+         "baseline": 0.285,
+         "delta": -0.15
+        },
+        "expected_loss": {
+         "alternative": 21.052497671118132,
+         "baseline": 40.910890660649464,
+         "delta": -19.858392989531332
+        },
+        "expected_principal_loss": {
+         "alternative": 20.876567786289016,
+         "baseline": 40.51374743070412,
+         "delta": -19.637179644415106
+        },
+        "lgd_exposure_weighted": {
+         "alternative": {
+          "reason": null,
+          "value": 0.5429614962003232
+         },
+         "baseline": {
+          "reason": null,
+          "value": 0.5264246955826439
+         },
+         "delta": {
+          "reason": null,
+          "value": 0.01653680061767926
+         }
+        },
+        "reconciled_with_v05_aggregates": true
+       },
+       "borrower_migration": {
+        "avoided_defaults_by_year": [
+         0,
+         0,
+         2,
+         8,
+         20
+        ],
+        "common_default_timing": {
+         "earlier": 0,
+         "later": 23,
+         "same_year": 4
+        },
+        "common_default_type_change": {
+         "payment_default": {
+          "payment_default": 27
+         }
+        },
+        "common_default_year_shift": {
+         "0": 4,
+         "1": 21,
+         "2": 2
+        },
+        "new_defaults_by_year": [
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "table": {
+         "n00": 143,
+         "n01": 0,
+         "n10": 30,
+         "n11": 27
+        }
+       },
+       "lender": {
+        "conditional_ead_on_borrower_defaults": {
+         "alternative": {
+          "reason": null,
+          "value": 19.20474859847322
+         },
+         "baseline": {
+          "reason": null,
+          "value": 19.309431711915643
+         },
+         "delta": {
+          "reason": null,
+          "value": -0.10468311344242309
+         }
+        },
+        "conditional_ead_on_lender_exposed_defaults": {
+         "alternative": {
+          "reason": null,
+          "value": 19.20474859847322
+         },
+         "baseline": {
+          "reason": null,
+          "value": 19.309431711915643
+         },
+         "delta": {
+          "reason": null,
+          "value": -0.10468311344242309
+         }
+        },
+        "expected_loss": {
+         "alternative": 1.1260715026955441,
+         "baseline": 2.2451109304930004,
+         "delta": -1.119039427797456
+        },
+        "expected_principal_loss": {
+         "alternative": 1.1192047243514684,
+         "baseline": 2.2314574789746326,
+         "delta": -1.1122527546231644
+        },
+        "exposed_at_default_frequency": {
+         "alternative": 0.135,
+         "baseline": 0.285,
+         "delta": -0.15,
+         "migration": {
+          "n00": 143,
+          "n01": 0,
+          "n10": 30,
+          "n11": 27
+         }
+        },
+        "lgd_exposure_weighted": {
+         "alternative": {
+          "reason": null,
+          "value": 0.4343337455091964
+         },
+         "baseline": {
+          "reason": null,
+          "value": 0.4079655129050209
+         },
+         "delta": {
+          "reason": null,
+          "value": 0.02636823260417548
+         }
+        },
+        "loss_positive_frequency": {
+         "alternative": 0.135,
+         "baseline": 0.285,
+         "delta": -0.15,
+         "migration": {
+          "n00": 143,
+          "n01": 0,
+          "n10": 30,
+          "n11": 27
+         }
+        },
+        "reconciled_with_v05_aggregates": true
+       }
+      },
+      "migration": {
+       "avoided_defaults_by_year": [
+        0,
+        0,
+        2,
+        8,
+        20
+       ],
+       "common_default_timing": {
+        "earlier": 0,
+        "later": 23,
+        "same_year": 4
+       },
+       "common_default_type_change": {
+        "payment_default": {
+         "payment_default": 27
+        }
+       },
+       "common_default_year_shift": {
+        "0": 4,
+        "1": 21,
+        "2": 2
+       },
+       "new_defaults_by_year": [
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "table": {
+        "n00": 143,
+        "n01": 0,
+        "n10": 30,
+        "n11": 27
+       }
+      },
+      "uncertainty": {
+       "borrower_expected_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.6615621747090777
+        },
+        "decreased": 44,
+        "estimate": -19.858392989531332,
+        "flags": [],
+        "increased": 13,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 6.113648318474789
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": -26.955100382251878,
+          "method": "normal",
+          "upper": -12.761685596810787
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 57,
+        "standard_error": {
+         "reason": null,
+         "value": 3.6208356116226974
+        }
+       },
+       "borrower_expected_principal_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.6585356494296505
+        },
+        "decreased": 44,
+        "estimate": -19.637179644415106,
+        "flags": [],
+        "increased": 13,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 6.057643366968003
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": -26.697146068231277,
+          "method": "normal",
+          "upper": -12.577213220598935
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 57,
+        "standard_error": {
+         "reason": null,
+         "value": 3.6020898748672354
+        }
+       },
+       "lender_expected_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.6512721962118122
+        },
+        "decreased": 46,
+        "estimate": -1.119039427797456,
+        "flags": [],
+        "increased": 11,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 0.3458190973560255
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": -1.5285284657300586,
+          "method": "normal",
+          "upper": -0.7095503898648534
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 57,
+        "standard_error": {
+         "reason": null,
+         "value": 0.20892681761634396
+        }
+       },
+       "lender_expected_principal_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.6485410190457337
+        },
+        "decreased": 46,
+        "estimate": -1.1122527546231644,
+        "flags": [],
+        "increased": 11,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 0.34369458609874115
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": -1.5207196548245632,
+          "method": "normal",
+          "upper": -0.7037858544217657
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 57,
+        "standard_error": {
+         "reason": null,
+         "value": 0.20840530919105335
+        }
+       },
+       "lender_exposed_at_default": {
+        "alternative": 0.135,
+        "baseline": 0.285,
+        "discordant_paths": 30,
+        "estimate": -0.15,
+        "flags": [],
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": -0.20244459646986748,
+          "method": "Newcombe (1998) paired hybrid score, method 10",
+          "phi": 0.6095270070757579,
+          "upper": -0.10024694338464511
+         }
+        },
+        "table": {
+         "n00": 143,
+         "n01": 0,
+         "n10": 30,
+         "n11": 27
+        }
+       },
+       "lender_loss_positive": {
+        "alternative": 0.135,
+        "baseline": 0.285,
+        "discordant_paths": 30,
+        "estimate": -0.15,
+        "flags": [],
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": -0.20244459646986748,
+          "method": "Newcombe (1998) paired hybrid score, method 10",
+          "phi": 0.6095270070757579,
+          "upper": -0.10024694338464511
+         }
+        },
+        "table": {
+         "n00": 143,
+         "n01": 0,
+         "n10": 30,
+         "n11": 27
+        }
+       }
+      }
+     }
+    },
+    "scope": {
+     "kind": "all_contract_terms_executed",
+     "limitations": []
+    },
+    "timing_migration": {
+     "common_defaults": 27,
+     "default_date_shift_days": {
+      "reason": null,
+      "value": {
+       "max": 730,
+       "median": 365,
+       "min": 181
+      }
+     },
+     "earlier": 0,
+     "later": 27,
+     "same_date": 0
+    }
+   },
+   {
+    "borrower_default_migration": {
+     "alternative": 0.34,
+     "baseline": 0.285,
+     "discordant_paths": 11,
+     "estimate": 0.055,
+     "flags": [
+      "unreliable_few_discordant_paths"
+     ],
+     "interval": {
+      "reason": null,
+      "value": {
+       "confidence": 0.95,
+       "lower": 0.021814123143523753,
+       "method": "Newcombe (1998) paired hybrid score, method 10",
+       "phi": 0.86794277973204,
+       "upper": 0.08884722115792672
+      }
+     },
+     "table": {
+      "n00": 132,
+      "n01": 11,
+      "n10": 0,
+      "n11": 57
+     }
+    },
+    "contract": {
+     "dated_contract": "c393c7c9a6e15e7f61056a8bab64e9c70a7a35890ffb3a477697ecce3188e5ad",
+     "version": "63d7067d991bc7989cee86d899acccf79fb369ef7c6dd88649b620127fe8f6fa"
+    },
+    "identical": false,
+    "label": "second_lien_spread",
+    "losses": {
+     "reason": null,
+     "value": {
+      "bucket_note": "year indices are fiscal-year buckets of the dated default date",
+      "decomposition": {
+       "borrower": {
+        "path_level": {
+         "avoided_default_effect": 0.0,
+         "common_default_exposure_effect": 0.14677966179479107,
+         "common_default_lgd_effect": 0.31953153179650956,
+         "common_default_severity_effect": 0.46631119359130113,
+         "common_defaults_with_zero_exposure_on_a_side": 0,
+         "new_default_effect": 7.604717984498867,
+         "note": null,
+         "perspective": "path_level (primary)",
+         "reconciled": true,
+         "total_delta_expected_loss": 8.071029178090168
+        },
+        "portfolio_shapley": {
+         "reason": null,
+         "value": {
+          "conditional_ead_effect": 0.09886473678514088,
+          "factors": {
+           "alternative": {
+            "conditional_ead": 273.28338776801974,
+            "lgd_exposure_weighted": 0.5271614615529838,
+            "pd": 0.34
+           },
+           "baseline": {
+            "conditional_ead": 272.68284709806716,
+            "lgd_exposure_weighted": 0.5264246955826439,
+            "pd": 0.285
+           }
+          },
+          "lgd_effect": 0.0628534877452888,
+          "note": "Answers a different question from the path-level split; the two exposure effects can have opposite signs.",
+          "pd_effect": 7.909310953559749,
+          "perspective": "portfolio_shapley (secondary)",
+          "total_delta_expected_loss": 8.071029178090178
+         }
+        }
+       },
+       "lender": {
+        "path_level": {
+         "avoided_default_effect": 0.0,
+         "common_default_exposure_effect": 0.011474782716320055,
+         "common_default_lgd_effect": 0.04350889681400675,
+         "common_default_severity_effect": 0.05498367953032683,
+         "common_defaults_with_zero_exposure_on_a_side": 0,
+         "new_default_effect": 0.40126384572397567,
+         "note": null,
+         "perspective": "path_level (primary)",
+         "reconciled": true,
+         "total_delta_expected_loss": 0.45624752525430246
+        },
+        "portfolio_shapley": {
+         "reason": null,
+         "value": {
+          "conditional_ead_effect": 0.005746466383400447,
+          "factors": {
+           "alternative": {
+            "conditional_ead": 19.354361584379294,
+            "lgd_exposure_weighted": 0.4105106693408582,
+            "pd": 0.34
+           },
+           "baseline": {
+            "conditional_ead": 19.309431711915643,
+            "lgd_exposure_weighted": 0.4079655129050209,
+            "pd": 0.285
+           }
+          },
+          "lgd_effect": 0.015376368236385515,
+          "note": "Answers a different question from the path-level split; the two exposure effects can have opposite signs.",
+          "pd_effect": 0.43512469063451664,
+          "perspective": "portfolio_shapley (secondary)",
+          "total_delta_expected_loss": 0.45624752525430257
+         }
+        }
+       }
+      },
+      "incremental_loss_distribution": {
+       "borrower": {
+        "decreased": 22,
+        "flags": [],
+        "histogram": {
+         "reason": null,
+         "value": {
+          "bin_edges": [
+           -35.878346158906425,
+           -25.41987739673264,
+           -14.961408634558857,
+           -4.502939872385074,
+           5.9555288897887095,
+           16.41399765196249,
+           26.872466414136277,
+           37.330935176310064,
+           47.789403938483844,
+           58.247872700657624,
+           68.7063414628314,
+           79.1648102250052,
+           89.62327898717898,
+           100.08174774935276,
+           110.54021651152655,
+           120.99868527370032,
+           131.4571540358741,
+           141.9156227980479,
+           152.37409156022167,
+           162.83256032239547,
+           173.29102908456923
+          ],
+          "counts": [
+           5,
+           6,
+           8,
+           154,
+           8,
+           3,
+           1,
+           2,
+           0,
+           2,
+           0,
+           0,
+           0,
+           0,
+           1,
+           3,
+           4,
+           1,
+           0,
+           2
+          ]
+         }
+        },
+        "increased": 46,
+        "mean": 8.071029178090168,
+        "mean_decrease_where_decreased": {
+         "reason": null,
+         "value": -16.435280081806283
+        },
+        "mean_increase_where_increased": {
+         "reason": null,
+         "value": 42.95178255256026
+        },
+        "median": 0.0,
+        "paths": 200,
+        "probability_of_increase": {
+         "estimate": 0.23,
+         "flags": [],
+         "interval": {
+          "reason": null,
+          "value": {
+           "lower": 0.17709343259068808,
+           "upper": 0.29308304365303584
+          }
+         }
+        },
+        "quantile_flags": [],
+        "quantiles": {
+         "0.01": -33.650959764332505,
+         "0.05": -15.146432283710313,
+         "0.1": -1.7323690491690347,
+         "0.25": 0.0,
+         "0.5": 0.0,
+         "0.75": 0.0,
+         "0.9": 14.275304678901765,
+         "0.95": 112.13816167738538,
+         "0.99": 142.85828043926975
+        },
+        "state": "stochastic_sample",
+        "unchanged": 132,
+        "worst_1pct_mean_increase": {
+         "convention": "k = ceil(0.01 N) largest path differences (largest loss increases); mean of those k values; ties at the boundary do not change the value",
+         "flags": [],
+         "label": "Descriptive statistic only: mean incremental loss over the worst 1% of simulated paths. NOT regulatory capital, a calibrated expected shortfall or an approved risk limit.",
+         "paths_in_tail": 2,
+         "value": 170.91421938459055
+        }
+       },
+       "lender": {
+        "decreased": 22,
+        "flags": [],
+        "histogram": {
+         "reason": null,
+         "value": {
+          "bin_edges": [
+           -3.2227101088567176,
+           -2.5407260558810236,
+           -1.8587420029053296,
+           -1.1767579499296357,
+           -0.4947738969539417,
+           0.18721015602175228,
+           0.8691942089974463,
+           1.5511782619731402,
+           2.233162314948834,
+           2.915146367924528,
+           3.597130420900222,
+           4.279114473875916,
+           4.96109852685161,
+           5.643082579827303,
+           6.325066632802998,
+           7.007050685778693,
+           7.689034738754386,
+           8.37101879173008,
+           9.053002844705773,
+           9.73498689768147,
+           10.416970950657163
+          ],
+          "counts": [
+           4,
+           1,
+           5,
+           7,
+           143,
+           16,
+           6,
+           2,
+           0,
+           2,
+           1,
+           1,
+           0,
+           4,
+           2,
+           3,
+           1,
+           0,
+           0,
+           2
+          ]
+         }
+        },
+        "increased": 46,
+        "mean": 0.45624752525430246,
+        "mean_decrease_where_decreased": {
+         "reason": null,
+         "value": -1.306429141355109
+        },
+        "mean_increase_where_increased": {
+         "reason": null,
+         "value": 2.6084988295798452
+        },
+        "median": 0.0,
+        "paths": 200,
+        "probability_of_increase": {
+         "estimate": 0.23,
+         "flags": [],
+         "interval": {
+          "reason": null,
+          "value": {
+           "lower": 0.17709343259068808,
+           "upper": 0.29308304365303584
+          }
+         }
+        },
+        "quantile_flags": [],
+        "quantiles": {
+         "0.01": -2.845078552124071,
+         "0.05": -1.109390496185294,
+         "0.1": -0.125614876433853,
+         "0.25": 0.0,
+         "0.5": 0.0,
+         "0.75": 0.0,
+         "0.9": 1.2857935736981123,
+         "0.95": 5.806492613709744,
+         "0.99": 7.774409040236541
+        },
+        "state": "stochastic_sample",
+        "unchanged": 132,
+        "worst_1pct_mean_increase": {
+         "convention": "k = ceil(0.01 N) largest path differences (largest loss increases); mean of those k values; ties at the boundary do not change the value",
+         "flags": [],
+         "label": "Descriptive statistic only: mean incremental loss over the worst 1% of simulated paths. NOT regulatory capital, a calibrated expected shortfall or an approved risk limit.",
+         "paths_in_tail": 2,
+         "value": 10.15192393257172
+        }
+       }
+      },
+      "metrics": {
+       "borrower": {
+        "conditional_ead_on_borrower_defaults": {
+         "alternative": {
+          "reason": null,
+          "value": 273.28338776801974
+         },
+         "baseline": {
+          "reason": null,
+          "value": 272.68284709806716
+         },
+         "delta": {
+          "reason": null,
+          "value": 0.6005406699525793
+         }
+        },
+        "default_frequency": {
+         "alternative": 0.34,
+         "baseline": 0.285,
+         "delta": 0.055
+        },
+        "expected_loss": {
+         "alternative": 48.98191983873963,
+         "baseline": 40.910890660649464,
+         "delta": 8.071029178090168
+        },
+        "expected_principal_loss": {
+         "alternative": 48.36961946719141,
+         "baseline": 40.51374743070412,
+         "delta": 7.855872036487296
+        },
+        "lgd_exposure_weighted": {
+         "alternative": {
+          "reason": null,
+          "value": 0.5271614615529838
+         },
+         "baseline": {
+          "reason": null,
+          "value": 0.5264246955826439
+         },
+         "delta": {
+          "reason": null,
+          "value": 0.0007367659703398921
+         }
+        },
+        "reconciled_with_v05_aggregates": true
+       },
+       "borrower_migration": {
+        "avoided_defaults_by_year": [
+         0,
+         0,
+         0,
+         0,
+         0
+        ],
+        "common_default_timing": {
+         "earlier": 18,
+         "later": 0,
+         "same_year": 39
+        },
+        "common_default_type_change": {
+         "payment_default": {
+          "payment_default": 57
+         }
+        },
+        "common_default_year_shift": {
+         "-1": 18,
+         "0": 39
+        },
+        "new_defaults_by_year": [
+         0,
+         0,
+         0,
+         0,
+         11
+        ],
+        "table": {
+         "n00": 132,
+         "n01": 11,
+         "n10": 0,
+         "n11": 57
+        }
+       },
+       "lender": {
+        "conditional_ead_on_borrower_defaults": {
+         "alternative": {
+          "reason": null,
+          "value": 19.354361584379294
+         },
+         "baseline": {
+          "reason": null,
+          "value": 19.309431711915643
+         },
+         "delta": {
+          "reason": null,
+          "value": 0.04492987246365132
+         }
+        },
+        "conditional_ead_on_lender_exposed_defaults": {
+         "alternative": {
+          "reason": null,
+          "value": 19.354361584379294
+         },
+         "baseline": {
+          "reason": null,
+          "value": 19.309431711915643
+         },
+         "delta": {
+          "reason": null,
+          "value": 0.04492987246365132
+         }
+        },
+        "expected_loss": {
+         "alternative": 2.701358455747303,
+         "baseline": 2.2451109304930004,
+         "delta": 0.45624752525430246
+        },
+        "expected_principal_loss": {
+         "alternative": 2.679480890712654,
+         "baseline": 2.2314574789746326,
+         "delta": 0.4480234117380212
+        },
+        "exposed_at_default_frequency": {
+         "alternative": 0.34,
+         "baseline": 0.285,
+         "delta": 0.055,
+         "migration": {
+          "n00": 132,
+          "n01": 11,
+          "n10": 0,
+          "n11": 57
+         }
+        },
+        "lgd_exposure_weighted": {
+         "alternative": {
+          "reason": null,
+          "value": 0.4105106693408582
+         },
+         "baseline": {
+          "reason": null,
+          "value": 0.4079655129050209
+         },
+         "delta": {
+          "reason": null,
+          "value": 0.0025451564358373036
+         }
+        },
+        "loss_positive_frequency": {
+         "alternative": 0.335,
+         "baseline": 0.285,
+         "delta": 0.05,
+         "migration": {
+          "n00": 132,
+          "n01": 11,
+          "n10": 1,
+          "n11": 56
+         }
+        },
+        "reconciled_with_v05_aggregates": true
+       }
+      },
+      "migration": {
+       "avoided_defaults_by_year": [
+        0,
+        0,
+        0,
+        0,
+        0
+       ],
+       "common_default_timing": {
+        "earlier": 18,
+        "later": 0,
+        "same_year": 39
+       },
+       "common_default_type_change": {
+        "payment_default": {
+         "payment_default": 57
+        }
+       },
+       "common_default_year_shift": {
+        "-1": 18,
+        "0": 39
+       },
+       "new_defaults_by_year": [
+        0,
+        0,
+        0,
+        0,
+        11
+       ],
+       "table": {
+        "n00": 132,
+        "n01": 11,
+        "n10": 0,
+        "n11": 57
+       }
+      },
+      "uncertainty": {
+       "borrower_expected_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.8811755701826831
+        },
+        "decreased": 22,
+        "estimate": 8.071029178090168,
+        "flags": [],
+        "increased": 46,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 6.856173132111128
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 3.415619365327636,
+          "method": "normal",
+          "upper": 12.7264389908527
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 68,
+        "standard_error": {
+         "reason": null,
+         "value": 2.3752527339705276
+        }
+       },
+       "borrower_expected_principal_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.880380044939761
+        },
+        "decreased": 22,
+        "estimate": 7.855872036487296,
+        "flags": [],
+        "increased": 39,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 6.780714128017382
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 3.238751030850091,
+          "method": "normal",
+          "upper": 12.4729930421245
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 61,
+        "standard_error": {
+         "reason": null,
+         "value": 2.355717269325593
+        }
+       },
+       "lender_expected_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.8784136190549608
+        },
+        "decreased": 22,
+        "estimate": 0.45624752525430246,
+        "flags": [],
+        "increased": 46,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 0.3922660005260044
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 0.1869472916800599,
+          "method": "normal",
+          "upper": 0.725547758828545
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 68,
+        "standard_error": {
+         "reason": null,
+         "value": 0.13740060312253108
+        }
+       },
+       "lender_expected_principal_loss": {
+        "correlation": {
+         "reason": null,
+         "value": 0.8773039137309856
+        },
+        "decreased": 29,
+        "estimate": 0.4480234117380212,
+        "flags": [],
+        "increased": 39,
+        "independent_standard_error": {
+         "reason": null,
+         "value": 0.38946745884913475
+        },
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 0.1795335218798545,
+          "method": "normal",
+          "upper": 0.7165133015961879
+         }
+        },
+        "paths": 200,
+        "paths_with_material_difference": 68,
+        "standard_error": {
+         "reason": null,
+         "value": 0.13698715485385485
+        }
+       },
+       "lender_exposed_at_default": {
+        "alternative": 0.34,
+        "baseline": 0.285,
+        "discordant_paths": 11,
+        "estimate": 0.055,
+        "flags": [
+         "unreliable_few_discordant_paths"
+        ],
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 0.021814123143523753,
+          "method": "Newcombe (1998) paired hybrid score, method 10",
+          "phi": 0.86794277973204,
+          "upper": 0.08884722115792672
+         }
+        },
+        "table": {
+         "n00": 132,
+         "n01": 11,
+         "n10": 0,
+         "n11": 57
+        }
+       },
+       "lender_loss_positive": {
+        "alternative": 0.335,
+        "baseline": 0.285,
+        "discordant_paths": 12,
+        "estimate": 0.05,
+        "flags": [
+         "unreliable_few_discordant_paths"
+        ],
+        "interval": {
+         "reason": null,
+         "value": {
+          "confidence": 0.95,
+          "lower": 0.015219890508083526,
+          "method": "Newcombe (1998) paired hybrid score, method 10",
+          "phi": 0.854323519515155,
+          "upper": 0.08533104880327333
+         }
+        },
+        "table": {
+         "n00": 132,
+         "n01": 11,
+         "n10": 1,
+         "n11": 56
+        }
+       }
+      }
+     }
+    },
+    "scope": {
+     "kind": "all_contract_terms_executed",
+     "limitations": []
+    },
+    "timing_migration": {
+     "common_defaults": 57,
+     "default_date_shift_days": {
+      "reason": null,
+      "value": {
+       "max": 0,
+       "median": -92,
+       "min": -457
+      }
+     },
+     "earlier": 43,
+     "later": 0,
+     "same_date": 14
+    }
+   }
+  ],
+  "baseline": {
+   "dated_contract": "40207f7dc23a609bf05692fd0d9a8dbb71df8ee05c3962619f75ce4ec94e246c",
+   "label": "baseline",
+   "outcome_set": "e10c44cf337bbd749580ce6a92dfaf32c08ede291fb042c49ebee9c32b675b76",
+   "scope": {
+    "kind": "all_contract_terms_executed"
+   }
+  },
+  "basis": {
+   "closing": "2027-01-01",
+   "engine": "V065-DATED-LEDGER-1",
+   "execution_conventions": "e45bce0f07207bb4f7eb4a9e393cbbc8d2fdffe1232d4f861a5dcf4cf7875d15",
+   "feed_kind": "subannual_path",
+   "horizon_end": "2032-01-01",
+   "market": "RefinancingMarket(max_leverage=4.0, min_interest_coverage=2.0, spread=0.06, term_years=5, available=True)",
+   "outcome_methodology": "V065-OUTCOMES-1",
+   "parent_path_set": "3fcaa5b7a0541270b48eefc2362a6ba6203751fc6eda7ca8c3727d2c73392345",
+   "phase_map": "default",
+   "recovery_settings": "1ba1b424c9fa22a1af990381af8e00497af490e37937ba3f410d19ad106f9b1a",
+   "subannual_path_set": "a54b505b01ab2540ba774948c8a1db15ae22d02b44664ec1c62f93f48c4ed9c2",
+   "tax_settings": "TaxLossSettings(mode='legacy_none', utilization_cap_pct=1.0, expiry_years=None, opening_vintages=())",
+   "time_grid": "6c04f5af931459811dce8f24ba605f1296c5b18f7ec92288cea3d0cbabd2b2f4"
+  },
+  "bootstrap": {
+   "reason": null,
+   "value": {
+    "intervals": {
+     "amortization_5pct": {
+      "borrower_default_frequency": {
+       "reason": null,
+       "value": {
+        "confidence": 0.95,
+        "flags": [],
+        "lower": 0.44500000000000006,
+        "method": "paired bootstrap percentile (shared path indices)",
+        "paths_changed": 104,
+        "upper": 0.59
+       }
+      },
+      "borrower_expected_loss": {
+       "reason": null,
+       "value": {
+        "confidence": 0.95,
+        "flags": [],
+        "lower": 35.21855841247546,
+        "method": "paired bootstrap percentile (shared path indices)",
+        "paths_changed": 160,
+        "upper": 50.894715201420155
+       }
+      },
+      "lender_expected_loss": {
+       "reason": null,
+       "value": {
+        "confidence": 0.95,
+        "flags": [],
+        "lower": 1.030235413930686,
+        "method": "paired bootstrap percentile (shared path indices)",
+        "paths_changed": 146,
+        "upper": 1.874733266579473
+       }
+      }
+     },
+     "revolver_40": {
+      "borrower_default_frequency": {
+       "reason": null,
+       "value": {
+        "confidence": 0.95,
+        "flags": [],
+        "lower": -0.2,
+        "method": "paired bootstrap percentile (shared path indices)",
+        "paths_changed": 30,
+        "upper": -0.09999999999999999
+       }
+      },
+      "borrower_expected_loss": {
+       "reason": null,
+       "value": {
+        "confidence": 0.95,
+        "flags": [],
+        "lower": -27.220257510968285,
+        "method": "paired bootstrap percentile (shared path indices)",
+        "paths_changed": 57,
+        "upper": -12.535117505554517
+       }
+      },
+      "lender_expected_loss": {
+       "reason": null,
+       "value": {
+        "confidence": 0.95,
+        "flags": [],
+        "lower": -1.5388813348157226,
+        "method": "paired bootstrap percentile (shared path indices)",
+        "paths_changed": 57,
+        "upper": -0.7195344999323406
+       }
+      }
+     },
+     "second_lien_spread": {
+      "borrower_default_frequency": {
+       "reason": null,
+       "value": {
+        "confidence": 0.95,
+        "flags": [
+         "unreliable_few_changed_paths"
+        ],
+        "lower": 0.025000000000000022,
+        "method": "paired bootstrap percentile (shared path indices)",
+        "paths_changed": 11,
+        "upper": 0.08500000000000002
+       }
+      },
+      "borrower_expected_loss": {
+       "reason": null,
+       "value": {
+        "confidence": 0.95,
+        "flags": [],
+        "lower": 3.708220720568389,
+        "method": "paired bootstrap percentile (shared path indices)",
+        "paths_changed": 68,
+        "upper": 12.862391875331038
+       }
+      },
+      "lender_expected_loss": {
+       "reason": null,
+       "value": {
+        "confidence": 0.95,
+        "flags": [],
+        "lower": 0.21441814815091065,
+        "method": "paired bootstrap percentile (shared path indices)",
+        "paths_changed": 68,
+        "upper": 0.737797016077931
+       }
+      }
+     }
+    },
+    "method": "paired nonparametric bootstrap by path with shared indices",
+    "random_stream": {
+     "bit_generator": "PCG64",
+     "seed": 20261212,
+     "spawn_key": [
+      2
+     ]
+    },
+    "resamples": 1000
+   }
+  },
+  "deterministic_sample": false,
+  "fingerprint": "da23e4cd3d7860140af2f1a7e18e6fb23a871945e91f96d8f3c6e093ca4087cd",
+  "methodology": "V065-COMPARISON-1",
+  "notes": [
+   "Paired on identical verified paths (common random numbers). Intervals are sampling uncertainty given the assumptions; not calibrated."
+  ],
+  "path_count": 200,
+  "settings": {
+   "batches": 20,
+   "bonferroni": false,
+   "bootstrap_resamples": 1000,
+   "bootstrap_seed": null,
+   "confidence": 0.95,
+   "convergence_points": 10,
+   "rare_event_threshold": 20
+  }
+ },
+ "demo": "V065 tranche III dated credit risk",
+ "risk": {
+  "basis": {
+   "base_contract_version": "09ae830e9b424558643a58a5e56a641abdcf1567d3c08b4847f53d7293bc7d8d",
+   "closing": "2027-01-01",
+   "contract_timing": "5d5b7b716e342f4b491191cc776b5928ba606c1196f4799839d299c4ab953d94",
+   "dated_contract": "40207f7dc23a609bf05692fd0d9a8dbb71df8ee05c3962619f75ce4ec94e246c",
+   "engine": "V065-DATED-LEDGER-1",
+   "evaluation_scope": "('all_contract_terms_executed', [])",
+   "execution_conventions": "e45bce0f07207bb4f7eb4a9e393cbbc8d2fdffe1232d4f861a5dcf4cf7875d15",
+   "feed_kind": "subannual_path",
+   "horizon_end": "2032-01-01",
+   "market": "RefinancingMarket(max_leverage=4.0, min_interest_coverage=2.0, spread=0.06, term_years=5, available=True)",
+   "outcome_methodology": "V065-OUTCOMES-1",
+   "parent_path_set": "3fcaa5b7a0541270b48eefc2362a6ba6203751fc6eda7ca8c3727d2c73392345",
+   "phase_map": "default",
+   "recovery_settings": "1ba1b424c9fa22a1af990381af8e00497af490e37937ba3f410d19ad106f9b1a",
+   "subannual_path_set": "a54b505b01ab2540ba774948c8a1db15ae22d02b44664ec1c62f93f48c4ed9c2",
+   "tax_settings": "TaxLossSettings(mode='legacy_none', utilization_cap_pct=1.0, expiry_years=None, opening_vintages=())",
+   "time_grid": "6c04f5af931459811dce8f24ba605f1296c5b18f7ec92288cea3d0cbabd2b2f4"
+  },
+  "borrower_default": {
+   "conditional_ead": {
+    "reason": null,
+    "value": 272.68284709806716
+   },
+   "cumulative_default_frequency": [
+    0.0,
+    0.0,
+    0.055,
+    0.18,
+    0.285
+   ],
+   "cumulative_default_frequency_interval": [
+    {
+     "estimate": 0.0,
+     "events": 0,
+     "flags": [
+      "rare_event_few_observations",
+      "zero_events_upper_bound_only"
+     ],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.0,
+       "upper": 0.018845326377266564
+      }
+     },
+     "note": "no events observed in the sample; the true model-implied frequency may be positive, up to the interval upper bound",
+     "paths": 200,
+     "standard_error": 0.0
+    },
+    {
+     "estimate": 0.0,
+     "events": 0,
+     "flags": [
+      "rare_event_few_observations",
+      "zero_events_upper_bound_only"
+     ],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.0,
+       "upper": 0.018845326377266564
+      }
+     },
+     "note": "no events observed in the sample; the true model-implied frequency may be positive, up to the interval upper bound",
+     "paths": 200,
+     "standard_error": 0.0
+    },
+    {
+     "estimate": 0.055,
+     "events": 11,
+     "flags": [
+      "rare_event_few_observations"
+     ],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.030985341703458846,
+       "upper": 0.0957869987723084
+      }
+     },
+     "paths": 200,
+     "standard_error": 0.016120638945153507
+    },
+    {
+     "estimate": 0.18,
+     "events": 36,
+     "flags": [],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.13294625859420173,
+       "upper": 0.23911475028724882
+      }
+     },
+     "paths": 200,
+     "standard_error": 0.027166155414412252
+    },
+    {
+     "estimate": 0.285,
+     "events": 57,
+     "flags": [],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.22695003004617292,
+       "upper": 0.3511534602960517
+      }
+     },
+     "paths": 200,
+     "standard_error": 0.03191982142807193
+    }
+   ],
+   "default_count": 57,
+   "default_frequency": 0.285,
+   "default_frequency_interval": {
+    "estimate": 0.285,
+    "events": 57,
+    "flags": [],
+    "interval": {
+     "reason": null,
+     "value": {
+      "lower": 0.22695003004617292,
+      "upper": 0.3511534602960517
+     }
+    },
+    "paths": 200,
+    "standard_error": 0.03191982142807193
+   },
+   "lender_conditional_ead_on_borrower_defaults": {
+    "reason": null,
+    "value": 19.309431711915643
+   },
+   "lender_exposed_at_default_count": 57,
+   "lender_exposed_at_default_frequency": 0.285,
+   "marginal_default_frequency_by_fiscal_year": [
+    0.0,
+    0.0,
+    0.055,
+    0.125,
+    0.105
+   ],
+   "zero_exposure_defaults": 0
+  },
+  "complete_population": true,
+  "default_timing": {
+   "bucket_basis": {
+    "fiscal_years": [
+     2027,
+     2028,
+     2029,
+     2030,
+     2031
+    ],
+    "kind": "fiscal_year",
+    "note": "bucket = fiscal year containing the default date (legacy validation map: the fiscal year settled on that date); the first and last buckets can be stub fiscal years; these are not investment years or calendar years"
+   },
+   "cumulative_default_count": [
+    0,
+    0,
+    11,
+    36,
+    57
+   ],
+   "days_from_closing_to_default": {
+    "reason": null,
+    "value": {
+     "max": 1734,
+     "median": 1277,
+     "min": 731
+    }
+   },
+   "default_count_by_calendar_month": {
+    "2029-01": 1,
+    "2029-04": 3,
+    "2029-07": 2,
+    "2029-10": 5,
+    "2030-01": 10,
+    "2030-04": 4,
+    "2030-07": 6,
+    "2030-10": 5,
+    "2031-01": 9,
+    "2031-04": 6,
+    "2031-07": 3,
+    "2031-10": 3
+   },
+   "default_count_by_fiscal_year": [
+    0,
+    0,
+    11,
+    25,
+    21
+   ],
+   "default_type_by_fiscal_year": {
+    "maturity_default": [
+     0,
+     0,
+     0,
+     0,
+     0
+    ],
+    "payment_default": [
+     0,
+     0,
+     11,
+     25,
+     21
+    ]
+   },
+   "default_type_totals": {
+    "maturity_default": 0,
+    "payment_default": 57
+   }
+  },
+  "deterministic_sample": false,
+  "discounted": {
+   "reason": null,
+   "value": {
+    "borrower": {
+     "economic_lgd_exposure_weighted": {
+      "reason": null,
+      "value": 0.5695033780518581
+     },
+     "expected_economic_loss_at_closing": 31.998580178802882,
+     "expected_economic_loss_at_default": 44.25873372935706
+    },
+    "lender": {
+     "economic_lgd_exposure_weighted": {
+      "reason": null,
+      "value": 0.4618197488858941
+     },
+     "expected_economic_loss_at_closing": 1.845303303959843,
+     "expected_economic_loss_at_default": 2.5414809177329674
+    },
+    "note": "Optional TD37 view (ACT/365F, fixed rate); nominal expected loss is primary.",
+    "rate": 0.1
+   }
+  },
+  "label": "baseline",
+  "losses": {
+   "reason": null,
+   "value": {
+    "borrower": {
+     "annual_default_count": [
+      0,
+      0,
+      11,
+      25,
+      21
+     ],
+     "annual_default_frequency": [
+      0.0,
+      0.0,
+      0.055,
+      0.125,
+      0.105
+     ],
+     "conditional_annual_default_rate": [
+      {
+       "reason": null,
+       "value": 0.0
+      },
+      {
+       "reason": null,
+       "value": 0.0
+      },
+      {
+       "reason": null,
+       "value": 0.055
+      },
+      {
+       "reason": null,
+       "value": 0.13227513227513227
+      },
+      {
+       "reason": null,
+       "value": 0.12804878048780488
+      }
+     ],
+     "conditional_ead": {
+      "reason": null,
+      "value": 272.68284709806716
+     },
+     "cumulative_default_frequency": [
+      0.0,
+      0.0,
+      0.055,
+      0.18,
+      0.285
+     ],
+     "default_count": 57,
+     "default_type_by_year": {
+      "maturity_default": [
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "payment_default": [
+       0,
+       0,
+       11,
+       25,
+       21
+      ]
+     },
+     "default_type_totals": {
+      "maturity_default": 0,
+      "payment_default": 57
+     },
+     "defaults_with_positive_exposure": 57,
+     "expected_loss": 40.910890660649464,
+     "expected_loss_pct_of_opening_exposure": {
+      "reason": null,
+      "value": 0.16364356264259786
+     },
+     "expected_principal_loss": 40.51374743070412,
+     "horizon_default_frequency": 0.285,
+     "identity": {
+      "difference": 7.105427357601002e-15,
+      "expected_loss": 40.910890660649464,
+      "holds": true,
+      "product": {
+       "reason": null,
+       "value": 40.91089066064946
+      }
+     },
+     "lgd_exposure_weighted": {
+      "reason": null,
+      "value": 0.5264246955826439
+     },
+     "lgd_simple_mean": {
+      "reason": null,
+      "value": 0.5262135642530277
+     },
+     "loss_positive_count": 57,
+     "principal_lgd_exposure_weighted": {
+      "reason": null,
+      "value": 0.5239921634470963
+     },
+     "recovery_rate_distribution": {
+      "reason": null,
+      "value": {
+       "count": 57,
+       "histogram": {
+        "bin_edges": [
+         0.0,
+         0.1,
+         0.2,
+         0.3,
+         0.4,
+         0.5,
+         0.6,
+         0.7,
+         0.8,
+         0.9,
+         1.0
+        ],
+        "counts": [
+         0,
+         0,
+         1,
+         14,
+         21,
+         14,
+         5,
+         2,
+         0,
+         0
+        ]
+       },
+       "mean": 0.4737864357469723,
+       "quantiles": {
+        "0.0": 0.283705254206551,
+        "0.1": 0.3559271515089278,
+        "0.25": 0.3962297742800575,
+        "0.5": 0.45674570866799197,
+        "0.75": 0.5358549951239349,
+        "0.9": 0.6076336944493146,
+        "1.0": 0.7676278365498979
+       }
+      }
+     },
+     "total_claim_loss": 8182.178132129893,
+     "total_exposure_at_default": 15542.92228458983,
+     "zero_exposure_defaults": 0
+    },
+    "bucket_note": "\"annual\" fields in this block are fiscal-year buckets of the dated default date",
+    "facilities": {
+     "first_lien_tl": {
+      "cohort": "original",
+      "conditional_ead_on_borrower_defaults": {
+       "reason": null,
+       "value": 193.09431711915641
+      },
+      "defaults_with_exposure": 57,
+      "expected_loss": 22.45110930493,
+      "facility_type": "term_loan",
+      "lender_expected_loss": 2.2451109304930004,
+      "lgd_exposure_weighted": {
+       "reason": null,
+       "value": 0.4079655129050209
+      },
+      "paths_present": 200,
+      "replaces": ""
+     },
+     "revolver": {
+      "cohort": "original",
+      "conditional_ead_on_borrower_defaults": {
+       "reason": null,
+       "value": 25.0
+      },
+      "defaults_with_exposure": 57,
+      "expected_loss": 2.9020503117298917,
+      "facility_type": "revolver",
+      "lender_expected_loss": 0.0,
+      "lgd_exposure_weighted": {
+       "reason": null,
+       "value": 0.40730530690945843
+      },
+      "paths_present": 200,
+      "replaces": ""
+     },
+     "second_lien_tl": {
+      "cohort": "original",
+      "conditional_ead_on_borrower_defaults": {
+       "reason": null,
+       "value": 54.58852997891077
+      },
+      "defaults_with_exposure": 57,
+      "expected_loss": 15.55773104398957,
+      "facility_type": "term_loan",
+      "lender_expected_loss": 0.0,
+      "lgd_exposure_weighted": {
+       "reason": null,
+       "value": 1.0
+      },
+      "paths_present": 200,
+      "replaces": ""
+     }
+    },
+    "horizon": {
+     "censored_paths": 143,
+     "facilities_maturing_after_horizon": {
+      "first_lien_tl": 6,
+      "revolver": 6,
+      "second_lien_tl": 6
+     },
+     "note": "Default frequencies are horizon-limited: defaults after year 5 are not observed. Some facilities mature after the horizon, so their maturity risk is not tested.",
+     "years": 5
+    },
+    "lender": {
+     "annual_exposed_default_count": [
+      0,
+      0,
+      11,
+      25,
+      21
+     ],
+     "cohorts": {
+      "original": {
+       "lender_expected_loss": 2.2451109304930004,
+       "lender_expected_principal_loss": 2.2314574789746326,
+       "lender_exposed_defaults": 57,
+       "paths_with_lender_investment": 200,
+       "total_lender_funded": 4000.0
+      },
+      "replacement": {
+       "lender_expected_loss": 0.0,
+       "lender_expected_principal_loss": 0.0,
+       "lender_exposed_defaults": 0,
+       "paths_with_lender_investment": 0,
+       "total_lender_funded": 0.0
+      }
+     },
+     "exited_original_before_default_count": 0,
+     "expected_loss": 2.2451109304930004,
+     "expected_loss_pct_of_opening_exposure": {
+      "reason": null,
+      "value": 0.11225554652465002
+     },
+     "expected_principal_loss": 2.2314574789746326,
+     "exposed_at_default_count": 57,
+     "exposed_at_default_frequency": 0.285,
+     "hazard": {
+      "reason": "deferred_exposure_at_risk_not_established_in_annual_model",
+      "value": null
+     },
+     "loss_positive_count": 57,
+     "loss_positive_frequency": 0.285,
+     "on_borrower_default_set": {
+      "conditional_ead": {
+       "reason": null,
+       "value": 19.309431711915643
+      },
+      "default_count": 57,
+      "defaults_with_positive_exposure": 57,
+      "expected_loss": 2.2451109304930004,
+      "expected_principal_loss": 2.2314574789746326,
+      "identity": {
+       "difference": 0.0,
+       "expected_loss": 2.2451109304930004,
+       "holds": true,
+       "product": {
+        "reason": null,
+        "value": 2.2451109304930004
+       }
+      },
+      "lgd_exposure_weighted": {
+       "reason": null,
+       "value": 0.4079655129050209
+      },
+      "lgd_simple_mean": {
+       "reason": null,
+       "value": 0.40730530690945843
+      },
+      "principal_lgd_exposure_weighted": {
+       "reason": null,
+       "value": 0.4064930175523527
+      },
+      "total_claim_loss": 449.02218609860006,
+      "total_exposure_at_default": 1100.6376075791916,
+      "zero_exposure_defaults": 0
+     },
+     "on_lender_exposed_set": {
+      "conditional_ead": {
+       "reason": null,
+       "value": 19.309431711915643
+      },
+      "default_count": 57,
+      "defaults_with_positive_exposure": 57,
+      "expected_loss": 2.2451109304930004,
+      "expected_principal_loss": 2.2314574789746326,
+      "identity": {
+       "difference": 0.0,
+       "expected_loss": 2.2451109304930004,
+       "holds": true,
+       "product": {
+        "reason": null,
+        "value": 2.2451109304930004
+       }
+      },
+      "lgd_exposure_weighted": {
+       "reason": null,
+       "value": 0.4079655129050209
+      },
+      "lgd_simple_mean": {
+       "reason": null,
+       "value": 0.40730530690945843
+      },
+      "principal_lgd_exposure_weighted": {
+       "reason": null,
+       "value": 0.4064930175523527
+      },
+      "total_claim_loss": 449.02218609860006,
+      "total_exposure_at_default": 1100.6376075791916,
+      "zero_exposure_defaults": 0
+     },
+     "recovery_rate_distribution": {
+      "reason": null,
+      "value": {
+       "count": 57,
+       "histogram": {
+        "bin_edges": [
+         0.0,
+         0.1,
+         0.2,
+         0.3,
+         0.4,
+         0.5,
+         0.6,
+         0.7,
+         0.8,
+         0.9,
+         1.0
+        ],
+        "counts": [
+         0,
+         0,
+         0,
+         3,
+         11,
+         19,
+         13,
+         6,
+         3,
+         2
+        ]
+       },
+       "mean": 0.5926946930905416,
+       "quantiles": {
+        "0.0": 0.35327886299578365,
+        "0.1": 0.443312272513643,
+        "0.25": 0.5000139108635592,
+        "0.5": 0.568863971516574,
+        "0.75": 0.6725665023213353,
+        "0.9": 0.7608159911214232,
+        "1.0": 0.9648314363797594
+       }
+      }
+     },
+     "replacement_entry_count": 0,
+     "status_counts": {
+      "defaulted": 57,
+      "outstanding": 143
+     }
+    }
+   }
+  },
+  "methodology": "V065-RISK-1",
+  "notes": [
+   "Intervals describe simulation sampling uncertainty conditional on the stated assumptions; they are not the uncertainty of the borrower forecast and not calibrated probabilities. Default = no-grace payment/maturity proxy (TD19)."
+  ],
+  "outcome_set": "e10c44cf337bbd749580ce6a92dfaf32c08ede291fb042c49ebee9c32b675b76",
+  "path_count": 200,
+  "recovery_complete": true,
+  "scope": {
+   "kind": "all_contract_terms_executed",
+   "label": "all contract terms executed (subject to documented conventions)",
+   "limitations": []
+  },
+  "status_counts": {
+   "default_recovery_undetermined": 0,
+   "defaulted": 57,
+   "performing": 143,
+   "refused": 0
+  },
+  "uncertainty": {
+   "bootstrap": {
+    "events_underlying": {
+     "borrower_cead": 57,
+     "borrower_el": 57,
+     "borrower_lgd": 57,
+     "lender_el": 57,
+     "lender_lgd": 57,
+     "pd": 57
+    },
+    "intervals": {
+     "borrower_cead": {
+      "reason": null,
+      "value": {
+       "flags": [],
+       "lower": 272.02099251162707,
+       "upper": 273.3887352520914
+      }
+     },
+     "borrower_el": {
+      "reason": null,
+      "value": {
+       "flags": [],
+       "lower": 32.05357074206111,
+       "upper": 50.69175696698399
+      }
+     },
+     "borrower_lgd": {
+      "reason": null,
+      "value": {
+       "flags": [],
+       "lower": 0.49973396022456235,
+       "upper": 0.551977234703043
+      }
+     },
+     "lender_el": {
+      "reason": null,
+      "value": {
+       "flags": [],
+       "lower": 1.7372989155336087,
+       "upper": 2.7937192766875447
+      }
+     },
+     "lender_lgd": {
+      "reason": null,
+      "value": {
+       "flags": [],
+       "lower": 0.37395666188012455,
+       "upper": 0.4401057566275533
+      }
+     },
+     "pd": {
+      "reason": null,
+      "value": {
+       "flags": [],
+       "lower": 0.225,
+       "upper": 0.35
+      }
+     }
+    },
+    "method": "nonparametric bootstrap by path, percentile intervals",
+    "random_stream": {
+     "bit_generator": "PCG64",
+     "seed": 20261212,
+     "spawn_key": [
+      2
+     ]
+    },
+    "resamples": 1000
+   },
+   "borrower_annual_default_frequency": [
+    {
+     "estimate": 0.0,
+     "events": 0,
+     "flags": [
+      "rare_event_few_observations",
+      "zero_events_upper_bound_only"
+     ],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.0,
+       "upper": 0.018845326377266564
+      }
+     },
+     "note": "no events observed in the sample; the true model-implied frequency may be positive, up to the interval upper bound",
+     "paths": 200,
+     "standard_error": 0.0
+    },
+    {
+     "estimate": 0.0,
+     "events": 0,
+     "flags": [
+      "rare_event_few_observations",
+      "zero_events_upper_bound_only"
+     ],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.0,
+       "upper": 0.018845326377266564
+      }
+     },
+     "note": "no events observed in the sample; the true model-implied frequency may be positive, up to the interval upper bound",
+     "paths": 200,
+     "standard_error": 0.0
+    },
+    {
+     "estimate": 0.055,
+     "events": 11,
+     "flags": [
+      "rare_event_few_observations"
+     ],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.030985341703458846,
+       "upper": 0.0957869987723084
+      }
+     },
+     "paths": 200,
+     "standard_error": 0.016120638945153507
+    },
+    {
+     "estimate": 0.125,
+     "events": 25,
+     "flags": [],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.08611974475712646,
+       "upper": 0.17801425002582344
+      }
+     },
+     "paths": 200,
+     "standard_error": 0.023385358667337135
+    },
+    {
+     "estimate": 0.105,
+     "events": 21,
+     "flags": [],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.06970748792681017,
+       "upper": 0.15518031991123038
+      }
+     },
+     "paths": 200,
+     "standard_error": 0.021676600286945368
+    }
+   ],
+   "borrower_cumulative_default_frequency": [
+    {
+     "estimate": 0.0,
+     "events": 0,
+     "flags": [
+      "rare_event_few_observations",
+      "zero_events_upper_bound_only"
+     ],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.0,
+       "upper": 0.018845326377266564
+      }
+     },
+     "note": "no events observed in the sample; the true model-implied frequency may be positive, up to the interval upper bound",
+     "paths": 200,
+     "standard_error": 0.0
+    },
+    {
+     "estimate": 0.0,
+     "events": 0,
+     "flags": [
+      "rare_event_few_observations",
+      "zero_events_upper_bound_only"
+     ],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.0,
+       "upper": 0.018845326377266564
+      }
+     },
+     "note": "no events observed in the sample; the true model-implied frequency may be positive, up to the interval upper bound",
+     "paths": 200,
+     "standard_error": 0.0
+    },
+    {
+     "estimate": 0.055,
+     "events": 11,
+     "flags": [
+      "rare_event_few_observations"
+     ],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.030985341703458846,
+       "upper": 0.0957869987723084
+      }
+     },
+     "paths": 200,
+     "standard_error": 0.016120638945153507
+    },
+    {
+     "estimate": 0.18,
+     "events": 36,
+     "flags": [],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.13294625859420173,
+       "upper": 0.23911475028724882
+      }
+     },
+     "paths": 200,
+     "standard_error": 0.027166155414412252
+    },
+    {
+     "estimate": 0.285,
+     "events": 57,
+     "flags": [],
+     "interval": {
+      "reason": null,
+      "value": {
+       "lower": 0.22695003004617292,
+       "upper": 0.3511534602960517
+      }
+     },
+     "paths": 200,
+     "standard_error": 0.03191982142807193
+    }
+   ],
+   "borrower_expected_loss_se": {
+    "reason": null,
+    "value": 4.72009237163563
+   },
+   "borrower_horizon_default_frequency": {
+    "estimate": 0.285,
+    "events": 57,
+    "flags": [],
+    "interval": {
+     "reason": null,
+     "value": {
+      "lower": 0.22695003004617292,
+      "upper": 0.3511534602960517
+     }
+    },
+    "paths": 200,
+    "standard_error": 0.03191982142807193
+   },
+   "borrower_loss_positive_frequency": {
+    "estimate": 0.285,
+    "events": 57,
+    "flags": [],
+    "interval": {
+     "reason": null,
+     "value": {
+      "lower": 0.22695003004617292,
+      "upper": 0.3511534602960517
+     }
+    },
+    "paths": 200,
+    "standard_error": 0.03191982142807193
+   },
+   "confidence": 0.95,
+   "convergence": {
+    "batch_means": {
+     "reason": null,
+     "value": {
+      "batch_size": 10,
+      "batches": 20,
+      "expected_loss_batch_means_se": 3.7363458949346833,
+      "note": "paths beyond batches x batch_size are excluded from batch means"
+     }
+    },
+    "order": "path id order (paths are independent draws)",
+    "running": [
+     {
+      "default_frequency": 0.25,
+      "default_frequency_se": 0.09682458365518543,
+      "expected_loss": 31.68657190005124,
+      "expected_loss_se": 12.859781837438472,
+      "paths": 20
+     },
+     {
+      "default_frequency": 0.25,
+      "default_frequency_se": 0.06846531968814576,
+      "expected_loss": 35.12726277536032,
+      "expected_loss_se": 9.92962049876677,
+      "paths": 40
+     },
+     {
+      "default_frequency": 0.23333333333333334,
+      "default_frequency_se": 0.054602943890247176,
+      "expected_loss": 33.42272637713069,
+      "expected_loss_se": 7.995352245078064,
+      "paths": 60
+     },
+     {
+      "default_frequency": 0.225,
+      "default_frequency_se": 0.046687123492457745,
+      "expected_loss": 32.393280018017386,
+      "expected_loss_se": 6.850114557525308,
+      "paths": 80
+     },
+     {
+      "default_frequency": 0.23,
+      "default_frequency_se": 0.042083250825001625,
+      "expected_loss": 32.89828685346528,
+      "expected_loss_se": 6.182737770055658,
+      "paths": 100
+     },
+     {
+      "default_frequency": 0.275,
+      "default_frequency_se": 0.04076099033798533,
+      "expected_loss": 38.05111772847021,
+      "expected_loss_se": 5.80875744370524,
+      "paths": 120
+     },
+     {
+      "default_frequency": 0.2785714285714286,
+      "default_frequency_se": 0.03788793510897839,
+      "expected_loss": 38.46512868380386,
+      "expected_loss_se": 5.392821492360544,
+      "paths": 140
+     },
+     {
+      "default_frequency": 0.275,
+      "default_frequency_se": 0.035300053116107344,
+      "expected_loss": 38.332844799103455,
+      "expected_loss_se": 5.059819377663333,
+      "paths": 160
+     },
+     {
+      "default_frequency": 0.2777777777777778,
+      "default_frequency_se": 0.033384734032073975,
+      "expected_loss": 39.12821844722083,
+      "expected_loss_se": 4.840981949215566,
+      "paths": 180
+     },
+     {
+      "default_frequency": 0.285,
+      "default_frequency_se": 0.03191982142807193,
+      "expected_loss": 40.910890660649464,
+      "expected_loss_se": 4.72009237163563,
+      "paths": 200
+     }
+    ]
+   },
+   "deterministic_sample": false,
+   "lender_expected_loss_se": {
+    "reason": null,
+    "value": 0.2703286196981171
+   },
+   "lender_exposed_at_default_frequency": {
+    "estimate": 0.285,
+    "events": 57,
+    "flags": [],
+    "interval": {
+     "reason": null,
+     "value": {
+      "lower": 0.22695003004617292,
+      "upper": 0.3511534602960517
+     }
+    },
+    "paths": 200,
+    "standard_error": 0.03191982142807193
+   },
+   "lender_loss_positive_frequency": {
+    "estimate": 0.285,
+    "events": 57,
+    "flags": [],
+    "interval": {
+     "reason": null,
+     "value": {
+      "lower": 0.22695003004617292,
+      "upper": 0.3511534602960517
+     }
+    },
+    "paths": 200,
+    "standard_error": 0.03191982142807193
+   },
+   "rare_event_threshold": 20,
+   "rare_event_warning": null,
+   "scope_note": "Sampling uncertainty given the assumptions only; excludes model, parameter and calibration uncertainty."
+  }
+ },
+ "synthetic": true
+}
