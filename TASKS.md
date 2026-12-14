@@ -284,3 +284,10 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - Tests: 644 -> 650 (+6 in tests/test_dated_risk.py: refused-path policy, undetermined recovery, identities on stochastic paths, workers 1/2/4 and audit replay, set identity, deterministic sample). 436 legacy unchanged.
 - Next: T6b dated comparison and attribution.
 
+### Checkpoint: T6b dated comparison and attribution
+
+- `credit_engine/timing/compare.py`: compare_dated (TD25 basis, V0.6 estimators on adapters, timing migration), attribute_dated (exact Shapley / partial with infeasible subsets), resolution_reconciliation; METHODOLOGY §18.4.
+- Tests: 650 -> 657 (+7 in tests/test_dated_compare.py: T12, paired identities, identical comparison, path-set/recovery/cross-resolution refusals, exact Shapley reproducing the alternative, infeasible subset, resolution report). 436 legacy unchanged.
+- The complete dated workflow (paths -> ledger -> outcomes -> risk -> comparison -> attribution) is demonstrable from here.
+- Next: T7a performance architecture (batch/caching/workers exist; add cache-invalidation tests, timing measurements), T7b validation and benchmarks, T7c demo.
+
