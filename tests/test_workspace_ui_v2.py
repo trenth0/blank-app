@@ -1,6 +1,6 @@
 """Workspace UI refinement (owner request 2026-12-14): dark theme, step navigation, post-run
 summary and results navigation. Headless (streamlit.testing); not a visual/browser test."""
-import tomllib
+import re
 import unittest
 from pathlib import Path
 
@@ -10,7 +10,7 @@ except ImportError:
     AppTest = None
 
 from workspace import fmt, progress, report
-from workspace.ui import theme
+from workspace.ui import palette as theme
 
 ROOT = Path(__file__).resolve().parent.parent
 P = progress.PAGES
@@ -52,7 +52,7 @@ def ran(at):
 
 
 class TestTheme(unittest.TestCase):
-    cfg = tomllib.loads((ROOT / '.streamlit' / 'config.toml').read_text())['theme']
+    cfg = dict(re.findall(r'^(\w+) = "([^"]*)"', (ROOT / '.streamlit' / 'config.toml').read_text().split('[server]')[0], re.M))
 
     def test_dark_base_with_purple_and_blue_accents(self):
         self.assertEqual(self.cfg['base'], 'dark')
@@ -69,6 +69,7 @@ class TestTheme(unittest.TestCase):
             self.assertGreaterEqual(contrast(theme.PALETTE['muted'], surface), 7)
         self.assertGreaterEqual(contrast(self.cfg['primaryColor'], self.cfg['backgroundColor']), 5)
 
+    @unittest.skipIf(AppTest is None, 'streamlit not installed')
     def test_stylesheet_is_applied_and_has_no_light_surfaces(self):
         at = app()
         css = next(m.value for m in at.markdown if '.ws-hero' in m.value or '.ws-step' in m.value)
@@ -79,6 +80,7 @@ class TestTheme(unittest.TestCase):
         self.assertNotIn('#f7f8fa', css)
 
 
+@unittest.skipIf(AppTest is None, 'streamlit not installed')
 class TestStepNavigation(unittest.TestCase):
     def test_home_is_a_clean_launcher_without_duplicate_progress_list(self):
         at = app()
@@ -127,6 +129,7 @@ class TestStepNavigation(unittest.TestCase):
         self.assertEqual(at.button(key='nav_back').label, f'← Back: {P[2]}')
 
 
+@unittest.skipIf(AppTest is None, 'streamlit not installed')
 class TestPostRunSummary(unittest.TestCase):
     def test_before_a_run_the_page_says_where_results_will_appear(self):
         at = app()
