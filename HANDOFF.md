@@ -22,10 +22,10 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 ## Latest checkpoint
 
 - Task: V065-TIME tranche III (T5, T6, T7), In Progress on dev/v0.65-tranche-3 (owner authorization 2026-12-14; owner asleep; decisions in DECISIONS.md). Tranche II merged (PR #13, f3dce9d).
-- Current block: T5 done (T5a claims/outcomes + T5b recovery, dates, discounting, lender ledger: credit_engine/timing/outcomes.py, METHODOLOGY §18.1–18.2). Next block: T6a dated risk aggregation.
-- Tests: 644 pass (`python -m unittest discover -s tests`); 436 legacy unchanged. No known failing tests.
+- Current block: T5 done (outcomes.py, §18.1–18.2); T6a done (batch.py, risk.py, §18.3). Next block: T6b dated comparison and attribution.
+- Tests: 650 pass (`python -m unittest discover -s tests`); 436 legacy unchanged. No known failing tests.
 - Lock: held by the execution id in .agent/LOCK on the branch.
 - Open financial questions: none.
-- Remaining acceptance: T6a, T6b, T7a, T7b, T7c; one PR; CI; release lock; ChatGPT review request. Never merge.
-- Exact next action: implement credit_engine/timing/risk.py (dated risk aggregation over DatedOutcome lists: statuses, completeness, fiscal-year buckets, reuse V0.5 aggregate/uncertainty via PathOutcome adapters), tests, METHODOLOGY §18.3.
+- Remaining acceptance: T6b, T7a, T7b, T7c; one PR; CI; release lock; ChatGPT review request. Never merge.
+- Exact next action: implement credit_engine/timing/compare.py (TD25 basis checks, paired metrics via V0.6 functions on DatedOutcomeSet adapters, migration with dated timing, paired uncertainty, Shapley attribution over contract change groups re-prepared as DatedContracts, resolution reconciliation report), T12 reference test, METHODOLOGY §18.4.
 - Safe for further development; not ready for review.

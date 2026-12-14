@@ -277,3 +277,10 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - `credit_engine/timing/outcomes.py` (V065-OUTCOMES-1); METHODOLOGY §18.1–18.2.
 - Tests: 631 -> 644 (+13 in tests/test_dated_outcomes.py: T3, T8, T8c, T8d, T10a, T10b, settings, date roll, identity). 436 legacy unchanged.
 - Next: T6a dated risk aggregation.
+
+### Checkpoint: T6a dated risk aggregation
+
+- `credit_engine/timing/batch.py` (PathBatch, evaluate_contract with deterministic workers, audit_path) and `credit_engine/timing/risk.py` (DatedOutcomeSet, dated_risk); METHODOLOGY §18.3.
+- Tests: 644 -> 650 (+6 in tests/test_dated_risk.py: refused-path policy, undetermined recovery, identities on stochastic paths, workers 1/2/4 and audit replay, set identity, deterministic sample). 436 legacy unchanged.
+- Next: T6b dated comparison and attribution.
+

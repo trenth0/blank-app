@@ -136,6 +136,8 @@ class FacilityClaim:
     lender_share: float
     lender_entry: object             # date or None (no lender position)
     lender_exit: object              # date the lender's position was repaid, or None
+    created_date: object             # funding date (closing, or the replacement's funding date)
+    closed_date: object              # date the facility was fully repaid, or None
     status_at_end: str               # 'claim_at_default' | 'repaid' | 'outstanding_at_horizon'
     lender_funded: float             # lender cash invested (funding, draws, replacement)
     opening_principal: float         # funded at closing (0 for replacements)
@@ -411,11 +413,16 @@ def outcome_from_result(result, contract, feed, time_grid, tax_settings, market,
         share = float(f['lender_share'])
         cohort = 'replacement' if f['replaces'] else 'original'
         funded = share * (f['funded'] + f['draws'])
+        created = next((e['date'] for e in result.events if e['facility'] == fid
+                        and e['kind'] in ('funding', 'replacement_funding')), time_grid.closing)
+        closed = next((e['date'] for e in result.events if e['facility'] == fid
+                       and e['kind'] == 'facility_closed'), None)
         common = dict(facility_id=fid, cohort=cohort, replaces=f['replaces'] or '',
                       facility_type=_ftype(struct, fid, f), recovery_priority=_prio(
                           struct, contract, fid, f, result),
                       lender_share=share,
                       lender_entry=f['lender_entry'], lender_exit=f['lender_exit'],
+                      created_date=created, closed_date=closed,
                       lender_funded=funded, opening_principal=float(opening.get(fid, 0.0)),
                       pik_capitalized_to_date=float(f['pik_capitalized']))
         if fid in facs_at_default:
