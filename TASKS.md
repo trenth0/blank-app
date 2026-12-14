@@ -236,3 +236,10 @@ Commit verified work after each small milestone. Do not save credentials in Git.
 - Tests: 551 -> 568 (+17 in tests/test_timing_paths.py: brute-force projection references, zero-volatility equality with T2, exact aggregation under extreme volatility, leap years, stubs, non-December fiscal years, zero weights, zero revenue, anchors at bounds, infeasible inputs, refused settings and operating inputs, stream independence, latent vs realized, immutability, save/load tampering, T9 with shocks).
 - Next: T4a dated term-loan engine.
 
+## Checkpoint: 2026-12-14 (V065-TIME tranche II, T4a dated term-loan ledger)
+
+- `credit_engine/timing/ledger.py`: DatedContract (fail-closed preparation, explicit execution conventions, schedules) and run_dated (P0-P9 phases, actual-balance accrual, causal resets and floors, amortization, scheduled PIK, taxes with actual deductions via the unchanged T2 function, released snapshots, dated payment/maturity default proxy, operating cash deficits, ordering diagnostics, reconciliations; legacy_annual validation phase map). METHODOLOGY §17.2.
+- FYE-1 (open owner decision, documented): taxes stay on the fiscal year's last day; a balance change on that day that the P4 tax could not know is refused.
+- Tests: 568 -> 594 (+26 in tests/test_dated_term_loans.py: T1, T2 incl. in-arrears causality, T3, T5 stub interest, taxes with actual deductions and PIK, horizon provision, FYE-1 consistency and refusal, T13 release dates, T14 ordering, input-order invariance, no look-ahead, refusals, legacy equivalence on base/downside/severe, two structures on identical subannual paths).
+- Next: T4b revolver, fees, sweeps, maturity, refinancing.
+
