@@ -416,7 +416,7 @@ class TestTaxes(unittest.TestCase):
         self.assertTrue(close(res.years[0].taxes_paid, 2.5))
 
     def test_fiscal_year_vintage_expiry(self):
-        settings = TaxLossSettings('carryforward', 1.0, 2, ((0, 4.0), (-1, 3.0)))
+        settings = TaxLossSettings('carryforward', 1.0, 2, ((-1, 3.0), (0, 4.0)))
         g = grid(closing_date='2027-03-18', horizon_end_date='2030-01-01',
                  accepted_conventions=dict(stub_year_counts_as_vintage_year=True))
         alloc = allocate_scenario(custom(), 'base', g)

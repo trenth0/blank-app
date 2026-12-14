@@ -502,5 +502,56 @@ class TestReview1PlantedDefects(unittest.TestCase):
                 check()
 
 
+class TestOpeningVintageContract(TestTaxValidation):
+    """TI-R02b: the public T2 boundary enforces the F1 opening-vintage contract."""
+
+    def test_noncontract_vintages_refused(self):
+        bad = {
+            'expired (reviewer case)': ((-3, 20.0),),         # -3 + 2 < 1
+            'future vintage': ((2, 20.0),),
+            'generated year 1': ((1, 20.0),),
+            'older than -100': ((-101, 20.0),),
+            'duplicate': ((-1, 5.0), (-1, 6.0)),
+            'unsorted': ((0, 5.0), (-1, 6.0)),
+            'indefinite with extra vintage': None,
+        }
+        for name, v in bad.items():
+            n = 2 if v is not None else None
+            v = v if v is not None else ((0, 5.0), (-1, 6.0))
+            with self.subTest(name), self.assertRaises(TaxInputError):
+                compute_annual_taxes(self.al, TaxLossSettings('carryforward', 0.5, n, v),
+                                     self.ok, self.g)
+        with self.assertRaises(TaxInputError):               # indefinite, not (0, balance)
+            taxes.validate_settings(TaxLossSettings('carryforward', 0.5, None, ((-1, 5.0),)))
+        with self.assertRaises(TaxInputError):               # indefinite, no vintage at all
+            taxes.validate_settings(TaxLossSettings('carryforward', 0.5, None, ()))
+        with self.assertRaises(TaxInputError):               # expiry above 100
+            taxes.validate_settings(TaxLossSettings('carryforward', 0.5, 101, ((0, 1.0),)))
+
+    def test_expired_loss_is_not_used_hand_reference(self):
+        # Reviewer example: year-1 income 10, tax 0.25, cap 0.5, expired opening loss 20.
+        # Using it would give 5 of loss and cash tax 1.25; the contract refuses it instead.
+        s = TaxLossSettings('carryforward', 0.5, 2, ((-3, 20.0),))
+        with self.assertRaises(TaxInputError):
+            compute_annual_taxes(self.al, s, self.ok, self.g)
+
+    def test_valid_oldest_first_control_and_builder_output(self):
+        for s in (TaxLossSettings('carryforward', 0.5, 3, ((-2, 4.0), (-1, 6.0), (0, 10.0))),
+                  TaxLossSettings('carryforward', 0.5, 2, ((-1, 4.0), (0, 10.0))),
+                  TaxLossSettings('carryforward', 0.5, 1, ()),
+                  build_tax_loss(NOL20), TaxLossSettings()):
+            with self.subTest(s=s):
+                self.assertIs(taxes.validate_settings(s), s)
+                compute_annual_taxes(self.al, s, self.ok, self.g)
+        # builder sorts a shuffled F1 block into the accepted oldest-first order
+        blk = {'mode': 'carryforward', 'utilization_cap_pct': 0.5, 'expiry_years': 3,
+               'utilization_order': 'oldest_first',
+               'opening_vintages': [{'generated_year': 0, 'amount': 1.0},
+                                    {'generated_year': -2, 'amount': 2.0}]}
+        built = build_tax_loss(blk)
+        self.assertEqual(built.opening_vintages, ((-2, 2.0), (0, 1.0)))
+        taxes.validate_settings(built)
+
+
 if __name__ == '__main__':
     unittest.main()

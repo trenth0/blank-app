@@ -222,3 +222,8 @@ Simulated outputs must always be labelled as model-implied estimates, never as c
 - Tests: 521 -> 545 (+24 in tests/test_timing_review1.py, 8 planted defects); 436 legacy tests unchanged; 5 existing timing tests updated where behaviour deliberately changed (tax cache removed; quarterly grids with 45-day releases now inadequate - aligned control fixture added).
 
 Commit verified work after each small milestone. Do not save credentials in Git. No external AI calls or paid jobs without explicit approval.
+
+## Checkpoint: 2026-12-13 (V065-TIME tranche I, correction cycle 2 of 3, TI-R02b)
+
+- TI-R02b: `timing.taxes.validate_settings` now enforces the F1 opening-vintage contract (expired, future, out-of-range, duplicate, unsorted, expiry > 100, indefinite shape). No new methodology; legacy files unchanged.
+- Tests: 545 -> 551 (+6 in tests/test_timing_review1.py). One earlier test fixture reordered to oldest-first.

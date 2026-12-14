@@ -70,6 +70,29 @@ def validate_deductions(financing_deductions, fiscal_years):
     return out
 
 
+def _vintage_problems(settings):
+    """The F1 contract (validation._validate_tax_loss / taxes.build_tax_loss), unchanged:
+    indefinite = one (0, balance) vintage; with expiry n (1..100): generated year in
+    -100..0, unique, not expired before the forecast (g + n >= 1), oldest first."""
+    n, vint = settings.expiry_years, settings.opening_vintages
+    if n is None:
+        return [] if len(vint) == 1 and vint[0][0] == 0 else [
+            'indefinite carryforward needs exactly one (0, balance) opening vintage']
+    out = []
+    if n > 100:
+        out.append(f'expiry_years {n} above 100')
+    years = [g for g, _ in vint]
+    if any(not -100 <= g <= 0 for g in years):
+        out.append('opening vintage generated_year outside -100..0 (future or too old)')
+    if len(set(years)) != len(years):
+        out.append('duplicate opening vintage generated_year')
+    elif years != sorted(years):
+        out.append('opening vintages not oldest first')
+    if any(g + n < 1 for g in years):
+        out.append('opening vintage already expired before the forecast starts')
+    return out
+
+
 def validate_settings(settings):
     """The settings must be a TaxLossSettings as produced from a validated F1 block."""
     if type(settings) is not TaxLossSettings:
@@ -91,6 +114,8 @@ def validate_settings(settings):
         problems.append('opening_vintages')
     if settings.mode == LEGACY_NONE and settings.opening_vintages:
         problems.append('legacy mode with opening vintages')
+    if not problems and settings.mode == CARRYFORWARD:
+        problems.extend(_vintage_problems(settings))
     if problems:
         raise TaxInputError('invalid tax settings: ' + ', '.join(problems))
     return settings

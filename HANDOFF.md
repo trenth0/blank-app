@@ -21,7 +21,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task ID and status: V065-TIME tranche I (T0–T2) — Ready for Review on dev/v0.65-tranche-1, PR #12, correction cycle 1 of 3 applied (TI-R01, TI-R02, TI-R03). Tranches II–III NOT approved.
+- Task ID and status: V065-TIME tranche I (T0–T2) — Ready for Review on dev/v0.65-tranche-1, PR #12, correction cycles 1-2 of 3 applied (TI-R01, TI-R02, TI-R03, TI-R02b). Tranches II–III NOT approved.
 - Owner decision (2026-12-13 ~23:43 UTC): retain the separate contract timing document and time_grid input, subject to the identity and binding corrections of the review (now applied).
 - Cycle 1 summary: canonical immutable storage and verify() for TimeGrid, ContractTiming (combined fingerprint with base version and terms), OperatingAllocation (full-content fingerprint incl. tax rates, stocks, fiscal mapping), TimingAssessment and TaxResult; aggregation refuses other grids; tax cache removed, strict deduction/settings validation on every call, provisional horizon NOL separated from finalized NOL; adequacy covers reporting release dates, reset observation dates, cash-sweep timing, restricted availability (refused) and resolved PIK schedules. METHODOLOGY §16 updated.
 - Tests: 545 (436 legacy unchanged + 109 timing; 5 existing timing tests updated where behaviour deliberately changed). Python 3.10 and 3.13 locally; CI on the PR head.
