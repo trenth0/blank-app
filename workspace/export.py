@@ -75,7 +75,7 @@ def restore_inputs(session, bundle):
     session.settings, session.conventions = i['settings'], i['conventions']
     session.resolutions, session.acknowledgements = i['resolutions'], i['acknowledgements']
     session.paths = session.run = session.attribution = None
-    session.input_mode = 'restored run bundle'
+    session.input_mode = bundle.get('input_mode', 'manual')
 
 
 def _csv(rows, fields):

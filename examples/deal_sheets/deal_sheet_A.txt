@@ -1,0 +1,70 @@
+SYNTHETIC TERM SHEET - FICTIONAL, FOR DEMONSTRATION ONLY - NOT A REAL TRANSACTION
+Deal Sheet A - Baseline financing proposal
+
+Borrower: Illustrative Software Co. (synthetic data)
+Closing Date: 1 January 2027
+Currency: US dollars; amounts in millions
+
+1. Revolving Credit Facility (facility id: revolver)
+Facility Type: Revolving credit facility
+Commitment: USD 25.0 million
+Drawn at Closing: USD 0.0 million
+Interest Rate: Term SOFR + 4.00% per annum, payable in cash
+Reference Rate Floor: 0.00%
+Commitment Fee: 0.375% per annum on the undrawn commitment
+Maturity: 5 years after the Closing Date
+Repayment Priority: 1
+Recovery Ranking: 1 (super senior)
+Interest Periods: quarterly (3 months)
+Rate Reset: quarterly (3 months), set in advance
+Day Count: Actual/360
+Excess Cash Flow Sweep Eligible: Yes
+Renewal at Maturity: renews for 5 years; commitment USD 25.0 million; margin 4.25%; commitment fee 0.375%
+Fund Participation: 0% (not held)
+Fund Participation in Replacement Facility: 0%
+
+2. First Lien Term Loan (facility id: first_lien_tl)
+Facility Type: Term loan
+Principal Amount: USD 200.0 million, fully funded at the Closing Date
+Interest Rate: Term SOFR + 4.50% per annum, payable in cash
+Reference Rate Floor: 0.50%
+PIK Interest: None
+Amortization: 1.00% of original principal per annum, in equal quarterly instalments
+Maturity: 6 years after the Closing Date
+Repayment Priority: 2
+Recovery Ranking: 1 (first lien, pari passu with the revolver)
+Interest Periods: quarterly (3 months)
+Rate Reset: quarterly (3 months), set in advance
+Day Count: Actual/360
+Excess Cash Flow Sweep Eligible: Yes
+Fund Participation: 10% of the facility
+Fund Participation in Replacement Facility: 0%
+Collateral: first-priority security over substantially all assets
+
+3. Second Lien Term Loan (facility id: second_lien_tl)
+Facility Type: Term loan
+Principal Amount: USD 50.0 million, fully funded at the Closing Date
+Interest Rate: Term SOFR + 6.50% per annum, payable in cash
+Reference Rate Floor: 0.50%
+PIK Interest: 2.00% per annum, capitalised on each interest payment date
+Amortization: None
+Maturity: 7 years after the Closing Date
+Repayment Priority: 3
+Recovery Ranking: 2 (second lien)
+Interest Periods: quarterly (3 months)
+Rate Reset: quarterly (3 months), set in advance
+Day Count: Actual/360
+Excess Cash Flow Sweep Eligible: No
+Fund Participation: 0% (not held)
+Fund Participation in Replacement Facility: 0%
+Collateral: second-priority security over substantially all assets
+
+4. General Terms
+Excess Cash Flow Sweep: 50% of excess cash flow
+Sweep Measurement: annual (12 months), paid 90 days after the fiscal year end
+Revolver Repayment from Excess Cash: Yes
+Maturity Funding: refinancing first
+Financial Reporting: quarterly (3 months) financial statements delivered within 45 days of quarter end
+Financial Covenant: Maximum Total Net Leverage Ratio of 5.50x, tested quarterly
+Equity Cure: up to 2 cures over the life of the facilities, not consecutive
+Revolver Draw Condition: no new revolver draws while Total Net Leverage exceeds 6.00x

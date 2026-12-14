@@ -55,8 +55,9 @@ class Prepared:
     """Deal A and Deal B prepared for dated execution, with a pre-execution checklist."""
 
     def __init__(self, forecast, deal_a, deal_b, conventions, resolutions, acknowledgements,
-                 paths):
+                 paths, context=None):
         self.checklist = []
+        ctx = dict(context or {})
         self.dc_a = self.dc_b = self.version_a = self.version_b = None
         self.timing_a = self.timing_b = None
         self.alt = None
@@ -66,6 +67,26 @@ class Prepared:
         closing = forecast['closing_date']
         efp = paths.economic_fingerprint
         self._check('Shared economic forecast valid', True, 'validated by credit_engine')
+        mode = ctx.get('input_mode', 'synthetic_example')
+        self._check('Shared economic forecast confirmed',
+                    mode == 'synthetic_example' or bool(acks.get('forecast_confirmed')),
+                    'synthetic example (labelled)' if mode == 'synthetic_example' else
+                    ('confirmed by the analyst' if acks.get('forecast_confirmed') else
+                     'confirm the shared forecast on the Operating forecast page'))
+        for c in ctx.get('document_checks', []):
+            self._check(f'Documents: {c["check"]}', c['status'] != 'blocked', c['detail'],
+                        warn=c['status'] == 'warning')
+        info = [x for d in (deal_a, deal_b) for x in (d.get('information_only') or [])]
+        self.unexecuted_provisions = info
+        self._check('Unsupported provisions disclosed',
+                    not info or bool(acks.get('unexecuted_provisions')),
+                    'none' if not info else
+                    (f'{len(info)} document provision(s) NOT executed, acknowledged: results '
+                     'cover the executed financing terms only' if acks.get('unexecuted_provisions')
+                     else f'{len(info)} document provision(s) are not executed by V0.6.5 '
+                          '(covenants, cures, collateral, draw conditions...): acknowledge '
+                          'on the Deal documents page'),
+                    warn=bool(info and acks.get('unexecuted_provisions')))
         for label, d in (('Deal A', deal_a), ('Deal B', deal_b)):
             miss = deals.missing_fields(d)
             self._check(f'{label}: required inputs present', not miss,

@@ -331,3 +331,9 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - One verified annual + subannual path context per economic key; financing edits never regenerate paths; economic edits invalidate paths and results; stale results are labelled.
 - Live results: summary (borrower and lender levels, populations, units), EL reconciliation, default timing, payment vs maturity, paired migration, incremental loss distribution, facility table, intervals; refused paths suppress population PD/EL; undetermined recoveries keep default information.
 - Tests: 703 -> 730.
+
+### Checkpoint: D4–D5 documents, extraction, confirmation and mapping
+
+- Readers with exact source locations (PDF/DOCX/XLSX/pasted text; no OCR, disclosed); strict schema with 8 field states and source verification; offline deterministic parser (not AI); provider interface with explicit-authorization live adapter and labelled mock; analyst confirm/correct/supply/flag; deterministic mapping of confirmed provisions only; unsupported provisions acknowledged and labelled; borrower/closing-date compatibility checks.
+- Synthetic deal sheets A (PDF, text) and B (DOCX, XLSX) differ in revolver commitment and renewal commitment, first-lien amortization, second-lien spread and covenant level; B states an ambiguous commitment fee range.
+- Tests: 730 -> 751.

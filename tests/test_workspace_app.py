@@ -51,6 +51,34 @@ class TestWorkspaceApp(unittest.TestCase):
         at.sidebar.radio[0].set_value(at.sidebar.radio[0].options[4]).run()
         self.assertTrue(any('STALE' in m.value for m in at.markdown))
 
+    def test_document_upload_extraction_and_mapping_through_the_ui(self):
+        at = AppTest.from_file(APP, default_timeout=180)
+        at.run()
+        ws = at.session_state['ws']
+        for sd in 'AB':
+            at.checkbox(key=f'sample{sd}').check().run()
+            at.button(key=f'extract{sd}').click().run()
+            self.assertFalse(at.exception)
+            self.assertIsNone(ws.documents[sd]['error'])
+            self.assertEqual(ws.documents[sd]['method'], 'offline_deterministic')
+        at.text_input(key='bulk_who').input('ui analyst').run()
+        for sd in 'AB':
+            at.button(key=f'bulk{sd}').click().run()
+        p = [x for x in ws.documents['B']['provisions'] if x['state'] == 'ambiguous'][0]
+        at.selectbox(key='rv_side').set_value('B').run()
+        at.selectbox(key='rv_key').set_value((p['facility'], p['field'])).run()
+        at.selectbox(key='rv_action').set_value('supply value').run()
+        at.text_input(key='rv_value').input('0.00375').run()
+        at.text_input(key='rv_analyst').input('ui analyst').run()
+        at.button(key='rv_go').click().run()
+        self.assertEqual(p['state'], 'analyst_supplied')
+        at.checkbox(key='ack_info').check().run()
+        at.button(key='apply_docs').click().run()
+        self.assertFalse(at.exception)
+        self.assertEqual(ws.input_mode, 'document')
+        self.assertEqual(ws.deal_b['facilities'][0]['commitment'], 40.0)
+        self.assertTrue(ws.acknowledgements['unexecuted_provisions'])
+
 
 if __name__ == '__main__':
     unittest.main()

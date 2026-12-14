@@ -71,6 +71,9 @@ def header(s):
     if s.run is not None:
         scopes = {s.run.risk_a['scope']['kind'], s.run.risk_b['scope']['kind']}
         scope = ', '.join(sorted(scopes))
+        if s.run.prepared.unexecuted_provisions:
+            scope += (f' + {len(s.run.prepared.unexecuted_provisions)} document provision(s) '
+                      'NOT executed')
     sim_status = {'none': 'no results', 'current': 'results current'}.get(status, 'results STALE')
     borrower = f.get('borrower') or '(not entered)'
     try:
@@ -212,6 +215,10 @@ def page_forecast(s):
              'service are path- and structure-specific and are computed by the dated engine.')
         st.success(f'Economic inputs valid (economic fingerprint '
                    f'{fmt.short(fc.economic_fingerprint(a_))}).')
+        if s.input_mode != 'synthetic_example':
+            s.acknowledgements['forecast_confirmed'] = st.checkbox(
+                'I confirm this shared operating forecast for BOTH financing structures',
+                value=s.acknowledgements.get('forecast_confirmed', False), key=k('fconf'))
     except fc.ForecastError as e:
         st.error('Forecast incomplete or invalid; the backend will not run until fixed:')
         st.write(pd.DataFrame({'problem': e.problems}))
@@ -551,6 +558,11 @@ def page_results(s):
         return
     r = s.run
     note(service.MODEL_NOTE)
+    if r.prepared.unexecuted_provisions:
+        st.warning('PARTIAL DOCUMENT COVERAGE: these document provisions are represented but '
+                   'NOT executed by V0.6.5; results cover the executed financing terms only: '
+                   + '; '.join(sorted({f'{x["provision"]} ({x["source"]})'
+                                       for x in r.prepared.unexecuted_provisions})))
     for label, risk in (('Deal A', r.risk_a), ('Deal B', r.risk_b)):
         if risk['scope']['kind'] != 'all_contract_terms_executed':
             st.warning(f'{label}: PARTIAL-CONTRACT ILLUSTRATION - '

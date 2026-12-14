@@ -30,8 +30,10 @@ class WorkspaceSession:
         self.settings = sim.default_settings()
         self.conventions = deals.synthetic_conventions()
         self.resolutions = {}
-        self.acknowledgements = dict(unexecuted_covenants=False, dependencies=False)
+        self.acknowledgements = dict(unexecuted_covenants=False, dependencies=False,
+                                     unexecuted_provisions=False, forecast_confirmed=False)
         self.documents = {}            # 'A' / 'B' -> extraction record (D4/D5)
+        self.document_objects = {}     # 'A' / 'B' -> Document (session only; never exported)
         self.paths = None
         self.run = None
         self.attribution = None
@@ -47,7 +49,10 @@ class WorkspaceSession:
         self.deal_b = deals.copy_deal(self.deal_a)
         self.conventions = {}
         self.resolutions = {}
+        self.acknowledgements = dict(unexecuted_covenants=False, dependencies=False,
+                                     unexecuted_provisions=False, forecast_confirmed=False)
         self.documents = {}
+        self.document_objects = {}
         self.paths = self.run = self.attribution = None
         self.input_mode = 'manual'
 
@@ -87,17 +92,71 @@ class WorkspaceSession:
             self.paths = sim.PathContext(self.forecast, self.settings)
         return self.paths
 
+    def context(self):
+        from .extraction import mapping
+        checks = []
+        if 'A' in self.documents and 'B' in self.documents:
+            checks = mapping.compatibility(self.documents['A']['provisions'],
+                                           self.documents['B']['provisions'], self.forecast)
+        return dict(input_mode=self.input_mode, document_checks=checks)
+
     def prepare(self):
         sim.validate(self.settings)
         pc = self.path_context()
         return service.Prepared(self.forecast, self.deal_a, self.deal_b, self.conventions,
-                                self.resolutions, self.acknowledgements, pc)
+                                self.resolutions, self.acknowledgements, pc, self.context())
+
+    # ---------------------------------------------------------------- documents (D4/D5)
+    def ingest(self, side, name, data, extractor, authorization=None):
+        """Read a document and propose provisions with `extractor` (offline or live,
+        labelled). Replaces any previous extraction for that side."""
+        from .extraction.documents import read_document
+        doc = read_document(name, data)
+        rec = dict(side=side, document_meta=doc.meta(), method=extractor.method,
+                   provider=extractor.name, provisions=[], rejected=[], error=None,
+                   mapping_report=None)
+        if doc.status != 'error' and doc.segments:
+            try:
+                res = extractor.extract(doc, authorization)
+                rec.update(provisions=res['provisions'], rejected=res['rejected'])
+            except Exception as e:                  # no silent fallback: record the failure
+                rec['error'] = f'{type(e).__name__}: {e}'
+        else:
+            rec['error'] = '; '.join(doc.messages) or 'no readable text'
+        self.documents[side] = rec
+        self.document_objects[side] = doc
+        self.acknowledgements['unexecuted_provisions'] = False   # new document: ack again
+        return rec
+
+    def apply_documents(self):
+        """Map CONFIRMED provisions of both documents into Deal A and Deal B
+        (deterministic). Unconfirmed items stay missing. Conventions must be accepted
+        again explicitly for document-based deals."""
+        from .extraction import mapping
+        out = {}
+        for side, attr, did, name in (('A', 'deal_a', 'deal_a', 'Deal A - baseline'),
+                                      ('B', 'deal_b', 'deal_b', 'Deal B - alternative')):
+            rec = self.documents.get(side)
+            if not rec:
+                continue
+            deal, report = mapping.to_deal(rec['provisions'], did, name,
+                                           f'document: {rec["document_meta"]["name"]} '
+                                           f'({rec["method"]})')
+            rec['mapping_report'] = report
+            setattr(self, attr, deal)
+            out[side] = report
+        if out:
+            if self.input_mode == 'synthetic_example':
+                self.conventions = {}
+            self.input_mode = 'document'
+            self.resolutions = {}
+        return out
 
     def execute(self, progress=None):
         sim.validate(self.settings)
         pc = self.path_context(progress)
         prepared = service.Prepared(self.forecast, self.deal_a, self.deal_b, self.conventions,
-                                    self.resolutions, self.acknowledgements, pc)
+                                    self.resolutions, self.acknowledgements, pc, self.context())
         if not prepared.ready:
             return prepared, None
         self.run = service.run_pair(prepared, pc, self.forecast, self.settings,
