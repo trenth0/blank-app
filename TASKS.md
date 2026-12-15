@@ -381,4 +381,5 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md with consolidated owner decisions CD1–CD22 (proposed, not approved)
 - [x] docs/V07_IMPLEMENTATION_PROPOSAL.md (tranches CV0–CV11)
 - [x] Queue, decisions and handoff updated
-- [ ] Independent review and owner decisions; no implementation until a tranche is approved
+- [x] Revision 1 for review CV-R01 to CV-R04: domain rules and headroom, exact snapshot binding, lifecycle/episodes/clocks/notices/rights, population classes and bounds, integrity fingerprint, observational-core PR (CV0–CV4) with checkpoints, cure records vs exercise split, guard fixtures G1–G18 (arithmetic tests 11 -> 20)
+- [ ] Independent re-review and owner decisions; no implementation until explicitly authorized

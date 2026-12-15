@@ -1,118 +1,110 @@
 # V0.7 — Implementation proposal (tranches)
 
-Status: **proposal for owner review. No tranche is approved and none is started.** Design: `docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md` (decisions CD1–CD22 in its section 15). Reference values: `docs/V07_FINANCIAL_REFERENCE_CASES.md` (C1–C14). Nothing below changes F1–F2, F6, TD1–TD40, F3/F4/F5/F7, K1–K7, V0.8 or V0.9.
+Status: **proposal for owner review. No tranche is approved and none is started.** Design: `docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md` (decisions CD1–CD22 in its section 15). Reference values: `docs/V07_FINANCIAL_REFERENCE_CASES.md` (C1–C14, guard fixtures G1–G18). Nothing below changes F1–F2, F6, TD1–TD40, F3/F4/F5/F7, K1–K7, V0.8 or V0.9.
+
+**Revision 1 (CV-R04).** CV0–CV4 are proposed as **one observational-core PR** with ordered, separately tested checkpoints, subject to explicit owner authorization (this document authorizes nothing). Observational cure-right *records* move into the core (CV3); cash-changing analyst-scheduled cure exercise stays a separate mode and tranche (CV6). Springing activation and liquidity are removed from the core (CV5), so the core no longer claims C3, C4 or the springing part of C11. CV9 and CV10 need later owner decisions and dedicated reference cases. The dependency graph is corrected.
 
 ## Rules for every tranche
 
-- **One tranche at a time**, one PR each, owner approval per tranche (this proposal approves none). Lock, checkpoint and handoff protocol as established.
+- **No self-authorization.** Each PR starts only after an explicit owner authorization naming it; approving a tranche approves only the decisions it lists. One PR at a time; lock, checkpoint and handoff protocol as established.
 - **Baseline preserved**: all 703 backend and 140 workspace tests, and the V0.6.5 reference outputs, stay green and unchanged; no weakened test.
-- **Identity guarantee**: with no executed covenant, every outcome, fingerprint and export is unchanged. In observational mode covenant-bearing runs are bit-identical to covenant-free runs.
-- **Fail closed**: unsupported constructs are refused or disclosed, never approximated; synthetic data only; no AI or provider call from model code; no paid services; no automatic acceleration, waiver, amendment or equity contribution.
-- Each tranche delivers code, tests, methodology text in `docs/METHODOLOGY.md`, updated reference results, and a short validation note.
+- **Identity guarantee**: with no executed covenant, every outcome, fingerprint and export is unchanged. In `observational` mode covenant-bearing runs are bit-identical to covenant-free runs. Modes that change cash (`scheduled_cure_executed`, `consequences_executed`) never claim that identity; they keep the observational run as control.
+- **Fail closed**: unsupported constructs are refused or disclosed, never approximated; synthetic data only; no AI or provider call from model code; no paid services; no automatic acceleration, waiver, amendment or equity contribution. Existing financial scope labels and the D-WS1 disclosure are preserved for everything not executed.
+- Each checkpoint delivers code, **implementation tests** (the stdlib arithmetic file guards only the documents), methodology text in `docs/METHODOLOGY.md`, and a short validation note.
 - Module home: a new package `credit_engine/covenants/` (pure functions and immutable records; no I/O), invoked by `credit_engine/timing` through one narrow hook. The workspace imports the backend, never the reverse.
 
-## Dependency graph
+## Dependency graph (corrected)
 
 ```
-CV0 ─► CV1 ─► CV2 ─► CV3 ─► CV4 ─► CV5 ─► CV7 ─► CV8 ─► CV11
-                         │      │             ▲
-                         │      └─► CV6 (optional)
-                         └────────────────────┘
-CV4 ─► CV9 (needs CD11, CD22)  ─► CV10 (needs CD11 and F2 reconciliation)
+        ┌──────────── observational core (one PR, checkpoints) ───────────┐
+        │ CV0 ─► CV1 ─► CV2 ─► CV3 ─► CV4                                  │
+        └──────────────────────────────────────────────┬──────────────────┘
+                                                        │
+             ┌──────────────┬──────────────┬────────────┼──────────────┐
+             ▼              ▼              ▼            ▼              ▼
+           CV5            CV6            CV7          CV9 (needs     CV11 (needs CV7;
+     springing and   scheduled cure   reporting    CD11, CD22 and   CV8 for comparison
+       liquidity      (cash mode)        │         later approval)   views)
+             │                           ▼              │
+             └──────► CV7 adds CV5 outputs when present CV8          ▼
+                                                      CV10 (needs CV9, CV5, CD9,
+                                                      CD11 and dedicated cases)
 ```
 
-Recommended sequence for the first approval: **CV0–CV4** (schema, snapshots, metrics, timing and states, engine hook in observational mode). That alone delivers measured compliance and breach timing with a proven zero financial effect.
+CV7 depends only on the core; it reports springing outputs if CV5 is present and scheduled-cure outputs (in their own mode) if CV6 is present. No tranche claims a reference case whose mechanics belong to a later tranche.
 
-## Tranches
+## Proposed observational-core PR (CV0–CV4)
 
-| ID | Title | Depends on | Decisions needed | Approx. size |
-|---|---|---|---|---|
-| CV0 | Covenant term schema v2 and refusal gate | — | CD1, CD13, CD17, CD19, CD20 | small |
-| CV1 | Extended measurement snapshots | CV0 | — | small–medium |
-| CV2 | Metric evaluators and definition profiles | CV1 | CD1, CD2, CD3, CD18 | medium |
-| CV3 | Covenant calendar, timing and state machine | CV2 | CD5, CD6, CD12, CD13, CD21 | medium–large |
-| CV4 | Engine integration (observational) | CV3 | CD4, CD15 | medium |
-| CV5 | Springing activation and liquidity | CV4 | CD7, CD8, CD9 | medium |
-| CV6 | Cure rights records and analyst-scheduled cure (optional) | CV4 | CD10 | medium |
-| CV7 | Stochastic covenant reporting | CV5 (CV6 optional) | CD14 | medium |
-| CV8 | Comparison and attribution | CV7 | CD16 | medium |
-| CV9 | Consequence: mandatory pricing step-up | CV4 (CV7 for reporting) | CD11, CD22 | medium |
-| CV10 | Consequence: borrowing block | CV9 | CD11, CD9, F2 reconciliation | medium–large |
-| CV11 | Workspace integration | CV7 (CV8 for comparison) | CD1, D-WS1 replacement per category | medium (separate approval) |
+One branch, one PR, five ordered checkpoints. Each checkpoint is pushed with its own tests passing and CI green before the next begins; the owner may stop the PR at any checkpoint. The PR is reviewed as a whole at the end; nothing executes cash changes.
 
-### CV0 — Covenant term schema v2 and refusal gate
-**Scope.** Extend the covenant representation of `credit_engine/contracts` with the definition profile, test timing terms (lag source, test-date rule, notice/grace/cure rules, `first_test_date`), activation conditions with explicit equality, cure terms and consequence terms; closed registries; validation and refusal gate; schema version increment with explicit migration; fingerprint rules. **No execution.**
-**Acceptance.** (1) Every new field validated against closed registries; unknown fields, expressions or code rejected. (2) Terms fingerprints of existing contracts unchanged; covenants stored today remain valid and still need `acknowledge_unexecuted_covenants`. (3) Refusals tested: business-day periods, lag < 1, missing equality rule, LC-inclusive utilisation, annualised or forward measures, unsupported adjustments. (4) Round-trip and equivalence tests (spelling, order). (5) 703 + 140 tests unchanged.
+**Decisions required to authorize the core:** CD1, CD2 (a and b), CD3, CD4, CD5, CD6, CD10a, CD12, CD13, CD15, CD17, CD18, CD19 (exclusion), CD20 (exclusion); CD21 optional (if not approved, the early-warning overlay is omitted). Deferred: CD7, CD8, CD9, CD10b, CD11, CD14, CD16, CD22.
 
-### CV1 — Extended measurement snapshots
-**Scope.** Extend `Snapshot` (ledger P9) with TTM cash interest, accrued interest, scheduled principal, taxes paid and capex, per-facility principal, revolver commitment/drawn/available, using only existing ledger and operating-allocation data. Snapshot content is excluded from the outcome fingerprint **or** included without changing existing fingerprints (decided in CV1 and documented).
-**Acceptance.** (1) All existing outcomes, ledgers, fingerprints and exports bit-identical (regression on the V065 reference and stochastic suites). (2) Added fields reconcile to the ledger (trailing sums equal the sum of ledger events; principal equals state). (3) Trailing windows respect TD36 history; missing history gives `undefined` with a reason. (4) No leakage: snapshot(M) independent of events after M (mutation test). (5) Performance: snapshot creation adds under 5% to a standard batch (reported, not optimised).
+**Core scope boundary.** Non-springing maintenance covenants of the metrics gross/net leverage, interest coverage, fixed-charge coverage, debt-service coverage, minimum EBITDA and defined metrics; `minimum_liquidity` and springing activation are refused in the core (disclosed, information-only) until CV5.
 
-### CV2 — Metric evaluators and definition profiles
-**Scope.** Pure functions computing the metric registry (section 3.1), definition-profile resolution, adjustments (analyst add-back with cap), headroom and required-cure amounts, non-positive denominator and equality rules, `knife_edge` flag, rounding when stated.
-**Acceptance.** Reference cases C1, C2 (metrics), C5b, C9 (metrics), C10, C12 (thresholds by measurement date) reproduced exactly; property tests (headroom sign equals pass/fail; looser threshold never fails more; cushion identity for debt/EBITDA); undefined never becomes pass/fail/zero; mutation tests (denominator ≤ 0 passing) fail the suite.
+| Checkpoint | Content | Acceptance (implementation tests) |
+|---|---|---|
+| **CV0** Schema and refusal gate | Covenant schema v2: definition profiles (§3.2–3.6), timing terms (lag source, test-date rule, notice, grace/cure with composition, `first_test_date`), rights with explicit triggers and terminations, cure terms and cure mechanic; closed registries; refusal gate; explicit schema migration | Unknown fields, expressions or code rejected; refusals tested: business days, lag < 1, `T < R`, missing equality or composition, rounding without method, non-positive ratio threshold, LC utilisation, annualised or pro forma measures, intermediate measurement basis, right without trigger, springing/liquidity in core; existing terms fingerprints unchanged; stored covenants still valid and still need `acknowledge_unexecuted_covenants`; 703 + 140 unchanged |
+| **CV1** Extended snapshots and exact binding | Frozen, versioned snapshot content (`snapshot_schema = 2`) with the stock and flow items of §3.1 (exact half-open windows, TD36 history), plus the exact accessor `snapshot_for(M, as_of)`; snapshot content hash | All existing outcomes, ledgers, economic fingerprints and exports bit-identical; flow items reconcile to ledger entries exactly; stock items equal ledger state; incomplete windows `undefined` with reason; G9, G10, G11 accessor behaviour; mutation: latest-snapshot accessor fails G9; leakage: snapshot(`M`) independent of events after `M` |
+| **CV2** Metric evaluators | Signed capped sums, ratio/level metrics, domain classifier (§3.3), operators, stated rounding (decimal), knife-edge flag, absolute/relative headroom, EBITDA cushion, required cure amounts (records) | C1, C2, C5b, C9 (L1, L2, L4), C10, C12 metrics; G1–G7 exactly; properties: headroom sign rule incl. strict equality, looser threshold never fails more on identical data, cushion identity for leverage with `N, D > 0`; mutations (negative-EBITDA pass, zero-interest fail, metric as divisor, strict-equality pass) fail the suite |
+| **CV3** Calendar, lifecycle, episodes, clocks, records (replay mode) | Covenant calendar and test-record keys; lifecycle (`SCHEDULED`, `AWAITING_REPORT`, determinations); compliance status; episodes; grace/cure clocks with composition; causal notice states; contractual EoD on `D_e`; rights eligibility/exercisability records; **CD10a cure-right records** (eligibility, window, required amount; no cash); optional early-warning overlay; outcome classes (`KNOWN_EVENT`/`KNOWN_NO_EVENT`/`UNKNOWN`/`CENSORED`/`NOT_AT_RISK`) per path in the records; runs over stored snapshots only | C1 lifecycle, C2, C5, C6 (incl. rights triggers), C7 (no exercise), C8, C9, C12 and the T13 fixture to the day; G12, G13, G15 and the window part of G14; every legal and illegal transition tested; nothing overwritten (later PASS/INACTIVE/NOT_TESTABLE keeps an open episode); `UNDETERMINED` never filled; breach never produces payment default |
+| **CV4** Engine integration (observational) | One narrow hook (P0c, P9); mode `observational`; additive scope label `covenants_observed_not_enforced`; covenant integrity fingerprint bound to path set/feed, path id, contract, grid, calendar, profiles, notices, conventions, mode and monitor version (§11), stored with the result and verified on load; CD4 basis handling (contract-silent → not executed until convention accepted) | **Observational identity** on actual engine paths: ledger, balances, cash, defaults, recovery, EAD, LGD, EL and economic fingerprints bit-identical, deterministic and stochastic, 1/2/4 workers; replay equivalence (in-engine = CV3 replay); parallel equivalence; tamper/substitution fixtures (G18) detected; C11-core (bases A, B; C refused; silent contract not executed); C13 pattern on engine paths; 703 + 140 unchanged |
 
-### CV3 — Covenant calendar, timing and state machine
-**Scope.** Deterministic covenant calendar (M, R, T per test; clocks), the state machine of section 5 including `NOT_TESTABLE`, notice input, `undetermined` clocks, cure eligibility record (no exercise), rights record (`exercised = false`), early-warning overlay, continuing-breach rules, concurrent covenants, path-end handling. Operates on released snapshots; no engine hook yet (replay mode over stored snapshots).
-**Acceptance.** C2, C5, C6, C7, C8, C9, C12 and the T13 timing fixture reproduced to the day; transitions table fully covered (every transition and every illegal transition has a test); no look-ahead (snapshot with `availability > T` never read); cure deadlines from the right anchors (mutation: from measurement date or notice deadline fails); `undetermined` is reported, never filled; breach never produces a payment default.
+**Core deliverable:** dated covenant records per path (tests, episodes, clocks, rights and cure-right records) with proven zero financial effect. Aggregate reporting is CV7.
 
-### CV4 — Engine integration (observational)
-**Scope.** One narrow hook in the dated engine for P0c (clocks and tests) and P9 (snapshot read); `execution_mode = observational`; scope label `covenants_observed_not_enforced`; outcome and result carry the covenant record outside the economic fingerprint; same-date measurement basis (CD4) with the sensitivity flag.
-**Acceptance.** **Observational identity** (C13): with covenants on, all ledger events, balances, cash, defaults, recovery, EAD, LGD, EL and outcome fingerprints bit-identical to the covenant-free run, deterministic and stochastic, 1/2/4 workers; replay equivalence (in-engine record equals replay over stored snapshots); C11 reproduced with `ordering_sensitive` flag and `conventions_in_force`; refused/undetermined paths keep covenant records and reasons; 703 + 140 tests unchanged.
+## Later tranches (each needs its own owner authorization)
 
-### CV5 — Springing activation and liquidity
-**Scope.** Activation registry (utilisation above/at-or-above, drawn amount, optional liquidity), observation on released snapshots, deactivation and open-breach rules, `minimum_liquidity` with F2 effective limits, shadow-metric diagnostic.
-**Acceptance.** C3, C4, C4b, C11 reproduced; equality statement mandatory (missing → refusal); activation never reads live balances (mutation); F2/TD27 reconciliation table of the architecture proposal verified by tests (commitment vs limit vs outstanding; no borrowing base).
+| ID | Title | Depends on | Decisions | Mode | Key acceptance |
+|---|---|---|---|---|---|
+| CV5 | Springing activation and liquidity (observational) | core | CD7, CD8, CD9 | observational | C3, C4, C4b, C11-springing, G8; utilisation over commitment; equality stated or refused; activation never on live balances; deactivation keeps open episodes; F2/TD27 table verified; identity preserved |
+| CV6 | Analyst-scheduled cure exercise | core | CD10b | `scheduled_cure_executed` (changes cash) | C7b (2.0 effective; 1.5 ineffective), G14 exercise; one equity inflow reconciled once (TD35), never operating cash; EBITDA deeming per contract into later windows; a cure never alters a determined test; observational run kept as control; **never** presented as observational |
+| CV7 | Stochastic covenant reporting | core (+CV5/CV6 outputs if present) | CD14 | reporting only | G16 classes, bounds and conditional estimates; no full-population figure when `U > 0`; per-date at-risk denominators; joint table with unknown row; censoring counts; C13 joint timing (139 days) on engine paths; 1/2/4-worker identity; wording audit (model-implied, not PD) |
+| CV8 | Comparison and attribution | CV7 | CD16 | reporting only | G17 paired bounds and refusals; Shapley efficiency where eligible; refusal when any coalition has `U > 0`, differing test universes or headroom profiles; existing group budget and dependency guards; financial zero effect holding other terms constant; refused counterfactual list (§9) |
+| CV9 | Consequence: contract-stated pricing step-up | core, CV7 | CD11, CD22 (later) | `consequences_executed` | C14 (isolated fixture; reversal only with a reversal clause; reversal is not a cure) plus **new dedicated cases** written and reviewed before code (amortising balance, step-up across a compounding PIK facility, consecutive failures); `F > M` static check; no retroactivity; observational control |
+| CV10 | Consequence: contract-stated borrowing block | CV9, CV5 | CD11, CD9 (later) and an F2 reconciliation decision | `consequences_executed` | **Dedicated reference cases first** (block start, release, same-date draw and measurement, unfunded obligation → TD19 default only); block lowers effective limit, never balances; utilisation denominator stays the commitment; F2 tests unchanged |
+| CV11 | Workspace integration | CV7 (+CV8 for comparison views) | CD1 confirmations, D-WS1 replacement per category | display | Headless UI tests; coverage envelope lists executed vs unexecuted categories exactly; D-WS1 kept for unexecuted consequences; result identity binds covenant terms, profiles, notices and conventions; no dashboard redesign; existing safeguards unchanged |
 
-### CV6 — Cure rights records and analyst-scheduled cure (optional; needs CD10)
-**Scope.** Eligibility counters (uses total, consecutive, per-use cap), required cure amounts, and, if approved, an explicit dated analyst cure schedule: one equity inflow, EBITDA deeming into trailing windows per contract, effect on the state machine; effective-dated and reconciled once (TD35).
-**Acceptance.** C6, C7, C7b reproduced (including the ineffective-cure case); the cure inflow appears exactly once in the cash reconciliation and never as operating cash; no cure without an explicit scheduled input; limits enforced; a cure never alters an already determined test (new record only).
+Consequences are executed only where the contract text makes them automatic; executing them models the mechanic and does not assert enforceability or real-world causation.
 
-### CV7 — Stochastic covenant reporting
-**Scope.** Path-level `CovenantPathRecord`, aggregate outputs of section 8 (failure, uncured breach, EoD, first-breach timing, headroom distributions, stress duration, activation, rights, cure eligibility, not-testable, joint covenant × payment/maturity default tables), batch and parallel determinism, JSON/CSV export with scope and completeness labels.
-**Acceptance.** Hand-checkable synthetic suites (including C13 joint timing: 139-day lead) reproduce exactly; refused paths suppress complete-population estimates (V0.5 policy); `not_testable` and `undetermined` reported separately; identical results for 1/2/4 workers; PD/EAD/LGD/EL unchanged versus the covenant-free run; wording audit: every frequency labelled model-implied, none called a PD or rating.
+## Reference-case allocation (no tranche claims a later tranche's case)
 
-### CV8 — Comparison and attribution
-**Scope.** Paired covenant comparisons on identical verified paths; typed change requests for covenant terms; exact Shapley attribution of covenant outputs over declared term groups; zero financial-outcome attribution unless consequences executed; explicit refusals (section 9).
-**Acceptance.** Shapley efficiency (components sum to the total) on covenant outputs; interaction cases (threshold × frequency) correct; incompatible counterfactuals refused with reasons (springing without revolver, frequency finer than reporting, lag making T precede R, cure term without cure, consequence without covenant, cross-methodology); provisions not executed never attributed.
-
-### CV9 — Consequence: mandatory pricing step-up (needs CD11, CD22; separate approval)
-**Scope.** Effective-dated margin overlay at P0d applying the contract's step-up on the contractual effective date and its reversal on a compliance determination; scope `covenant_consequences_executed`; observational run of the same package kept as control.
-**Acceptance.** C14 reproduced to 1e-12 (2.555556, 2.683333, 2.527778; extra 0.127778); no retroactive application; no persistence after compliance; no double counting between interest and any fee; reconciliation extended (extra interest equals margin × balance × day fraction); PD/EL differences versus the observational run attributable to this term only; a contract-silent effective date is refused; sensitivity test confirms no circularity (consequence effective strictly after the triggering measurement).
-
-### CV10 — Consequence: borrowing block (needs CD11, CD9; separate approval)
-**Scope.** An active block sets effective availability of the named revolver(s) to zero from the effective date until the contractual release; interacts with F2 as an effective limit (never repaying or cancelling outstanding debt); liquidity and utilisation use the effective limit.
-**Acceptance.** Draw requests within a block are refused and counted; obligations unfunded by a blocked revolver follow the approved payment-default proxy only (TD19, TD27); no change to balances by the block itself; reference cases for block start, release and same-date draw/measurement ordering written and hand-checked before code (added to the reference document in that tranche); F2 tests unchanged.
-
-### CV11 — Workspace integration (separate approval)
-**Scope.** Mapping of confirmed covenant provisions into executable terms with definition-profile confirmation checkboxes; per-category replacement of the D-WS1 convention and coverage statement; covenant table (financing page), headroom and breach charts (risk comparison), covenant tab (path audit), package comparison; graphical inputs for conventions (CD4/CD5/CD6/CD18); export labels; all in existing pages behind a feature flag; no redesign.
-**Acceptance.** Headless UI tests for every new control; coverage envelope lists executed and unsupported categories exactly; result identity binds covenant terms, profiles and conventions; stale/restore/export behaviours unchanged for covenant-free analyses; no technical JSON exposed outside Advanced; all existing workspace safeguards (confirmation, provenance, partial-coverage disclosure) preserved.
+| Tranche | Cases and fixtures |
+|---|---|
+| CV1 | G9, G10, G11 (accessor) |
+| CV2 | C1, C2, C5b, C9 (L1, L2, L4), C10, C12 (metrics); G1–G7 |
+| CV3 | C1 (lifecycle), C2, C5, C6, C7, C8, C9 (states), C12 (states), T13; G12, G13, G14 (window), G15 |
+| CV4 | C11-core, C13 (engine paths), G18 |
+| CV5 | C3, C4, C4b, C9 (L3), C11-springing, G8 |
+| CV6 | C7b, G14 (exercise) |
+| CV7 | C13 (joint timing), G16 |
+| CV8 | G17 |
+| CV9 | C14 and new dedicated cases |
+| CV10 | new dedicated cases |
 
 ## Cross-tranche testing plan
 
 | Test family | Tranches | Notes |
 |---|---|---|
-| Reference cases C1–C14 and T13/T14b | CV2–CV10 | Each case assigned to the tranche that first makes it computable |
-| Observational identity | CV4 onward (every PR) | Covenant-free vs observational, stochastic and deterministic, 1/2/4 workers |
-| Replay equivalence | CV3–CV7 | In-engine vs stored-snapshot replay |
-| Mutation suite | CV2–CV10 | Look-ahead, anchors, denominator ≤ 0, listing order, retroactivity, breach-to-default |
-| Property tests | CV2–CV8 | Monotonicity, headroom sign, cushion identity, Shapley efficiency |
-| Refusal tests | CV0–CV10 | One test per refused construct |
-| Regression | all | 703 backend + 140 workspace + existing reference suites |
-| CI | all | five jobs (3.10, 3.12, 3.13, clean-install, workspace) green before review |
+| Reference cases and guard fixtures | per allocation table | exact rationals to 1e-12; dates to the day |
+| Observational identity | CV4 and every later observational PR | actual engine paths; deterministic and stochastic; 1/2/4 workers |
+| Replay, parallel, tamper | CV3–CV8 | integrity fingerprint verification |
+| Mutation suite | CV1–CV10 | bound snapshot, anchors, domain, headroom divisor, strict equality, unknown-as-no-event, listing order, retroactivity, breach-to-default |
+| Property tests (corrected scope) | CV2–CV8 | identical paths/dates/definitions only |
+| Refusal tests | CV0 onward | one test per refused construct |
+| Regression and CI | all | 703 backend + 140 workspace + existing reference suites; five CI jobs green before review |
 
 ## Risks and controls
 
 | Risk | Control |
 |---|---|
-| Wrong definition gives confident wrong results | CV0/CV2 explicit confirmed profiles, refusal over approximation, scope labels |
-| Silent change to existing results | Identity guarantee tests in every PR |
-| Consequences conflated with observation | Separate tranches, execution modes, scope labels, control runs |
-| Performance | Sparse records, no per-path regeneration; no broad optimisation in V0.7 |
-| Scope creep into V0.8 | Section 7.2 placement table; any election or amendment feature requires V0.8 authorization |
+| Wrong definition gives confident wrong results | confirmed profiles, domain statements, refusal over approximation |
+| Silent change to existing results | identity tests at every checkpoint; legacy fingerprint untouched |
+| Cash-changing work mixed with observation | separate modes, tranches, approvals and control runs (CV6, CV9, CV10) |
+| Unknown outcomes hidden | outcome classes in core records; bounds in CV7 |
+| A large single core PR | ordered checkpoints, each tested and CI-green, stoppable by the owner |
+| Scope creep into V0.8 | placement table (architecture §7.2); elections and amendments need V0.8 authorization |
 
 ## What this proposal asks the owner to decide
 
-1. Review the 22 decisions (architecture section 15); approving a tranche approves only the decisions that tranche lists.
-2. Approve CV0–CV4 first (observational core), or amend the sequence.
-3. Decide separately whether CV6 (analyst-scheduled cure), CV9 (pricing step-up), CV10 (borrowing block) and CV11 (workspace) are in V0.7.
+1. Whether to authorize the **observational-core PR (CV0–CV4)** as one PR with ordered checkpoints, or to keep a separate PR per tranche.
+2. The 14 core decisions (CD1–CD6, CD10a, CD12, CD13, CD15, CD17–CD20) and whether CD21 is included.
+3. Separately, later: CV5, CV6, CV7, CV8 (observational or reporting), and CV9, CV10, CV11 (each with its deferred decisions).
