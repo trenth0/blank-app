@@ -1,6 +1,6 @@
 # V0.7 financial reference cases (covenant architecture)
 
-Status: **proposal for owner review. Nothing here is implemented or approved.** Companion documents: `docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md` (design, owner decisions CD1–CD21) and `docs/V07_IMPLEMENTATION_PROPOSAL.md` (tranches). The earlier timing fixtures T13 and T14 (`docs/V065_FINANCIAL_REFERENCE_CASES.md`) are the starting points; they test dates and ordering only, and these cases add covenant logic on top.
+Status: **proposal for owner review. Nothing here is implemented or approved.** Companion documents: `docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md` (design, owner decisions CD1–CD22) and `docs/V07_IMPLEMENTATION_PROPOSAL.md` (tranches). The earlier timing fixtures T13 and T14 (`docs/V065_FINANCIAL_REFERENCE_CASES.md`) are the starting points; they test dates and ordering only, and these cases add covenant logic on top.
 
 All data is synthetic. Amounts are USD millions. Every number below was calculated by hand and then re-checked by an independent stdlib-only script (`tests/test_v07_reference_cases.py`) that imports **no engine code**: it guards the arithmetic of this document, not any implementation.
 
