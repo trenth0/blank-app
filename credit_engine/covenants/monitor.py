@@ -1,0 +1,385 @@
+"""CV3 - covenant calendar, test lifecycle, breach episodes, notice/grace/cure clocks,
+contractual event-of-default records, conditional-rights records and cure-right records
+(CD10a). Observational only: every output is a record; nothing is exercised, no cash moves,
+no acceleration, no change to payment or maturity default (CD12).
+
+Runs over a MeasurementSet (in-engine sidecar or stored replay, CV4). Every recorded
+transition is dated no earlier than the information it uses (no look-ahead): a test reads
+only the snapshot of its own measurement date, released on or before its test date; a
+notice delivery is used only from its own date. Synthetic data only."""
+import datetime as _dt
+
+from credit_engine.covenants.metrics import evaluate, threshold_for
+from credit_engine.timing.calendar import add_months
+
+DAY = _dt.timedelta(days=1)
+STATUS = {'determined': None, 'not_testable': 'NOT_TESTABLE',
+          'domain_undefined': 'DOMAIN_UNDEFINED', 'not_applicable': 'NOT_APPLICABLE'}
+UNKNOWN_TESTS = ('NOT_TESTABLE', 'DOMAIN_UNDEFINED')
+
+
+class NoticeInputError(ValueError):
+    """A notice input is inconsistent with the breach it refers to."""
+
+
+def _d(s):
+    return _dt.date.fromisoformat(s) if isinstance(s, str) else s
+
+
+def _iso(d):
+    return d.isoformat() if isinstance(d, _dt.date) else d
+
+
+def calendar(cov, ms):
+    """Deterministic test records (seq, M, R, T) of one covenant, or a refusal reason."""
+    t = cov['timing']
+    lag = ms.binding['lag_days']
+    if lag < 1:
+        return None, f'reporting lag {lag} < 1 day: a test could read same-day state (CD5)'
+    horizon = _d(ms.binding['horizon_end'])
+    out, k = [], 0
+    while True:
+        m = add_months(t['first'], k * t['frequency_months'], roll='eom')
+        if m >= horizon or (t['last'] is not None and m > t['last']):
+            break
+        r = m + _dt.timedelta(days=lag)
+        if t['test_date']['rule'] == 'on_delivery':
+            test = r
+        else:
+            test = m + _dt.timedelta(days=t['test_date']['days'])
+            if test < r:
+                return None, f'test date {test} precedes the release date {r} (T < R)'
+        out.append(dict(seq=k + 1, M=m, R=r, T=test))
+        k += 1
+    return out, None
+
+
+def _alive_end(ms):
+    if ms.binding['path_end'] is not None:
+        return _d(ms.binding['path_end']), 'path_ended'
+    return _d(ms.binding['horizon_end']) - DAY, 'after_horizon'
+
+
+def _notice(cov, b, inputs):
+    """Notice transitions and the cure anchor it gives: (states, anchor, anchor_known_on,
+    label). anchor None with anchor_known_on = date means UNDETERMINED from that date."""
+    nd = cov['breach']['notice_days']
+    if nd is None:
+        return [], None, None, 'not_required'
+    dl = b + _dt.timedelta(days=nd)
+    spec = inputs.get(cov['id']) if inputs else None
+    rule = (spec or {}).get('rule', 'unknown')
+    late_rule = cov['breach']['late_notice_rule']
+    miss_rule = cov['breach']['missing_notice_rule']
+    states = [dict(date=_iso(b), state='PENDING', deadline=_iso(dl))]
+    if rule == 'assumed':
+        k = spec.get('days')
+        if spec.get('accepted') is not True or type(k) is not int or not 0 <= k <= nd:
+            raise NoticeInputError('an assumed notice needs accepted=true and days within the '
+                                   f'notice window [0, {nd}] (CD6)')
+        x = b + _dt.timedelta(days=k)
+        states = ([] if k == 0 else states) + [dict(date=_iso(x), state='DELIVERED',
+                                                    basis='assumed_within_window')]
+        return states, x, x, 'assumed_within_window'
+    if rule == 'dated':
+        dv = spec.get('deliveries', {}).get(_iso(b))
+        if dv is None:
+            rule = 'unknown'
+        elif dv == 'none':
+            states.append(dict(date=_iso(dl + DAY), state='MISSING'))
+            if miss_rule == 'clock_from_deadline':
+                return states, dl, dl + DAY, 'missing_clock_from_deadline'
+            return states, None, dl + DAY, 'missing_contract_silent'
+        else:
+            x = _d(dv)
+            if x < b:
+                raise NoticeInputError(f'notice delivery {x} precedes breach identification {b}')
+            if x <= dl:
+                states.append(dict(date=_iso(x), state='DELIVERED'))
+                return states, x, x, 'delivered'
+            states.append(dict(date=_iso(dl + DAY), state='NOT_DELIVERED_BY_DEADLINE'))
+            states.append(dict(date=_iso(x), state='LATE'))
+            if late_rule == 'clock_from_deadline':
+                return states, dl, dl + DAY, 'late_clock_from_deadline'
+            return states, None, dl + DAY, 'late_contract_silent'
+    if rule != 'unknown':
+        raise NoticeInputError(f'unknown notice rule {rule!r}')
+    states.append(dict(date=_iso(dl + DAY), state='UNKNOWN'))
+    return states, None, dl + DAY, 'unknown'
+
+
+def _episode(cov, seq, test, inputs):
+    """Analytic clock timeline of one breach episode opened by a failed test."""
+    br = cov['breach']
+    b = test['T']
+    notice, n_anchor, n_known, n_label = _notice(cov, b, inputs)
+    clocks, lasts, undetermined = [], [], None
+    g, c = br['grace_days'], br['cure_days']
+    grace_last = b + _dt.timedelta(days=g) if g else None
+    if g:
+        clocks.append(dict(date=_iso(b), clock='grace', state='RUNNING', last_day=_iso(grace_last)))
+        clocks.append(dict(date=_iso(grace_last + DAY), clock='grace', state='EXPIRED'))
+        lasts.append(grace_last)
+    cure_last = None
+    if c:
+        a = br['cure_anchor']
+        if a == 'breach':
+            anchor, known = b, b
+        elif a == 'grace_end':
+            anchor, known = grace_last, grace_last + DAY
+        else:
+            anchor, known = n_anchor, n_known
+        if a == 'notice':
+            clocks.append(dict(date=_iso(b), clock='cure', state='NOT_STARTED'))
+        if anchor is None:
+            undetermined = f'cure clock anchor undetermined (notice {n_label})'
+            clocks.append(dict(date=_iso(known), clock='cure', state='UNDETERMINED',
+                               reason=undetermined))
+        else:
+            cure_last = anchor + _dt.timedelta(days=c)
+            clocks.append(dict(date=_iso(known), clock='cure', state='RUNNING',
+                               last_day=_iso(cure_last)))
+            clocks.append(dict(date=_iso(cure_last + DAY), clock='cure', state='EXPIRED'))
+            lasts.append(cure_last)
+    if undetermined:
+        det = None
+        lower = max([grace_last or b, b + _dt.timedelta(days=c)]) + DAY
+    else:
+        det = max(lasts) + DAY if lasts else b
+        lower = det
+    return dict(seq=seq, breach_date=b, test_seq=test['seq'], notice=notice,
+                notice_basis=n_label, clocks=clocks, grace_last=grace_last,
+                cure_last=cure_last, determination=det, determination_lower_bound=lower,
+                undetermined=undetermined, failures=[], closed=None)
+
+
+def _rights(cov, ep, alive_end):
+    out = []
+    for r in cov['rights']:
+        trig = r['trigger']
+        if trig == 'on_failed_test':
+            when = ep['breach_date']
+        elif trig == 'on_grace_expiry':
+            when = ep['grace_last'] + DAY if ep['grace_last'] else ep['breach_date']
+        else:
+            when = ep['eod_date']
+        rec = dict(id=r['id'], trigger=trig, eligible_since=None, exercisable=None,
+                   exercised=False, terminated_on=None, status=None)
+        closed = ep['closed']
+        if trig == 'on_eod_determination' and ep['eod_state'] == 'undetermined':
+            rec['status'] = 'undetermined'
+        elif when is None or when > alive_end:
+            rec['status'] = 'not_eligible_while_alive' if when is None else 'censored'
+        elif closed and closed['date'] <= when and not (trig == 'on_failed_test'):
+            rec['status'] = 'not_eligible (episode cured first)'
+        else:
+            rec.update(eligible_since=_iso(when), status='eligible',
+                       exercisable=True if r['preconditions'] == 'none' else None)
+            if closed and r['termination'] == 'on_episode_cure':
+                rec['terminated_on'] = _iso(closed['date'])
+        out.append(rec)
+    return out
+
+
+def _cure_right(cov, ep, fail_eval):
+    ec = cov['equity_cure']
+    if not ec.get('allowed'):
+        return None
+    if cov['breach']['cure_days'] == 0:
+        window = dict(first=_iso(ep['breach_date']), last=None, reason='no cure period stated')
+    elif ep['cure_last'] is None:
+        window = dict(first=_iso(ep['breach_date']), last=None, reason=ep['undetermined'])
+    else:
+        window = dict(first=_iso(ep['breach_date']), last=_iso(ep['cure_last']), reason=None)
+    return dict(eligible_at=_iso(ep['breach_date']), uses_so_far=0, consecutive_so_far=0,
+                within_use_limits=ec['max_uses_total'] > 0 and ec['max_consecutive'] > 0,
+                window=window, required=fail_eval.get('cure_required'), exercised=False,
+                note='record only (CD10a): no equity contribution is assumed or modelled')
+
+
+def monitor_covenant(cov, package, ms, inputs=None):
+    """Observational record of one covenant on one measurement set."""
+    rec = dict(covenant_id=cov['id'], metric=cov['metric'], status='executed', reason=None,
+               basis=None, tests=[], episodes=[], outcomes=None)
+    basis = package.basis_of(cov)
+    if basis is None:
+        rec.update(status='not_executed', reason='contract-silent measurement basis without an '
+                                                 'accepted analyst convention (T14, CD4)')
+        rec['outcomes'] = _not_run('not executed')
+        return rec
+    rec['basis'] = basis
+    cal, why = calendar(cov, ms)
+    if cal is None:
+        rec.update(status='refused', reason=why, outcomes=_not_run(why))
+        return rec
+    alive_end, end_reason = _alive_end(ms)
+    horizon = _d(ms.binding['horizon_end'])
+    open_ep = None
+    try:
+        for t in cal:
+            row = dict(seq=t['seq'], M=_iso(t['M']), R=_iso(t['R']), T=_iso(t['T']))
+            th = threshold_for(cov, t['M'], t['T'])
+            if t['T'] > alive_end:
+                row.update(lifecycle='CENSORED', reason='after_horizon' if t['T'] >= horizon
+                           and end_reason == 'after_horizon' else end_reason, threshold=th)
+                rec['tests'].append(row)
+                continue
+            snap, miss = ms.snapshot_for(t['M'], t['T'])
+            if snap is None:
+                row.update(lifecycle='NOT_TESTABLE', reason=miss, threshold=th)
+                rec['tests'].append(row)
+                continue
+            ev = evaluate(cov, snap, basis, th)
+            row.update(ev, snapshot_hash=snap.content_hash, stock_source_date=snap.stock(basis)[
+                'stock_source_date'], lifecycle=ev['outcome'] or STATUS[ev['status']])
+            rec['tests'].append(row)
+            if open_ep is not None:
+                _during_episode(cov, open_ep, t, row)
+                if open_ep['closed'] is not None:
+                    rec['episodes'].append(open_ep)
+                    open_ep = None
+                    continue
+            if row['lifecycle'] == 'FAIL' and open_ep is None:
+                open_ep = _episode(cov, len(rec['episodes']) + 1, t, inputs)
+                open_ep['cure_right'] = _cure_right(cov, open_ep, ev)
+        if open_ep is not None:
+            rec['episodes'].append(open_ep)
+    except NoticeInputError as e:
+        rec.update(status='refused', reason=f'notice input: {e}', tests=[], episodes=[],
+                   outcomes=_not_run(str(e)))
+        return rec
+    for ep in rec['episodes']:
+        _finish_episode(cov, ep, alive_end)
+    rec['episodes'] = [_plain_episode(ep) for ep in rec['episodes']]
+    rec['outcomes'] = _outcomes(cov, rec, alive_end, end_reason)
+    return rec
+
+
+def _during_episode(cov, ep, t, row):
+    """A later test while an episode is open never overwrites it. It closes the episode only
+    when the contract cures by subsequent compliance, before the determination date."""
+    if row['lifecycle'] == 'FAIL':
+        ep['failures'].append(_iso(t['T']))
+        return
+    if row['lifecycle'] != 'PASS' or not cov['breach']['cured_by_compliance']:
+        return
+    x, det = t['T'], ep['determination']
+    if det is None:                                   # clock undetermined
+        if x < ep['determination_lower_bound']:
+            ep['closed'] = dict(date=x, reason='cured_by_subsequent_compliance')
+        else:
+            ep['compliance_cure_undetermined'] = _iso(x)
+        return
+    if x < det or (x == det and cov['breach']['same_day_order'] == 'test_before_determination'):
+        ep['closed'] = dict(date=x, reason='cured_by_subsequent_compliance')
+
+
+def _finish_episode(cov, ep, alive_end):
+    det = ep['determination']
+    closed = ep['closed']
+    state = 'CONTRACTUAL_EVENT_OF_DEFAULT' if cov['breach']['eod'] else 'UNRESOLVED_BREACH'
+    ep['eod_date'] = None
+    if closed is not None and (det is None or closed['date'] < det or (
+            closed['date'] == det and cov['breach']['same_day_order']
+            == 'test_before_determination')):
+        ep['eod_state'] = 'not_reached (cured)'
+    elif det is None or ep.get('compliance_cure_undetermined'):
+        ep['eod_state'] = 'undetermined'
+    elif det > alive_end:
+        ep['eod_state'] = 'censored (determination after path end)'
+    else:
+        ep['eod_state'] = state
+        ep['eod_date'] = det
+    if closed is None and ep['eod_state'] != state:
+        cut = alive_end
+        ep['clocks'] = [c for c in ep['clocks'] if _d(c['date']) <= cut]
+        ep['notice'] = [n for n in ep['notice'] if _d(n['date']) <= cut]
+    elif closed is not None:
+        ep['clocks'] = [c for c in ep['clocks'] if _d(c['date']) <= closed['date']]
+        ep['notice'] = [n for n in ep['notice'] if _d(n['date']) <= closed['date']]
+    else:
+        ep['clocks'] = [c for c in ep['clocks'] if _d(c['date']) <= alive_end]
+        ep['notice'] = [n for n in ep['notice'] if _d(n['date']) <= alive_end]
+    ep['rights'] = _rights(cov, ep, alive_end)
+
+
+def _plain_episode(ep):
+    return dict(seq=ep['seq'], breach_date=_iso(ep['breach_date']), test_seq=ep['test_seq'],
+                notice_basis=ep['notice_basis'], notice=ep['notice'], clocks=ep['clocks'],
+                determination_date=_iso(ep['determination']),
+                eod_state=ep['eod_state'], eod_date=_iso(ep['eod_date']),
+                continuing_failures=ep['failures'],
+                closed=None if ep['closed'] is None else dict(
+                    date=_iso(ep['closed']['date']), reason=ep['closed']['reason']),
+                compliance_cure_undetermined=ep.get('compliance_cure_undetermined'),
+                undetermined_reason=ep['undetermined'], cure_right=ep['cure_right'],
+                rights=ep['rights'])
+
+
+def _not_run(reason):
+    return dict(test_failure=dict(cls='UNKNOWN', censored=None, reason=reason),
+                contractual_eod=dict(cls='UNKNOWN', censored=None, reason=reason))
+
+
+def _outcomes(cov, rec, alive_end, end_reason):
+    """While-alive outcome classes. A determined event wins; otherwise any unknown at-risk
+    test or undetermined clock keeps the outcome UNKNOWN even if the path later ended;
+    only fully determined histories are KNOWN_NO_EVENT."""
+    at_risk = [t for t in rec['tests'] if t['lifecycle'] != 'CENSORED']
+    censored = end_reason if len(at_risk) < len(rec['tests']) else None
+    unknown = [t for t in at_risk if t['lifecycle'] in UNKNOWN_TESTS]
+    if not at_risk:
+        tf = dict(cls='NOT_AT_RISK', censored=censored, reason='no test while the path is alive')
+    elif any(t['lifecycle'] == 'FAIL' for t in at_risk):
+        tf = dict(cls='KNOWN_EVENT', censored=censored, reason=None)
+    elif unknown:
+        tf = dict(cls='UNKNOWN', censored=censored,
+                  reason=f'{len(unknown)} at-risk test(s) not determined')
+    else:
+        tf = dict(cls='KNOWN_NO_EVENT', censored=censored, reason=None)
+    eods = [e for e in rec['episodes'] if e['eod_state'] == 'CONTRACTUAL_EVENT_OF_DEFAULT']
+    pending = [e for e in rec['episodes'] if e['eod_state'] == 'undetermined']
+    if not cov['breach']['eod']:
+        eod = dict(cls='NOT_AT_RISK', censored=censored,
+                   reason='an unresolved breach is not an event of default under the contract')
+    elif not at_risk:
+        eod = dict(cls='NOT_AT_RISK', censored=censored, reason='no test while the path is alive')
+    elif eods:
+        eod = dict(cls='KNOWN_EVENT', censored=censored, reason=None)
+    elif unknown or pending:
+        eod = dict(cls='UNKNOWN', censored=censored,
+                   reason=f'{len(unknown)} undetermined test(s), {len(pending)} undetermined '
+                          'clock(s)')
+    else:
+        late = [e for e in rec['episodes'] if e['eod_state'].startswith('censored')]
+        eod = dict(cls='KNOWN_NO_EVENT', censored=censored or ('pending_determination'
+                                                               if late else None), reason=None)
+    return dict(test_failure=tf, contractual_eod=eod)
+
+
+def status_on(record, day):
+    """Lifecycle of each test and compliance status on `day` (derived, read-only)."""
+    day = _d(day)
+    tests, status = [], None
+    for t in record['tests']:
+        if day < _d(t['M']):
+            life = 'SCHEDULED'
+        elif day < _d(t['T']):
+            life = 'AWAITING_REPORT'
+        else:
+            life = t['lifecycle']
+            if life in ('PASS', 'FAIL'):
+                status = 'COMPLIANT' if life == 'PASS' else 'FAILED_TEST'
+        tests.append((t['seq'], life))
+    open_eps = [e for e in record['episodes'] if _d(e['breach_date']) <= day and (
+        e['closed'] is None or _d(e['closed']['date']) > day)]
+    return dict(tests=tests, compliance_status=status, open_episodes=[e['seq'] for e in open_eps])
+
+
+def monitor_path(package, ms, inputs=None):
+    """Observational records of every covenant of the package on one measurement set,
+    in covenant-id order (never input order)."""
+    return [monitor_covenant(c, package, ms, inputs) for c in package.covenants]
+
+
+__all__ = ['NoticeInputError', 'calendar', 'monitor_covenant', 'monitor_path', 'status_on']

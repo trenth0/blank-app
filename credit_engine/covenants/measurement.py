@@ -211,7 +211,10 @@ def derive_measurements(result, contract, time_grid, path_id):
             raise MeasurementIntegrityError(f'end-of-day stocks of {m} do not reconcile to the '
                                             'engine snapshot')
     default = result.default['date'] if result.default else None
-    binding = dict(schema=SCHEMA, path_id=str(path_id), result=result.fingerprint,
+    lag = contract._timing_values['/reporting/lag_days']
+    if any((x.availability_date - x.measurement_date).days != lag for x in result.snapshots):
+        raise MeasurementIntegrityError('engine snapshots do not follow the contract lag')
+    binding = dict(schema=SCHEMA, path_id=str(path_id), result=result.fingerprint, lag_days=lag,
                    contract=contract.fingerprint, feed=result.basis['feed'],
                    time_grid=time_grid.fingerprint, closing=_iso(closing),
                    horizon_end=_iso(time_grid.horizon_end), path_end=_iso(default),

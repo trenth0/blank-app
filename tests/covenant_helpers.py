@@ -76,3 +76,18 @@ def snap(debt=110.0, cash=12.0, ebitda=27.0, flows=None, m='2027-06-30', avail='
                         source='test'),
         stocks=dict(end_of_day=stock(debt, cash, m), start_of_day=stock(sd[0], sd[1], 'prev')),
         flows={str(n): w for n in (3, 6, 9, 12)}))
+
+
+def mset(snaps, horizon='2029-01-01', path_end=None, lag=45):
+    """Synthetic MeasurementSet for replay-mode monitor tests."""
+    from credit_engine.covenants.measurement import MeasurementSet
+    return MeasurementSet(dict(schema='V07-MEASUREMENT-2', path_id='p0', result='r', lag_days=lag,
+                               contract='c', feed='f', time_grid='g', closing='2027-01-01',
+                               horizon_end=horizon, path_end=path_end, status='performing',
+                               facilities=['first_lien_tl', 'revolver', 'second_lien_tl']), snaps)
+
+
+def quarter(m, **kw):
+    import datetime as dt
+    avail = (dt.date.fromisoformat(m) + dt.timedelta(days=kw.pop('lag', 45))).isoformat()
+    return snap(m=m, avail=avail, **kw)
