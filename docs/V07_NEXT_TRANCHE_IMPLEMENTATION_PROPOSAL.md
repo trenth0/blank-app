@@ -106,7 +106,7 @@ Identity: `K+ + K− + U + NAR = N` per covenant and output, where N counts all 
 2. Per-date counts sum to the at-risk population.
 3. Joint-table margins equal the outcome-set status counts.
 4. Known EoD ≤ known test failure, path by path.
-5. Bounds satisfy lower ≤ conditional ≤ upper whenever the conditional is defined.
+5. Over the **at-risk population** `N − NAR`, the bounds `[K+/(N − NAR), (K+ + U)/(N − NAR)]` contain the conditional estimate whenever it is defined. Over all N paths this does not hold, because NOT_AT_RISK paths are in N but not in the conditional denominator (e.g. K+ = 1, NAR = 9, U = 0 gives 0.1 unconditional and 1.0 conditional). *(Corrected after review of 42509fc; the remaining next-tranche points stay for its own review.)*
 6. Every reported quantity equals a recomputation from records in a second, independent code path (a small reference implementation in the tests).
 7. PD, EAD, LGD and EL in any accompanying report are byte-identical to `dated_risk` of the same outcome set.
 

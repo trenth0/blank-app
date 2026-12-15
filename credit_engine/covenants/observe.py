@@ -137,10 +137,39 @@ def _check_package(package, contract):
         raise IdentityMismatchError('covenant package prepared for another contract')
 
 
+def _check_coherence(result, outcome, contract, time_grid, path_id):
+    """The caller-supplied path id, contract and grid, and the result, must all be the
+    identities the verified financial outcome is bound to (refused paths included)."""
+    outcome.verify()
+    ob = dict(outcome.binding)
+    if str(path_id) != str(outcome.path_id) or str(path_id) != str(ob.get('path_id')):
+        raise CovenantIntegrityError(f'path id {path_id!r} is not the path of the outcome '
+                                     f'({outcome.path_id!r})')
+    if ob.get('dated_contract') != contract.fingerprint:
+        raise CovenantIntegrityError('the outcome belongs to another dated contract')
+    if ob.get('time_grid') != time_grid.fingerprint:
+        raise CovenantIntegrityError('the outcome belongs to another time grid')
+    if result is None:
+        if outcome.status != 'refused':
+            raise CovenantIntegrityError('no dated result supplied for a path the engine did not '
+                                         'refuse')
+        return
+    if outcome.status == 'refused':
+        raise CovenantIntegrityError('a dated result was supplied for a refused path')
+    result.verify()
+    if ob.get('dated_result') != result.fingerprint:
+        raise CovenantIntegrityError('the result is not the one the outcome is bound to')
+    if result.basis['feed'] != ob.get('feed') or result.basis['contract'] != contract.fingerprint \
+            or result.basis['time_grid'] != time_grid.fingerprint:
+        raise CovenantIntegrityError('result, outcome, contract, feed and grid are not coherent')
+
+
 def observe_result(result, outcome, contract, time_grid, package, path_id, inputs=None):
     """Covenant records of one completed path. `result` is None for a refused path (the
-    records are then UNKNOWN). Returns (measurement set or None, CovenantRecord)."""
+    records are then UNKNOWN). The path id, contract, grid and result must be the identities
+    the verified outcome is bound to. Returns (measurement set or None, CovenantRecord)."""
     _check_package(package, contract)
+    _check_coherence(result, outcome, contract, time_grid, path_id)
     if result is None:
         return None, _record(package, None, outcome, inputs, 'path refused by the dated engine',
                              path_id=str(path_id))
@@ -158,19 +187,34 @@ def observe_path(contract, feed, time_grid, tax_settings, market, recovery_setti
     return dict(outcome=o, result=r, measurements=ms, covenants=rec)
 
 
-def replay(measurement_document, package, outcome, inputs=None, expected=None):
-    """Replay covenant monitoring over a stored measurement set (no engine run). With the
-    same inputs the record equals the in-engine record exactly. `expected` must give the
-    independently known `result` and `path_id` (a self-consistent set of another path is
-    refused)."""
-    if not expected or not {'result', 'path_id'} <= set(expected):
-        raise CovenantIntegrityError('replay needs independently expected result and path_id')
+def replay(measurement_document, package, outcome, inputs=None, *, trusted_measurements):
+    """VERIFIED replay of covenant monitoring over a stored measurement set (no engine run).
+
+    `trusted_measurements` is the measurement-set fingerprint obtained independently of the
+    supplied document: from a verified derivation (`derive_measurements` / `observe_*`) or a
+    trusted manifest. A document whose content differs in any way, even if it is internally
+    self-consistent (rehashed), has a different fingerprint and is refused before any record
+    is produced. The verified outcome fixes the expected path id, result, feed and grid. With
+    the same inputs the record equals the in-engine record exactly. There is no unverified
+    replay that returns a CovenantRecord."""
+    if not isinstance(trusted_measurements, str) or len(trusted_measurements) != 64:
+        raise CovenantIntegrityError('verified replay needs the trusted measurement-set '
+                                     'fingerprint (from a verified derivation or manifest)')
+    outcome.verify()
+    ob = dict(outcome.binding)
+    if outcome.status == 'refused':
+        raise CovenantIntegrityError('a refused path has no measurements to replay')
+    expected = dict(result=ob.get('dated_result'), path_id=str(outcome.path_id),
+                    feed=ob.get('feed'), time_grid=ob.get('time_grid'),
+                    contract=package.contract_fingerprint)
     try:
         ms = MeasurementSet.from_document(measurement_document, expected)
     except MeasurementIntegrityError as e:
         raise CovenantIntegrityError(f'stored measurements rejected: {e}') from e
-    if ms.binding['contract'] != package.contract_fingerprint:
-        raise CovenantIntegrityError('stored measurements belong to another contract')
+    if ms.fingerprint != trusted_measurements:
+        raise CovenantIntegrityError('stored measurements differ from the trusted measurement set')
+    if ob.get('dated_contract') != package.contract_fingerprint:
+        raise CovenantIntegrityError('the outcome belongs to another contract than the package')
     return _record(package, ms, outcome, inputs)
 
 
@@ -180,9 +224,6 @@ def verify_observation(record, *, result, outcome, contract, time_grid, package,
     engine result and the independently supplied contract, grid, package, path id and
     inputs, and require the stored record to be identical. Nothing self-reported by the
     record is trusted."""
-    outcome.verify()
-    if result is not None and dict(outcome.binding).get('dated_result') != result.fingerprint:
-        raise CovenantIntegrityError('outcome and result are not bound to each other')
     _, fresh = observe_result(result, outcome, contract, time_grid, package, path_id, inputs)
     record.verify()
     if record.fingerprint != fresh.fingerprint:

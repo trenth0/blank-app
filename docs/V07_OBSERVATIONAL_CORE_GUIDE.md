@@ -31,7 +31,7 @@ The committed output of the default run is `examples/observational_covenant_demo
 - the dated result, the financial outcome and the contract;
 - the covenant package (definitions, thresholds, conventions), the notice inputs, the measurement set, the execution mode and the monitor version.
 
-`verify_observation(record, result=..., outcome=..., contract=..., time_grid=..., package=..., path_id=...)` re-derives the record from the engine result and requires an exact match. `replay(measurement_document, package, outcome, inputs, expected=dict(result=..., path_id=...))` reproduces records from stored measurements.
+`verify_observation(record, result=..., outcome=..., contract=..., time_grid=..., package=..., path_id=...)` re-derives the record from the engine result and requires an exact match. `replay(measurement_document, package, outcome, inputs, trusted_measurements=<fingerprint>)` is a **verified** replay. The trusted measurement-set fingerprint must come from a verified derivation or a trusted manifest, never from the supplied document. A forged document is refused even if it is internally rehashed. The verified outcome fixes the path id, result, feed and grid. There is no unverified replay that returns a record. All `observe_*` functions refuse a path id, result, contract or grid that is not the one the financial outcome is bound to, including on refused paths.
 
 ## Inspect one path
 
@@ -50,9 +50,10 @@ status_on(rec[0], '2028-03-01')           # lifecycle and compliance status on a
 
 1. A **failed test** (`FAIL`) opens a breach episode on the test date.
 2. **Notice** is a dated input: `PENDING` until delivered or until the deadline passes. When no input is supplied it becomes `UNKNOWN` (never assumed). The analyst may accept a labelled assumption that notice was delivered within the permitted window.
-3. **Grace and cure clocks** run in calendar days ("within k days after A" ends on `A + k`). If a clock depends on an unknown notice, it is `UNDETERMINED`.
-4. The **contractual determination** comes the day after the last period ends. Only if the contract makes an unresolved breach an event of default is it recorded as `CONTRACTUAL_EVENT_OF_DEFAULT`. Otherwise it is `UNRESOLVED_BREACH`.
-5. A later passing test closes an episode only if the contract says subsequent compliance cures, and only before the determination.
+3. **Cure rights:** eligibility is recorded on the breach date. The exercise window opens on the day the cure clock starts running (breach date, notice delivery, the day after grace expires, or the day after the notice deadline under a stated rule) and closes on the period's last day. With no cure period there is no window. An undetermined anchor gives an undetermined window, never an open one.
+4. **Grace and cure clocks** run in calendar days ("within k days after A" ends on `A + k`). If a clock depends on an unknown notice, it is `UNDETERMINED`.
+5. The **contractual determination** comes the day after the last period ends. Only if the contract makes an unresolved breach an event of default is it recorded as `CONTRACTUAL_EVENT_OF_DEFAULT`. Otherwise it is `UNRESOLVED_BREACH`. If even the earliest possible determination falls after the path ends, the event of default is known not to occur while the path is alive (censored), not unknown.
+6. A later passing test closes an episode only if the contract says subsequent compliance cures, and only before the determination.
 
 **Why a breach is not a loss.** A breach or event of default gives the lender conditional rights: to stop draws, accelerate or charge default interest. Whether a lender would exercise them, and on what terms (waiver, amendment, reset or enforcement), is a negotiated decision that this milestone does not model (V0.8). The lender loses principal only if the borrower misses a payment or cannot repay at maturity and recovery falls short. Demo case 5 shows an event of default on a path where every payment is made and there is no principal loss.
 

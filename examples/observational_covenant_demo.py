@@ -122,7 +122,8 @@ def show_path(title, label, rec, outcome, cov_id=None):
             cr = ep['cure_right']
             if cr:
                 req = cr['required'] or {}
-                print(f'      cure right (record only): window {cr["window"]["first"]} to '
+                print(f'      cure right (record only): eligible {cr["eligible_at"]}; window '
+                      f'{cr["window"]["state"]} {cr["window"]["opens"]} to '
                       f'{cr["window"]["last"]}; boundary amount {f(req.get("boundary_amount"))}, '
                       f'within cap {req.get("amount_within_cap")}; exercised {cr["exercised"]}')
             print(f'      contractual determination {ep["determination_date"]}: {ep["eod_state"]}'

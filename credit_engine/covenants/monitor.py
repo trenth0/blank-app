@@ -120,7 +120,7 @@ def _episode(cov, seq, test, inputs):
         clocks.append(dict(date=_iso(b), clock='grace', state='RUNNING', last_day=_iso(grace_last)))
         clocks.append(dict(date=_iso(grace_last + DAY), clock='grace', state='EXPIRED'))
         lasts.append(grace_last)
-    cure_last = None
+    cure_last = cure_opens = None
     if c:
         a = br['cure_anchor']
         if a == 'breach':
@@ -137,6 +137,7 @@ def _episode(cov, seq, test, inputs):
                                reason=undetermined))
         else:
             cure_last = anchor + _dt.timedelta(days=c)
+            cure_opens = known                       # the day the cure clock starts running
             clocks.append(dict(date=_iso(known), clock='cure', state='RUNNING',
                                last_day=_iso(cure_last)))
             clocks.append(dict(date=_iso(cure_last + DAY), clock='cure', state='EXPIRED'))
@@ -150,7 +151,8 @@ def _episode(cov, seq, test, inputs):
         lower = det
     return dict(seq=seq, breach_date=b, test_seq=test['seq'], notice=notice,
                 notice_basis=n_label, clocks=clocks, grace_last=grace_last,
-                cure_last=cure_last, determination=det, determination_lower_bound=lower,
+                cure_last=cure_last, cure_opens=cure_opens, determination=det,
+                determination_lower_bound=lower,
                 undetermined=undetermined, failures=[], closed=None)
 
 
@@ -185,19 +187,38 @@ def _rights(cov, ep, alive_end):
 
 
 def _cure_right(cov, ep, fail_eval):
+    """CD10a record (no cash, no exercise). Eligibility arises on breach identification; the
+    exercise window is derived from the actual contractual cure anchor: it opens on the day
+    the cure clock starts running (breach date, notice delivery, day after grace expiry, or
+    day after the notice deadline under a stated deadline rule) and closes on the period's
+    last day ("within k days after A" ends on A + k). No cure period means no window; an
+    undetermined anchor means the window is undetermined (never asserted open)."""
     ec = cov['equity_cure']
     if not ec.get('allowed'):
         return None
     if cov['breach']['cure_days'] == 0:
-        window = dict(first=_iso(ep['breach_date']), last=None, reason='no cure period stated')
+        window = dict(state='no_cure_period', opens=None, last=None, reason='no cure period stated')
     elif ep['cure_last'] is None:
-        window = dict(first=_iso(ep['breach_date']), last=None, reason=ep['undetermined'])
+        window = dict(state='undetermined', opens=None, last=None, reason=ep['undetermined'])
     else:
-        window = dict(first=_iso(ep['breach_date']), last=_iso(ep['cure_last']), reason=None)
+        window = dict(state='determined', opens=_iso(ep['cure_opens']), last=_iso(ep['cure_last']),
+                      reason=None)
     return dict(eligible_at=_iso(ep['breach_date']), uses_so_far=0, consecutive_so_far=0,
                 within_use_limits=ec['max_uses_total'] > 0 and ec['max_consecutive'] > 0,
-                window=window, required=fail_eval.get('cure_required'), exercised=False,
+                window=window, window_open_while_alive=None,
+                required=fail_eval.get('cure_required'), exercised=False,
                 note='record only (CD10a): no equity contribution is assumed or modelled')
+
+
+def _window_alive(cr, ep, alive_end):
+    """Whether the exercise window opened while the path was alive and the episode open."""
+    w = cr['window']
+    end = alive_end if ep['closed'] is None else min(alive_end, ep['closed']['date'])
+    if w['state'] == 'no_cure_period':
+        return False
+    if w['state'] == 'undetermined':
+        return None if ep['breach_date'] <= end else False
+    return _d(w['opens']) <= end
 
 
 def monitor_covenant(cov, package, ms, inputs=None):
@@ -300,10 +321,13 @@ def _finish_episode(cov, ep, alive_end):
             closed['date'] == det and cov['breach']['same_day_order']
             == 'test_before_determination')):
         ep['eod_state'] = 'not_reached (cured)'
+    elif (det if det is not None else ep['determination_lower_bound']) > alive_end:
+        # even the earliest possible determination falls after the path ends: known not to
+        # occur while alive (censored), whatever the undetermined clock or possible cure
+        ep['eod_state'] = 'censored (determination after path end)' if det is not None else \
+            'censored (earliest possible determination after path end)'
     elif det is None or ep.get('compliance_cure_undetermined'):
         ep['eod_state'] = 'undetermined'
-    elif det > alive_end:
-        ep['eod_state'] = 'censored (determination after path end)'
     else:
         ep['eod_state'] = state
         ep['eod_date'] = det
@@ -318,6 +342,8 @@ def _finish_episode(cov, ep, alive_end):
         ep['clocks'] = [c for c in ep['clocks'] if _d(c['date']) <= alive_end]
         ep['notice'] = [n for n in ep['notice'] if _d(n['date']) <= alive_end]
     ep['rights'] = _rights(cov, ep, alive_end)
+    if ep['cure_right'] is not None:
+        ep['cure_right']['window_open_while_alive'] = _window_alive(ep['cure_right'], ep, alive_end)
 
 
 def _plain_episode(ep):

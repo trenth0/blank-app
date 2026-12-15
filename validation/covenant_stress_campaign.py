@@ -333,8 +333,7 @@ def run(args):
                                    path_id=b.path_ids[i], inputs=cfg['notice_inputs'])
                 doc = json.loads(json.dumps(obs['measurements'].to_document()))
                 rep = replay(doc, pk, obs['outcome'], cfg['notice_inputs'],
-                             expected=dict(result=obs['result'].fingerprint,
-                                           path_id=b.path_ids[i]))
+                             trusted_measurements=obs['measurements'].fingerprint)
                 if rep.fingerprint != recs[i].fingerprint:
                     problems.append(f'path {i}: replay differs')
                 counts['sample_verified'] += 1

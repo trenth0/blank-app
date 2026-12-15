@@ -87,8 +87,7 @@ class TestObservationalIdentity(unittest.TestCase):
                                self.b.market(), self.rs, self.pk, self.b.path_ids[i], INPUTS)
             doc = json.loads(json.dumps(obs['measurements'].to_document()))
             rec = replay(doc, self.pk, obs['outcome'], INPUTS,
-                         expected=dict(result=obs['result'].fingerprint,
-                                       path_id=self.b.path_ids[i]))
+                         trusted_measurements=obs['measurements'].fingerprint)
             self.assertEqual(rec.fingerprint, self.recs[i].fingerprint)
 
     def test_contract_scope_and_disclosures_unchanged(self):
@@ -158,14 +157,14 @@ class TestIntegrity(unittest.TestCase):
         doc = self.p[0]['measurements'].to_document()
         bad = copy.deepcopy(doc)
         bad['snapshots'][2]['ebitda_ttm']['value'] = 1.0
-        exp = dict(result=self.p[0]['result'].fingerprint, path_id=self.b.path_ids[0])
+        trusted = self.p[0]['measurements'].fingerprint
         with self.assertRaises(CovenantIntegrityError):
-            replay(bad, self.pk, self.p[0]['outcome'], INPUTS, expected=exp)
+            replay(bad, self.pk, self.p[0]['outcome'], INPUTS, trusted_measurements=trusted)
         other = self.p[1]['measurements'].to_document()
         with self.assertRaises(CovenantIntegrityError):
-            replay(other, self.pk, self.p[0]['outcome'], INPUTS, expected=exp)
-        with self.assertRaises(CovenantIntegrityError):            # expectations are mandatory
-            replay(doc, self.pk, self.p[0]['outcome'], INPUTS)
+            replay(other, self.pk, self.p[0]['outcome'], INPUTS, trusted_measurements=trusted)
+        with self.assertRaises(CovenantIntegrityError):     # a trusted digest is mandatory
+            replay(doc, self.pk, self.p[0]['outcome'], INPUTS, trusted_measurements=None)
 
     def test_inputs_and_package_bound(self):
         a = self.p[0]['covenants'].fingerprint
@@ -181,7 +180,9 @@ class TestIntegrity(unittest.TestCase):
             observe_result(r, o, other, self.b.grid, self.pk, 'p', INPUTS)
 
     def test_refused_path_records_unknown(self):
-        _, rec = observe_result(None, self.p[0]['outcome'], self.dc, self.b.grid, self.pk,
+        from credit_engine.timing.outcomes import _refused
+        ref = _refused(self.p[0]['outcome'].binding, 'synthetic refusal for the test')
+        _, rec = observe_result(None, ref, self.dc, self.b.grid, self.pk,
                                 self.b.path_ids[0], INPUTS)
         self.assertTrue(all(c['outcomes']['contractual_eod']['cls'] == 'UNKNOWN'
                             for c in rec.covenants))

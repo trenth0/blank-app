@@ -66,7 +66,9 @@ class TestLifecycleAndEpisodes(Base):
         self.assertIsNone(rights['draw_stop']['exercisable'])          # lender instruction
         self.assertEqual(rights['acceleration']['eligible_since'], '2027-09-18')
         cr = ep['cure_right']
-        self.assertEqual((cr['window']['first'], cr['window']['last']), ('2027-08-14', '2027-09-17'))
+        self.assertEqual(cr['eligible_at'], '2027-08-14')                  # eligibility at B
+        self.assertEqual((cr['window']['opens'], cr['window']['last']), ('2027-08-18', '2027-09-17'))
+        self.assertTrue(cr['window_open_while_alive'])
         self.assertAlmostEqual(cr['required']['boundary_amount'], 1.944444444444, places=10)
         self.assertFalse(cr['exercised'])
         self.assertEqual(status_on(r, '2027-09-17')['open_episodes'], [1])

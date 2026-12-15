@@ -192,8 +192,9 @@ class TestAdversarialRecords(Base):
         return dict(result=self.o['result'].fingerprint, path_id=self.b.path_ids[2])
 
     def test_forged_but_self_consistent_measurements_rejected(self):
-        """Recompute every hash after altering the lag, a value or a source date: the set is
-        self-consistent, yet replay against independent identities or re-derivation fails."""
+        """CORE-R01: recompute every hash after altering the lag, a value or a source date.
+        The forged set is self-consistent, yet verified replay refuses it BEFORE producing any
+        record, because its fingerprint is not the independently trusted one."""
         from credit_engine.covenants.measurement import MeasurementSet, MeasurementSnapshot
         doc = self.o['measurements'].to_document()
         for mutate in (lambda d: d['binding'].update(lag_days=30),
@@ -205,14 +206,18 @@ class TestAdversarialRecords(Base):
             mutate(bad)
             forged = MeasurementSet(bad['binding'], [MeasurementSnapshot(c) for c in bad['snapshots']])
             fdoc = forged.to_document()
-            try:
-                rec = replay(fdoc, self.pk, self.o['outcome'], None, expected=self.exp())
-            except CovenantIntegrityError:
-                continue
+            forged.verify()                                      # internally consistent
             with self.assertRaises(CovenantIntegrityError):
-                verify_observation(rec, result=self.o['result'], outcome=self.o['outcome'],
-                                   contract=self.dc, time_grid=self.b.grid, package=self.pk,
-                                   path_id=self.b.path_ids[2])
+                replay(fdoc, self.pk, self.o['outcome'], None,
+                       trusted_measurements=self.o['measurements'].fingerprint)
+        # a forged binding is refused even if the caller wrongly trusts the forgery's digest,
+        # because the verified outcome fixes the expected result, path, feed and grid
+        bad = copy.deepcopy(doc)
+        bad['binding'].update(result='0' * 64)
+        forged = MeasurementSet(bad['binding'], [MeasurementSnapshot(c) for c in bad['snapshots']])
+        with self.assertRaises(CovenantIntegrityError):
+            replay(forged.to_document(), self.pk, self.o['outcome'], None,
+                   trusted_measurements=forged.fingerprint)
 
     def test_record_from_another_structure_rejected(self):
         other = structure(self.b.grid, 'expensive_debt')
@@ -245,7 +250,7 @@ class TestAdversarialRecords(Base):
     def test_stale_measurements_for_changed_package_still_replay_but_bind_new_package(self):
         pk2 = CovenantPackage(package(cov(threshold=TH(8.5))), self.dc)
         rec = replay(self.o['measurements'].to_document(), pk2, self.o['outcome'], None,
-                     expected=self.exp())
+                     trusted_measurements=self.o['measurements'].fingerprint)
         self.assertEqual(rec.binding['package'], pk2.fingerprint)
         with self.assertRaises(CovenantIntegrityError):
             rec.verify(dict(package=self.pk.fingerprint))
@@ -301,3 +306,187 @@ class TestIdentityAcrossStructuresAndStress(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class TestCoreR01PathIdentity(unittest.TestCase):
+    """CORE-R01: caller-supplied path identity and result coherence are checked against the
+    verified financial outcome itself, not against a previously correct record."""
+
+    @classmethod
+    def setUpClass(cls):
+        from credit_engine.timing.outcomes import evaluate_dated_outcome
+        cls.b = batch(4, anchor_scenario='downside')
+        cls.dc = shipped_contract(cls.b.grid)
+        cls.pk = CovenantPackage(package(cov(threshold=TH(8.0))), cls.dc)
+        rs = recovery(cls.b)
+        cls.runs = [evaluate_dated_outcome(cls.dc, cls.b.feed(i), cls.b.grid, cls.b.tax_settings(),
+                                           cls.b.market(), rs, keep_result=True) for i in (0, 1)]
+
+    def obs(self, result, outcome, path_id, contract=None):
+        from credit_engine.covenants.observe import observe_result
+        return observe_result(result, outcome, contract or self.dc, self.b.grid, self.pk, path_id)
+
+    def test_wrong_path_id_refused(self):
+        (o0, r0), _ = self.runs
+        self.obs(r0, o0, self.b.path_ids[0])
+        with self.assertRaises(CovenantIntegrityError):
+            self.obs(r0, o0, self.b.path_ids[1])
+        with self.assertRaises(CovenantIntegrityError):
+            observe_path(self.dc, self.b.feed(0), self.b.grid, self.b.tax_settings(),
+                         self.b.market(), recovery(self.b), self.pk, self.b.path_ids[3])
+
+    def test_result_of_another_path_or_missing_result_refused(self):
+        (o0, r0), (o1, r1) = self.runs
+        with self.assertRaises(CovenantIntegrityError):
+            self.obs(r1, o0, self.b.path_ids[0])
+        with self.assertRaises(CovenantIntegrityError):        # non-refused outcome, no result
+            self.obs(None, o0, self.b.path_ids[0])
+
+    def test_refused_path_identity_checked(self):
+        from credit_engine.timing.outcomes import _refused
+        (o0, r0), _ = self.runs
+        ref = _refused(o0.binding, 'synthetic refusal for the test')
+        _, rec = self.obs(None, ref, self.b.path_ids[0])
+        self.assertTrue(all(c['status'] == 'path_refused' for c in rec.covenants))
+        with self.assertRaises(CovenantIntegrityError):
+            self.obs(None, ref, self.b.path_ids[1])
+        with self.assertRaises(CovenantIntegrityError):        # result for a refused path
+            self.obs(r0, ref, self.b.path_ids[0])
+
+    def test_contract_grid_coherence(self):
+        (o0, r0), _ = self.runs
+        other = shipped_contract(self.b.grid, lag_days=1)
+        pk2 = CovenantPackage(package(cov(threshold=TH(8.0))), other)
+        from credit_engine.covenants.observe import observe_result
+        with self.assertRaises(CovenantIntegrityError):
+            observe_result(r0, o0, other, self.b.grid, pk2, self.b.path_ids[0])
+        with self.assertRaises(CovenantIntegrityError):
+            verify_observation(self.obs(r0, o0, self.b.path_ids[0])[1], result=r0, outcome=o0,
+                               contract=self.dc, time_grid=self.b.grid, package=self.pk,
+                               path_id=self.b.path_ids[1])
+
+
+class TestCoreR02CureWindowsAndCensoring(Base):
+    """CORE-R02: cure windows from the actual contractual anchor; eligibility separate from
+    the window; earliest-possible determinations after path end are censored, not unknown;
+    unknowns that could have mattered while alive stay unknown."""
+
+    def cr(self, r):
+        return r['episodes'][0]['cure_right']
+
+    def test_breach_anchor_window_opens_on_breach(self):
+        r = self.run1([22.5], breach=dict(notice_days=None, cure_anchor='breach'))
+        w = self.cr(r)['window']
+        self.assertEqual((w['state'], w['opens'], w['last']), ('determined', '2027-08-14', '2027-09-13'))
+
+    def test_serial_grace_window_opens_after_grace(self):
+        r = self.run1([22.5], breach=dict(notice_days=None, grace_days=10, cure_anchor='grace_end',
+                                          composition='serial'))
+        cr = self.cr(r)
+        self.assertEqual(cr['eligible_at'], '2027-08-14')
+        self.assertEqual((cr['window']['opens'], cr['window']['last']), ('2027-08-25', '2027-09-23'))
+
+    def test_pending_notice_window_not_open_while_alive(self):
+        inp = {'L1': dict(rule='dated', deliveries={'2027-08-14': '2027-08-18'})}
+        r = self.run1([22.5], inputs=inp, ms_kw=dict(path_end='2027-08-16'))
+        cr, ep = self.cr(r), r['episodes'][0]
+        self.assertEqual(cr['window']['opens'], '2027-08-18')
+        self.assertFalse(cr['window_open_while_alive'])
+        self.assertEqual([n['state'] for n in ep['notice']], ['PENDING'])   # never revised
+        self.assertEqual(r['outcomes']['contractual_eod']['cls'], 'KNOWN_NO_EVENT')
+
+    def test_late_notice_rules(self):
+        late = {'L1': dict(rule='dated', deliveries={'2027-08-14': '2027-08-22'})}
+        r = self.run1([22.5], inputs=late, breach=dict(late_notice_rule='clock_from_deadline'))
+        w = self.cr(r)['window']
+        self.assertEqual((w['opens'], w['last']), ('2027-08-21', '2027-09-19'))
+        r = self.run1([22.5], inputs=late)                                   # contract silent
+        self.assertEqual(self.cr(r)['window']['state'], 'undetermined')
+        self.assertIsNone(self.cr(r)['window_open_while_alive'])
+
+    def test_no_cure_period_is_not_a_window(self):
+        r = self.run1([22.5], breach=NO_CLOCKS)
+        cr = self.cr(r)
+        self.assertEqual(cr['window']['state'], 'no_cure_period')
+        self.assertFalse(cr['window_open_while_alive'])
+
+    def test_unknown_clock_with_earliest_determination_after_path_end(self):
+        r = self.run1([22.5], ms_kw=dict(path_end='2027-08-20'))          # reviewer's example
+        ep = r['episodes'][0]
+        self.assertEqual(ep['eod_state'], 'censored (earliest possible determination after path end)')
+        self.assertEqual(r['outcomes']['contractual_eod']['cls'], 'KNOWN_NO_EVENT')
+        self.assertEqual(r['outcomes']['contractual_eod']['censored'], 'path_ended')
+        self.assertEqual(self.cr(r)['window']['state'], 'undetermined')     # still visible
+        r = self.run1([22.5], ms_kw=dict(path_end='2027-09-14'))            # could determine
+        self.assertEqual(r['episodes'][0]['eod_state'], 'undetermined')
+        self.assertEqual(r['outcomes']['contractual_eod']['cls'], 'UNKNOWN')
+
+    def test_possible_cure_cannot_make_a_post_end_determination_unknown(self):
+        br = dict(notice_days=None, grace_days=0, cure_days=92, cure_anchor='breach',
+                  cured_by_subsequent_compliance=True, same_day_order='test_before_determination')
+        r = self.run1([22.5, None], breach=br, ms_kw=dict(path_end='2027-11-14'))
+        ep = r['episodes'][0]
+        self.assertEqual(ep['compliance_cure_undetermined'], '2027-11-14')   # unknown kept visible
+        self.assertEqual(ep['eod_state'], 'censored (determination after path end)')
+        self.assertEqual(r['outcomes']['contractual_eod']['cls'], 'KNOWN_NO_EVENT')
+        r = self.run1([22.5, None], breach=br)                               # alive: unknown
+        self.assertEqual(r['outcomes']['contractual_eod']['cls'], 'UNKNOWN')
+
+
+class TestCoreR03NumericalBoundaries(Base):
+    """CORE-R03: finite inputs whose later calculations overflow never emit NaN/infinity;
+    the determination is kept when only a diagnostic is unrepresentable; overflowing
+    components make the test explicitly not testable."""
+
+    def ev(self, c, s, th):
+        r = evaluate(c, s, 'end_of_day', th)
+        json.dumps(r, allow_nan=False)                            # serialisable, no NaN/inf
+        return r
+
+    def test_tiny_ratio_threshold_keeps_determination(self):
+        c = self.c(cov(threshold=TH(1e-320))).covenants[0]
+        r = self.ev(c, snap(debt=100.0, ebitda=25.0), 1e-320)
+        self.assertEqual((r['status'], r['outcome']), ('determined', 'FAIL'))
+        self.assertIsNotNone(r['headroom_abs'])
+        self.assertIsNone(r['headroom_rel'])
+        self.assertIn('headroom_rel', r['unrepresentable'])
+        self.assertIsNone(r['cure_required']['boundary_amount'])  # 100 / 1e-320 overflows
+        self.assertIn('not finite', r['cure_required']['reason'])
+
+    def test_large_metric_with_stated_rounding(self):
+        c = self.c(cov(rounding=dict(decimals=2, method='half_up'))).covenants[0]
+        r = self.ev(c, snap(debt=1e30, ebitda=1.0), 4.5)
+        self.assertEqual((r['outcome'], r['compared_metric']), ('FAIL', 1e30))
+        c6 = self.c(cov(rounding=dict(decimals=6, method='half_even'))).covenants[0]
+        r = self.ev(c6, snap(debt=1.7e308, ebitda=1.0), 4.5)
+        self.assertEqual(r['outcome'], 'FAIL')
+
+    def test_overflowing_headroom_is_a_diagnostic_only(self):
+        c = self.c(cov(metric='defined_ratio', threshold=TH(1.7e308),
+                       domain=dict(denominator_zero='fail', denominator_negative='fail'),
+                       profile=dict(numerator=[dict(item='cash', sign=-1)],
+                                    denominator=[dict(item='ebitda', sign=1)],
+                                    direction='maximum'))).covenants[0]
+        r = self.ev(c, snap(cash=1.7e308, ebitda=1.0), 1.7e308)
+        self.assertEqual(r['outcome'], 'PASS')                    # -1.7e308 <= 1.7e308
+        self.assertIsNone(r['headroom_abs'])
+        self.assertIn('headroom_abs', r['unrepresentable'])
+
+    def test_overflowing_signed_or_capped_sums_not_testable(self):
+        lvl = lambda terms: self.c(cov(metric='defined_level', operator='>=',  # noqa: E731
+                                       threshold=TH(1.0), profile=dict(
+                                           value=terms, direction='minimum'))).covenants[0]
+        s = snap(debt=1.5e308, ebitda=25.0, flows=dict(interest_paid=1.5e308))
+        r = self.ev(lvl([dict(item='funded_debt', sign=1), dict(item='interest_paid', sign=1)]),
+                    s, 1.0)
+        self.assertEqual(r['status'], 'not_testable')
+        self.assertIn('overflow', r['reason'])
+        r = self.ev(lvl([dict(item='ebitda', sign=1, cap=dict(percent=10.0, of=[
+            dict(item='funded_debt', sign=1), dict(item='interest_paid', sign=1)]))]), s, 1.0)
+        self.assertEqual(r['status'], 'not_testable')
+
+    def test_monitor_records_stay_serialisable(self):
+        p = self.c(cov(timing=FIRST, threshold=TH(1e-320)))
+        rec = monitor_covenant(p.covenants[0], p, mset([quarter(Q[0], ebitda=25.0)]))
+        json.dumps(rec, allow_nan=False)
+        self.assertEqual(rec['tests'][0]['lifecycle'], 'FAIL')

@@ -3,12 +3,14 @@ classification before any division (CD2a/CD2b), contract operators with stated r
 only (CD3), headroom divided only by a positive threshold, EBITDA cushion, and required cure
 amount *records* (CD10a; no cash, no exercise). Pure functions; synthetic data only."""
 import math
-from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, Context, Decimal, localcontext
 
 from credit_engine.covenants.terms import direction, family
 
 TOTAL = '_total'
 _METHODS = {'half_up': ROUND_HALF_UP, 'half_even': ROUND_HALF_EVEN, 'truncate': ROUND_DOWN}
+# exact decimal arithmetic for any binary64 operands (exponents -324..308, 17 digits)
+_DEC = Context(prec=800, Emax=10 ** 6, Emin=-10 ** 6)
 DEFAULTS = {'nonpositive_ebitda_positive_debt': 'fail',
             'nonpositive_ebitda_nonpositive_debt': None,     # domain undefined
             'no_obligation': None, 'zero_paid_with_amounts_due': None}
@@ -48,18 +50,27 @@ def _item(snap, basis, t):
     return _flow(snap, item, t.get('facilities', 'all'), t['window_months'])
 
 
+def _fin(x, what):
+    """Finite or undefined: an overflowing or NaN intermediate is never used, compared or
+    classified by sign."""
+    if x is None or not math.isfinite(x):
+        raise _Undefined(f'{what}: not representable in binary floating point (overflow)')
+    return x
+
+
 def _side(snap, basis, terms):
     total = 0.0
     for t in terms:
-        x = _item(snap, basis, t)
+        x = _fin(_item(snap, basis, t), t['item'])
         cap = t.get('cap')
         if cap is not None:
             if 'amount' in cap:
                 limit = cap['amount']
             else:
-                limit = cap['percent'] * sum(b['sign'] * _item(snap, basis, b) for b in cap['of'])
+                base = _fin(sum(b['sign'] * _item(snap, basis, b) for b in cap['of']), 'cap base')
+                limit = _fin(cap['percent'] * base, 'cap')
             x = min(x, limit)
-        total += t['sign'] * x
+        total = _fin(total + t['sign'] * x, 'signed sum')
     return total
 
 
@@ -142,7 +153,31 @@ def _round(x, rounding):
     if rounding is None:
         return Decimal(repr(x))
     q = Decimal(1).scaleb(-rounding['decimals'])
-    return Decimal(repr(x)).quantize(q, rounding=_METHODS[rounding['method']])
+    with localcontext(_DEC):
+        return Decimal(repr(x)).quantize(q, rounding=_METHODS[rounding['method']])
+
+
+def _float(x):
+    """Decimal -> float, or None when the value is not representable (overflow)."""
+    f = float(x)
+    return f if math.isfinite(f) else None
+
+
+def _sanitize(rec):
+    """Safety net: no NaN or infinity is ever emitted; unrepresentable diagnostics become
+    None and are listed. The determination itself is never changed here."""
+    bad = list(rec.get('unrepresentable') or [])
+
+    def walk(d, prefix):
+        for k, v in list(d.items()):
+            if isinstance(v, float) and not math.isfinite(v):
+                d[k] = None
+                bad.append(prefix + k)
+            elif isinstance(v, dict):
+                walk(v, prefix + k + '.')
+    walk(rec, '')
+    rec['unrepresentable'] = sorted(set(bad))
+    return rec
 
 
 def _holds(op, a, b):
@@ -211,12 +246,17 @@ def evaluate(cov, snap, basis, threshold):
     rec = dict(status=None, outcome=None, domain_class=None, numerator=None, denominator=None,
                metric=None, compared_metric=None, threshold=threshold, headroom_abs=None,
                headroom_rel=None, knife_edge=False, ebitda_cushion=None, reason=None,
-               cure_required=None, metric_not_finite=False)
+               cure_required=None, metric_not_finite=False, unrepresentable=[])
     if threshold is None:
         rec.update(status='not_applicable', reason='no threshold in force')
         return rec
     try:
         n, d, due = components(cov, snap, basis)
+        _fin(n, 'numerator')
+        if d is not None:
+            _fin(d, 'denominator')
+        if due is not None:
+            _fin(due, 'amounts due')
     except _Undefined as e:
         rec.update(status='not_testable', reason=e.reason)
         return rec
@@ -234,8 +274,11 @@ def evaluate(cov, snap, basis, threshold):
         rec.update(status='determined', outcome=how.upper(),
                    reason=f'contract/domain rule for {cls}')
         rec['cure_required'] = required_cure(cov, n, d, None, threshold, rec['outcome'])
-        return rec
+        return _sanitize(rec)
     m = n if d is None else n / d
+    if math.isnan(m):                                   # never classified by sign
+        rec.update(status='not_testable', reason='metric is not a number')
+        return _sanitize(rec)
     if not math.isfinite(m):
         # a tiny positive denominator overflows binary floating point: the ratio is
         # unbounded, the outcome follows its sign; no headroom or cushion is reported.
@@ -245,22 +288,30 @@ def evaluate(cov, snap, basis, threshold):
                    reason='metric not finite in binary floating point (denominator near zero)',
                    metric_not_finite=True)
         rec['cure_required'] = required_cure(cov, n, d, None, threshold, rec['outcome'])
-        return rec
+        return _sanitize(rec)
     c = _round(m, cov['rounding'])
     t = Decimal(repr(threshold))
     ok = _holds(cov['operator'], c, t)
-    head = (t - c) if direction(cov) == 'maximum' else (c - t)
+    with localcontext(_DEC):
+        head = (t - c) if direction(cov) == 'maximum' else (c - t)
+        rel = head / t if threshold > 0 else None
+        gap = abs(Decimal(repr(m)) - t)
+    unrep = []
+    for name, v in (('compared_metric', c), ('headroom_abs', head), ('headroom_rel', rel)):
+        if v is not None and _float(v) is None:
+            unrep.append(name)
     rec.update(status='determined', outcome='PASS' if ok else 'FAIL', metric=m,
-               compared_metric=float(c), headroom_abs=float(head),
-               headroom_rel=float(head / t) if threshold > 0 else None,
-               knife_edge=abs(m - threshold) <= 1e-9 * max(1.0, abs(threshold)))
+               compared_metric=_float(c), headroom_abs=_float(head),
+               headroom_rel=_float(rel) if rel is not None else None,
+               knife_edge=gap <= Decimal('1e-9') * max(Decimal(1), abs(t)),
+               unrepresentable=unrep)
     if cov['metric'] in ('gross_leverage', 'net_leverage') and n > 0 and d > 0:
         cushion = 1.0 - (n / threshold) / d
         rec['ebitda_cushion'] = cushion if math.isfinite(cushion) else None
     elif cov['metric'] in ('gross_leverage', 'net_leverage') and n <= 0:
         rec['ebitda_cushion'] = 'unconstrained'
     rec['cure_required'] = required_cure(cov, n, d, m, threshold, rec['outcome'])
-    return rec
+    return _sanitize(rec)
 
 
 __all__ = ['classify', 'components', 'evaluate', 'required_cure', 'threshold_for']

@@ -49,7 +49,7 @@ Package B, path P000001: financial outcome performing; lender (10% first-lien pa
     ... 11 later test(s) omitted (all are in the record)
     breach episode 1: identified 2027-05-15; notice [('2027-05-15', 'PENDING'), ('2027-05-17', 'DELIVERED')] (assumed_within_window)
       clocks [('2027-05-15', 'grace', 'RUNNING'), ('2027-05-21', 'grace', 'EXPIRED'), ('2027-05-21', 'cure', 'RUNNING'), ('2027-06-20', 'cure', 'EXPIRED')]
-      cure right (record only): window 2027-05-15 to 2027-06-19; boundary amount 3.850, within cap True; exercised False
+      cure right (record only): eligible 2027-05-15; window determined 2027-05-21 to 2027-06-19; boundary amount 3.850, within cap True; exercised False
       contractual determination 2027-06-20: CONTRACTUAL_EVENT_OF_DEFAULT; continuing failures ['2027-08-14', '2027-11-14', '2028-02-14', '2028-05-15', '2031-05-15', '2031-08-14', '2031-11-14']
       right acceleration: eligible, eligible since 2027-06-20, exercisable None, exercised False
       right draw_stop: eligible, eligible since 2027-05-15, exercisable None, exercised False
@@ -91,7 +91,7 @@ Package B, path P000001: financial outcome performing; lender (10% first-lien pa
     ... 11 later test(s) omitted (all are in the record)
     breach episode 1: identified 2027-05-15; notice [('2027-05-15', 'PENDING'), ('2027-05-17', 'DELIVERED')] (assumed_within_window)
       clocks [('2027-05-15', 'grace', 'RUNNING'), ('2027-05-21', 'grace', 'EXPIRED'), ('2027-05-21', 'cure', 'RUNNING'), ('2027-06-20', 'cure', 'EXPIRED')]
-      cure right (record only): window 2027-05-15 to 2027-06-19; boundary amount 3.850, within cap True; exercised False
+      cure right (record only): eligible 2027-05-15; window determined 2027-05-21 to 2027-06-19; boundary amount 3.850, within cap True; exercised False
       contractual determination 2027-06-20: CONTRACTUAL_EVENT_OF_DEFAULT; continuing failures ['2027-08-14', '2027-11-14', '2028-02-14', '2028-05-15', '2031-05-15', '2031-08-14', '2031-11-14']
       right acceleration: eligible, eligible since 2027-06-20, exercisable None, exercised False
       right draw_stop: eligible, eligible since 2027-05-15, exercisable None, exercised False
@@ -113,7 +113,7 @@ Package B, path P000003: financial outcome defaulted (payment_default on 2031-07
     ... 9 later test(s) omitted (all are in the record)
     breach episode 1: identified 2027-05-15; notice [('2027-05-15', 'PENDING'), ('2027-05-17', 'DELIVERED')] (assumed_within_window)
       clocks [('2027-05-15', 'grace', 'RUNNING'), ('2027-05-21', 'grace', 'EXPIRED'), ('2027-05-21', 'cure', 'RUNNING'), ('2027-06-20', 'cure', 'EXPIRED')]
-      cure right (record only): window 2027-05-15 to 2027-06-19; boundary amount 5.753, within cap False; exercised False
+      cure right (record only): eligible 2027-05-15; window determined 2027-05-21 to 2027-06-19; boundary amount 5.753, within cap False; exercised False
       contractual determination 2027-06-20: CONTRACTUAL_EVENT_OF_DEFAULT; continuing failures ['2027-08-14', '2027-11-14', '2028-02-14', '2028-05-15', '2028-08-14', '2028-11-14', '2029-02-14', '2029-05-15', '2029-08-14', '2029-11-14', '2030-02-14', '2030-05-15', '2030-08-14', '2030-11-14', '2031-02-14', '2031-05-15']
       right acceleration: eligible, eligible since 2027-06-20, exercisable None, exercised False
       right draw_stop: eligible, eligible since 2027-05-15, exercisable None, exercised False
@@ -142,7 +142,7 @@ Package B, path P000001: financial outcome performing; lender (10% first-lien pa
     ... 11 later test(s) omitted (all are in the record)
     breach episode 1: identified 2028-02-14; notice [('2028-02-14', 'PENDING'), ('2028-02-20', 'UNKNOWN')] (unknown)
       clocks [('2028-02-14', 'grace', 'RUNNING'), ('2028-02-14', 'cure', 'NOT_STARTED'), ('2028-02-20', 'grace', 'EXPIRED'), ('2028-02-20', 'cure', 'UNDETERMINED')]
-      cure right (record only): window 2028-02-14 to None; boundary amount 5.873, within cap False; exercised False
+      cure right (record only): eligible 2028-02-14; window undetermined None to None; boundary amount 5.873, within cap False; exercised False
       contractual determination None: undetermined; continuing failures ['2028-05-15', '2028-08-14', '2028-11-14', '2029-02-14', '2030-08-14', '2030-11-14', '2031-02-14', '2031-05-15', '2031-08-14', '2031-11-14']
       right acceleration: undetermined, eligible since None, exercisable None, exercised False
       right draw_stop: eligible, eligible since 2028-02-14, exercisable None, exercised False

@@ -160,3 +160,13 @@ Path seeds: `seed × 100000 + index`.
 - Cure by subsequent compliance closed only 3 episodes.
 - Contract-silent conventions were exercised; incurrence and springing constructs were not, because they are refused.
 - Nothing here is a statistical estimate or a calibrated frequency.
+
+## 9. Review corrections CORE-R01 to CORE-R03 (review of 42509fc)
+
+| Item | Defect | Correction | Regression tests (`tests/test_cov_validation.py`) |
+|---|---|---|---|
+| CORE-R01 | Replay accepted a self-consistent forged measurement set (rehashed after changing EBITDA, source date or lag) and returned a record; only a separate `verify_observation` call caught it. `observe_*` and `verify_observation` trusted a caller-supplied path id. | `replay` is now verified-only: it requires the trusted measurement-set fingerprint, and expected path, result, feed and grid are taken from the verified outcome. `observe_result` checks the path id, contract, grid, result and feed against the outcome binding. It refuses a result supplied for a refused path, and a missing result for a non-refused path. | `test_forged_but_self_consistent_measurements_rejected` (replay itself refuses), `TestCoreR01PathIdentity` |
+| CORE-R02 | The cure window began on the breach date for every anchor. An undetermined clock or a possible earlier cure made the EoD outcome unknown even when the earliest possible determination fell after the path ended. | The window opens when the cure clock starts running and closes on its last day; eligibility is recorded separately. Undetermined windows and no-period cases are never "open". The earliest possible determination is tested against the path end before the outcome is called undetermined. | `TestCoreR02CureWindowsAndCensoring`, updated C6 assertion |
+| CORE-R03 | Finite metrics could produce infinite relative headroom (tiny positive threshold). Stated rounding of large metrics raised `InvalidOperation`. Overflowing sums were unguarded. | Finiteness checks on every sum, cap and component (`NOT_TESTABLE` with reason). Decimal context exact for binary64. Unrepresentable diagnostics become `None` and are listed; the determination is kept. A final sanitizer removes any non-finite value. | `TestCoreR03NumericalBoundaries` |
+
+Observational identity and replay equivalence were re-verified by the existing CV4 and identity-matrix tests. The broad campaign was not re-run (review instruction).

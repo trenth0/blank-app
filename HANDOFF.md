@@ -20,17 +20,11 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task: V0.7 observational core CV0–CV4, completion and validation session of 2026-12-15 on dev/v0.7-observational-core (PR #18). Main d006da7 (PR #17 merged) is merged into the branch.
-- CV-DELIVERY resolved: the earlier "CV4" commit d80056e held only `.agent/LOCK` because of a staging bug (`git add .agent -A`). The original CV4 files were recovered unchanged and pushed at 9249fd6; the remote tree and exact-head CI (922 tests) were verified.
-- Checkpoints of this session, each pushed with remote-tree verification and exact-head CI read from the logs:
-  - 9249fd6 CV4 delivery: 922 tests.
-  - 54745d0 D1–D5 fixes and validation tests: 940 tests.
-  - 8bdb064 demo, guide and campaign script: 941 tests.
-  - final docs commit (this one): reference cases S1–S10, validation report, next-tranche proposal, methodology, decisions, queue and tasks.
-  - Workspace job: 140 tests on every checkpoint.
-- Local full suite at the final docs commit: 944 tests OK. Remote CI count for the final head is recorded in the PR #18 CLAUDE RESPONSE.
-- Delivered docs: `docs/V07_OBSERVATIONAL_CORE_VALIDATION.md` (defects, metric and unsupported-provision review, identity, integrity, campaign), `docs/V07_OBSERVATIONAL_CORE_GUIDE.md`, `docs/V07_NEXT_TRANCHE_IMPLEMENTATION_PROPOSAL.md` (CV5/CV7/CV8 design only; CD23–CD31 proposed).
-- Stress campaign (local): 100 configurations × 100 paths, 0 problems, 298 s. Full JSON is in outputs/validation/ (not committed).
-- Not done (not authorized): CV5–CV11, aggregate reporting, attribution, cure exercise, consequences, workspace mapping, V0.8/V0.9. Live AI extraction and browser checks untested.
-- Exact next action: independent review of PR #18; owner decisions (CD7–CD9, CD14, CD16, CD23–CD31) before any next tranche. Never merge from Claude.
+- Task: targeted corrections CORE-R01 to CORE-R03 (CHATGPT REVIEW | 42509fc) on PR #18; CV-DELIVERY already accepted; no broad campaign re-run.
+- CORE-R01: `replay` is verified-only (requires `trusted_measurements` fingerprint from a verified derivation or manifest; expected path/result/feed/grid from the verified outcome); `observe_result` / `observe_path` / `verify_observation` check path id, contract, grid, result and feed against the outcome binding, incl. refused paths.
+- CORE-R02: cure window opens when the cure clock starts running (breach, notice delivery, day after grace, day after deadline under a stated rule) and closes on its last day; eligibility separate; no-period and undetermined windows never "open"; earliest possible determination after path end → censored known-no-EoD (earlier unknowns kept visible).
+- CORE-R03: finiteness guards on sums/caps/components (NOT_TESTABLE with reason), exact high-precision decimal comparison/rounding/headroom, unrepresentable diagnostics → None + `unrepresentable`, determination kept, final sanitizer.
+- Docs: METHODOLOGY §20, guide, validation report §9, C6 reference text, CV7 invariant correction in the next-tranche proposal; demo output regenerated.
+- Tests: local 960 OK (944 + 16 new regressions). Remote CI for the final head recorded in the PR #18 CLAUDE RESPONSE.
+- Next: independent review. No CV5+; never merge from Claude.
 - Lock: released in the next commit by this session.
