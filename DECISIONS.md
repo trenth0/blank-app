@@ -169,16 +169,16 @@ Source: docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md section 15, cases in docs/V07
 | CD4 | Measurement basis; contract-silent basis needs an accepted convention before execution | **Approved** (Core) |
 | CD5 | Test-date rule, lag ≥ 1, exact snapshot binding | **Approved** (Core) |
 | CD6 | Causal notice states and cure clock; bounds only under an accepted assumption | **Approved** (Core) |
-| CD7 | Springing activation observation and equality | Deferred (CV5) |
-| CD8 | Springing deactivation with an open episode | Deferred (CV5) |
-| CD9 | Liquidity definition; F2/TD27 reconciliation | Deferred (CV5) |
+| CD7 | Springing activation observation and equality | **Approved** 2026-12-15 (CV5, clarified) |
+| CD8 | Springing deactivation with an open episode | **Approved** 2026-12-15 (CV5, clarified) |
+| CD9 | Liquidity definition; F2/TD27 reconciliation | **Approved** 2026-12-15 (CV5, clarified) |
 | CD10 | Equity cure: (a) observational records; (b) analyst-scheduled cash-changing exercise | (a) **Approved** (core); (b) Deferred (CV6) |
 | CD11 | Which contract-stated consequences may be executed | Deferred (CV9, CV10) |
 | CD12 | Contractual EoD semantics; episodes not overwritten; rights with explicit triggers | **Approved** (Core) |
 | CD13 | Calendar days, period arithmetic, serial/concurrent composition | **Approved** (Core) |
-| CD14 | Population classes, denominators and bounds | Deferred (CV7); core records carry the classes |
+| CD14 | Population classes, denominators and bounds | **Approved** 2026-12-15 (CV7, clarified) |
 | CD15 | Execution modes; separate covenant integrity fingerprint | **Approved** (Core) |
-| CD16 | Comparison and attribution eligibility | Deferred (CV8) |
+| CD16 | Comparison and attribution eligibility | **Approved** 2026-12-15 (CV8, clarified) |
 | CD17 | Dated engine only | **Approved** (Core) |
 | CD18 | Missing history and first test | **Approved** (Core) |
 | CD19 | Incurrence covenants out of scope | **Approved** (Core (exclusion)) |
@@ -186,19 +186,21 @@ Source: docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md section 15, cases in docs/V07
 | CD21 | Early-warning overlay | Deferred (optional; not approved) |
 | CD22 | Consequence effective date as stated; silent → refused | Deferred (CV9) |
 
-**Proposed for the next tranche (NOT APPROVED; docs/V07_NEXT_TRANCHE_IMPLEMENTATION_PROPOSAL.md):**
+**Next-tranche decisions (proposed in docs/V07_NEXT_TRANCHE_IMPLEMENTATION_PROPOSAL.md; CD23–CD31 APPROVED by the owner 2026-12-15, "V0.7 — Springing Covenants, Stochastic Covenant Risk Reporting and Attribution", with the conservative clarifications recorded in docs/V07_COVENANT_RISK_SPEC.md before code):**
 
 | ID | Topic | Status |
 |---|---|---|
-| CD23 | Utilisation threshold comparison in decimal arithmetic on drawn vs pct × commitment | Proposed (CV5) |
-| CD24 | Revolver commitment history reconstruction and reconciliation | Proposed (CV5) |
-| CD25 | Effective-limit source: commitment unless the engine executes a stated F2 limit; else refuse | Proposed (CV5) |
-| CD26 | Restricted undrawn availability never counted as liquidity | Proposed (CV5) |
-| CD27 | First-breach timing as an interval when earlier tests are unknown | Proposed (CV7) |
-| CD28 | Minimum headroom with undetermined tests reported as an upper bound | Proposed (CV7) |
-| CD29 | Not-executed covenants get no frequency | Proposed (CV7) |
-| CD30 | Paired per-path interval bounds for B − A differences | Proposed (CV8) |
-| CD31 | B − A orientation throughout | Proposed (CV8) |
+| CD23 | Utilisation threshold comparison in decimal arithmetic on drawn vs pct × commitment | **Approved** 2026-12-15 (CV5, clarified) |
+| CD24 | Revolver commitment history reconstruction and reconciliation | **Approved** 2026-12-15 (CV5, clarified) |
+| CD25 | Effective-limit source: commitment unless the engine executes a stated F2 limit; else refuse | **Approved** 2026-12-15 (CV5, clarified) |
+| CD26 | Restricted undrawn availability never counted as liquidity | **Approved** 2026-12-15 (CV5, clarified) |
+| CD27 | First-breach timing as an interval when earlier tests are unknown | **Approved** 2026-12-15 (CV7, clarified) |
+| CD28 | Minimum headroom with undetermined tests reported as an upper bound | **Approved** 2026-12-15 (CV7, clarified) |
+| CD29 | Not-executed covenants get no frequency | **Approved** 2026-12-15 (CV7, clarified) |
+| CD30 | Paired per-path interval bounds for B − A differences | **Approved** 2026-12-15 (CV8, clarified) |
+| CD31 | B − A orientation throughout | **Approved** 2026-12-15 (CV8, clarified) |
+
+**Owner approval 2026-12-15:** CD7, CD8, CD9, CD14, CD16 and CD23–CD31 approved with conservative clarifications (docs/V07_COVENANT_RISK_SPEC.md): inactive is never compliant; cure by deactivation only where the package states it, before determination, with an explicit same-day order; liquidity = cash + max(0, effective limit − drawn) of selected eligible revolvers, effective limit = commitment only (stated F2 limits refused); restricted undrawn never counted; estimands full / conditional / at-risk with exact fractions and refusal when eligibility is unknown; comparisons only on identical verified financial outcome sets, B − A, no point difference with unknowns; exact Shapley under V0.6 safeguards with test-calendar changes refused and financial attribution exactly zero. Still deferred: CD10b (CV6), CD11/CD22 (CV9, CV10), CD21. Implemented on branch dev/v0.7-covenant-risk (CV5, CV7, CV8); not merged.
 
 Validation corrections D1–D5 (2026-12-15) apply the approved decisions; they add no new methodology (docs/V07_OBSERVATIONAL_CORE_VALIDATION.md).
 

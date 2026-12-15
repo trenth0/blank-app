@@ -100,6 +100,11 @@ class TestEngineComparison(unittest.TestCase):
             compare_packages(a, self.obs(cov(threshold=TH(8.0)), dc=dc2))
         with self.assertRaises(CovenantComparisonError):
             compare_packages(a, dict(records=a.records))
+        short = batch(20, horizon='2030-01-01', anchor_scenario='downside')   # other horizon
+        with self.assertRaises(CovenantComparisonError) as e:
+            compare_packages(a, self.obs(cov(threshold=TH(8.0)), b=short,
+                                         dc=shipped_contract(short.grid)))
+        self.assertIn('different financial outcome sets', str(e.exception))
 
     def test_unexecuted_and_unmatched(self):
         a = self.obs(cov(threshold=TH(8.0)), cov(id='Z9', timing=dict(

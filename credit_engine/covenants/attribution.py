@@ -30,6 +30,7 @@ OPS = {'set_threshold_schedule': 'threshold', 'set_activation_threshold': 'activ
        'set_activation_operator': 'activation.operator', 'set_clocks': 'breach.clocks',
        'set_notice_days': 'breach.notice', 'set_profile': 'profile',
        'set_test_frequency': 'timing'}
+CLOCK_KEYS = {'notice_days', 'grace_days', 'cure_days', 'cure_anchor', 'composition'}
 REFUSED_OPS = {'set_test_frequency': 'test-calendar changes alter the test universe; exact '
                                      'Shapley attribution requires a common test universe'}
 
@@ -80,13 +81,23 @@ def _validate(baseline_doc, groups, max_evaluations):
                 continue
             if op.startswith('set_activation') and 'activation' not in covs[cid]:
                 p.append(f'group {g["id"]}: {cid} is not a springing covenant')
-            t = (cid, OPS[op])
-            if t in targets:
-                p.append(f'group {g["id"]}: contradictory changes to {t}')
-            targets.add(t)
-            if t in owner and owner[t] != g['id']:
-                p.append(f'groups {owner[t]} and {g["id"]} overlap on {t}')
-            owner[t] = g['id']
+            fams = [OPS[op]]
+            if op == 'set_clocks':
+                v = ch.get('value')
+                if not isinstance(v, dict) or not v or set(v) - CLOCK_KEYS:
+                    p.append(f'group {g["id"]}: set_clocks value must be a non-empty mapping of '
+                             f'{sorted(CLOCK_KEYS)}')
+                    continue
+                fams = sorted({'breach.notice' if k == 'notice_days' else 'breach.clocks'
+                               for k in v})
+            for fam in fams:
+                t = (cid, fam)
+                if t in targets:
+                    p.append(f'group {g["id"]}: contradictory changes to {t}')
+                targets.add(t)
+                if t in owner and owner[t] != g['id']:
+                    p.append(f'groups {owner[t]} and {g["id"]} overlap on {t}')
+                owner[t] = g['id']
     return p
 
 

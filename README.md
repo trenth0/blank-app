@@ -96,7 +96,7 @@ Any operating input can be one number (used for every year) or a list with one v
 
 ## Contracts (V0.4.2)
 
-`credit_engine/contracts/` defines a versioned contract schema for deal terms, with provenance, change requests and an adapter to the engine. For supported terms the results are identical to the financing inputs. Unsupported terms (for example revolver PIK, PIK toggles, quarterly covenant tests) are stored but **refused**, never approximated. Covenants aren't executed yet. See [docs/CONTRACT_SCHEMA.md](docs/CONTRACT_SCHEMA.md) and the fictional example in `examples/contracts/`.
+`credit_engine/contracts/` defines a versioned contract schema for deal terms, with provenance, change requests and an adapter to the engine. For supported terms the results are identical to the financing inputs. Unsupported terms (for example revolver PIK, PIK toggles, quarterly covenant tests) are stored but **refused**, never approximated. Covenants are monitored observationally only (V0.7, `credit_engine/covenants/`); they never change financial results. See [docs/CONTRACT_SCHEMA.md](docs/CONTRACT_SCHEMA.md) and the fictional example in `examples/contracts/`.
 
 ## Project layout
 
@@ -119,6 +119,7 @@ Any operating input can be one number (used for every year) or a list with one v
 | `credit_engine/comparison/` | Paired comparisons and attribution (V0.6) |
 | `credit_engine/contracts/` | Contract schema, versions, change requests, dependency resolution and adapter (V0.4.2, V0.5) |
 | `credit_engine/timing/` | V065 tranche I foundations: calendar, day counts and grids; dated contract timing terms and fail-closed adequacy gate (representation only, never executed); monthly operating allocation, history and annual taxes with supplied financing deductions (METHODOLOGY §16) |
+| `credit_engine/covenants/` | V0.7 observational covenants (never enforced): packages, derived measurements, monitor, verified observations; springing and liquidity (CV5), aggregate covenant risk reports and exports (CV7), paired comparison and exact Shapley attribution (CV8). Guides: docs/V07_OBSERVATIONAL_CORE_GUIDE.md, docs/V07_COVENANT_RISK_GUIDE.md; demo `examples/covenant_risk_demo.py` |
 | `examples/risk/` | V0.5 demo: economic inputs with a tax-loss carryforward, a contract with a revolver draw stop, risk settings |
 | `benchmarks/` | Benchmark script for path generation and evaluation |
 | `pyproject.toml` | Package definition: Python 3.10+, NumPy; optional `dashboard` extra (Streamlit) |

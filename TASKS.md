@@ -397,4 +397,19 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Seeded stress campaign (100 configurations × 100 paths, 0 problems) and validation report
 - [x] Underwriting demonstration and analyst guide
 - [x] Next-tranche proposal for CV5, CV7, CV8 (docs only)
-- [ ] Independent review of PR #18; owner decisions on CD7–CD9, CD14, CD16, CD23–CD31 before any next tranche
+- [x] Independent review of PR #18 (CORE-R01..R03 corrected); merged by the owner (main 2a7c56a)
+
+## V0.7 covenant risk: CV5 + CV7 + CV8 (owner-authorized 2026-12-15; dev/v0.7-covenant-risk, one PR)
+
+- [x] Clarifications documented before code (docs/V07_COVENANT_RISK_SPEC.md); CD7–CD9, CD14, CD16, CD23–CD31 recorded as approved (DECISIONS.md)
+- [x] N1 revolver measurement V07-MEASUREMENT-3, covenant_package_v2 and explicit v1→v2 migration (16caf85; CI 971)
+- [x] N2 CV5 springing activation and minimum liquidity; inactive never compliant; cure by deactivation only if stated (8bf275d; CI 989)
+- [x] N3 aggregate report V07-COVENANT-RISK-1 and estimands with independent reference calculation (ca0c77b; CI 998)
+- [x] N4 timing, headroom, cure/rights and joint tables (83f2ffe; CI 1007)
+- [x] N5 immutable reports, JSON/CSV exports, re-derivation verification (61ae699; CI 1013)
+- [x] N6 verified paired B − A comparisons and migration tables (143cf03; CI 1022)
+- [x] N7 exact Shapley attribution of covenant outputs, V0.6 safeguards (093676b)
+- [x] Focused seeded validation campaign (validation/covenant_risk_campaign.py; docs/V07_COVENANT_RISK_VALIDATION.md)
+- [x] Demonstration (examples/covenant_risk_demo.py and output) and analyst guide (docs/V07_COVENANT_RISK_GUIDE.md)
+- [x] CV11 workspace integration proposal (docs only; docs/V07_WORKSPACE_INTEGRATION_PROPOSAL.md)
+- [ ] Independent review of the consolidated PR; owner decision on merge and on CV11

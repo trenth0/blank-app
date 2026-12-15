@@ -224,7 +224,7 @@ D-WS1 and the existing financial disclosures are unchanged. The workspace does n
 **Orientation is B − A.**
 - **Per path:** `KNOWN_EVENT` maps to [1, 1]; `KNOWN_NO_EVENT` and `NOT_AT_RISK` map to [0, 0] (full-population estimand only); `UNKNOWN` maps to [0, 1]. Then `d_i ∈ [b_lo − a_hi, b_hi − a_lo]`.
 - **Aggregate:** the sums of the per-path bounds, divided by N. A point is given only when no path has an unknown side. Two unknowns never cancel.
-- **Check:** the paired bounds must lie within the marginal bounds `[low_B − high_A, high_B − low_A]`; this is tested.
+- **Check:** the paired bounds must lie within the marginal bounds `[low_B − high_A, high_B − low_A]`; this is tested. Because each path's interval is independent of the others, the aggregate paired bounds in fact equal the marginal bounds (the sums decompose); both are reported and no tighter bound is claimed. The per-path intervals add information through the migration tables, not through narrower aggregate bounds.
 - **Migration tables:** 4×4 tables (A rows by B columns) over `KNOWN_EVENT`, `KNOWN_NO_EVENT`, `UNKNOWN` and `NOT_AT_RISK`, reconciled to both marginals. Counts are given for event creation (known no event to event), avoidance (event to known no event) and persistence; every cell involving `UNKNOWN` is undetermined. Not-at-risk is distinct from compliance.
 
 **Financial identity.** The comparison shows the outcome-set fingerprint. ΔEL = 0 is reported only when the `dated_risk` EL is defined. When it is undefined (refused paths), the comparison reports `structural_invariance: true` and no number.
@@ -240,11 +240,11 @@ D-WS1 and the existing financial disclosures are unchanged. The workspace does n
 | `set_threshold_schedule` | the threshold schedule |
 | `set_activation_threshold` | the springing activation threshold |
 | `set_activation_operator` | the activation comparison operator |
-| `set_clocks` | grace, cure, cure anchor and composition |
+| `set_clocks` | notice, grace, cure, cure anchor and composition (notice keys share the target of `set_notice_days`) |
 | `set_notice_days` | the notice period |
 | `set_profile` | a compatible definition-profile change |
 
-Each change targets one covenant and one field family. Two groups touching the same target conflict and are refused. Every coalition package must validate, or the attribution is refused.
+Each change targets one covenant and one field family. Two groups touching the same target conflict and are refused. Every coalition package must validate, or the attribution is refused. A group with more than one change needs a documented `rationale` (V6-D1). Groups declare no dependencies: a coalition that would be invalid without another group is refused by package validation, and unknown group fields are refused. Groups are put in canonical order by id, so results do not depend on input order. The median headroom refusal for a profile change applies only to the covenant whose profile changes. Uncured-breach frequency is also eligible.
 
 **Refusals by change type.** `set_test_frequency` and any other calendar change are refused for Shapley, because the common test universe is required. Profile changes are refused for headroom outputs (incompatible quantities) but allowed for event outputs.
 
