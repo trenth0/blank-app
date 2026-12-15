@@ -1,8 +1,17 @@
 # V0.7 — Executable covenant architecture proposal
 
-Status: **proposal for independent review and owner decisions. Nothing in this document is approved or implemented.** It authorizes no code. Companion documents: `docs/V07_FINANCIAL_REFERENCE_CASES.md` (14 hand-calculated cases, C1–C14) and `docs/V07_IMPLEMENTATION_PROPOSAL.md` (tranches CV0–CV11). Owner decisions are numbered **CD1–CD22** and consolidated in section 15; they are *proposed* decisions, not entries in `DECISIONS.md` as approved.
+Status: **proposal for independent review and owner decisions. Nothing in this document is approved or implemented.** It authorizes no code. Companion documents: `docs/V07_FINANCIAL_REFERENCE_CASES.md` (cases C1–C14 and guard fixtures G1–G18) and `docs/V07_IMPLEMENTATION_PROPOSAL.md` (observational core and later tranches). Owner decisions are numbered **CD1–CD22** and consolidated in section 15; all 22 remain *proposed*.
 
 Baseline verified at the start of this work: `main` = `5d829ed` (PR #16 merged); 843 tests (703 financial backend, 140 workspace); V0.6.5 dated engine and the analyst workspace accepted; dashboard design frozen. F3, F4, F5, F7 and K1–K7 remain open and are not touched.
+
+## 0. Revision 1 (review of `b4788fc`, items CV-R01 to CV-R04)
+
+| Item | What changed | Where |
+|---|---|---|
+| CV-R01 measurement and numerical domain | Per-metric domain rules (no obligation, zero or negative numerator/denominator, undefined, contract-stated not applicable); CD2 split into CD2a (leverage family) and CD2b (coverage family); headroom redefined as a signed margin in metric units, divided only by a positive threshold; strict equality and stated rounding; negative net debt; supported signed and capped expressions; stock versus flow windows with exact trailing sums; cash versus due versus accrued interest and principal; liquidity `max(0, effective limit − drawn)` restricted by permitted use; springing utilisation over the **commitment**, never the effective limit | §3, §6, CD1–CD3, CD9, CD18; fixtures G1–G8 |
+| CV-R02 calendar and lifecycle | Each test is bound to its exact measurement date, profile, threshold and expected availability (the existing "latest released snapshot" accessor is not used); test lifecycle separated from compliance status (`AWAITING_REPORT` versus `NOT_TESTABLE`); state held in independent dimensions (applicability, determinations, episodes, clocks, overlay, rights) so nothing is overwritten; grace and cure composition (serial or concurrent) must be stated; zero-duration and grace-only rules; notice states (pending, delivered, late, missing, unknown) used only when causally available; same-day cure and expiry; rights eligible versus exercisable with explicit triggers; contractual EoD only on a contractual determination; an unsupported measurement basis is refused, and a silent contract needs an accepted analyst convention before execution | §4, §5, §6.1, CD4–CD8, CD10, CD12, CD13, CD21; fixtures G9–G15; C1, C6, C11 revised |
+| CV-R03 identity and population | Known event / known non-event / unknown / censored outcome per path and output; exact denominators, dates at risk, bounds instead of a full-population estimate when outcomes are unknown; unknown row in joint tables; paired eligibility and coalition refusals for attribution; financial zero effect defined *holding all other terms constant*; immutable versioned snapshots and a separate covenant integrity fingerprint bound to path set, contract, grid, profiles, notices and conventions; corrected property statements; existing scope labels and D-WS1 preserved | §8, §9, §11, §12, CD14–CD16; fixtures G16–G18 |
+| CV-R04 tranches and references | CV0–CV4 proposed as **one observational-core PR** with ordered checkpoints, subject to explicit owner authorization; cure-right *records* in the core, cash-changing scheduled cure exercise moved to a separate mode and tranche; springing and liquidity removed from the core; CV9/CV10 need later decisions and dedicated cases; C13/C14 scope clarified; precision note; decisions split into core and deferred | §7, §15; implementation proposal; C13, C14 |
 
 ## 1. Purpose, principles and non-goals
 
@@ -10,15 +19,16 @@ Baseline verified at the start of this work: `main` = `5d829ed` (PR #16 merged);
 
 Principles (each is testable; section 12):
 
-1. **Separate categories.** Covenant breach, contractual event of default, availability of a right, exercise of a right, payment default, maturity default and recovery are different things (`CONTRACT_EXECUTION_ARCHITECTURE.md` §1, categories 2–7). A breach is never a payment default and never accelerates debt.
-2. **No look-ahead, no retroactivity, no circularity.** A test reads only snapshots released on or before its test date; a determination is immutable; a consequence acts only on events strictly after the information that caused it.
-3. **Nothing assumed about definitions.** EBITDA, debt, cash, coverage, liquidity differ between agreements. Every executed metric carries an explicit, analyst-confirmed *definition profile*; what cannot be represented is refused or labelled, never approximated.
-4. **Observation first, consequences second.** Monitoring alone must leave every cash flow, default, EAD, LGD and expected-loss figure **bit-identical**. Consequences that change later financing cash flows are separate, individually approved tranches.
-5. **Rights are not exercise.** Availability of a right (cure, acceleration, draw stop) is recorded; exercise needs an explicit policy and is out of V0.7 except where stated (CD10).
+1. **Separate categories.** Covenant breach, contractual event of default, eligibility of a right, exercise of a right, payment default, maturity default and recovery are different things (`CONTRACT_EXECUTION_ARCHITECTURE.md` §1, categories 2–7). A breach is never a payment default and never accelerates debt.
+2. **No look-ahead, no retroactivity, no circularity.** A test reads only the snapshot of its own measurement date, and only once released; a determination is immutable; a consequence acts only on events strictly after the information that caused it.
+3. **Nothing assumed about definitions.** EBITDA, debt, cash, coverage and liquidity differ between agreements. Every executed metric carries an explicit, analyst-confirmed *definition profile*; what cannot be represented is refused or labelled, never approximated. No generic financial convention is assumed where the contract is silent on a point that changes the result.
+4. **Observation first, consequences second.** Observational monitoring leaves every cash flow, default, EAD, LGD and expected-loss figure **bit-identical**. Anything that changes cash (consequences, a scheduled cure) is a separate mode, tranche and approval.
+5. **Eligibility is not exercise.** A right's eligibility is recorded; exercise needs an explicit policy and is outside V0.7 except an analyst-scheduled cure (CD10b, separate mode).
 6. **Model-implied frequencies, not calibrated probabilities.** Covenant event frequencies describe the synthetic stochastic scenario assumptions; they are not ratings or default probabilities.
-7. **Fail closed, disclose partial scope.** The scope label of every result lists which provision categories were executed; the workspace disclosure (D-WS1) is replaced per category only as each category is validated.
+7. **Unknown is not "no event".** Outcomes that cannot be determined are reported as unknown or censored, with bounds; they never silently count as non-events.
+8. **Fail closed, disclose partial scope.** Existing financial scope labels stay; covenant labels are additive; the workspace disclosure (D-WS1) remains for every category that is not executed.
 
-**Non-goals (explicit).** Waivers, amendments, resets, negotiated outcomes, lender interventions (V0.8); lender IRR (V0.9); automatic acceleration, automatic equity contributions or any successful negotiation; borrowing bases, collateral eligibility and other funding mechanics not already approved; incurrence-test actions the model does not take (CD19); K1–K7 PIK and F3/F4/F5/F7; business-day calendars; restatements of reported figures; any dashboard redesign; any AI or provider call from model code.
+**Non-goals (explicit).** Waivers, amendments, resets, negotiated outcomes, lender interventions (V0.8); lender IRR (V0.9); automatic acceleration, automatic equity contributions or any successful negotiation; borrowing bases, collateral eligibility and other funding mechanics not already approved; incurrence-test actions the model does not take (CD19); K1–K7 PIK and F3/F4/F5/F7; business-day calendars; restatements; any dashboard redesign; any AI or provider call from model code; legal interpretation of agreements (the analyst confirms definitions; the model only executes them).
 
 ## 2. Reconciliation with the accepted V0.6.5 architecture
 
@@ -27,334 +37,395 @@ Earlier documents were written for the annual engine. Where they conflict with t
 | Earlier statement | Source | Accepted reality | V0.7 treatment |
 |---|---|---|---|
 | "The annual engine executes only annual tests; quarterly tests and sub-annual cure periods are rejected." | `CONTRACT_EXECUTION_ARCHITECTURE.md` §2 step 5, §3; `CONTRACT_SCHEMA.md` §5 | The dated engine (`credit_engine/timing`) has exact-date P0–P9 phases, reporting snapshots with measurement and availability dates, day-weighted operating allocation and actual-balance accrual. | Covenants execute **only on the dated engine** (CD17). The legacy annual engine keeps refusing sub-annual covenants; no annual-equivalent covenant mode is created. |
-| "Consequences take effect from the next period." | `CONTRACT_EXECUTION_ARCHITECTURE.md` §2 step 8 | There is no fixed period; events are dated. | A consequence takes effect on a **contractual effective date** (CD22), always on or after the determination date and strictly after the measurement date of the data that caused it. |
-| "Covenant test follows period-end state computed in step 4." | same §2 step 5 | Snapshots are taken at P9 (end of day, after payments) and released at P0 of `measurement + lag`. | Tests read **released snapshots** only. Snapshot content is extended (CV1) without changing any outcome. |
-| "Ten-step annual event sequence." | same §2 | P0–P9 phases (TD18), ties by (contract sequence, repayment priority, facility id), never input order. | Covenant work is added as P0 sub-phases and a post-P9 snapshot read (section 4.4). |
-| "V0.7 waits for V065-TIME tranche III." | `DEVELOPMENT_QUEUE.md` V07 row | Tranche III accepted and merged (PR #14, `efccba3`). | Dependency satisfied. The queue row is updated to "Proposal in review". |
-| "Grace period unsupported until V0.7; refuse or label partial" | TD19, `V065_TIME_ARCHITECTURE_PROPOSAL.md` §9.1 | Payment default is a no-grace proxy. | Unchanged. Covenant grace and cure periods are covenant-specific clocks; they never delay or create a payment default. |
-| "Covenants not executed; acknowledge `unexecuted_covenants`." | adapter, `CONTRACT_SCHEMA.md` §5 | Workspace temporary convention D-WS1 shows covenants as information-only provisions. | Kept until implementation and validation justify replacement per category (CV11). Backward compatible. |
-| "F2: covenant-linked draw restrictions unsupported." | F2 decision | TD27: restricted availability executes only with explicit dated observation rules. | V0.7 provides the dated observation rules (section 6); a covenant-linked draw stop exists only as the optional consequence `borrowing_block` (CD11, CV10). |
+| "Consequences take effect from the next period." | same §2 step 8 | There is no fixed period; events are dated. | A consequence takes effect on a **contractual effective date** (CD22), always strictly after the measurement date of the data that caused it. |
+| "Covenant test follows period-end state computed in step 4." | same §2 step 5 | Snapshots are taken at P9 (end of day, after payments) and released at P0 of `measurement + lag`. `Ledger.released_snapshot(as_of)` returns the **latest** released snapshot. | Tests read the snapshot of their **own** measurement date through a new exact accessor (§4.3); the latest-snapshot accessor is not used for covenants. Snapshot content is extended (CV1) without changing any outcome. |
+| "Ten-step annual event sequence." | same §2 | P0–P9 phases (TD18), ties by (contract sequence, repayment priority, facility id), never input order. | Covenant work is added as P0 sub-phases and a P9 snapshot read (§4.5). |
+| "V0.7 waits for V065-TIME tranche III." | `DEVELOPMENT_QUEUE.md` V07 row | Tranche III accepted and merged (PR #14, `efccba3`). | Dependency satisfied. |
+| "Grace period unsupported until V0.7." | TD19, `V065_TIME_ARCHITECTURE_PROPOSAL.md` §9.1 | Payment default is a no-grace proxy. | Unchanged. Covenant grace and cure periods are covenant clocks; they never delay or create a payment default. |
+| "Covenants not executed; acknowledge `unexecuted_covenants`." | adapter, `CONTRACT_SCHEMA.md` §5 | Workspace convention D-WS1 shows covenants as information-only provisions. | Kept for every category not executed and validated (CV11). Backward compatible. |
+| "F2: covenant-linked draw restrictions unsupported." | F2 decision | TD27: restricted availability executes only with explicit dated observation rules. | V0.7 provides the dated observation rules (§6); a covenant-linked draw stop exists only as the optional consequence `borrowing_block` (CV10). |
+| T14: "a contract-silent same-date basis needs an accepted analyst convention before execution." | `V065_FINANCIAL_REFERENCE_CASES.md` T14 | Accepted. | Honoured: a contract-silent basis is **not executed** until the analyst accepts the convention (CD4); flagging alone is not enough. |
 
 ## 3. Covenant measurement
 
-### 3.1 Closed registries (no expressions, no code)
+### 3.1 Line items (closed registry)
 
-Everything is declarative and validated against closed registries (as already required by `CONTRACT_SCHEMA.md` §5). **No formula, expression or code from a document is ever evaluated.** A document line that does not map to the registry stays an information-only provision and is disclosed.
+Everything is declarative and validated against closed registries. **No formula, expression or code from a document is ever evaluated.** A document line that does not map to the registry stays an information-only provision and is disclosed.
 
-**Line items** that a metric may reference (each with its data source in the dated engine):
+Each item is either a **stock** (a balance read at the end of day of the measurement date `M`) or a **flow** (an exact sum of dated ledger or operating-allocation entries over a window ending at `M`).
 
-| Item | Meaning | Source today | New data needed |
+| Item | Kind | Exact meaning | Source |
 |---|---|---|---|
-| `ebitda` | operating EBITDA of the period | operating allocation (monthly, day-weighted) | none |
-| `interest_cash_paid` | cash interest paid | ledger events (P6) | trailing sum in snapshot (CV1) |
-| `interest_accrued_total` | cash + PIK interest accrued | ledger accruals | trailing sum |
-| `scheduled_principal_paid` | scheduled and maturity principal paid | ledger | trailing sum |
-| `taxes_paid` | cash taxes (fiscal year-end) | ledger | trailing sum |
-| `capex` | capital expenditure | operating allocation | none |
-| `funded_debt` | outstanding principal incl. capitalised PIK, selected facilities | ledger state | per-facility principal in snapshot |
-| `revolver_commitment`, `revolver_drawn` | commitments and drawn principal per revolver | contract, ledger | snapshot fields |
-| `cash_unrestricted` | live cash (all modelled cash is unrestricted) | ledger | in snapshot already |
-| `undrawn_available` | undrawn commitment that is actually available to draw (F2) | availability rules | snapshot field |
-| `cure_ebitda` | deemed EBITDA from an exercised cure | cure records | CV6 |
-| `dated_analyst_input` | analyst-supplied dated add-back or adjustment series | workspace input | optional, labelled |
+| `ebitda` | flow | operating EBITDA allocated to days in the window | operating allocation (day-weighted) |
+| `capex` | flow | capital expenditure allocated to the window | operating allocation |
+| `taxes_paid` | flow | cash tax payments dated in the window | ledger |
+| `interest_cash_paid` | flow | cash interest actually paid in the window (P6 events) | ledger |
+| `interest_due` | flow | cash interest that fell due in the window, whether paid or not | ledger obligations (P4) |
+| `interest_accrued` | flow | interest accrued in the window, cash and PIK, whether due or not | ledger accruals |
+| `principal_scheduled_due` | flow | scheduled amortisation and maturity principal due in the window | ledger obligations |
+| `principal_scheduled_paid` | flow | the paid part of the above (voluntary prepayments and sweeps excluded) | ledger |
+| `funded_debt[facility set]` | stock | outstanding principal incl. capitalised PIK of the listed facilities; accrued unpaid interest excluded unless the profile includes `interest_accrued_unpaid` | ledger state at end of day `M` |
+| `interest_accrued_unpaid` | stock | accrued interest not yet paid | ledger |
+| `cash_unrestricted` | stock | live cash (all modelled cash is unrestricted; restricted cash is not modelled and is refused if the definition excludes it) | ledger |
+| `revolver_commitment`, `revolver_drawn` | stock | per named revolver | contract, ledger |
+| `revolver_effective_limit` | stock | F2 effective limit at `M` (commitment unless a modelled limit or block reduces it) | availability rules |
+| `cure_ebitda` | flow | deemed EBITDA from an exercised cure (CD10b mode only) | cure records |
+| `dated_analyst_input[name]` | flow or stock | analyst-supplied dated series (for example a permitted add-back), labelled | workspace input |
 
-**Metrics** (all are ratios of two signed sums of line items, or a single sum compared with a threshold):
+**Windows.** A flow window is `trailing_months n` (calendar months, `n` ∈ {3, 6, 9, 12}), `fiscal_ytd`, or `since_closing`. The window is the half-open day range `(M − n months, M]`; month subtraction is calendar (2027-06-30 − 12 months = 2026-06-30). Entries are summed exactly at their dates. A window that starts before the earliest available data is **incomplete**; it is completed only by the TD36 hierarchy (contract-stated pre-history, then an accepted analyst fallback). Otherwise the item is `undefined` (never zero, never annualised). Forward-looking or annualised measures are refused.
 
-| Metric | Numerator | Denominator | Window / observation | Direction |
-|---|---|---|---|---|
-| `gross_leverage` | `funded_debt` (selected facilities) | TTM `ebitda` (+ permitted adjustments) | point-in-time debt at measurement date; trailing 12 months | maximum |
-| `net_leverage` | `funded_debt` − `cash_unrestricted` (cash netting cap optional) | TTM `ebitda` | same | maximum |
-| `interest_coverage` | TTM `ebitda` | TTM `interest_cash_paid` (or `interest_accrued_total` if the contract says) | trailing | minimum |
-| `fixed_charge_coverage` | TTM `ebitda` − `capex` − `taxes_paid` | TTM `interest_cash_paid` + `scheduled_principal_paid` | trailing | minimum |
-| `debt_service_coverage` | TTM `ebitda` (or cash flow available for debt service if contract-defined) | TTM `interest_cash_paid` + `scheduled_principal_paid` | trailing | minimum |
-| `minimum_liquidity` | `cash_unrestricted` + `undrawn_available` | — (a level) | point-in-time at measurement date | minimum |
-| `minimum_ebitda` | TTM `ebitda` | — (a level) | trailing | minimum |
-| `defined_metric` | sum of registered items with signs and optional caps | optional sum | stated window | per contract |
+### 3.2 Supported expressions
 
-### 3.2 Definition profile (per covenant, analyst-confirmed)
+A metric side is a **signed capped sum**: `Σ sign_i × min(item_i, cap_i)`, where each `cap_i` is optional and is either an absolute amount or a percentage of a named **base sum** computed from uncapped items (no recursion, no cap referencing a capped sum). A metric is either a **level** (one sum) or a **ratio** (sum / sum). Products, nested ratios, max/min beyond caps, conditional clauses and pro forma adjustments are refused.
 
-Because agreements differ, each executed covenant carries a **definition profile** recorded with provenance and confirmed by the analyst (this is an input to the identity of the covenant):
+Net debt is `funded_debt − min(cash_unrestricted, cash_cap)` where `cash_cap` is optional; net debt may be negative.
 
-- **numerator and denominator** as lists of registry items with signs, included facilities (for example "senior secured only"), whether capitalised PIK counts, whether letters of credit count (not modelled; "yes" is refused), cash netting rule and cap;
-- **measurement window**: `point_in_time`, `trailing_months` (N), or `fiscal_ytd`; **never** annualised partial periods, forecasts or forward-looking measures (refused);
-- **permitted adjustments** from a closed list: `dated_analyst_input` add-backs with an explicit cap (percent of EBITDA or amount), `cure_ebitda`; pro forma acquisitions/disposals, restatements, cost-saving synergies and similar are **refused**;
-- **observation**: observation date rule (period end), measurement basis (CD4), reporting `lag_days` and its source;
-- **data availability and missing-data treatment**: a metric whose inputs are not released or not defined is `undefined` and the test state is `NOT_TESTABLE` with a reason; pre-closing history follows the TD36 hierarchy (history → contract-stated → accepted analyst fallback → refusal; CD18); undefined is never converted to pass, fail, zero or an annualised value;
-- **non-positive denominator treatment** (`fail`, `not_meaningful`, `refuse`; CD2); **equality** is the contract's operator (CD3); optional contract-stated **rounding** before comparison (CD3).
+### 3.3 Metric registry and domain rules
 
-`metric_definition` text from the agreement stays provenance; the registry definition is what executes. A mismatch between the text and the registry is a recorded issue, not an inferred formula. A covenant whose profile cannot be represented is not executed and is disclosed (the workspace coverage envelope lists it).
+| Metric | Numerator | Denominator | Test |
+|---|---|---|---|
+| `gross_leverage` | funded debt | TTM EBITDA (+ permitted adjustments) | maximum |
+| `net_leverage` | net debt | TTM EBITDA | maximum |
+| `interest_coverage` | TTM EBITDA | TTM `interest_cash_paid` **or** `interest_due` **or** `interest_accrued` (the profile must name one) | minimum |
+| `fixed_charge_coverage` | TTM EBITDA − capex − taxes paid | TTM interest (named basis) + `principal_scheduled_due` **or** `_paid` (named) | minimum |
+| `debt_service_coverage` | TTM EBITDA (or a stated signed sum) | TTM interest (named basis) + scheduled principal (named basis) | minimum |
+| `minimum_liquidity` | cash + eligible undrawn availability (§6.2) | — (level) | minimum |
+| `minimum_ebitda` | TTM EBITDA | — (level) | minimum |
+| `defined_metric` | signed capped sum | optional signed capped sum | per contract |
 
-### 3.3 Headroom
+**Thresholds** for ratio metrics must be finite and strictly positive; a threshold ≤ 0 on a ratio is refused at validation. Level thresholds may be any finite number.
 
-For a maximum test `headroom = 1 − metric/threshold`; for a minimum test `1 − threshold/metric`; negative when failed. Where the metric is `debt/EBITDA` the headroom equals the **EBITDA cushion** exactly (reference case C1), which is reported alongside as "EBITDA decline to breach". Also reported: required cure amount (EBITDA to add, or debt to repay) for failed tests.
+**Evaluation order and domain classes.** For a ratio `m = N / D` the evaluator classifies before dividing (first matching row):
+
+| Class | Condition | Leverage family (CD2a) | Coverage family (CD2b) |
+|---|---|---|---|
+| `undefined_input` | any item undefined | test `NOT_TESTABLE` (reason) | same |
+| `contract_not_applicable` | the contract states the test does not apply in this condition | `NOT_APPLICABLE` for this test, labelled | same |
+| `negative_denominator` | `D < 0` in a coverage-family or defined metric | — | refused at validation unless the contract states the outcome |
+| `nonpositive_ebitda_positive_debt` | `D ≤ 0`, `N > 0` | **fail** (debt and no earnings) | — |
+| `nonpositive_ebitda_nonpositive_debt` | `D ≤ 0`, `N ≤ 0` (net cash and no earnings) | **domain undefined** unless the contract states the outcome | — |
+| `no_obligation` | `D = 0` because nothing was due, paid or accrued | — | **domain undefined** unless the contract states the outcome (zero interest with positive EBITDA is not a failure by default) |
+| `nonpositive_numerator` | `D > 0`, `N ≤ 0` | `m ≤ 0`: **pass**, flagged `net_cash` | `m ≤ 0`: **fail** (well defined; e.g. negative EBITDA with positive interest) |
+| `normal` | `D > 0`, `N > 0` | compare `m` with the threshold | compare |
+
+`DOMAIN_UNDEFINED` is a determined test outcome that is neither compliance nor breach; it is reported like an unknown (§8) and can be resolved only by a contract-stated rule or an accepted, labelled analyst convention for that profile. Level metrics have no domain problem: any finite value is compared.
+
+### 3.4 Comparison, equality and rounding
+
+- The operator is the contract's: `<=`, `<` (maximum), `>=`, `>` (minimum). There is **no implicit tolerance** (CD3).
+- **Rounding** is applied only when the contract states it, with the number of decimals **and** the method (`half_up`, `half_even`, `truncate`); a stated rounding without a method is refused. Rounding is applied to the metric before comparison, in decimal arithmetic; the unrounded value is kept as a diagnostic.
+- Results with `|m − t| ≤ 1e-9 × max(1, |t|)` before rounding are flagged `knife_edge`; the flag never changes the result.
+
+### 3.5 Headroom and cushions
+
+- **Absolute headroom** (defined whenever `m` is defined): maximum test `t − m`; minimum test `m − t` (in metric units: turns, multiples or currency).
+- **Relative headroom** = absolute headroom / `t`, reported only when `t > 0` (always for ratios; for levels only when the threshold is positive). The metric is never in a denominator, so negative or zero metrics cause no division and no spurious positive cushion. *Revision note:* the earlier minimum-test formula `1 − t/m` is withdrawn (it divided by the metric and gave a positive cushion for negative EBITDA).
+- **Pass/fail and headroom.** Headroom > 0 ⇒ pass; headroom < 0 ⇒ fail; headroom = 0 ⇒ pass for inclusive operators and **fail** for strict ones. Headroom is computed on the compared (rounded, if stated) metric. For `nonpositive_ebitda_positive_debt` (a fail by rule) and `DOMAIN_UNDEFINED`, no headroom is reported.
+- **EBITDA cushion** (leverage family, `N > 0`, `D > 0`): minimum EBITDA `N / t` and cushion `1 − (N/t)/D`, which equals the relative headroom exactly (C1). For `N ≤ 0` the cushion is `unconstrained`; for `D ≤ 0` it is not reported.
+- Headroom quantiles are computed only over determined, defined tests of one profile and one threshold basis; excluded tests are counted (§8).
+
+### 3.6 Definition profile (per covenant, analyst-confirmed)
+
+Each executed covenant carries a profile recorded with provenance and confirmed by the analyst; it is part of the covenant identity: numerator and denominator expressions (§3.2) with facility sets, PIK and accrued-interest inclusion, cash netting and cap, interest and principal bases; windows per item; permitted adjustments with caps; operator, rounding and domain statements (§3.3–3.4); cure mechanic (§7.1); observation and test-date rules; reporting lag and its source; first test date. `metric_definition` text from the agreement stays provenance; a mismatch with the profile is a recorded issue, not an inferred formula. A covenant whose profile cannot be represented is not executed and is disclosed.
 
 ## 4. Covenant timing and the dated scheduler
 
 ### 4.1 Date taxonomy
 
-| Concept | Rule | Engine anchor |
-|---|---|---|
-| Measurement date `M` | end of the covenant's reporting period | P9 snapshot (end of day, after same-date events) |
-| Reporting / release date `R = M + lag_days` | snapshot becomes readable at **P0** of `R` | existing `Snapshot.availability_date` |
-| Contractual test date `T` | per contract: `on_delivery` (`T = R`, default), fixed offset `M + n`, or fixed calendar date; always `T ≥ R` | P0 sub-phase P0c |
-| Breach identification `B` | the test date whose result is a failure (`B = T`) | P0c |
-| Notice deadline `N_d = B + notice_days` | computed; calendar days | scheduler |
-| Notice actual delivery `N_a` | **input**, `unknown` by default; never assumed equal to `N_d` (CD6) | analyst or policy input |
-| Grace expiry `G = B + grace_days` (or from notice if the contract says) | calendar days | scheduler |
-| Cure period start `S` | per contract: `B`, `N_a`, or end of grace; `undetermined` if it depends on an unknown `N_a` | scheduler |
-| Cure expiry `E = S + cure_days` (last day inclusive) | calendar days | scheduler |
-| Event-of-default determination `D_e = E + 1` (or `B` if there is no grace and no cure) | unresolved breach after the last period | P0c |
-| Rights available `A = D_e` | the date conditional lender rights become available (reference T13: `2027-09-18`) | P0c |
-| Consequence effective date `F` | contract rule (CD22), `F ≥ D_e`/`B` as stated | P0d |
+| Concept | Rule |
+|---|---|
+| Measurement date `M` | end of the covenant's reporting period (the P9 end-of-day snapshot of `M`) |
+| Expected availability `R = M + lag_days` | the snapshot of `M` becomes readable at P0 of `R`; `lag_days ≥ 1` (CD5) |
+| Contractual test date `T` | `on_delivery` (`T = R`, default), fixed offset `M + n`, or fixed calendar date; must satisfy `T ≥ R` (else refused) |
+| Breach identification `B` | the test date of a failed test (`B = T`) |
+| Notice deadline `N_d` | `B + notice_days` |
+| Notice delivery | an input with a state (§5.4); never assumed equal to `N_d` |
+| Grace and cure periods | "within `k` days after anchor `A`" means days `A+1 … A+k`; last day `A + k`; `k = 0` means no period |
+| Contractual EoD determination `D_e` | the day after the last day of the last applicable period; if no period applies, `B` itself |
+| Right eligibility date | per right, by its contractual trigger (§5.5) |
+| Consequence effective date `F` | contract rule (CD22); `F > M` always |
 
-All periods are calendar days (TD23). Business-day grace, notice or cure periods are refused. Tests whose `lag_days < 1` are refused for covenant use (a snapshot taken at P9 cannot be released at P0 of the same day; CD5).
+All periods are calendar days (TD23). Business-day periods are refused.
 
-### 4.2 Scheduler
+### 4.2 Scheduler and test records
 
-A **covenant calendar** is derived once per path set and contract from the covenant terms, the reporting calendar and the time grid: for every test, `M`, `R`, `T` are known in advance; `B`-dependent dates are computed when a failure occurs; dates that depend on unknown inputs are carried as `undetermined` (never silently filled). The calendar is deterministic, contains no path data, and is part of the covenant identity. Dates beyond the horizon are recorded as `after_horizon` (the path ends first), consistent with the treatment of recoveries after the horizon.
+A **covenant calendar** is derived once per contract and grid: for every scheduled test it fixes a **test record key** `(covenant_id, test_seq, M, R, T, profile_id, threshold)`. The threshold is selected by the schedule's key (measurement date unless the contract keys by test date, which must be stated). The calendar contains no path data and is part of the covenant identity. Tests whose `T` falls after the horizon are recorded `CENSORED(after_horizon)`.
 
-### 4.3 Anti-look-ahead, anti-retroactivity, anti-circularity
+### 4.3 Exact snapshot binding
 
-- A test at `T` reads `released_snapshot(as_of=T)` semantics only: snapshots with `availability ≤ T`. Mutation tests must fail if current-day state is read (C1, C5).
-- A determination (state record) is **append-only** and immutable. Later information, later thresholds (V0.8 amendments) or later snapshots never rewrite an earlier determination (C12).
-- **Dependency graph** (acyclic by construction): `ledger state ≤ M` → `snapshot(M)` → `test(T ≥ R > M)` → `state transitions` → `consequence effective date F ≥ T` → `ledger events on or after F`. A static check proves that every consequence's `F` is strictly later than the `M` of the snapshot that triggered it, so a consequence cannot alter the data it was triggered by, and a feedback loop (breach → higher interest → breach) can only act through *later* snapshots and *later* tests.
-- Cure exercise (when admitted) is an explicit dated event `X`; it changes later cash and the deemed EBITDA of tests whose windows include it, never an already determined test (a new determination for the same breach episode is recorded as a new record with its date).
+The existing `Ledger.released_snapshot(as_of)` returns the **latest** snapshot released by `as_of`, which is not necessarily the snapshot of the test's `M`. Covenants use a new exact accessor (CV1): `snapshot_for(measurement_date=M, as_of=T)` returns the snapshot whose measurement date is exactly `M` and whose availability date is on or before `T`, or a typed absence:
 
-### 4.4 Phase integration (P0–P9, TD18)
+| Situation | Test outcome |
+|---|---|
+| snapshot of `M` exists and is released by `T` | evaluate |
+| a **later** snapshot is also released (late fixed test date, G9) | still evaluate the snapshot of `M`; the newer one is ignored |
+| no snapshot of `M` (not on the grid, not taken) | `NOT_TESTABLE(missing_snapshot)`; never fall back to another date (G10) |
+| path ended (payment or maturity default, TD19/TD40) before `T` | `CENSORED(path_ended)` |
+| `T` after the horizon | `CENSORED(after_horizon)` (G11) |
 
-P0 is reserved today for contract-version effectiveness. V0.7 splits it, without changing existing behaviour when no covenant is present:
+The test record stores the snapshot's identity (path id, `M`, availability, snapshot content hash) so a substituted snapshot is detectable (§11).
+
+### 4.4 Anti-look-ahead, anti-retroactivity, anti-circularity
+
+- A test at `T` reads only its bound snapshot. Mutation tests must fail if current-day state or the latest snapshot is read.
+- Determinations are **append-only and immutable**. Later information, later thresholds (V0.8 amendments) or later snapshots never rewrite an earlier determination (C12).
+- Dependency graph (acyclic by construction): `ledger ≤ M` → `snapshot(M)` → `test(T ≥ R > M)` → `records` → `consequence effective F > M` → `ledger events on or after F`. A static check proves `F > M` for every consequence.
+- Notice delivery and cure exercise inputs are read only on or after their own dates (§5.4); a cure never alters an already determined test.
+
+### 4.5 Phase integration (P0–P9, TD18)
 
 | Sub-phase | Work | Reads | Writes |
 |---|---|---|---|
-| P0a | contract-version effectiveness (existing, V0.8 later) | contract | — |
-| P0b | release snapshots with `availability = today` (existing implicit rule, made explicit) | snapshots | released set |
-| **P0c** | covenant clocks and tests due today: evaluate tests with `T = today`; advance grace/cure/determination dates; record states | released snapshots, covenant calendar, cure records | covenant records only |
-| **P0d** | activate consequences whose `F = today` (consequence-bearing mode only) | covenant records | effective-dated term overlay for events from P1 onward |
-| P1–P8 | unchanged | | |
+| P0a | contract-version effectiveness (existing, reserved) | contract | — |
+| P0b | release snapshots with availability = today (existing rule, made explicit) | snapshots | released set |
+| **P0c** | tests due today; clock advances; determinations; eligibility records | bound snapshots, calendar, inputs dated ≤ today | covenant records only |
+| **P0d** | consequences effective today (consequence modes only) | covenant records | effective-dated term overlay |
+| P1–P8 | unchanged (a scheduled cure, CD10b mode only, is a dated equity inflow at P1) | | |
 | P9 | take snapshots (extended content, CV1) | live state | snapshots |
 
-In observational mode P0d does nothing and P0c writes only the covenant record, so the ledger is untouched (identity guarantee, C13). Same-date interaction between measurement and a draw or payment (C11) is governed by the measurement basis (CD4): the accepted convention is **end-of-day state after all same-date events**, flagged `ordering_sensitive` when contract-silent, with the T14b sensitivity diagnostic restricted to feasible orders.
+In observational mode P0d does nothing and P0c writes only covenant records, so the ledger is untouched.
 
-## 5. Contractual state machine
+**Measurement basis (CD4).** Supported bases are those that coincide with a snapshot: `end_of_day(M)` (P9 after all same-date events; recommended) and `start_of_day(M)` = `end_of_day(M − 1)`. An intermediate point inside the day (for example after P5 funding and before P6 payments, which is a valid phase order) is **not a supported measurement point**; a contract requiring it is refused, not approximated. If the contract is silent and same-date events can occur on measurement dates, the covenant is **not executed** until the analyst accepts a labelled convention (T14); the run then records `conventions_in_force` and flags `ordering_sensitive`.
 
-### 5.1 States
+## 5. Contractual state model
 
-Each covenant has, per **covenant instance** (`covenant_id`), a state at every date. A *breach episode* starts at the first failed test and ends at cure or path end.
+### 5.1 Independent dimensions (nothing is overwritten)
 
-| State | Meaning | Category |
+Per covenant instance and date, the record holds separate dimensions; later facts add records and never replace earlier ones.
+
+| Dimension | Values |
+|---|---|
+| Applicability | `NOT_APPLICABLE` (outside effective window, incurrence-type, path ended) / `APPLICABLE` |
+| Test lifecycle (per test record) | `SCHEDULED` (before `M`) → `AWAITING_REPORT` (`M ≤ d < T`) → determined: `PASS` / `FAIL` / `INACTIVE` (springing, CV5) / `NOT_TESTABLE(reason)` / `DOMAIN_UNDEFINED` / `CENSORED(reason)` |
+| Compliance status | latest determined outcome (`COMPLIANT` after `PASS`; unchanged while the next test is `AWAITING_REPORT`); `NOT_TESTABLE` only for a test that is due and cannot be determined |
+| Breach episodes | zero or more open or closed episodes, each with its own clocks (§5.3) |
+| Overlay | `EARLY_WARNING` flag (lender-defined, notify-only, CD21) |
+| Rights | per right: eligibility, exercisability, exercise (§5.5) |
+
+*Revision note:* C1 previously labelled 2027-06-30 to 08-13 `NOT_TESTABLE`; the correct lifecycle is `AWAITING_REPORT` (information not yet due), which is neither compliance nor breach and is not counted as unknown.
+
+### 5.2 Episodes
+
+- A `FAIL` with no open episode opens an episode `(covenant_id, episode_seq, B)`.
+- A later `FAIL`, `PASS`, `INACTIVE`, `NOT_TESTABLE` or `DOMAIN_UNDEFINED` while an episode is open **does not close it**. A later `PASS` closes it only if the contract states that subsequent compliance cures (`cured_by_subsequent_compliance`); springing deactivation follows CD8; a later `FAIL` is a continuing breach (recorded) unless the contract states that each failure is a separate breach.
+- An episode closes only by a valid cure (CD10), a contract-stated cure-by-compliance rule, or path end (censored). After `D_e` the episode records `CONTRACTUAL_EVENT_OF_DEFAULT` and stays open until a closing event (V0.8 adds waivers).
+- Episodes of different covenants are independent (C9); curing one never closes another.
+
+### 5.3 Clocks within an episode
+
+| Clock state | Meaning |
+|---|---|
+| `NOT_STARTED` | waiting for the anchor (e.g. notice) |
+| `RUNNING(last_day)` | period running, last day known |
+| `EXPIRED` | last day passed |
+| `NOT_APPLICABLE` | period length 0 or not in the contract |
+| `UNDETERMINED(reason)` | anchor depends on an unknown or contract-silent input |
+
+- **Composition.** If both grace and cure exist, the contract must state `serial` (cure anchored on the grace last day) or `concurrent` (each anchored on its own anchor; the last applicable day is the later one). Missing → refused. Example (G12): breach 08-14, grace 10, cure 30: serial → last day 09-23, `D_e` 09-24; concurrent (both from 08-14) → last day 09-13, `D_e` 09-14.
+- **Zero durations.** Grace 0 and cure 0 → `D_e = B` (C2). Grace only → `D_e` = grace last day + 1 (G13).
+- **Same-day cure and expiry.** A cure exercised on the last day of the cure period is inside the window (P1 of that day, before P0c of the next); a cure on `D_e` or later is late and ineffective (G14).
+- **Contractual EoD** is recorded only on `D_e` of an episode whose agreement defines the unresolved breach as an event of default. An open episode before `D_e`, or one whose clocks are `UNDETERMINED`, is **not** an EoD; its EoD status is `undetermined` (§8).
+
+### 5.4 Notice states (causal)
+
+A notice-delivery input is a dated fact; on day `d` the monitor knows it only if its date is ≤ `d`.
+
+| State on day `d` | Condition | Effect on the cure clock |
 |---|---|---|
-| `NOT_APPLICABLE` | covenant not in effect on this date (outside `effective` window, incurrence-type with no triggering action, or contractually "not meaningful" under CD2) | structural |
-| `INACTIVE` | springing covenant whose activation condition is not met on the observed snapshot | structural |
-| `NOT_TESTABLE` | a test is due but the information is not available or not defined (reason recorded); **neither compliant nor breached** (proposed addition to the list in the task statement; required by section 3.2) | data |
-| `COMPLIANT` | latest determined test passed | status |
-| `EARLY_WARNING` | internal lender signal (notify-only overlay on `COMPLIANT`; thresholds are lender-defined, never contractual, never a cash flow) | overlay |
-| `FAILED_TEST` | a test failed; notice or the next clock has not started or is `undetermined` | breach |
-| `GRACE_PERIOD` | contractual grace running; no cure election yet required | breach |
-| `CURE_PERIOD` | cure window running (cure right availability recorded separately) | breach |
-| `CURED` | a valid cure or a later compliant test (per contract) ended the episode | resolved |
-| `UNRESOLVED_BREACH` | all periods expired without cure | breach |
-| `CONTRACTUAL_EVENT_OF_DEFAULT` | the agreement makes the unresolved breach an event of default; a **record**, not a payment default and not acceleration | breach |
-| `RIGHTS_AVAILABLE` | conditional lender rights (acceleration, commitment termination or draw stop, default interest, and so on) became available on `A`; each right has `exercised = false` unless a policy exists | rights |
+| `NOT_REQUIRED` | the contract runs the clock from `B` or grace end | clock not notice-dependent |
+| `PENDING` | `d ≤ N_d`, no delivery dated ≤ `d` | `NOT_STARTED` (this is known, not unknown) |
+| `DELIVERED(date)` | delivery dated ≤ `d` and ≤ `N_d` | clock anchored on the delivery date |
+| `LATE(date)` | delivered after `N_d` | contract's late-notice rule (e.g. clock from `N_d`, or late notice is itself a default); silent → `UNDETERMINED` |
+| `MISSING` | `d > N_d`, input states no delivery | contract's missing-notice rule; silent → `UNDETERMINED` |
+| `UNKNOWN` | no input supplied | `UNDETERMINED` from `N_d + 1` on |
 
-### 5.2 Transitions
+**Bounds (CD6).** Only when the analyst accepts the labelled assumption "notice delivered within the permitted window `[B, N_d]`" does the run report the two endpoint cases as bounds; without that acceptance, or when the contract's late-notice consequence is unknown, no bounds are given (G15).
 
-```mermaid
-stateDiagram-v2
-    [*] --> NOT_APPLICABLE
-    NOT_APPLICABLE --> INACTIVE: effective window opens, springing condition not met
-    NOT_APPLICABLE --> NOT_TESTABLE: effective, test due, information unavailable
-    INACTIVE --> COMPLIANT: activation observed and test passes
-    INACTIVE --> FAILED_TEST: activation observed and test fails
-    NOT_TESTABLE --> COMPLIANT: information released, test passes
-    NOT_TESTABLE --> FAILED_TEST: information released, test fails
-    COMPLIANT --> EARLY_WARNING: internal threshold crossed (overlay)
-    EARLY_WARNING --> COMPLIANT: internal threshold recovered
-    COMPLIANT --> FAILED_TEST: test fails
-    FAILED_TEST --> GRACE_PERIOD: grace_days > 0
-    FAILED_TEST --> CURE_PERIOD: no grace, cure clock started
-    FAILED_TEST --> UNRESOLVED_BREACH: no grace, no cure
-    GRACE_PERIOD --> COMPLIANT: later test passes inside grace (contract-specific)
-    GRACE_PERIOD --> CURE_PERIOD: grace ended, cure available
-    GRACE_PERIOD --> UNRESOLVED_BREACH: grace ended, no cure
-    CURE_PERIOD --> CURED: valid cure exercised or compliant test
-    CURE_PERIOD --> UNRESOLVED_BREACH: cure period expired
-    UNRESOLVED_BREACH --> CONTRACTUAL_EVENT_OF_DEFAULT: agreement defines it as EoD
-    CONTRACTUAL_EVENT_OF_DEFAULT --> RIGHTS_AVAILABLE: determination date reached
-    CURED --> COMPLIANT: next compliant test
-    COMPLIANT --> INACTIVE: springing condition lapses
-```
+### 5.5 Rights
 
-Guards and rules:
+Each right in the registry has an explicit **trigger** (`on_failed_test`, `on_grace_expiry`, `on_eod_determination`) and an explicit **termination** (`on_episode_cure`, `none`; waivers are V0.8). There is no default trigger: a right without a stated trigger stays information-only and is disclosed.
 
-- **Deterministic and dated.** Every transition has a date and a source (test id, clock, input). Transitions at the same date are applied in a fixed order (instance id, then state precedence), never listing order.
-- **Cure clock `undetermined`.** If `S` depends on an unknown notice delivery `N_a` and no accepted convention exists, the state stays `FAILED_TEST` with `cure_clock = undetermined`; the path reports it separately and the determination of EoD is `undetermined` (CD6). It is never assumed equal to the deadline.
-- **Later tests during a breach.** A failing test while a breach episode is open is *continuing breach* (recorded, no new clocks) unless the contract states otherwise; a passing test does not cure unless the contract says compliance cures (CD8 covers springing deactivation).
-- **EoD does not stop the path.** `CONTRACTUAL_EVENT_OF_DEFAULT` and `RIGHTS_AVAILABLE` do not terminate the simulation, accelerate debt, charge default interest or alter payments (CD12). Only the existing payment, maturity and recovery logic ends a path.
-- **After a payment or maturity default** the path ends (TD19, TD40): covenant records stop at that date; tests after the default date are `NOT_APPLICABLE (path_ended)`.
-- **Concurrent covenants** are independent instances; an EoD exists while **any** instance is unresolved; curing one does not cure another (C9).
-- No waiver, amendment or negotiated state exists in V0.7 (V0.8).
+| Record | Meaning |
+|---|---|
+| `eligible_since` | the trigger occurred |
+| `exercisable` | `true` only if the contract states no further precondition; otherwise `undetermined` (lender instruction thresholds, acceleration notices and similar are not modelled) |
+| `exercised` | always `false` in V0.7 |
+| `terminated_on` | per termination rule |
 
-## 6. Springing covenants and liquidity
+Example (C6): a *draw-stop* right triggered `on_failed_test` is eligible from 08-14; an *acceleration* right triggered `on_eod_determination` is eligible only from `D_e`. The **cure right** is a borrower right with its own eligibility (§7.1).
+
+### 5.6 Interaction with payment and maturity default
+
+Contractual EoD and rights never terminate the path, accelerate debt, charge default interest or alter payments (CD12). A payment or maturity default ends the path (TD19, TD40): later tests are `CENSORED(path_ended)` and open episodes are closed as censored.
+
+## 6. Springing covenants and liquidity (CV5; not in the observational core)
 
 ### 6.1 Activation
 
-Activation conditions come from a closed registry: `always`, `revolver_utilisation_above` (percent of commitments), `revolver_drawn_above_amount`, optionally `liquidity_below`. Each must state:
+Activation conditions come from a closed registry: `revolver_utilisation_above` / `_at_or_above` (percentage), `revolver_drawn_above` / `_at_or_above` (amount), optionally `liquidity_below` / `_at_or_below`. Each must state:
 
-- **Observation**: the condition is evaluated on the **released snapshot of the measurement date** (end of day, after same-date events, CD4/CD7), never on live balances at the test date (C3).
-- **Threshold equality**: `above` versus `at_or_above` must be stated by the contract; missing → refused (CD7, C4b).
-- **Utilisation basis**: drawn principal of the named revolver facilities over **total commitments** at the observation date. Commitment, effective limit (F2) and outstanding balance stay separate; a restricted availability does not reduce the commitment denominator. Letters of credit and cash-collateralised items are not modelled; a contract that includes them in utilisation is refused.
-- **Effect of an existing breach**: an open breach episode is not erased because the springing condition lapses (CD8, default `breach_persists`); a contract-stated cure-on-deactivation is the alternative.
-- `INACTIVE` is not `COMPLIANT`; a shadow metric may be reported as a labelled diagnostic (C4) but is never a test and never a headroom statement.
+- **Observation:** the bound snapshot of `M` (CD7), never live balances at `T` (C3).
+- **Equality:** the operator is part of the condition; a missing statement is refused (C4b).
+- **Utilisation basis:** drawn principal of the named revolvers divided by their **total commitments** at `M`. The F2 effective limit is **not** the denominator. Letters of credit are not modelled; a definition that includes them is refused.
+- **Open episodes:** deactivation does not close an open episode unless the contract states cure-on-deactivation (CD8).
+- `INACTIVE` is a determined test outcome, not compliance; a shadow metric may be shown as a labelled diagnostic, never as headroom.
 
 ### 6.2 Liquidity and F2 / TD27 reconciliation
 
-| Approved element | Source | V0.7 treatment |
-|---|---|---|
-| Commitment, effective limit, outstanding kept separate; lower availability never cancels or repays debt | F2 | `minimum_liquidity` uses **eligible** availability = effective limit − drawn (never commitment − drawn when a limit applies). A draw stop lowers availability, never the outstanding balance. |
-| Metric-based draw stops only with explicit metric, observation timing and opening-period information | F2 | A covenant-linked draw stop (`borrowing_block`) uses the same released-snapshot channel and covenant records; it is the optional consequence of CV10, not a direct metric rule. |
-| Revenue/EBITDA never used in place of eligible collateral; no borrowing base | F2 | Unchanged: no borrowing base, no collateral eligibility. Liquidity = unrestricted cash + available undrawn revolver only (CD9). |
-| Draws on obligation dates within verified availability; minimum cash is an internal target | TD27 | Unchanged. A same-date draw and measurement are ordered by the phase DAG; the measurement basis is explicit (C11). |
-| Restricted availability executes only with explicit dated observation rules | TD27 | Provided by sections 4.4 and 6.1; otherwise refused or labelled partial. |
+**Eligible undrawn availability** at `M` = `max(0, revolver_effective_limit − revolver_drawn)` where the effective limit is `min(commitment, any modelled F2 limit)` and is 0 under an active `borrowing_block` or a modelled draw condition that would fail at `M`. It is included in liquidity only if the definition profile counts it **and** its permitted use is compatible with the definition. Inclusion is a contractual measurement; it does **not** assert that the engine could draw the amount on `M` (under TD27 draws occur only on obligation dates within verified availability).
 
-**Not assumed:** that undrawn commitments are accessible. If an F2 limit, a draw condition or an active `borrowing_block` makes availability zero, liquidity excludes it. Whether cash held at the observation date is "unrestricted" follows the definition profile (all modelled cash is unrestricted; restricted cash is not modelled and is refused if the contract excludes it).
+| Approved element | V0.7 treatment |
+|---|---|
+| F2: commitment, effective limit, outstanding separate; lower availability never cancels or repays debt | liquidity uses the effective limit; utilisation uses the commitment; neither changes balances |
+| F2: metric-based draw stops need explicit metric, observation timing and opening-period information | a covenant-linked stop exists only as `borrowing_block` (CV10) through the same bound-snapshot channel |
+| F2: no borrowing base; revenue/EBITDA never replaces eligible collateral | unchanged |
+| TD27: draws on obligation dates within verified availability | unchanged; same-date measurement basis per §4.5 |
 
 ## 7. Cure rights and contractual consequences
 
-### 7.1 Equity cure (rights vs exercise)
+### 7.1 Equity cure: records (core) versus exercise (separate mode)
 
-Terms (from the existing schema): `allowed`, `max_uses_total`, `max_consecutive`, `max_amount`, plus cure period and EBITDA-deeming rule. V0.7 models:
+**CD10a — observational cure-right records (observational core).** For each failed test of a cure-eligible covenant: eligibility at `B` (uses so far, consecutive-use counter as the contract counts it, per-use cap, covenant eligible), the cure window (§5.3), and the **required cure amount** under the profile's cure mechanic (EBITDA deeming: `N/t − D` for leverage with `N > 0`; `t × D_cov − N` for coverage; debt repayment: `N − t × D`). Records only; no cash; bit-identical outcomes. A cure mechanic the profile does not state → required amount `not_defined`.
 
-- **Eligibility** on the breach date: uses so far, consecutive-use counter (counted in tests/quarters as the contract states), per-use cap, cure window open, covenant eligible for cure (not every covenant is). Output: `cure_right_available` and **`required_cure_amount`** (EBITDA to add, or debt to repay) for each failed test (C6, C9).
-- **Cure timing**: the cure must be exercised on a date inside the window; late contributions are ineffective.
-- **Cure mechanics (when exercised)**: *EBITDA cure*: the amount is deemed EBITDA for the test and for later trailing windows as the contract states; *debt repayment*: an actual payment reducing debt (an ordinary prepayment). The two have different cash and metric effects and are never interchanged.
-- **Exercise policy**: none in the base V0.7 (right recorded, `exercised = false`). An **analyst-scheduled exercise** (explicit dated amount, C7b) is optional (CV6, CD10); stochastic, rule-based or optimising elections are V0.8. An exercised equity cure is **one** cash inflow, reconciled once (TD35), never operating cash and never double counted.
-- No automatic equity contribution, waiver, amendment or negotiated success exists at any point.
+**CD10b — analyst-scheduled cure exercise (separate mode `scheduled_cure_executed`, tranche CV6).** An explicit dated amount inside the window: one equity inflow at P1, reconciled once (TD35); EBITDA deeming into trailing windows as the contract states, or an ordinary prepayment for a debt cure. It **changes cash and later outcomes** and therefore can never satisfy observational identity; it has its own scope label and the observational run is its control. Stochastic or rule-based elections are V0.8.
 
-### 7.2 Contractual consequences — what belongs where
+No automatic equity contribution, waiver, amendment or negotiated success exists at any point.
 
-| Consequence | Automatic by contract? | Cash-flow effect | Proposed placement |
+### 7.2 Consequences — placement
+
+| Consequence | Automatic by contract? | Cash effect | Placement |
 |---|---|---|---|
-| Notify-only / reporting | yes | none | V0.7 (CV2–CV4) |
-| Conditional rights recorded (acceleration, commitment termination, default interest right) | right only | none | V0.7 |
-| Mandatory pricing step-up | yes, if the contract says so | later cash interest (C14) | V0.7 final tranche **CV9**, separate approval (CD11) |
-| Contractual draw restriction (`borrowing_block`) | yes, if the contract says so | lowers availability, may cause later payment default | V0.7 **CV10**, separate approval; needs F2 reconciliation (CD11) |
-| Cash sweep increase | yes, if stated | changes later principal paid | **V0.8 or later** (touches the approved sweep basis, TD28) |
-| Default interest | usually a lender election | changes accrual | **V0.8** (an election unless the contract states automatic; needs default-interest base and timing decisions) |
-| Equity cure exercise (policy-driven), waiver, amendment, reset, extension, additional collateral | no (negotiated or elective) | various | **V0.8** |
-| Acceleration | **never automatic** | ends the path | V0.8 policy at the earliest; never in V0.7 |
+| Notify-only, records of rights | — | none | observational core |
+| Cure-right records (CD10a) | — | none | observational core |
+| Analyst-scheduled cure (CD10b) | no (borrower election) | equity inflow, metric effect | CV6, separate mode and approval |
+| Mandatory pricing step-up | only if the contract text makes it automatic | later interest (C14) | CV9, later approval; needs CD11, CD22 |
+| Contractual draw restriction (`borrowing_block`) | only if automatic in the text | lower availability; may cause later payment default | CV10, later approval; needs CD11, CD9 and dedicated reference cases |
+| Cash sweep increase | if stated | later principal | V0.8 or later (touches TD28) |
+| Default interest | usually a lender election | accrual | V0.8 |
+| Acceleration, waiver, amendment, reset | no | various | V0.8 at the earliest; acceleration never automatic |
 
-Consequence terms apply from the effective date `F` (CD22), through an effective-dated term overlay at P0d (the same mechanism V0.8 amendments will use), never by re-running past periods. A run with executed consequences carries the scope `covenant_consequences_executed`, and any resulting PD, EAD or EL difference from the observational run is attributable to that term alone.
+Executing a consequence models the contractual mechanic as written; it does not assert enforceability, and differences against the observational control are statements about the model under its assumptions, not causal claims about real outcomes.
 
-## 8. Stochastic covenant risk reporting
+## 8. Stochastic covenant risk reporting (CV7)
 
-### 8.1 Path-level record (`CovenantPathRecord`)
+### 8.1 Path-level outcome classes
 
-Per path and covenant instance: ordered determinations (test id, `M`, `R`, `T`, state, metric, threshold, headroom, definition-profile id); first breach date; episode list (start, cure/EoD/rights dates, duration in days and in tests); springing activation dates; cure eligibility, required amount, exercise record (if any); rights list (`available_since`, `exercised`); consequence activations (if any); `not_testable` counts with reasons; refusal reasons. Records are sparse, deterministic, fingerprinted, and kept for refused or undetermined paths with their reasons (as TD32).
+Per path, covenant instance and output, the outcome over the **at-risk period** (dates on which the path is alive and the covenant applicable) is one of:
 
-### 8.2 Aggregate outputs (all over the same path set, denominators stated)
+| Class | Meaning | Example |
+|---|---|---|
+| `KNOWN_EVENT` | the event is determined on some date, even if other tests are unknown | a `FAIL` on one test date; another test `NOT_TESTABLE` |
+| `KNOWN_NO_EVENT` | every test at risk is determined and none produced the event | all `PASS`, or `INACTIVE` |
+| `UNKNOWN` | no determined event and at least one at-risk test or clock is `NOT_TESTABLE`, `DOMAIN_UNDEFINED` or `UNDETERMINED` | |
+| `CENSORED` | at-risk period ended (path ended, after horizon) before any event; known up to the censoring date, reason reported | |
+| `NOT_AT_RISK` | no scheduled test in the period (`NOT_APPLICABLE`) | |
 
-| Output | Definition |
-|---|---|
-| Covenant test failure frequency | paths with at least one `FAILED_TEST` / N paths; also per test date and per covenant |
-| Uncured breach frequency | paths reaching `UNRESOLVED_BREACH` / N |
-| Contractual EoD frequency | paths reaching `CONTRACTUAL_EVENT_OF_DEFAULT` / N (**model-implied under the stated scenario assumptions, not a calibrated PD**) |
-| First-breach timing | distribution of first `B` (years from closing and dates), conditional on breach |
-| Headroom distributions | quantiles of headroom per test date and of the minimum headroom over the horizon; EBITDA-cushion distribution |
-| Duration of covenant stress | days (and tests) in `FAILED_TEST`/`GRACE_PERIOD`/`CURE_PERIOD`/`UNRESOLVED_BREACH` per episode and per path |
-| Springing activation frequency | paths with at least one active test / N, and activation frequency per test date |
-| Rights-available frequency | paths reaching `RIGHTS_AVAILABLE` / N, by right type |
-| Cure eligibility | frequency a cure is available; distribution of required cure amount relative to the cap |
-| Not-testable frequency | paths with a `NOT_TESTABLE` test and reasons (reported, never folded into compliance) |
-| Joint distributions | cross-table of {no covenant EoD, covenant EoD} × {no payment default, payment default, maturity default}; for paths with both, ordering classes (`eod_before_default`, `default_before_eod`, same date, neither) and the lead-time distribution in days (C13) |
-| Structure comparison | paired differences between structures on identical verified paths with the V0.6 paired estimators |
+Outputs are defined as "event on a date while the path is alive", so a path that defaulted earlier is not unknown: its remaining tests are not at risk. `CENSORED` paths with no earlier event count as known-no-event *for that definition*, and the censoring counts are reported.
 
-**Population rules.** Existing V0.5 policy applies: if any path is refused, complete-population estimates are not shown; undetermined clocks and `not_testable` paths are counted and reported separately and never excluded or treated as zero. Covenant frequencies are labelled **model-implied event frequencies under stated scenario assumptions**; they are not calibrated default probabilities, ratings or forecasts of lender behaviour.
+### 8.2 Estimates and denominators
 
-**Invariants.** PD, EAD, LGD and expected-loss *definitions* are unchanged. In observational mode the numbers are bit-identical to a covenant-free run (C13). In consequence-bearing mode they may legitimately differ, are labelled so, and the observational run of the same package remains available as the control.
+Let `N` = all paths in the set (including engine-refused paths), `K+`, `K−`, `U` the known-event, known-no-event and unknown counts (refused paths count in `U`).
 
-## 9. Comparison and attribution
+- If `U = 0`: frequency = `K+ / N`.
+- If `U > 0`: **no full-population point estimate**; report bounds `[K+/N, (K+ + U)/N]` and, separately labelled as conditional, `K+ / (K+ + K−)` over known paths only. Existing V0.5 policy is preserved (refused paths suppress complete-population figures).
+- **Per test date**, denominators are the paths at risk on that date; `INACTIVE`, `AWAITING_REPORT`, `CENSORED` and `NOT_APPLICABLE` are listed separately.
+- **Headroom distributions** use only determined, defined tests of one profile and threshold basis; excluded tests are counted. No imputation.
+- **Stress duration** is a lower bound with a censoring flag where an episode is open at path end or a clock is undetermined.
+- **First-breach timing** is conditional on `KNOWN_EVENT`, with the unknown count alongside.
 
-- **Pairing.** Comparisons run only on identical verified paths, path ids/order, time grid, reporting calendar, snapshot channel and estimator settings (TD25). The covenant package identity (terms, definition profiles, calendar, execution mode) is part of the comparison key; a package change cannot silently change the paths.
-- **Isolating changes.** Typed change requests (the existing machinery plus `set_covenant_threshold`, `set_test_frequency`, `set_activation_condition`, `set_definition_profile_item`, `set_grace_cure_days`, `set_cure_terms`, `set_consequence`) isolate: threshold levels and schedules; test frequency; activation condition and its threshold; definition-profile items (for example an add-back cap); grace/cure periods; cure terms; supported consequences.
-- **Two kinds of attribution.** (i) *Covenant-output attribution* (frequencies of failure, EoD, rights, headroom) by exact Shapley over covenant term groups; always meaningful. (ii) *Financial-outcome attribution* (PD, EL) of a covenant term: exactly **zero** and labelled `no financial effect (observational)` unless consequences are executed; with consequences executed, only executed consequence terms can carry an attribution.
-- **Never attribute what was not executed.** A provision that is information-only in either structure is excluded and listed (consistent with the coverage envelope). A counterfactual that needs a provision that is not executed is refused, not approximated.
-- **Dependency constraints and explicit refusals.** Refused counterfactuals include: a springing threshold on a structure with no revolver; a test frequency finer than the reporting measurement frequency; a lag that makes `T` precede `R`; a cure term on a covenant that has no cure; a consequence without its covenant; a definition-profile change that alters which snapshot items must exist (data not available); a non-contiguous or incompatible schedule; and any counterfactual spanning different time methodologies (TD25).
-- **Interaction.** Covenant terms may interact (a threshold change and a frequency change change the same test dates); the exact Shapley over a declared set of groups reports interaction through its standard decomposition and refuses sets whose coalition values cannot all be evaluated (consistent with the existing attribution refusal rules).
+### 8.3 Outputs
 
-## 10. Workspace integration (eventual; no dashboard redesign)
+Covenant test failure; uncured breach; contractual EoD (model-implied under the stated scenario assumptions, **not a calibrated PD**); first-breach timing; headroom distributions; stress duration; springing activation (CV5); right eligibility by right type; cure eligibility and required amounts relative to caps; `NOT_TESTABLE`/`DOMAIN_UNDEFINED` counts with reasons.
 
-1. **Mapping.** Confirmed covenant provisions (information-only today, D-WS1) map to executable terms through the existing mapping layer: each field goes to the closed covenant registry, with provenance (document hash, location, citation) preserved; the analyst must **confirm each definition-profile item** (EBITDA definition, debt inclusions, cash netting, adjustments, test timing, thresholds, grace/cure, consequences). Anything not representable stays information-only and is still disclosed.
-2. **Coverage envelope.** The statement "executed financing provisions only" becomes a per-category list (`covenant_tests`, `springing`, `cure_rights`, `consequences`, ...) naming exactly what executed. D-WS1 is replaced **only for a category whose tranche has been implemented, validated and accepted**; until then the current convention stays. Exports carry the new label; old exports remain valid.
-3. **Display** (inside existing pages, behind a feature flag): covenant table in the financing section; headroom distribution and breach frequency charts in the risk comparison section; a covenant tab in the path audit showing dated determinations and clocks for one path; a covenant package comparison table; refusal and unsupported-provision lists; the disclosure that frequencies are model-implied.
-4. **Inputs the analyst can supply** (graphical): dated analyst add-backs, notice-delivery convention, scheduled cure exercise (if CD10 admits it), conventions for CD4/CD5/CD6/CD18 as explicit acceptances recorded with the run (like the existing convention approvals).
-5. **No AI involvement** in calculation; extraction suggestions still pass strict schema validation and analyst confirmation; uploaded text remains untrusted.
+**Joint table.** Rows: covenant EoD {determined, known none, unknown}; columns: existing default outcomes {no default, payment default, maturity default, refused/undetermined}. The unknown row is never merged into "no EoD". For paths with both a determined EoD and a default: ordering classes and lead-time distribution (C13).
 
-## 11. Identity, versioning and backward compatibility
+PD, EAD, LGD and EL definitions are unchanged. In observational mode they are bit-identical to a covenant-free run.
 
-- A covenant package has its own fingerprint (terms, definition profiles, calendar, execution mode); the `terms_fingerprint` of existing contracts is unchanged when no covenant is executed. The contract schema version increases only with CV0 and migration is explicit; covenants stored today (represented, unexecuted) remain valid.
-- `execution_mode` ∈ {`none`, `observational`, `consequences`} appears in the evaluation scope, results, exports and the workspace result identity binding.
-- Existing behaviour is preserved: with no executed covenants every output, fingerprint and test is unchanged (the 703 backend and 140 workspace tests stay green). Covenants on the legacy annual engine keep being refused or labelled.
-- Determinism: fixed path ids and chunking; covenant records identical for 1, 2 and 4 workers (TD31); no randomness in covenant logic; no path regeneration.
+## 9. Comparison and attribution (CV8)
+
+- **Pairing.** Only on identical verified paths, path ids/order, time grid, reporting calendar and estimator settings (TD25). The covenant identity (calendar, profiles, conventions, notice inputs, mode) is part of the comparison key.
+- **Paired eligibility per output.** A paired point difference of a covenant output is shown only when `U = 0` on both sides; otherwise bounds `[low_A − high_B, high_A − low_B]` are shown and the point difference is refused (G17).
+- **Attribution (exact Shapley)** of a covenant output over declared covenant term groups is computed only when every coalition evaluates that output with `U = 0`, the same test universe (identical measurement dates and at-risk definition), and — for headroom outputs — identical profiles and threshold bases; otherwise it is refused for that output with the reason. The existing group budget and dependency guards of V0.6 attribution are preserved.
+- **Financial zero effect.** Holding all other terms, paths, inputs and conventions constant, changing an observational covenant term has exactly zero effect on financial outputs (PD, EAD, LGD, EL); its financial attribution is reported as zero and labelled. When a comparison also changes financial terms, financial effects are attributed only to those terms or to executed consequences.
+- **Never attribute what was not executed.** Information-only provisions are excluded and listed.
+- **Refused counterfactuals:** springing threshold without a revolver; test frequency finer than the reporting measurement frequency; a lag making `T < R`; a cure term on a covenant without cure; a consequence without its covenant; a profile change requiring snapshot items that do not exist; cross-methodology counterfactuals (TD25).
+
+## 10. Workspace integration (CV11; separate approval; no dashboard redesign)
+
+1. **Mapping.** Confirmed covenant provisions (information-only today, D-WS1) map to executable terms through the existing mapping layer with provenance; the analyst confirms each profile item and each required convention (CD4, CD6, CD18 and domain statements). Anything not representable stays information-only and is disclosed.
+2. **Coverage envelope.** "Executed financing provisions only" becomes a per-category list naming exactly what executed (e.g. `covenant_tests_observed`). D-WS1 is replaced **only for a category whose tranche has been implemented, validated and accepted**, and remains for unexecuted consequences. Existing financial scope labels are unchanged; exports carry the additive covenant label; old exports remain valid.
+3. **Display** inside existing pages behind a feature flag (covenant table, headroom and frequency charts with bounds, path audit covenant tab, package comparison, refusal lists). No redesign.
+4. **No AI involvement** in calculation; extraction suggestions still pass strict schema validation and analyst confirmation; uploaded text remains untrusted.
+
+## 11. Identity, integrity, versioning and backward compatibility
+
+- **Extended snapshots** (CV1) are immutable (frozen) and versioned (`snapshot_schema = 2`). Existing snapshot fields and the **legacy economic outcome fingerprint are unchanged**; new content is not folded into it.
+- **Covenant integrity fingerprint** (new, separate): a hash over the binding identities — path set and feed fingerprint, path id, contract terms fingerprint, time grid and reporting calendar, covenant calendar, definition profiles, notice and other dated inputs, accepted conventions, execution mode, monitor version — and over the ordered covenant records including each bound snapshot's content hash. It is stored with the result (not an unbound sidecar) and re-verified on load, restore and comparison.
+- **Execution modes:** `none`, `observational`, `scheduled_cure_executed` (CV6), `consequences_executed` (CV9/CV10); the mode is part of the result identity and comparison keys.
+- With no executed covenant every output, fingerprint and test is unchanged (the 703 backend and 140 workspace tests stay green). Covenants on the legacy annual engine keep being refused or labelled.
+- Determinism: fixed path ids and chunking; covenant records identical for 1, 2 and 4 workers (TD31) and between in-engine monitoring and replay over stored snapshots.
 
 ## 12. Validation strategy
 
-1. Reference cases C1–C14 reproduced exactly (dates to the day, ratios to 1e-12), plus T13 and T14b as timing fixtures.
-2. **Observational identity**: covenant-free versus observational runs bit-identical for deterministic and stochastic paths, 1/2/4 workers (C13).
-3. **Replay equivalence**: in-engine monitoring equals replay over stored snapshots (observational).
-4. **Mutation tests** (must fail): read current rather than released data; threshold keyed by test date; cure clock from the measurement date; undefined/negative denominator passing; input-order dependence; retroactive consequence; breach converted to payment default; double-counted cure cash.
-5. **Property tests**: monotonicity (a looser threshold never increases failure frequency on the same paths); a covenant tested more often cannot have fewer failed tests on tested dates; headroom sign equals pass/fail; cure window never earlier than breach.
-6. **Refusal tests** for every refused construct in this document (business days, lag 0, missing equality rule, LC utilisation, unsupported adjustments, annualised measures).
-7. **Leakage test** extended to covenant tests (TD7/5.6 style). 8. Documentation in `docs/METHODOLOGY.md` per tranche.
+1. Reference cases C1–C14 and guard fixtures G1–G18 reproduced exactly (dates to the day; ratios to 1e-12 against exact rational values). The stdlib arithmetic file checks the documents only; implementation tests are separate and required at every checkpoint.
+2. **Observational identity**: covenant-free versus observational runs bit-identical (ledger, balances, defaults, EAD, LGD, EL, economic fingerprint), deterministic and stochastic, 1/2/4 workers, on **actual engine paths** (not only the stylised C13 ledger).
+3. **Replay and parallel equivalence** of covenant records and integrity fingerprints.
+4. **Tamper and substitution tests** (must be detected): altered snapshot item; snapshot from another path or measurement date; swapped profile, threshold, notice input or convention; reordered or deleted records.
+5. **Mutation tests** (must fail): read the latest instead of the bound snapshot; threshold keyed by test date; cure clock from the measurement date; negative-EBITDA leverage passing; zero-interest coverage failing by default; dividing by the metric in headroom; strict equality passing; unknown counted as no event; input-order dependence; retroactive consequence; breach converted to payment default.
+6. **Property tests (corrected scope):** on identical paths, dates and definitions, a looser threshold never increases failed determinations; on common measurement dates with identical definitions and thresholds, two schedules give identical determinations (no broader frequency claim); headroom sign rule per §3.5 including strict equality; cure window never before `B`.
+7. **Refusal tests** for every refused construct (business days, lag < 1, missing equality or composition rule, rounding without method, LC utilisation, unsupported adjustments, annualised measures, intermediate measurement basis, non-positive ratio threshold, missing right trigger).
+8. Leakage test extended to covenant tests; methodology text in `docs/METHODOLOGY.md` per checkpoint.
 
 ## 13. Risks
 
-- **Definition fidelity** is the dominant risk: a covenant tested with the wrong EBITDA definition gives a confident wrong answer. Mitigation: explicit confirmed profiles, refusal over approximation, scope labels.
-- **Same-date ordering** (C11): material and contract-dependent. Mitigation: explicit basis, sensitivity flag, refusal where the basis is not representable.
-- **Unknown notice delivery** makes cure and EoD dates uncertain. Mitigation: `undetermined` reporting and bounds (CD6).
-- **Consequences feeding back** into defaults change PD semantics. Mitigation: separate tranches and approvals, observational control run, explicit scope label.
-- **Scope creep** into V0.8 behaviours (elections, waivers). Mitigation: section 7.2 placement table and the non-goals.
+- **Definition fidelity** is the dominant risk. Mitigation: confirmed profiles, domain statements, refusal over approximation, scope labels.
+- **Same-date ordering** (C11) is material. Mitigation: snapshot-coincident bases only, accepted convention required when silent, refusal of intermediate points.
+- **Unknown notice and undetermined clocks** make EoD dates uncertain. Mitigation: causal notice states, unknown class, bounds only under accepted assumptions.
+- **Unknowns hidden in frequencies.** Mitigation: outcome classes, bounds, unknown rows.
+- **Consequences feeding back** into defaults change PD semantics. Mitigation: separate modes, tranches and approvals; observational control run.
+- **Scope creep** into V0.8. Mitigation: §7.2 placement table and the non-goals.
 
 ## 14. Where each requested topic is answered
 
-| Topic | Section | Reference cases |
+| Topic | Section | Cases and fixtures |
 |---|---|---|
-| Covenant measurement (metrics, numerator, denominator, window, adjustments, availability, missing data) | 3 | C1, C2, C5, C9, C10 |
-| Timing (measurement, release, test, notice, grace, cure, determination, rights) | 4 | C5, C6, C7, C12, T13 |
-| State machine | 5 | C2, C6, C7, C8, C9 |
-| Springing covenants and liquidity; F2 and TD27 | 6 | C3, C4, C11 |
-| Cure rights and consequences; V0.7 versus V0.8 | 7 | C6, C7, C8, C14 |
-| Stochastic reporting | 8 | C13 |
-| Comparison and attribution | 9 | C12, C13 |
+| Measurement and numerical domain | 3 | C1, C2, C5, C9, C10; G1–G8 |
+| Timing and snapshot binding | 4 | C5, C6, C7, C12, T13; G9–G11 |
+| State model, clocks, notices, rights | 5 | C2, C6, C7, C8, C9; G12–G15 |
+| Springing and liquidity; F2 and TD27 | 6 | C3, C4, C11; G8 |
+| Cure records versus exercise; consequences | 7 | C6, C7, C7b, C8, C14 |
+| Stochastic reporting and population | 8 | C13; G16 |
+| Comparison and attribution | 9 | C12, C13; G17 |
 | Workspace integration | 10 | — |
-| Identity and validation | 11, 12 | C13 and all |
+| Identity, integrity and validation | 11, 12 | G18 and all |
 
 ## 15. Consolidated owner decisions (all proposed; none approved)
 
-Recommended treatments are what the reference cases assume. "Implication" states the financial effect of choosing the recommendation versus the main alternative.
+"Needed for" states the earliest tranche that requires the decision. **Observational core** = CV0–CV4 (implementation proposal). Approval of a tranche approves only the decisions it lists.
 
-| ID | Decision | Recommended treatment | Alternatives | Financial implication | Blocks |
+| ID | Decision | Recommended treatment | Alternatives | Financial implication | Needed for |
 |---|---|---|---|---|---|
-| CD1 | How metric definitions are represented | Closed registry of line items plus an **analyst-confirmed definition profile** per covenant (section 3.2); unrepresentable constructs refused | Fixed registry definitions only (no profile) | Profiles let EBITDA/debt differences change failure frequency materially; fixed definitions run more agreements but with systematic definitional error | CV0, CV2 |
-| CD2 | Non-positive denominator (EBITDA ≤ 0) | Maximum-ratio tests **fail**; coverage tests fail; contract may state "not meaningful" (`NOT_APPLICABLE`, labelled); never a numeric pass (C10) | Refuse the run; treat as not meaningful by default | Failing raises breach frequency in distressed paths; "not meaningful" lowers it and can hide the paths where covenants matter most | CV2 |
-| CD3 | Equality, rounding and knife-edge | Contract operator decides equality; **no implicit tolerance**; contract-stated rounding applied before comparison only when stated; results within 1e-9 relative of the threshold flagged `knife_edge` | Fixed tolerance; round to two decimals by default | A default two-decimal rounding can flip tests that are within 0.005x; flagging keeps the exact result visible | CV2 |
-| CD4 | Measurement basis and same-date order | **End of day after all same-date events** (accepted P9 convention); contract-stated alternative honoured only if representable by the phase DAG, else refused; always flagged `ordering_sensitive` when contract-silent (C11) | Start-of-day basis; sensitivity bounds only | Changes both activation and result on draw/payment dates (C11: pass vs fail) | CV4 |
-| CD5 | Test-date rule and lag | `on_delivery` default (`T = R`), fixed offset or fixed date if stated; tests with `lag_days < 1` refused | Allow lag 0 with next-day release | Lag 0 would let a test read same-day end-of-day state (look-ahead) | CV3 |
-| CD6 | Notice delivery and cure clock | Actual notice date is an **input**; unknown → clock `undetermined`, EoD `undetermined`, reported separately; an analyst may accept a labelled convention (earliest = identification date, latest = notice deadline) and the run then reports both bounds | Assume delivery on the deadline or on the identification date by default | Borrower-favourable (later) vs lender-favourable (earlier) cure expiry moves EoD by up to the notice period (C6: 2 to 6 days) | CV3 |
-| CD7 | Springing activation observation and equality | Released snapshot of the measurement date; `above` vs `at_or_above` **must be stated**, missing → refused; LC-inclusive utilisation refused (C4b) | Default to strict "above"; use live balances at test date | At exactly the threshold the covenant is active or not; live balances introduce look-ahead | CV5 |
-| CD8 | Effect of springing deactivation on an open breach | `breach_persists` (episode continues until cured or EoD), unless the contract states cure-on-deactivation | Deactivation cures by default | Persisting breaches raise EoD frequency on paths that repay the revolver after a breach | CV5 |
-| CD9 | Liquidity definition and F2/TD27 reconciliation | Liquidity = unrestricted cash + **available** undrawn revolver (effective limit, zero under an active block); no borrowing base, no collateral eligibility | Count full undrawn commitments | Counting inaccessible commitments overstates headroom exactly when the borrower is stressed | CV5 |
-| CD10 | Equity cure scope in V0.7 | **Rights and required cure amount recorded** (V0.7); an **analyst-scheduled** exercise (explicit dated amount, one cash inflow, C7b) allowed as optional tranche CV6; stochastic or policy elections V0.8 | No exercise at all in V0.7; or admit a deterministic rule now | Scheduled exercise changes cash and can turn a breach into `CURED` (and lowers EoD frequency); an automatic cure would be an unapproved assumption | CV6 |
-| CD11 | Which consequences V0.7 may execute | Observational first (CV1–CV8); then **pricing step-up** (CV9) and **borrowing block** (CV10) as separately approved tranches; sweep increase, default interest, amendments, acceleration → V0.8 or later | Observational only in V0.7 | Consequences change later cash flows and can raise PD (extra interest, lost draws); labelled `covenant_consequences_executed` with the observational run as control | CV9, CV10 |
-| CD12 | Event-of-default semantics | EoD and rights are **records**; the path continues; no acceleration, no default interest, no change to payment default, PD, EAD, LGD or EL definitions | A path-terminating covenant EoD | Terminating at EoD would change the meaning of PD and recovery timing; rejected for V0.7 | CV3 |
-| CD13 | Calendar-day periods | Confirm TD23: notice, grace and cure in calendar days; business-day terms refused | Accept a stated business-day calendar | A calendar adds data and holiday risk with small effect (days) | CV3 |
-| CD14 | Reporting denominators and labels | Frequencies over N paths; refused paths → no complete-population figure; `not_testable` and `undetermined` reported separately; labelled model-implied, not calibrated | Exclude refused/undetermined paths | Excluding them biases frequencies downward on exactly the hardest paths | CV7 |
-| CD15 | Execution modes and identity guarantee | `none` / `observational` / `consequences` scope labels; observational runs bit-identical to covenant-free runs; mode in result identity | Single mode | None financially; protects the 703-test baseline | CV4 |
-| CD16 | Comparison and attribution units | Exact Shapley over declared covenant term groups for covenant outputs; financial-outcome attribution zero unless consequences executed; incompatible counterfactuals refused (section 9) | Attribute only thresholds | Without grouping, interacting terms (threshold × frequency) are misattributed | CV8 |
-| CD17 | Time resolution | Covenants execute on the **dated engine only**; annual engine keeps refusing; no annual-equivalent covenants | Accept annual-only covenants as the queue allows | Annual covenants cannot represent 45-day lags, quarterly tests or 30-day cures | CV0 |
-| CD18 | Missing history and first test | TD36 hierarchy; explicit `first_test_date`; before it the state is `NOT_APPLICABLE`; `NOT_TESTABLE` when history is missing (C5b); no annualised partial periods | Allow a stated annualisation rule | An annualised partial period can fail or pass a first test spuriously | CV2 |
-| CD19 | Incurrence covenants and unmodelled actions | Remain information-only (`NOT_APPLICABLE`): the model takes no incurrence actions | Execute incurrence tests on modelled refinancing | Only refinancing actions are modelled (F3/F4/F5/F7 open); testing them would depend on unapproved rules | CV0 |
-| CD20 | Amendments, waivers, resets | V0.8 only; thresholds are immutable per contract version and never re-open earlier tests (C12) | Allow analyst-scheduled amendments in V0.7 | Retroactive changes would contaminate headroom and breach history | — |
-| CD21 | Early-warning signals | Allowed as a notify-only overlay, separate from contractual states, lender-defined thresholds, no cash flow | Drop them | None financially; useful for lender monitoring statistics | CV3 |
-| CD22 | Consequence effective date | Exactly as the contract states (for example the first interest period starting on or after the determination date, C14); contract-silent → refused (no default rule) | Default to the next interest period | One interest period of extra margin per breach (C14: 0.127778 on 100.0) and the possibility of a later payment default | CV9 |
+| CD1 | Metric definition model | Closed line-item registry, signed capped sums, stock/flow windows (§3.1–3.2), analyst-confirmed profile per covenant; unrepresentable constructs refused | Fixed registry definitions only | Profiles capture EBITDA/debt differences that change failure frequency materially | **Core** |
+| CD2 | Domain treatment: **(a)** leverage family with EBITDA ≤ 0; **(b)** coverage family with zero or non-positive denominator | (a) `N > 0, D ≤ 0` fail; `N ≤ 0, D ≤ 0` domain undefined unless contract states; `N ≤ 0, D > 0` pass (net cash). (b) zero denominator (no obligation) domain undefined unless contract states; `N ≤ 0, D > 0` fail; negative denominator refused unless stated (§3.3) | Fail all non-positive cases; treat all as not meaningful; refuse runs | Failing zero-interest coverage would invent breaches; "not meaningful" for negative-EBITDA leverage hides the most distressed paths | **Core** |
+| CD3 | Operator, rounding, knife-edge, thresholds | Contract operator; no tolerance; rounding only with stated decimals and method; `knife_edge` flag; ratio thresholds > 0 | Default tolerance or default 2-dp rounding | Default rounding flips tests within half a unit of the last decimal (G6) | **Core** |
+| CD4 | Measurement basis and same-date order | `end_of_day(M)`; `start_of_day(M)` if stated; intermediate points refused; contract-silent with same-date events → not executed until the analyst accepts a labelled convention (T14) | Execute with a flag only; start-of-day default | C11: pass versus fail on draw/payment dates | **Core** |
+| CD5 | Test-date rule, lag and snapshot binding | `on_delivery` default, fixed offset or date if stated; `T ≥ R`; lag ≥ 1; tests bound to their own `M` (§4.3) | Allow lag 0; latest released snapshot | Lag 0 or latest-snapshot reads are look-ahead or wrong-period tests (G9) | **Core** |
+| CD6 | Notice and cure clock | Causal notice states (§5.4); unknown → undetermined; late/missing per contract, else undetermined; bounds only under an accepted within-window assumption | Assume delivery on the deadline or identification date | Moves EoD by up to the notice period (G15: 6 days) | **Core** |
+| CD7 | Springing activation | Bound snapshot of `M`; equality stated or refused; utilisation over commitments; LC refused | Strict "above" default; live balances | Activation at the threshold; look-ahead | CV5 |
+| CD8 | Springing deactivation with an open episode | Episode persists unless the contract states cure-on-deactivation | Deactivation cures | Persisting breaches raise EoD frequency | CV5 |
+| CD9 | Liquidity definition | Cash + `max(0, effective limit − drawn)` where counted by the profile and compatible with permitted use; no borrowing base | Full undrawn commitment | Overstated headroom under stress (G8) | CV5 |
+| CD10 | Equity cure: **(a)** records; **(b)** exercise | (a) eligibility, window and required amount recorded, no cash (core); (b) analyst-scheduled exercise as a separate cash-changing mode (CV6); policy elections V0.8 | No cure records; or a rule-based exercise now | (b) changes cash and can turn breaches into cures; must never be mixed with observational results | (a) **Core**; (b) CV6 |
+| CD11 | Which consequences V0.7 may execute | Only contract-stated automatic consequences: pricing step-up (CV9), then borrowing block (CV10), each separately approved with dedicated cases; others V0.8+ | Observational only in V0.7 | Consequences change later cash flows and PD | CV9, CV10 |
+| CD12 | Contractual EoD semantics | Recorded only on `D_e` per contract; does not end the path; no acceleration; no change to payment default or PD/EAD/LGD/EL definitions; episodes not overwritten (§5.2); rights need explicit triggers (§5.5) | Path-terminating covenant EoD | Termination would redefine PD and recovery timing | **Core** |
+| CD13 | Calendar days and period arithmetic | TD23 calendar days; "within k days after A" = last day `A + k`; serial/concurrent composition must be stated; zero-duration rules (§5.3) | Business-day calendars; default composition | Days to weeks of difference in EoD dates (G12: 10 days) | **Core** |
+| CD14 | Population and denominators | Outcome classes, bounds when unknown, no full-population estimate with `U > 0`, unknown rows (§8.2) | Exclude unknowns; treat unknown as no event | Excluding or zeroing unknowns biases frequencies downward on the hardest paths (G16) | CV7 (core records carry the classes) |
+| CD15 | Execution modes and integrity | Modes `none`/`observational`/`scheduled_cure_executed`/`consequences_executed`; observational bit-identity; separate covenant integrity fingerprint; legacy fingerprint unchanged (§11) | Single mode; fold into economic fingerprint | Protects the 703-test baseline and prevents silent substitution | **Core** |
+| CD16 | Comparison and attribution | Paired eligibility per output; bounds when unknown; Shapley only with `U = 0` and identical test universes/profiles; existing guards kept; financial zero effect holding other terms constant (§9) | Attribute thresholds only | Misattribution of interacting or undefined outputs (G17) | CV8 |
+| CD17 | Time resolution | Dated engine only; annual engine keeps refusing | Annual-only covenants | Annual cannot represent lags, quarterly tests or cures | **Core** |
+| CD18 | Missing history and first test | TD36 hierarchy; explicit `first_test_date`; incomplete windows undefined → `NOT_TESTABLE`; no annualisation | Stated annualisation rule | Spurious first-test outcomes | **Core** |
+| CD19 | Incurrence covenants | Information-only (`NOT_APPLICABLE`) | Test on modelled refinancing | Would depend on open F3/F4/F5/F7 | **Core** (as an exclusion) |
+| CD20 | Amendments, waivers, resets | V0.8 only; thresholds immutable per contract version | Analyst-scheduled amendments now | Retroactive contamination of history | **Core** (as an exclusion) |
+| CD21 | Early-warning overlay | Notify-only flag, lender-defined, separate dimension | Drop it | None financially | Core, optional (can be deferred) |
+| CD22 | Consequence effective date | Exactly as the contract states; silent → refused | Default to the next interest period | One period of extra margin per breach (C14) | CV9 |
 
-**Not requested and not proposed:** any change to approved F1, F2, F6, TD1–TD40, or to the open F3/F4/F5/F7 and K1–K7.
+Summary: **14 decisions are needed for the observational core** (CD1–CD6, CD10a, CD12, CD13, CD15, CD17–CD20); CD21 is optional there; **CD7–CD9, CD10b, CD11, CD14, CD16 and CD22 can be deferred** to the tranches named. No change is proposed to approved F1, F2, F6, TD1–TD40, or to the open F3/F4/F5/F7 and K1–K7.
