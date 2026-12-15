@@ -20,6 +20,6 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Checkpoint CV1 (dev/v0.7-observational-core): `credit_engine/covenants/measurement.py` — derived immutable measurement snapshots (`V07-MEASUREMENT-2`) per engine reporting date: release rule of the engine snapshot, end-of-day and start-of-day (end of M − 1) stock observations reconciled to the ledger, TD36 12-month EBITDA, exact half-open flow windows (3/6/9/12 months) with completeness; exact accessor `snapshot_for(M, as_of)` (never the latest snapshot); binding to result/contract/feed/grid identities; document round trip with hash verification. Legacy `Snapshot`, results and fingerprints untouched. Tests: `tests/test_cov_cv1_measurement.py` (9). CV0 CI green (723199483).
-- Next: CV2 metric evaluators after CV1 CI is green.
+- Checkpoint CV2 (dev/v0.7-observational-core): `credit_engine/covenants/metrics.py` — item resolution from one bound snapshot, named and defined (signed, capped) metrics, domain classification before division (CD2a/CD2b incl. no_obligation vs zero_paid_with_amounts_due), contract operators, stated decimal rounding, knife-edge flag, absolute/relative headroom (threshold divisor only), EBITDA cushion, required cure amount records with boundary vs sufficiency (CD10a; no cash). Tests: `tests/test_cov_cv2_metrics.py` (13: C1, C2, C9, C10, C11-core metrics, C12, G1–G7). CV1 CI green.
+- Next: CV3 calendar, lifecycle, episodes, clocks, notices, rights and cure-right records after CV2 CI is green.
 - Lock: held by this session.

@@ -45,3 +45,34 @@ def package(*covs, conventions=None):
     if conventions is not None:
         d['conventions'] = conventions
     return d
+
+
+FAC = ('first_lien_tl', 'revolver', 'second_lien_tl')
+FLOW_ITEMS = ('interest_paid', 'interest_due', 'commitment_fee_paid', 'commitment_fee_due',
+              'scheduled_principal_due', 'scheduled_principal_paid', 'maturity_principal_due',
+              'maturity_principal_paid', 'taxes_paid')
+
+
+def snap(debt=110.0, cash=12.0, ebitda=27.0, flows=None, m='2027-06-30', avail='2027-08-14',
+         complete=True, sod=None):
+    """Synthetic MeasurementSnapshot (all debt and flows on first_lien_tl)."""
+    from credit_engine.covenants.measurement import MeasurementSnapshot
+
+    def stock(d, c, day):
+        return dict(stock_source_date=day, defined=True, reason=None, cash=c, debt_total=d,
+                    principal={'first_lien_tl': d, 'revolver': 0.0, 'second_lien_tl': 0.0})
+    sums = {}
+    for it in FLOW_ITEMS:
+        x = (flows or {}).get(it, 0.0)
+        sums[it] = {'first_lien_tl': x, 'revolver': 0.0, 'second_lien_tl': 0.0, '_total': x}
+    w = dict(window_start_exclusive='x', complete=complete,
+             reason=None if complete else 'window_starts_before_closing',
+             sums=sums if complete else None)
+    sd = sod or (debt, cash)
+    return MeasurementSnapshot(dict(
+        schema='V07-MEASUREMENT-2', measurement_date=m, availability_date=avail, lag_days=45,
+        engine_snapshot=dict(debt=debt, cash=cash),
+        ebitda_ttm=dict(value=ebitda, reason=None if ebitda is not None else 'insufficient_history',
+                        source='test'),
+        stocks=dict(end_of_day=stock(debt, cash, m), start_of_day=stock(sd[0], sd[1], 'prev')),
+        flows={str(n): w for n in (3, 6, 9, 12)}))

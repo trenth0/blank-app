@@ -1,0 +1,251 @@
+"""CV2 - covenant metric evaluation: items from one bound measurement snapshot, domain
+classification before any division (CD2a/CD2b), contract operators with stated rounding
+only (CD3), headroom divided only by a positive threshold, EBITDA cushion, and required cure
+amount *records* (CD10a; no cash, no exercise). Pure functions; synthetic data only."""
+from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
+
+from credit_engine.covenants.terms import direction, family
+
+TOTAL = '_total'
+_METHODS = {'half_up': ROUND_HALF_UP, 'half_even': ROUND_HALF_EVEN, 'truncate': ROUND_DOWN}
+DEFAULTS = {'nonpositive_ebitda_positive_debt': 'fail',
+            'nonpositive_ebitda_nonpositive_debt': None,     # domain undefined
+            'no_obligation': None, 'zero_paid_with_amounts_due': None}
+
+
+class _Undefined(Exception):
+    def __init__(self, reason):
+        super().__init__(reason)
+        self.reason = reason
+
+
+def _flow(snap, item, facilities, window):
+    w = snap.content['flows'][str(window)]
+    if not w['complete']:
+        raise _Undefined(f'{item}: {w["reason"]} ({window}-month window)')
+    sums = w['sums'][item]
+    if facilities in (None, 'all'):
+        return sums[TOTAL]
+    return sum(sums[f] for f in facilities)
+
+
+def _item(snap, basis, t):
+    item = t['item']
+    if item == 'ebitda':
+        e = snap.content['ebitda_ttm']
+        if e['value'] is None:
+            raise _Undefined(f'ebitda: {e["reason"]}')
+        return e['value']
+    if item in ('funded_debt', 'cash'):
+        st = snap.stock(basis)
+        if not st['defined']:
+            raise _Undefined(f'{item}: stock {st["reason"]}')
+        if item == 'cash':
+            return st['cash']
+        f = t.get('facilities', 'all')
+        return st['debt_total'] if f == 'all' else sum(st['principal'].get(x, 0.0) for x in f)
+    return _flow(snap, item, t.get('facilities', 'all'), t['window_months'])
+
+
+def _side(snap, basis, terms):
+    total = 0.0
+    for t in terms:
+        x = _item(snap, basis, t)
+        cap = t.get('cap')
+        if cap is not None:
+            if 'amount' in cap:
+                limit = cap['amount']
+            else:
+                limit = cap['percent'] * sum(b['sign'] * _item(snap, basis, b) for b in cap['of'])
+            x = min(x, limit)
+        total += t['sign'] * x
+    return total
+
+
+def _interest(snap, p, kind):
+    f = p['interest_facilities']
+    x = _flow(snap, f'interest_{kind}', f, p['window_months'])
+    if p['include_commitment_fees']:
+        x += _flow(snap, f'commitment_fee_{kind}', f, p['window_months'])
+    return x
+
+
+def _principal(snap, p, kind):
+    f = p['interest_facilities']
+    return (_flow(snap, f'scheduled_principal_{kind}', f, p['window_months'])
+            + _flow(snap, f'maturity_principal_{kind}', f, p['window_months']))
+
+
+def components(cov, snap, basis):
+    """(numerator, denominator, due_counterpart) for ratios; (value, None, None) for levels."""
+    m, p = cov['metric'], cov['profile']
+    if m in ('gross_leverage', 'net_leverage'):
+        debt = _item(snap, basis, dict(item='funded_debt', facilities=p['debt_facilities']))
+        if m == 'net_leverage':
+            cash = _item(snap, basis, dict(item='cash'))
+            cap = p['cash_netting_cap']
+            debt -= cash if cap is None else min(cash, cap)
+        return debt, _item(snap, basis, dict(item='ebitda')), None
+    if m in ('interest_coverage', 'debt_service_coverage'):
+        paid = p['interest_basis'] == 'cash_paid'
+        den = _interest(snap, p, 'paid' if paid else 'due')
+        due = _interest(snap, p, 'due') if paid else None
+        if m == 'debt_service_coverage':
+            pk = p['principal_basis']
+            den += _principal(snap, p, pk)
+            if paid or pk == 'paid':
+                due = (_interest(snap, p, 'due') + _principal(snap, p, 'due'))
+        return _item(snap, basis, dict(item='ebitda')), den, due
+    if m == 'minimum_ebitda':
+        return _item(snap, basis, dict(item='ebitda')), None, None
+    if m == 'defined_level':
+        return _side(snap, basis, p['value']), None, None
+    return _side(snap, basis, p['numerator']), _side(snap, basis, p['denominator']), None
+
+
+def classify(cov, n, d, due):
+    """Domain class and the outcome that applies to it: 'compare', 'fail', 'pass',
+    'not_applicable' or None (domain undefined). Never divides."""
+    fam = family(cov['metric'])
+    stated = dict(cov.get('domain') or {})
+
+    def rule(cls, default):
+        return cls, stated.get(cls, default)
+    if fam == 'level':
+        return 'normal', 'compare'
+    if fam == 'leverage':
+        if d <= 0:
+            return rule('nonpositive_ebitda_positive_debt', 'fail') if n > 0 else \
+                rule('nonpositive_ebitda_nonpositive_debt', None)
+        if n <= 0:
+            return rule('nonpositive_numerator', 'compare')     # net cash: m <= 0, compared
+        return 'normal', 'compare'
+    if fam == 'coverage':
+        if d < 0:
+            return 'negative_denominator', None
+        if d == 0:
+            if due is not None and due > 0:
+                return rule('zero_paid_with_amounts_due', None)
+            return rule('no_obligation', None)
+        if n <= 0:
+            return rule('nonpositive_numerator', 'compare')     # m <= 0 < t: fails
+        return 'normal', 'compare'
+    if d == 0:
+        return 'denominator_zero', stated['denominator_zero']
+    if d < 0:
+        return 'denominator_negative', stated['denominator_negative']
+    return 'normal', 'compare'
+
+
+def _round(x, rounding):
+    if rounding is None:
+        return Decimal(repr(x))
+    q = Decimal(1).scaleb(-rounding['decimals'])
+    return Decimal(repr(x)).quantize(q, rounding=_METHODS[rounding['method']])
+
+
+def _holds(op, a, b):
+    return {'<=': a <= b, '<': a < b, '>=': a >= b, '>': a > b}[op]
+
+
+def required_cure(cov, n, d, metric_value, threshold, outcome):
+    """CD10a record of the cure amount; never a cash flow. Distinguishes the boundary
+    amount from a sufficient amount and is undefined when sufficiency cannot be shown."""
+    ec = cov['equity_cure']
+    if not ec.get('allowed') or outcome != 'FAIL':
+        return None
+    mech, m, op = ec['mechanic'], cov['metric'], cov['operator']
+    out = dict(mechanic=mech, boundary_amount=None, boundary_sufficient=None,
+               amount_within_cap=None, reason=None)
+    if cov['rounding'] is not None:
+        out['reason'] = 'rounding: sufficiency of an amount is not established'
+        return out
+    t = threshold
+    x = None
+    if mech == 'ebitda_deemed':
+        if m in ('gross_leverage', 'net_leverage') and n > 0:
+            x = n / t - d
+        elif m in ('interest_coverage', 'debt_service_coverage') and d is not None and d > 0:
+            x = t * d - n
+        elif m == 'minimum_ebitda':
+            x = t - metric_value
+        else:
+            out['reason'] = 'cure mechanic not defined for this metric or domain'
+    else:
+        if m == 'gross_leverage' and d is not None and d > 0:
+            x = n - t * d
+        else:
+            out['reason'] = 'debt-repayment cure defined only for gross leverage with ' \
+                            'positive EBITDA'
+    if x is None:
+        return out
+    strict = op in ('<', '>')
+    out['boundary_amount'] = x
+    out['boundary_sufficient'] = not strict
+    cap = ec.get('max_amount')
+    if cap is None:
+        out['amount_within_cap'] = True
+    else:
+        out['amount_within_cap'] = (x < cap) if strict else (x <= cap)
+    return out
+
+
+def threshold_for(cov, measurement_date, test_date):
+    th = cov['threshold']
+    key = measurement_date if th['keyed_by'] == 'measurement_date' else test_date
+    value = None
+    for s in th['schedule']:
+        if s['start'] <= key:
+            value = s['value']
+    return value
+
+
+def evaluate(cov, snap, basis, threshold):
+    """Determination of one test on one bound snapshot. Returns a plain dict; status is
+    'determined' (outcome PASS/FAIL), 'not_testable', 'domain_undefined' or
+    'not_applicable'."""
+    rec = dict(status=None, outcome=None, domain_class=None, numerator=None, denominator=None,
+               metric=None, compared_metric=None, threshold=threshold, headroom_abs=None,
+               headroom_rel=None, knife_edge=False, ebitda_cushion=None, reason=None,
+               cure_required=None)
+    if threshold is None:
+        rec.update(status='not_applicable', reason='no threshold in force')
+        return rec
+    try:
+        n, d, due = components(cov, snap, basis)
+    except _Undefined as e:
+        rec.update(status='not_testable', reason=e.reason)
+        return rec
+    rec.update(numerator=n, denominator=d)
+    cls, how = classify(cov, n, d, due)
+    rec['domain_class'] = cls
+    if how is None:
+        rec.update(status='domain_undefined', reason=f'domain class {cls} (contract states no '
+                                                     'outcome)')
+        return rec
+    if how == 'not_applicable':
+        rec.update(status='not_applicable', reason=f'contract: not applicable when {cls}')
+        return rec
+    if how in ('fail', 'pass'):
+        rec.update(status='determined', outcome=how.upper(),
+                   reason=f'contract/domain rule for {cls}')
+        rec['cure_required'] = required_cure(cov, n, d, None, threshold, rec['outcome'])
+        return rec
+    m = n if d is None else n / d
+    c = _round(m, cov['rounding'])
+    t = Decimal(repr(threshold))
+    ok = _holds(cov['operator'], c, t)
+    head = (t - c) if direction(cov) == 'maximum' else (c - t)
+    rec.update(status='determined', outcome='PASS' if ok else 'FAIL', metric=m,
+               compared_metric=float(c), headroom_abs=float(head),
+               headroom_rel=float(head / t) if threshold > 0 else None,
+               knife_edge=abs(m - threshold) <= 1e-9 * max(1.0, abs(threshold)))
+    if cov['metric'] in ('gross_leverage', 'net_leverage') and n > 0 and d > 0:
+        rec['ebitda_cushion'] = 1.0 - (n / threshold) / d
+    elif cov['metric'] in ('gross_leverage', 'net_leverage') and n <= 0:
+        rec['ebitda_cushion'] = 'unconstrained'
+    rec['cure_required'] = required_cure(cov, n, d, m, threshold, rec['outcome'])
+    return rec
+
+
+__all__ = ['classify', 'components', 'evaluate', 'required_cure', 'threshold_for']
