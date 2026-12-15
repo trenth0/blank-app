@@ -155,6 +155,35 @@ Owner approval of D-WS1–D-WS4 (2026-12-14, PR #15 correction cycle 1). **D-WS1
 | D-WS3 | Path-set validation | Economic paths never read financing; the backend validator needs a financing block, so a neutral placeholder block is used for path generation and is excluded from every fingerprint (tested: economic and path-set fingerprints are independent of financing). |
 | D-WS4 | Maturity date | Dated maturity = closing date + maturity years (anniversary); the annual maturity_year equals the same number, so no legacy timing note arises. |
 
+## V0.7 covenant decisions CD1–CD22 (PROPOSED — NOT APPROVED)
+
+Source: docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md section 15 (recommended treatment, alternatives and financial implications for each decision), with reference cases C1–C14 in docs/V07_FINANCIAL_REFERENCE_CASES.md. No decision below is approved; none changes F1–F7, K1–K7 or TD1–TD40. Approval of an implementation tranche (docs/V07_IMPLEMENTATION_PROPOSAL.md) approves only the decisions it lists.
+
+| ID | Topic (proposed) |
+|---|---|
+| CD1 | Metric definition model (closed registry plus analyst-confirmed definition profile) |
+| CD2 | Non-positive denominator treatment |
+| CD3 | Equality, rounding and knife-edge |
+| CD4 | Measurement basis and same-date ordering |
+| CD5 | Test-date rule and reporting lag |
+| CD6 | Notice delivery and cure clock |
+| CD7 | Springing activation observation and equality |
+| CD8 | Springing deactivation with an open breach |
+| CD9 | Liquidity definition; F2/TD27 reconciliation |
+| CD10 | Equity cure scope in V0.7 |
+| CD11 | Which consequences may be executed (pricing step-up, borrowing block; others later) |
+| CD12 | Event-of-default semantics (records; no acceleration) |
+| CD13 | Calendar-day periods |
+| CD14 | Reporting denominators and labels |
+| CD15 | Execution modes and identity guarantee |
+| CD16 | Comparison and attribution units |
+| CD17 | Dated engine only |
+| CD18 | Missing history and first test |
+| CD19 | Incurrence covenants out of scope |
+| CD20 | Amendments, waivers, resets in V0.8 only |
+| CD21 | Early-warning overlay |
+| CD22 | Consequence effective date |
+
 ## Decision record template
 
 - ID:
