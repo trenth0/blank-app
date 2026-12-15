@@ -20,6 +20,6 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Checkpoint CV0 (dev/v0.7-observational-core): `docs/V07_OBSERVATIONAL_CORE_SPEC.md` (review clarifications resolved before code; sidecar form; core scope) and `credit_engine/covenants/terms.py` (`covenant_package_v1`: closed registries, definition profiles, domain statements, timing, breach clocks, rights with explicit triggers, cure terms, refusal gate, immutable and fingerprinted, bound to the contract). Tests: `tests/test_cov_cv0_terms.py` (7). Legacy contracts, fingerprints and the unexecuted-covenant gate unchanged.
-- Next: CV1 derived measurement snapshots (`V07-MEASUREMENT-2`) and exact-date binding, after CI of this checkpoint is green.
+- Checkpoint CV1 (dev/v0.7-observational-core): `credit_engine/covenants/measurement.py` — derived immutable measurement snapshots (`V07-MEASUREMENT-2`) per engine reporting date: release rule of the engine snapshot, end-of-day and start-of-day (end of M − 1) stock observations reconciled to the ledger, TD36 12-month EBITDA, exact half-open flow windows (3/6/9/12 months) with completeness; exact accessor `snapshot_for(M, as_of)` (never the latest snapshot); binding to result/contract/feed/grid identities; document round trip with hash verification. Legacy `Snapshot`, results and fingerprints untouched. Tests: `tests/test_cov_cv1_measurement.py` (9). CV0 CI green (723199483).
+- Next: CV2 metric evaluators after CV1 CI is green.
 - Lock: held by this session.
