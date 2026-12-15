@@ -20,6 +20,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Checkpoint N1 (dev/v0.7-covenant-risk): `docs/V07_COVENANT_RISK_SPEC.md` (owner clarifications documented before code); `measurement.py` → `V07-MEASUREMENT-3` revolver stocks per basis (status not_funded/open/closed/matured_open, effective-dated commitment, drawn, effective limit = commitment (no F2 executed), eligible undrawn availability, source dates, replacements from verified closing state only if still open; draws validated against the commitment in force; v2 documents still readable); `terms.py` → `covenant_package_v2` (activation block, minimum_liquidity profile, CD25 refusal of stated limits, explicit revolver selection), explicit `migrate_package_v1_to_v2`, v1 fingerprints unchanged. Tests: `tests/test_cov_n1_revolvers.py` (11).
-- Next: N2 springing activation and liquidity evaluation in the monitor (monitor V07-OBS-CORE-2).
+- N1 CI green at 16caf85 (971 tests on 3.10/3.12/3.13/clean-install, 47 optional skips; workspace 140).
+- Checkpoint N2 (this commit): springing activation and minimum liquidity. `metrics.py`: `activation()` on the bound snapshot and stated basis, decimal drawn vs threshold × commitment, zero-commitment undefined unless stated, missing/unsupported selected revolver → UNDETERMINED; `liquidity()` cash + eligible unrestricted undrawn (restricted excluded, CD26). `monitor.py`: lifecycles INACTIVE / NO_FAILURE_ACTIVATION_UNDETERMINED / ACTIVATION_UNDETERMINED with shadow diagnostics; cure by deactivation only when stated, before determination, same-day order; unknown activation never cures; outcome classes add uncured_breach, activation and rights. Monitor `V07-OBS-CORE-2`; older records refused by verify_observation. Tests: `tests/test_cov_n2_springing.py` (18, incl. actual-engine reconciliation and identity).
+- Next: N3 verified observations + population reporting.
 - Lock: held by this session.

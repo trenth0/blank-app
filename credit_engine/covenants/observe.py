@@ -13,14 +13,15 @@ import time
 
 from credit_engine.covenants.measurement import (MeasurementIntegrityError, MeasurementSet,
                                                  derive_measurements)
-from credit_engine.covenants.monitor import monitor_path
+from credit_engine.covenants.monitor import _not_run, monitor_path
 from credit_engine.timing.batch import BatchError
 from credit_engine.timing.errors import IdentityMismatchError
 from credit_engine.timing.identity import canonical, fingerprint, load
 from credit_engine.timing.outcomes import evaluate_dated_outcome, validate_recovery_settings
 from credit_engine.timing.risk import DatedOutcomeSet
 
-MONITOR_VERSION = 'V07-OBS-CORE-1'
+MONITOR_VERSION = 'V07-OBS-CORE-2'
+LEGACY_MONITOR_VERSIONS = ('V07-OBS-CORE-1',)
 MODE = 'observational'
 SCOPE_LABEL = 'covenants_observed_not_enforced'
 
@@ -109,10 +110,7 @@ def _record(package, ms, outcome, inputs, path_status=None, path_id=None):
     if ms is None:
         covs = [dict(covenant_id=c['id'], metric=c['metric'], status='path_refused',
                      reason=path_status, basis=None, tests=[], episodes=[],
-                     outcomes=dict(test_failure=dict(cls='UNKNOWN', censored=None,
-                                                     reason=path_status),
-                                   contractual_eod=dict(cls='UNKNOWN', censored=None,
-                                                        reason=path_status)))
+                     outcomes=_not_run(path_status, c))
                 for c in package.covenants]
     else:
         covs = monitor_path(package, ms, inputs)
@@ -224,8 +222,12 @@ def verify_observation(record, *, result, outcome, contract, time_grid, package,
     engine result and the independently supplied contract, grid, package, path id and
     inputs, and require the stored record to be identical. Nothing self-reported by the
     record is trusted."""
-    _, fresh = observe_result(result, outcome, contract, time_grid, package, path_id, inputs)
     record.verify()
+    if record.binding.get('monitor') != MONITOR_VERSION:
+        raise CovenantIntegrityError(
+            f'record produced by monitor {record.binding.get("monitor")!r}; stored records are '
+            f'never reinterpreted: re-derive under {MONITOR_VERSION}')
+    _, fresh = observe_result(result, outcome, contract, time_grid, package, path_id, inputs)
     if record.fingerprint != fresh.fingerprint:
         raise CovenantIntegrityError('covenant record differs from its independent re-derivation')
     return record
@@ -243,9 +245,10 @@ def _run_chunk(bounds):
         f = w['batch'].feed(i)
         o, r = evaluate_dated_outcome(w['contract'], f, w['batch'].grid, w['tax'], w['market'],
                                       w['rs'], keep_result=True)
-        _, rec = observe_result(r, o, w['contract'], w['batch'].grid, w['package'],
-                                w['batch'].path_ids[i], w['inputs'])
-        out.append((o, f.fingerprint, rec.to_document()))
+        ms, rec = observe_result(r, o, w['contract'], w['batch'].grid, w['package'],
+                                 w['batch'].path_ids[i], w['inputs'])
+        out.append((o, f.fingerprint, rec.to_document(),
+                    ms.to_document() if (w['keep'] and ms is not None) else None))
     return out
 
 
@@ -255,7 +258,7 @@ def _chunks(n, workers):
 
 
 def observe_contract(contract, batch, recovery_settings, package, inputs=None, workers=1,
-                     label=None, tax_settings=None, market=None):
+                     label=None, tax_settings=None, market=None, return_measurements=False):
     """(DatedOutcomeSet, tuple of CovenantRecord) of `contract` on every path of `batch`.
     The outcome set is identical to evaluate_contract's; records are in path order."""
     batch.verify()
@@ -271,7 +274,7 @@ def observe_contract(contract, batch, recovery_settings, package, inputs=None, w
     t0 = time.perf_counter()
     with _WORK_LOCK:
         _WORK.update(contract=contract, batch=batch, tax=tax, market=mkt, rs=rs,
-                     package=package, inputs=inputs)
+                     package=package, inputs=inputs, keep=return_measurements)
         try:
             if workers == 1 or n < 2:
                 rows = _run_chunk((0, n))
@@ -286,8 +289,8 @@ def observe_contract(contract, batch, recovery_settings, package, inputs=None, w
                 rows = [x for part in parts for x in part]
         finally:
             _WORK.clear()
-    outcomes, records = [], []
-    for i, (o, fp, doc) in enumerate(rows):
+    outcomes, records, measurements = [], [], []
+    for i, (o, fp, doc, mdoc) in enumerate(rows):
         o.verify()
         batch._register_feed_fp(i, fp)
         ob = dict(o.binding)
@@ -297,10 +300,19 @@ def observe_contract(contract, batch, recovery_settings, package, inputs=None, w
             result=ob.get('dated_result'), inputs=_inputs_fp(inputs), path_set=_path_set(ob),
             mode=MODE, monitor=MONITOR_VERSION)))
         outcomes.append(o)
+        if return_measurements:
+            ms = None if mdoc is None else MeasurementSet.from_document(mdoc, dict(
+                result=ob.get('dated_result'), path_id=str(batch.path_ids[i]), feed=fp,
+                time_grid=batch.grid.fingerprint, contract=contract.fingerprint))
+            if ms is not None and ms.fingerprint != records[-1].binding['measurements']:
+                raise CovenantIntegrityError('worker measurements differ from the bound record')
+            measurements.append(ms)
     runtime = dict(workers=workers, seconds=time.perf_counter() - t0)
     os_ = DatedOutcomeSet(outcomes, contract, batch.grid, batch.path_ids,
                           deterministic_sample=batch.deterministic_sample, seed=batch.seed,
                           label=label, runtime=runtime, batch=batch)
+    if return_measurements:
+        return os_, tuple(records), tuple(measurements)
     return os_, tuple(records)
 
 

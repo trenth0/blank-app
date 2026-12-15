@@ -88,6 +88,94 @@ def _principal(snap, p, kind):
             + _flow(snap, f'maturity_principal_{kind}', f, p['window_months']))
 
 
+def _revolver_block(snap, basis):
+    st = snap.stock(basis)
+    if not st['defined']:
+        raise _Undefined(f'revolvers: stock {st["reason"]}')
+    block = st.get('revolvers')
+    if block is None:
+        raise _Undefined(f'measurement schema {snap.content.get("schema")} has no revolver stocks')
+    return block
+
+
+def _selected(block, sel):
+    """Selected revolvers; an explicitly listed id that is absent is never replaced."""
+    ids = sorted(block) if sel == 'all' else list(sel)
+    missing = [k for k in ids if k not in block]
+    if missing:
+        raise _Undefined(f'selected revolver(s) {missing} not present in the measurement')
+    bad = [k for k in ids if block[k]['reconstruction'] != 'verified']
+    if bad:
+        raise _Undefined(f'revolver reconstruction not verified for {bad}: '
+                         f'{"; ".join(str(block[k]["reason"]) for k in bad)}')
+    return ids
+
+
+def liquidity(cov, snap, basis):
+    """CV5 minimum liquidity (CD9, CD26): unrestricted cash plus eligible verified undrawn
+    availability where the definition counts it and its use is unrestricted. A contractual
+    quantity, not executable funding capacity (TD27)."""
+    p = cov['profile']
+    st = snap.stock(basis)
+    if not st['defined']:
+        raise _Undefined(f'cash: stock {st["reason"]}')
+    cash = st['cash']
+    detail = dict(cash=cash, counted_undrawn=0.0, excluded_undrawn=0.0, excluded_reason=None)
+    if p['include_undrawn'] == 'eligible_available':
+        block = _revolver_block(snap, basis)
+        ids = _selected(block, p['revolvers'])
+        undrawn = sum(block[k]['eligible_available'] for k in ids)
+        if p['undrawn_permitted_use'] == 'unrestricted':
+            detail['counted_undrawn'] = undrawn
+        else:
+            detail.update(excluded_undrawn=undrawn,
+                          excluded_reason='restricted availability excluded from unrestricted '
+                                          'liquidity (CD26)')
+        detail['revolvers'] = ids
+    return _fin(cash + detail['counted_undrawn'], 'liquidity'), detail
+
+
+def activation(cov, snap, basis):
+    """CV5 springing activation on the bound snapshot of M and the covenant's stated basis
+    (CD7); decimal comparison of drawn principal against threshold x commitment (CD23).
+    Returns dict(state=ACTIVE|INACTIVE|UNDETERMINED, ...)."""
+    a = cov['activation']
+    out = dict(state=None, measure=a['measure'], operator=a['operator'],
+               threshold=a['threshold'], drawn=None, commitment=None, utilisation=None,
+               reason=None)
+    try:
+        block = _revolver_block(snap, basis)
+        ids = _selected(block, a['revolvers'])
+    except _Undefined as e:
+        out.update(state='UNDETERMINED', reason=e.reason)
+        return out
+    with localcontext(_DEC):
+        drawn = sum((Decimal(repr(block[k]['drawn'])) for k in ids), Decimal(0))
+        commit = sum((Decimal(repr(block[k]['commitment'])) for k in ids), Decimal(0))
+        t = Decimal(repr(a['threshold']))
+        out.update(drawn=_float(drawn), commitment=_float(commit), revolvers=ids)
+        if a['measure'] == 'revolver_drawn':
+            ref = t
+        elif commit == 0:
+            if drawn > 0:
+                out.update(state='UNDETERMINED', reason='positive drawn principal with zero '
+                                                        'commitment (not reconciled)')
+            elif a['zero_commitment'] is None:
+                out.update(state='UNDETERMINED', reason='utilisation 0/0 is undefined and the '
+                                                        'contract states no zero-commitment '
+                                                        'treatment')
+            else:
+                out.update(state=a['zero_commitment'].upper(),
+                           reason='contract-stated zero-commitment treatment')
+            return out
+        else:
+            ref = t * commit
+            out['utilisation'] = _float(drawn / commit)
+        on = drawn > ref if a['operator'] == '>' else drawn >= ref
+    out['state'] = 'ACTIVE' if on else 'INACTIVE'
+    return out
+
+
 def components(cov, snap, basis):
     """(numerator, denominator, due_counterpart) for ratios; (value, None, None) for levels."""
     m, p = cov['metric'], cov['profile']
@@ -110,6 +198,8 @@ def components(cov, snap, basis):
         return _item(snap, basis, dict(item='ebitda')), den, due
     if m == 'minimum_ebitda':
         return _item(snap, basis, dict(item='ebitda')), None, None
+    if m == 'minimum_liquidity':
+        return liquidity(cov, snap, basis)[0], None, None
     if m == 'defined_level':
         return _side(snap, basis, p['value']), None, None
     return _side(snap, basis, p['numerator']), _side(snap, basis, p['denominator']), None
@@ -261,6 +351,8 @@ def evaluate(cov, snap, basis, threshold):
         rec.update(status='not_testable', reason=e.reason)
         return rec
     rec.update(numerator=n, denominator=d)
+    if cov['metric'] == 'minimum_liquidity':
+        rec['liquidity'] = liquidity(cov, snap, basis)[1]
     cls, how = classify(cov, n, d, due)
     rec['domain_class'] = cls
     if how is None:
@@ -314,4 +406,5 @@ def evaluate(cov, snap, basis, threshold):
     return _sanitize(rec)
 
 
-__all__ = ['classify', 'components', 'evaluate', 'required_cure', 'threshold_for']
+__all__ = ['activation', 'classify', 'components', 'evaluate', 'liquidity', 'required_cure',
+           'threshold_for']

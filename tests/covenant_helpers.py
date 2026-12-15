@@ -53,8 +53,20 @@ FLOW_ITEMS = ('interest_paid', 'interest_due', 'commitment_fee_paid', 'commitmen
               'maturity_principal_paid', 'taxes_paid')
 
 
+def rev(drawn, commitment=50.0, status='open', reconstruction='verified', fid='revolver'):
+    """One synthetic revolver stock entry (CV5 tests)."""
+    avail = None if commitment is None else (max(0.0, commitment - drawn) if status == 'open'
+                                             else 0.0)
+    return {fid: dict(funding_date='2027-01-01', maturity='2032-01-01', replaces=None,
+                      closed_on=None, drawn=drawn, reconstruction=reconstruction, reason=None
+                      if reconstruction == 'verified' else 'synthetic', status=status,
+                      commitment=commitment, effective_limit=commitment,
+                      eligible_available=avail, last_commitment_change='2027-01-01',
+                      last_principal_change=None)}
+
+
 def snap(debt=110.0, cash=12.0, ebitda=27.0, flows=None, m='2027-06-30', avail='2027-08-14',
-         complete=True, sod=None):
+         complete=True, sod=None, revolvers=None, sod_revolvers=None):
     """Synthetic MeasurementSnapshot (all debt and flows on first_lien_tl)."""
     from credit_engine.covenants.measurement import MeasurementSnapshot
 
@@ -69,13 +81,17 @@ def snap(debt=110.0, cash=12.0, ebitda=27.0, flows=None, m='2027-06-30', avail='
              reason=None if complete else 'window_starts_before_closing',
              sums=sums if complete else None)
     sd = sod or (debt, cash)
+    stocks = dict(end_of_day=stock(debt, cash, m), start_of_day=stock(sd[0], sd[1], 'prev'))
+    if revolvers is not None:
+        stocks['end_of_day']['revolvers'] = revolvers
+        stocks['start_of_day']['revolvers'] = sod_revolvers if sod_revolvers is not None \
+            else revolvers
     return MeasurementSnapshot(dict(
-        schema='V07-MEASUREMENT-2', measurement_date=m, availability_date=avail, lag_days=45,
+        schema='V07-MEASUREMENT-3' if revolvers is not None else 'V07-MEASUREMENT-2', measurement_date=m, availability_date=avail, lag_days=45,
         engine_snapshot=dict(debt=debt, cash=cash),
         ebitda_ttm=dict(value=ebitda, reason=None if ebitda is not None else 'insufficient_history',
                         source='test'),
-        stocks=dict(end_of_day=stock(debt, cash, m), start_of_day=stock(sd[0], sd[1], 'prev')),
-        flows={str(n): w for n in (3, 6, 9, 12)}))
+        stocks=stocks, flows={str(n): w for n in (3, 6, 9, 12)}))
 
 
 def mset(snaps, horizon='2029-01-01', path_end=None, lag=45):
