@@ -84,7 +84,7 @@ class TestHomeAndNavigation(unittest.TestCase):
         ws.deal_b['facilities'][0]['commitment'] = 31.0                   # stale it
         go(at, 'Home')
         self.assertTrue(any(o.startswith('⚠') and '5.' in o for o in at.sidebar.radio[0].options))
-        self.assertTrue(any('Next step' in i.value for i in at.info))
+        self.assertTrue(any('Next step' in m.value for m in at.markdown))
 
     def test_open_saved_analysis_restores_through_the_upload_control(self):
         src = WorkspaceSession()

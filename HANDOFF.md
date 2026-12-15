@@ -3,7 +3,7 @@
 Updated: 2026-12-14 (UTC)
 Repository: trenth0/blank-app
 Last merged: V065-TIME tranche III (PR #14, efccba3; backend baseline 703 tests incl. 436 legacy). Earlier: tranche II (PR #13), tranche I (PR #12), V06-COMPARE (PR #10), V05-RISK (PR #9), V042-CONTRACTS (PR #8), V041-INTEGRITY (PR #7), V04-PATHS (PR #6), V0.3 (PR #4).
-Current task: ANALYST-WORKSPACE-V0.1 (System B, Credit Structuring Workspace), In Progress on dev/analyst-workspace-v0.1 (DEVELOPMENT_QUEUE.md).
+Current task: ANALYST-WORKSPACE-V0.1 (System B, Credit Structuring Workspace), In Progress on dev/workspace-ui-refinement (DEVELOPMENT_QUEUE.md).
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -20,9 +20,9 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task: ANALYST-WORKSPACE-V0.1 on dev/analyst-workspace-v0.1, PR #15 (not merged), correction cycle 2 (WS-R02b only) against `CHATGPT REVIEW | 076b177`.
-- Implemented: per-side document-mapped omitted provisions authoritative for coverage (Copy A to B, edits); multiset comparison of distinct clauses; explicit manual transition on structured import; restore consistency checks; redaction of unrecognized lines (numeric flag preserved), live rejection reasons and ambiguity notes; live-extraction consent bound to document SHA-256, provider and model and consumed after use.
-- Tests: 818 pass (703 backend unchanged). CI for the final head must be verified.
-- Not tested: live AI extraction against a real provider (mock only); visual or browser testing.
-- Exact next action: wait for ChatGPT's re-review (max 3 cycles; this was cycle 2). Never merge. Do not start V0.7.
+- Task: UI-R01b on dev/workspace-ui-refinement (PR #16, not merged), against `CHATGPT REVIEW | c066fa3`. One presentation guard only.
+- Implemented: key paired difference suppressed whenever comparison_refusal exists; standalone values, diagnostic navigation and labelled export preserved. One new test (complete standalone values, refused paired comparison fixture).
+- Tests: 843 pass (703 backend unchanged). CI for the final head must be verified.
+- Not tested: live AI extraction; mobile, cross-browser, accessibility. Deferred: progress.workflow startup performance.
+- Exact next action: re-review of PR #16; never merge from Claude. Do not start V0.7.
 - Lock: released in the final commit of this session.

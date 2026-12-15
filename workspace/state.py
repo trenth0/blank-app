@@ -80,7 +80,8 @@ class WorkspaceSession:
     def _reset_documents(self):
         self.documents = {}            # 'A' / 'B' -> extraction record (D4/D5)
         self.document_objects = {}     # 'A' / 'B' -> Document (session only; never exported)
-        self.applied = {}              # 'A' / 'B' -> identity of the applied mapping
+        self.applied = {}
+        self.run_error = None      # last FAILED execution attempt: dict(message, key)              # 'A' / 'B' -> identity of the applied mapping
         self.rejected_ack = {}         # 'A' / 'B' -> who reviewed rejected live items
         self.timing_acceptance = {}    # 'A' / 'B' -> dict(by, digest)
         self.forecast_confirmation = None   # dict(by, digest)
@@ -417,6 +418,7 @@ class WorkspaceSession:
                                     binding=self.binding(),
                                     documents=self.document_state())
         self.attribution = None
+        self.run_error = None
         return prepared, self.run
 
     def document_state(self):

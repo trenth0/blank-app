@@ -357,3 +357,19 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - Privacy: unrecognized source lines, live rejection reasons and live ambiguity notes are redacted in default exports (location, length, SHA-256 and numeric-line flag kept; same identity and coverage after restore); excerpts remain opt-in.
 - Live consent: the consent box is keyed to the exact document SHA-256, provider and model, is voided when the file or model changes and consumed by the extraction; no paid calls.
 - Tests: 798 -> 818 (`tests/test_workspace_review2.py`, `tests/test_workspace_ui.py`).
+
+### Workspace UI refinement (follow-up to merged PR #15; branch dev/workspace-ui-refinement)
+
+- Dark institutional theme (purple/blue accents) via `.streamlit/config.toml` and `workspace/ui/theme.py`; top step indicator (Inputs / Run / Outputs); Back/Next footer on every section; redesigned Home (hero, four action cards, single progress bar, Continue button; per-step progress list removed as duplicate navigation).
+- Run page: readiness banner, progress bar, success/failure banner, compact post-run summary with buttons to Risk Comparison, Attribution, Path Audit and Download Report; stale results hide the summary and the download. Partial-coverage statement kept in the summary.
+- No backend, methodology, validation or disclosure change. Tests: 818 -> 834 (`tests/test_workspace_ui_v2.py`). Layout was also viewed in a headless Chromium screenshot (Home, run page, results); no cross-browser or mobile testing.
+
+### UI-R01 (PR #16 review)
+
+- Run summary now distinguishes a failed attempt, a completed evaluation with INCOMPLETE risk results (refused paths with counts and reasons, undetermined recovery, refused paired comparison, partial scope and acknowledged dependency limitations; unavailable metrics say 'Not available' with the backend reason) and a complete-population result. Borrower-claim expected loss is labelled as such.
+- A failed rerun shows the failure and labels any retained earlier run; the error is bound to the input identity, stored on the session (cleared by success, reset, restore) and HTML-escaped. `report.completeness` (labelling only) also labels exports (`result_completeness` in the envelope; button reads 'Download Report (incomplete results)').
+- Tests: 834 -> 842. Startup performance of progress.workflow remains a deferred, separate item.
+
+### UI-R01b (PR #16 review)
+
+- The headline key difference is suppressed whenever the backend refused the paired comparison ("not available"); standalone metrics, diagnostic navigation and the labelled export stay. A valid backend-supplied difference is still shown when recovery alone is unavailable. Tests: 842 -> 843.

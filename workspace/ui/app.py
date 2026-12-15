@@ -18,24 +18,10 @@ from .. import simulation as sim
 from ..state import WorkspaceSession
 
 from .. import progress
+from . import summary, theme
 PAGES = progress.PAGES
 
-CSS = """
-<style>
-h1 {font-size: 1.45rem !important; font-weight: 600 !important; margin-bottom: 0.2rem;}
-h2 {font-size: 1.15rem !important; font-weight: 600 !important;}
-h3 {font-size: 1.0rem !important; font-weight: 600 !important;}
-[data-testid="stMetricValue"] {font-size: 1.05rem; font-variant-numeric: tabular-nums;}
-[data-testid="stDataFrame"] {font-variant-numeric: tabular-nums;}
-.ws-header {border: 1px solid #d6dbe2; background: #f7f8fa; padding: 0.45rem 0.8rem;
-            font-size: 0.82rem; line-height: 1.5; margin-bottom: 0.6rem;}
-.ws-header b {color: #1f3a5f;}
-.ws-tag {display: inline-block; padding: 0 0.35rem; border: 1px solid #9aa5b4;
-         font-size: 0.72rem; margin-left: 0.25rem;}
-.ws-stale {border-left: 4px solid #b26b00; background: #fff7e8; padding: 0.5rem 0.8rem;}
-.ws-note {color: #4a5361; font-size: 0.8rem;}
-</style>
-"""
+CSS = theme.CSS
 
 
 def ws():
@@ -80,7 +66,7 @@ def header(s):
     st.markdown(
         f'<div class="ws-header"><b>Credit Structuring Workspace</b>'
         f'<span class="ws-tag">{s.input_mode.replace("_", " ")}</span>'
-        f'<span class="ws-tag">{"synthetic example" if s.input_mode == "synthetic_example" else "user inputs"}</span><br>'
+        f'{"" if s.input_mode == "synthetic_example" else "<span class=ws-tag>user inputs</span>"}<br>'
         f'Borrower: <b>{borrower}</b> &nbsp;|&nbsp; Baseline: <b>{s.deal_a["name"]}</b> '
         f'&nbsp;|&nbsp; Alternative: <b>{s.deal_b["name"]}</b><br>'
         f'Horizon: {horizon} &nbsp;|&nbsp; Simulation: {sim_status} &nbsp;|&nbsp; Inputs: '
@@ -371,18 +357,28 @@ def page_simulation(s):
     except ValueError as e:
         st.error(f'The backend refused the economic inputs: {e}')
         return
-    checklist(prepared)
-    with st.expander('Advanced / technical details (identities)'):
-        st.json(dict(paths=s.paths.identities() if s.paths else None,
-                     contracts=prepared.identities()))
+    blocked = [c['item'] for c in prepared.checklist if c['status'] == 'blocked']
+    if prepared.ready:
+        st.markdown('<div class="ws-ready go"><b>Ready to run.</b> Every required check '
+                    'passed. Press Run Analysis.</div>', unsafe_allow_html=True)
+    else:
+        st.markdown(f'<div class="ws-ready stop"><b>Not ready.</b> {len(blocked)} check(s) '
+                    f'blocked: {", ".join(blocked[:4])}. Details in the checklist below.</div>',
+                    unsafe_allow_html=True)
     if st.button('Run Analysis', type='primary', disabled=not prepared.ready, key='run'):
         bar = st.progress(0.0, text='Starting')
         try:
             _, run = s.execute(progress=lambda p, t: bar.progress(p, text=t))
             bar.progress(1.0, text=f'Done in {run.seconds:.1f} s')
-            st.success('Analysis complete. Open "5. Risk comparison".')
+            s.run_error = None
         except Exception as e:                       # backend refusals shown verbatim
-            st.error(f'The backend refused the run: {e}')
+            s.run_error = dict(message=str(e), key=s.current_key())
+    summary.run_summary(s)
+    with st.expander('Readiness checklist', expanded=not prepared.ready):
+        checklist(prepared)
+    with st.expander('Advanced / technical details (identities)'):
+        st.json(dict(paths=s.paths.identities() if s.paths else None,
+                     contracts=prepared.identities()))
 
 
 # ------------------------------------------------------------------ 5 results
@@ -472,7 +468,7 @@ def _line(df, x, y, color, title, yfmt=None):
     ch = alt.Chart(df).mark_line(point=True).encode(
         x=alt.X(f'{x}:O', title='Fiscal year'),
         y=alt.Y(f'{y}:Q', title=title, axis=alt.Axis(format=yfmt) if yfmt else alt.Axis()),
-        color=alt.Color(f'{color}:N', scale=alt.Scale(range=['#1f3a5f', '#b26b00'])),
+        color=alt.Color(f'{color}:N', scale=alt.Scale(range=['#8b7cf6', '#4f9dff'])),
         tooltip=[x, color, alt.Tooltip(y, format=yfmt or ',.3f')])
     return ch.properties(height=240)
 
@@ -495,7 +491,7 @@ def charts(r):
         ch = alt.Chart(df).mark_bar().encode(
             x=alt.X('fy:O', title='Fiscal year'), y=alt.Y('n:Q', title='Defaults (count)'),
             color=alt.Color('kind:N', title='Default type',
-                            scale=alt.Scale(range=['#1f3a5f', '#9aa5b4'])),
+                            scale=alt.Scale(range=['#8b7cf6', '#4f9dff'])),
             column=alt.Column('deal:N', title=None), tooltip=['deal', 'fy', 'kind', 'n'])
         c2.altair_chart(ch.properties(height=200, width=150))
     e = (r.comparison or {}).get('alternatives', [None])[0]
@@ -526,7 +522,7 @@ def charts(r):
                 if h:
                     edges, counts = h['bin_edges'], h['counts']
                     df = pd.DataFrame(dict(lo=edges[:-1], hi=edges[1:], n=counts))
-                    ch = alt.Chart(df).mark_bar(color='#1f3a5f').encode(
+                    ch = alt.Chart(df).mark_bar(color='#8b7cf6').encode(
                         x=alt.X('lo:Q', bin='binned', title=f'{lvl} loss change [USD m]'),
                         x2='hi:Q', y=alt.Y('n:Q', title='Paths'))
                     col.altair_chart(ch.properties(height=200), width='stretch')
@@ -578,21 +574,28 @@ def page_home(s):
 
 def main():
     st.set_page_config(page_title='Credit Structuring Workspace', layout='wide')
-    st.markdown(CSS, unsafe_allow_html=True)
+    theme.inject()
     s = ws()
     page = st.session_state.setdefault('page', PAGES[0])
+    top = st.empty()                    # step indicator, filled after the page has run
     header(s)
     {PAGES[0]: page_home, PAGES[1]: page_documents, PAGES[2]: page_forecast,
      PAGES[3]: page_financing, PAGES[4]: page_simulation, PAGES[5]: page_results,
      PAGES[6]: page_attribution, PAGES[7]: page_audit, PAGES[8]: page_export}[page](s)
+    if page != PAGES[0]:
+        summary.footer(s, page)
     # The navigation is drawn AFTER the page so its completion marks always reflect the
     # state the page has just produced (a run, an edit, an approval).
     try:
-        marks = {x['page']: x['mark'] for x in progress.workflow(s)}
+        steps = progress.workflow(s)
+        marks = {x['page']: x['mark'] for x in steps}
     except Exception:                                   # status is advisory; never block
-        marks = {}
+        steps, marks = [], {}
+    if steps and page != PAGES[0]:
+        with top.container():
+            theme.stepper(steps, st.session_state.get('page', page))
     with st.sidebar:
-        st.markdown('**Credit Structuring Workspace**')
+        st.markdown('### Credit Structuring Workspace')
         st.text_input('Your name (recorded with every confirmation)', key='analyst')
         st.radio('Section', PAGES, key='page', label_visibility='collapsed',
                  format_func=lambda p: f'{marks[p]} {p}' if p in marks else p)

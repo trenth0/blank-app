@@ -151,5 +151,23 @@ def intervals(risk):
     return out
 
 
+def completeness(run):
+    """Labelling only (no calculation): is this a complete-population result, or did the
+    backend refuse paths / leave recoveries undetermined / refuse the paired comparison?"""
+    issues = []
+    for lab, risk in (('Deal A', run.risk_a), ('Deal B', run.risk_b)):
+        ref = refusals(risk)
+        if ref:
+            issues.append(dict(kind='refused_paths', deal=lab, count=len(ref),
+                               of=risk['path_count'],
+                               reasons=sorted({str(x['reason'])[:200] for x in ref})[:5]))
+        if not risk.get('recovery_complete', True):
+            issues.append(dict(kind='recovery_undetermined', deal=lab))
+    if run.comparison_refusal:
+        issues.append(dict(kind='comparison_refused',
+                           reasons=[str(x)[:200] for x in run.comparison_refusal]))
+    return dict(status='incomplete' if issues else 'complete', issues=issues)
+
+
 def refusals(risk):
     return [dict(path_id=x['path_id'], reason=x['reason']) for x in risk.get('refused_paths', [])]
