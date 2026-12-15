@@ -141,6 +141,7 @@ def _episode(cov, seq, test, inputs):
                                last_day=_iso(cure_last)))
             clocks.append(dict(date=_iso(cure_last + DAY), clock='cure', state='EXPIRED'))
             lasts.append(cure_last)
+    clocks.sort(key=lambda c: c['date'])          # chronological (stable for equal dates)
     if undetermined:
         det = None
         lower = max([grace_last or b, b + _dt.timedelta(days=c)]) + DAY

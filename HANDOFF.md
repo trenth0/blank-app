@@ -20,13 +20,8 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- CV4 delivered at 9249fd6 (remote tree verified; exact-head CI 922 tests on 3.10/3.12/3.13/clean-install, 47 optional skips; workspace 140).
-- Phase B checkpoint (this commit): self-review defects fixed within approved methodology, each with a regression test in `tests/test_cov_validation.py`:
-  - D1 an undeterminable test during a cure-by-compliance window left a later EoD recorded as known → episode outcome now undetermined;
-  - D2 EoD outcome counted irrelevant unknown tests (during an open episode, or too late to reach a determination while alive) → now only tests that could open an episode determining while alive;
-  - D3 term order of defined metrics changed float sums and fingerprints → canonical term order;
-  - D4 near-zero positive denominators overflowed to infinity and crashed canonical JSON / rounding → unbounded-metric rule (outcome by sign, no headroom), cure amounts finite only;
-  - D5 records lacked the path set and independent result/feed/grid checks; replay accepted no expectations → binding now includes path set, lag, result/feed/grid from the outcome; batch verifies against independent identities; replay requires expected result and path_id; new `verify_observation` re-derives the whole record from the engine result.
-  - Also: rights triggered by a determination after path end are labelled `censored`.
-- Next: seeded stress campaign script, demo, guide, next-tranche docs.
+- Phase B checkpoint 54745d0: D1–D5 fixed with regressions; exact-head CI 940 tests (3.10/3.12/3.13/clean-install, 47 optional skips), workspace 140.
+- Phase C checkpoint (this commit): `examples/observational_covenant_demo.py` + committed output `examples/observational_covenant_demo_output.txt` (two packages on identical paths; eight per-path situations, case 7 from a labelled deterministic fixture), `docs/V07_OBSERVATIONAL_CORE_GUIDE.md`, `tests/test_cov_demo.py`; `validation/covenant_stress_campaign.py` (seeded campaign; full report written to outputs/validation/, not committed); clocks now listed chronologically within an episode.
+- Running: 100 configurations × 100 paths campaign (results to be summarised in docs/V07_OBSERVATIONAL_CORE_VALIDATION.md).
+- Next: validation report, Phase D next-tranche docs, final docs, CI, lock release.
 - Lock: held by this session.
