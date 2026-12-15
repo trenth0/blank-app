@@ -155,33 +155,35 @@ Owner approval of D-WS1–D-WS4 (2026-12-14, PR #15 correction cycle 1). **D-WS1
 | D-WS3 | Path-set validation | Economic paths never read financing; the backend validator needs a financing block, so a neutral placeholder block is used for path generation and is excluded from every fingerprint (tested: economic and path-set fingerprints are independent of financing). |
 | D-WS4 | Maturity date | Dated maturity = closing date + maturity years (anniversary); the annual maturity_year equals the same number, so no legacy timing note arises. |
 
-## V0.7 covenant decisions CD1–CD22 (PROPOSED — NOT APPROVED)
+## V0.7 covenant decisions CD1–CD22
 
-Source: docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md section 15 (revision 1 after review CV-R01 to CV-R04: recommended treatment, alternatives, financial implications), with cases C1–C14 and guard fixtures G1–G18 in docs/V07_FINANCIAL_REFERENCE_CASES.md. No decision below is approved; none changes F1–F7, K1–K7 or TD1–TD40. Approval of an implementation tranche (docs/V07_IMPLEMENTATION_PROPOSAL.md) approves only the decisions it lists. "Core" = needed to authorize the proposed observational-core PR (CV0–CV4).
+**Owner approval 2026-12-14 ("V0.7 — Observational Core Implementation Authorization"):** the recommended treatments of CD1, CD2a, CD2b, CD3, CD4, CD5, CD6, CD10a, CD12, CD13, CD15, CD17, CD18, CD19 and CD20 are APPROVED, incorporating the conservative clarifications of the final independent review (PR #17, `CHATGPT REVIEW | 604cd37`), documented in docs/V07_OBSERVATIONAL_CORE_SPEC.md. **CD21 and CD7, CD8, CD9, CD10b, CD11, CD14, CD16, CD22 remain proposed and deferred.** Implementation authorized: CV0–CV4 only.
 
-| ID | Topic (proposed) | Needed for |
+Source: docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md section 15, cases in docs/V07_FINANCIAL_REFERENCE_CASES.md. None changes F1–F7, K1–K7 or TD1–TD40.
+
+| ID | Topic | Status |
 |---|---|---|
-| CD1 | Metric definition model (closed registry, signed capped sums, stock/flow windows, analyst-confirmed profile) | Core |
-| CD2 | Domain treatment: (a) leverage family with EBITDA ≤ 0; (b) coverage family with zero/non-positive denominator | Core |
-| CD3 | Operator, stated rounding with method, knife-edge, positive ratio thresholds | Core |
-| CD4 | Measurement basis; contract-silent basis needs an accepted convention before execution | Core |
-| CD5 | Test-date rule, lag ≥ 1, exact snapshot binding | Core |
-| CD6 | Causal notice states and cure clock; bounds only under an accepted assumption | Core |
+| CD1 | Metric definition model (closed registry, signed capped sums, stock/flow windows, analyst-confirmed profile) | **Approved** (Core) |
+| CD2 | Domain treatment: (a) leverage family with EBITDA ≤ 0; (b) coverage family with zero/non-positive denominator | **Approved** (Core) |
+| CD3 | Operator, stated rounding with method, knife-edge, positive ratio thresholds | **Approved** (Core) |
+| CD4 | Measurement basis; contract-silent basis needs an accepted convention before execution | **Approved** (Core) |
+| CD5 | Test-date rule, lag ≥ 1, exact snapshot binding | **Approved** (Core) |
+| CD6 | Causal notice states and cure clock; bounds only under an accepted assumption | **Approved** (Core) |
 | CD7 | Springing activation observation and equality | Deferred (CV5) |
 | CD8 | Springing deactivation with an open episode | Deferred (CV5) |
 | CD9 | Liquidity definition; F2/TD27 reconciliation | Deferred (CV5) |
-| CD10 | Equity cure: (a) observational records; (b) analyst-scheduled cash-changing exercise | (a) Core; (b) Deferred (CV6) |
+| CD10 | Equity cure: (a) observational records; (b) analyst-scheduled cash-changing exercise | (a) **Approved** (core); (b) Deferred (CV6) |
 | CD11 | Which contract-stated consequences may be executed | Deferred (CV9, CV10) |
-| CD12 | Contractual EoD semantics; episodes not overwritten; rights with explicit triggers | Core |
-| CD13 | Calendar days, period arithmetic, serial/concurrent composition | Core |
+| CD12 | Contractual EoD semantics; episodes not overwritten; rights with explicit triggers | **Approved** (Core) |
+| CD13 | Calendar days, period arithmetic, serial/concurrent composition | **Approved** (Core) |
 | CD14 | Population classes, denominators and bounds | Deferred (CV7); core records carry the classes |
-| CD15 | Execution modes; separate covenant integrity fingerprint | Core |
+| CD15 | Execution modes; separate covenant integrity fingerprint | **Approved** (Core) |
 | CD16 | Comparison and attribution eligibility | Deferred (CV8) |
-| CD17 | Dated engine only | Core |
-| CD18 | Missing history and first test | Core |
-| CD19 | Incurrence covenants out of scope | Core (exclusion) |
-| CD20 | Amendments, waivers, resets in V0.8 only | Core (exclusion) |
-| CD21 | Early-warning overlay | Core, optional |
+| CD17 | Dated engine only | **Approved** (Core) |
+| CD18 | Missing history and first test | **Approved** (Core) |
+| CD19 | Incurrence covenants out of scope | **Approved** (Core (exclusion)) |
+| CD20 | Amendments, waivers, resets in V0.8 only | **Approved** (Core (exclusion)) |
+| CD21 | Early-warning overlay | Deferred (optional; not approved) |
 | CD22 | Consequence effective date as stated; silent → refused | Deferred (CV9) |
 
 ## Decision record template

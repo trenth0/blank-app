@@ -383,3 +383,13 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Queue, decisions and handoff updated
 - [x] Revision 1 for review CV-R01 to CV-R04: domain rules and headroom, exact snapshot binding, lifecycle/episodes/clocks/notices/rights, population classes and bounds, integrity fingerprint, observational-core PR (CV0–CV4) with checkpoints, cure records vs exercise split, guard fixtures G1–G18 (arithmetic tests 11 -> 20)
 - [ ] Independent re-review and owner decisions; no implementation until explicitly authorized
+
+## V0.7 observational core (CV0–CV4; owner-authorized 2026-12-14)
+
+- [x] Clarifications documented before code (docs/V07_OBSERVATIONAL_CORE_SPEC.md)
+- [x] CV0 covenant package schema, definition profiles, refusal gate
+- [x] CV1 derived immutable measurement snapshots, exact-date binding
+- [x] CV2 metric evaluators, domain classes, headroom, required cure records
+- [x] CV3 calendar, lifecycle, episodes, notice/grace/cure clocks, rights and cure-right records
+- [x] CV4 observational integration, integrity records, replay, worker determinism, identity tests
+- [ ] Independent review; owner decision on CV5–CV11 (not authorized)
