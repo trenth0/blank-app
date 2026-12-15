@@ -20,7 +20,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- N5 CI green at 61ae699 (1013 tests on 3.10/3.12/3.13/clean-install, 47 optional skips; workspace 140).
-- Checkpoint N6 (this commit): `credit_engine/covenants/compare.py` — verified paired B-minus-A covenant comparisons (eligibility refusals, whole-horizon vs identical-universe labels, per-path difference intervals, migration tables, creation/avoidance/persistence, headroom comparability, financial identity without a manufactured zero). Tests: `tests/test_cov_n6_compare.py` (9).
-- Next: N7 exact Shapley attribution (attribution.py), focused validation campaign, demo, docs.
+- N6 CI green at 143cf03 (1022 tests on 3.10/3.12/3.13/clean-install, 47 optional skips; workspace 140).
+- Checkpoint N7 (this commit): `credit_engine/covenants/attribution.py` — exact Shapley (Fraction arithmetic, efficiency exact) of covenant outputs over typed change groups (thresholds, springing trigger level/operator, clocks, notice, profile); V0.6 safeguards (max 6 groups, 64 evaluations, overlap/contradiction refusal, documented multi-change groups); test-calendar changes refused; any undefined/unknown coalition refuses that output; coalitions re-monitored on the same verified measurement sets (no engine re-run); financial attribution exactly zero. Tests: `tests/test_cov_n7_attribution.py` (9).
+- Next: focused validation campaign, demo, guide/validation docs, CV11 proposal, decision/queue/methodology docs, PR.
 - Lock: held by this session.
