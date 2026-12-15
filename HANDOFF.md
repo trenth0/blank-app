@@ -20,7 +20,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- N1 CI green at 16caf85 (971 tests on 3.10/3.12/3.13/clean-install, 47 optional skips; workspace 140).
-- Checkpoint N2 (this commit): springing activation and minimum liquidity. `metrics.py`: `activation()` on the bound snapshot and stated basis, decimal drawn vs threshold × commitment, zero-commitment undefined unless stated, missing/unsupported selected revolver → UNDETERMINED; `liquidity()` cash + eligible unrestricted undrawn (restricted excluded, CD26). `monitor.py`: lifecycles INACTIVE / NO_FAILURE_ACTIVATION_UNDETERMINED / ACTIVATION_UNDETERMINED with shadow diagnostics; cure by deactivation only when stated, before determination, same-day order; unknown activation never cures; outcome classes add uncured_breach, activation and rights. Monitor `V07-OBS-CORE-2`; older records refused by verify_observation. Tests: `tests/test_cov_n2_springing.py` (18, incl. actual-engine reconciliation and identity).
-- Next: N3 verified observations + population reporting.
+- N2 CI green at 8bf275d (989 tests on 3.10/3.12/3.13/clean-install, 47 optional skips; workspace 140).
+- Checkpoint N3 (this commit): `credit_engine/covenants/verified.py` (VerifiedCovenantObservations; created only by observe_verified, reverify or from_trusted_manifest; complete-population reconciliation refuses missing, duplicate, reordered, substituted or rebound records) and `credit_engine/covenants/report.py` (V07-COVENANT-RISK-1 content: scope labels incl. not_executed, full-population / conditional / at-risk estimands with exact fractions and denominator labels, censoring counts, per-date populations). Tests: `tests/test_cov_n3_report.py` (9: reference cases 1–12, G16, 30/50/20, independent Fraction reference, engine reconciliation, trust-boundary attacks).
+- Next: N4 detail sections (report_detail.py).
 - Lock: held by this session.
