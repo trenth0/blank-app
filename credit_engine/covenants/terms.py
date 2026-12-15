@@ -13,16 +13,18 @@ from types import MappingProxyType
 from credit_engine.timing.identity import fingerprint
 
 SCHEMA = 'covenant_package_v1'
+SCHEMA_V2 = 'covenant_package_v2'
+SCHEMAS = (SCHEMA, SCHEMA_V2)
 ID = re.compile(r'^[A-Za-z][A-Za-z0-9_\-]{0,39}$')
 
 LEVERAGE = ('gross_leverage', 'net_leverage')
 COVERAGE = ('interest_coverage', 'debt_service_coverage')
-LEVELS = ('minimum_ebitda',)
+LEVELS = ('minimum_ebitda', 'minimum_liquidity')
 DEFINED = ('defined_ratio', 'defined_level')
 METRICS = LEVERAGE + COVERAGE + LEVELS + DEFINED
+V2_METRICS = ('minimum_liquidity',)
 REFUSED_METRICS = {
-    'minimum_liquidity': 'liquidity covenants are CV5 (not in the observational core)',
-    'minimum_cash': 'liquidity covenants are CV5 (not in the observational core)',
+    'minimum_cash': 'use minimum_liquidity with include_undrawn "none" (covenant_package_v2)',
     'fixed_charge_coverage': 'capex is not a line of the dated ledger; fixed-charge coverage '
                              'cannot be measured exactly',
 }
@@ -59,7 +61,8 @@ TERMINATIONS = ('on_episode_cure', 'none')
 CLOCK_RULES = ('clock_from_deadline', 'silent')
 SAME_DAY = ('test_before_determination', 'determination_before_test')
 REFUSED_COVENANT_KEYS = {
-    'activation_condition': 'springing covenants are CV5 (not in the observational core)',
+    'activation_condition': 'legacy key: springing covenants use the "activation" block of '
+                            'covenant_package_v2',
     'consequences': 'consequences are CV9/CV10 or V0.8 (observational core executes none)',
     'early_warning': 'early-warning overlays are deferred (CD21)',
     'negotiated_remedies': 'negotiated remedies, waivers and amendments are V0.8',
@@ -67,7 +70,7 @@ REFUSED_COVENANT_KEYS = {
 }
 
 COVENANT_KEYS = {'id', 'kind', 'metric', 'profile', 'operator', 'threshold', 'timing', 'breach'}
-COVENANT_OPTIONAL = {'label', 'rounding', 'domain', 'rights', 'equity_cure'}
+COVENANT_OPTIONAL = {'label', 'rounding', 'domain', 'rights', 'equity_cure', 'activation'}
 
 
 class CovenantPackageRefusal(ValueError):
@@ -258,6 +261,21 @@ def _profile(v, where, metric, p, known):
             out['principal_basis'] = v.choice(f'{where} principal_basis', p['principal_basis'],
                                               ('due', 'paid'))
         return out
+    if metric == 'minimum_liquidity':
+        if not v.keys(where, p, {'include_undrawn', 'revolvers', 'undrawn_permitted_use',
+                                 'effective_limit'}):
+            return None
+        el = p['effective_limit']
+        if el != 'commitment':
+            v.p.append(f'{where}: effective_limit {el!r} refused: the dated engine executes no F2 '
+                       'borrowing limit, so a stated limit is not executable availability (CD25)')
+        return dict(include_undrawn=v.choice(f'{where} include_undrawn', p['include_undrawn'],
+                                             ('none', 'eligible_available')),
+                    revolvers=_revolvers(v, f'{where} revolvers', p['revolvers'], known),
+                    undrawn_permitted_use=v.choice(f'{where} undrawn_permitted_use',
+                                                   p['undrawn_permitted_use'],
+                                                   ('unrestricted', 'restricted')),
+                    effective_limit='commitment')
     if metric == 'minimum_ebitda':
         if v.keys(where, p, {'ebitda_window_months'}) and p['ebitda_window_months'] != 12:
             v.p.append(f'{where}: EBITDA windows other than 12 months are not supported')
@@ -275,9 +293,51 @@ def _profile(v, where, metric, p, known):
                 direction=v.choice(f'{where} direction', p['direction'], ('maximum', 'minimum')))
 
 
+def _revolvers(v, where, x, known):
+    """Selected revolvers: "all" or an explicit list of contract revolvers. A listed id is
+    never silently replaced by all revolvers."""
+    if x == 'all':
+        return 'all'
+    if not isinstance(x, list) or not x or any(not isinstance(f, str) for f in x):
+        v.p.append(f'{where} must be "all" or a non-empty list of revolver ids')
+        return None
+    for f in x:
+        if known.get(f) != 'revolver':
+            v.p.append(f'{where}: {f!r} is not a revolving facility of the contract')
+    if len(set(x)) != len(x):
+        v.p.append(f'{where}: duplicate revolver ids')
+    return sorted(x)
+
+
+def _activation(v, where, a, known):
+    w = f'{where} activation'
+    if not v.keys(w, a, {'measure', 'operator', 'threshold', 'revolvers'},
+                  {'zero_commitment', 'on_deactivation'}):
+        return None
+    measure = v.choice(f'{w} measure', a['measure'], ('revolver_utilisation', 'revolver_drawn'))
+    op = v.choice(f'{w} operator (must be stated, CD7)', a['operator'], ('>', '>='))
+    t = v.number(f'{w} threshold', a['threshold'], nonneg=True)
+    if measure == 'revolver_utilisation' and t is not None and not 0 < t <= 1:
+        v.p.append(f'{w}: a utilisation threshold is a fraction in (0, 1]')
+    zc = a.get('zero_commitment')
+    if zc is not None:
+        v.choice(f'{w} zero_commitment', zc, ('inactive', 'active'))
+    return dict(measure=measure, operator=op, threshold=t,
+                revolvers=_revolvers(v, f'{w} revolvers', a['revolvers'], known),
+                zero_commitment=zc,
+                on_deactivation=v.choice(f'{w} on_deactivation',
+                                         a.get('on_deactivation', 'breach_persists'),
+                                         ('breach_persists', 'cure_on_deactivation')))
+
+
 # ------------------------------------------------------------------ covenant
-def _covenant(v, c, known):
+def _covenant(v, c, known, schema=SCHEMA_V2):
     where = f'covenant {c.get("id", "?") if isinstance(c, dict) else "?"}'
+    if schema == SCHEMA and isinstance(c, dict) and (c.get('metric') in V2_METRICS
+                                                     or 'activation' in c):
+        v.p.append(f'{where}: springing activation and minimum_liquidity (CV5) require '
+                   'covenant_package_v2 (migrate explicitly with migrate_package_v1_to_v2)')
+        return None
     if isinstance(c, dict):
         for k, why in REFUSED_COVENANT_KEYS.items():
             if k in c:
@@ -335,6 +395,14 @@ def _covenant(v, c, known):
     out['breach'] = _breach(v, where, c['breach'])
     out['rights'] = _rights(v, where, c.get('rights', []), out['breach'])
     out['equity_cure'] = _cure(v, where, c.get('equity_cure', {'allowed': False}))
+    out['activation'] = _activation(v, where, c['activation'], known) if 'activation' in c \
+        else None
+    br = out['breach']
+    needs_order = br and (br['cured_by_compliance'] or (
+        out['activation'] and out['activation']['on_deactivation'] == 'cure_on_deactivation'))
+    if br and needs_order and br['same_day_order'] is None:
+        v.p.append(f'{where}: same_day_order is required with cure by compliance or by '
+                   'deactivation')
     return out
 
 
@@ -434,13 +502,7 @@ def _breach(v, where, b):
         v.p.append(f'{w}: composition applies only when grace and cure are both present')
     out['composition'] = comp if (g and c) else None
     sdo = b.get('same_day_order')
-    if out['cured_by_compliance']:
-        out['same_day_order'] = v.choice(
-            f'{w} same_day_order (required with cured_by_subsequent_compliance)', sdo, SAME_DAY)
-    else:
-        if sdo is not None:
-            v.p.append(f'{w}: same_day_order applies only with cured_by_subsequent_compliance')
-        out['same_day_order'] = None
+    out['same_day_order'] = None if sdo is None else v.choice(f'{w} same_day_order', sdo, SAME_DAY)
     return out
 
 
@@ -495,14 +557,14 @@ class CovenantPackage:
     def __init__(self, document, contract):
         v = _V()
         if v.keys('package', document, {'schema', 'covenants'}, {'conventions'}):
-            if document['schema'] != SCHEMA:
-                v.p.append(f'package schema must be {SCHEMA!r}')
-            known = {f.id for f in contract.structure().facilities}
+            if document['schema'] not in SCHEMAS:
+                v.p.append(f'package schema must be one of {list(SCHEMAS)}')
+            known = {f.id: f.type for f in contract.structure().facilities}
             covs = document['covenants']
             if not isinstance(covs, list) or not covs:
                 v.p.append('package covenants must be a non-empty list')
                 covs = []
-            norm = [_covenant(v, c, known) for c in covs]
+            norm = [_covenant(v, c, known, document['schema']) for c in covs]
             ids = [c['id'] for c in norm if c]
             if len(set(ids)) != len(ids):
                 v.p.append('duplicate covenant ids')
@@ -526,9 +588,14 @@ class CovenantPackage:
         if v.p:
             raise CovenantPackageRefusal(v.p)
         covs = sorted(norm, key=lambda c: c['id'])
-        object.__setattr__(self, 'fingerprint', fingerprint(dict(
-            schema=SCHEMA, contract=contract.fingerprint, covenants=_plain(covs),
-            conventions=_plain(conv_out))))
+        schema = document['schema']
+        body = dict(schema=schema, contract=contract.fingerprint, covenants=_plain(covs),
+                    conventions=_plain(conv_out))
+        if schema == SCHEMA:                    # v1 identities are unchanged
+            for c in body['covenants']:
+                c.pop('activation', None)
+        object.__setattr__(self, 'schema', schema)
+        object.__setattr__(self, 'fingerprint', fingerprint(body))
         object.__setattr__(self, 'covenants', _freeze(covs))
         object.__setattr__(self, 'conventions', _freeze(conv_out))
         object.__setattr__(self, 'contract_fingerprint', contract.fingerprint)
@@ -563,4 +630,21 @@ def _plain(x):
     return x
 
 
-__all__ = ['CovenantPackage', 'CovenantPackageRefusal', 'SCHEMA', 'direction', 'family']
+def migrate_package_v1_to_v2(document):
+    """Explicit migration: a v1 document becomes the same covenants under
+    covenant_package_v2. Only the schema label changes, so the fingerprint changes and
+    stored v1 records are never reinterpreted as v2 results."""
+    import copy
+    if not isinstance(document, dict) or document.get('schema') != SCHEMA:
+        raise CovenantPackageRefusal(['only a covenant_package_v1 document can be migrated'])
+    out = copy.deepcopy(document)
+    out['schema'] = SCHEMA_V2
+    return out
+
+
+def is_springing(cov):
+    return cov.get('activation') is not None
+
+
+__all__ = ['CovenantPackage', 'CovenantPackageRefusal', 'SCHEMA', 'SCHEMA_V2', 'direction',
+           'family', 'is_springing', 'migrate_package_v1_to_v2']

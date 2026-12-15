@@ -17,7 +17,8 @@ from types import MappingProxyType
 from credit_engine.timing.calendar import add_months
 from credit_engine.timing.identity import fingerprint, load, canonical
 
-SCHEMA = 'V07-MEASUREMENT-2'
+SCHEMA = 'V07-MEASUREMENT-3'
+LEGACY_SCHEMAS = ('V07-MEASUREMENT-2',)        # readable; no revolver stocks
 WINDOWS = (3, 6, 9, 12)
 FLOW_KINDS = {                       # covenant item -> engine event kind
     'interest_paid': 'interest_paid', 'interest_due': 'interest_due',
@@ -139,7 +140,8 @@ class MeasurementSet:
         object.__setattr__(self, 'fingerprint', self._digest())
 
     def _digest(self):
-        return fingerprint(dict(schema=SCHEMA, binding=dict(self.binding),
+        return fingerprint(dict(schema=self.binding.get('schema', SCHEMA),
+                                binding=dict(self.binding),
                                 snapshots=[s.content_hash for s in self.snapshots]))
 
     def verify(self, expected=None):
@@ -166,13 +168,13 @@ class MeasurementSet:
         return None, 'missing_snapshot'
 
     def to_document(self):
-        return dict(schema=SCHEMA, binding=dict(self.binding),
+        return dict(schema=self.binding.get('schema', SCHEMA), binding=dict(self.binding),
                     snapshots=[load(s._content) for s in self.snapshots],
                     fingerprint=self.fingerprint)
 
     @classmethod
     def from_document(cls, doc, expected=None):
-        if doc.get('schema') != SCHEMA:
+        if doc.get('schema') not in (SCHEMA,) + LEGACY_SCHEMAS:
             raise MeasurementIntegrityError('unknown measurement schema')
         ms = cls(doc['binding'], [MeasurementSnapshot(c) for c in doc['snapshots']])
         if ms.fingerprint != doc.get('fingerprint'):
@@ -182,6 +184,92 @@ class MeasurementSet:
 
     def __setattr__(self, name, value):
         raise AttributeError('MeasurementSet is immutable')
+
+
+UP = ('funding', 'revolver_draw', 'replacement_funding', 'pik_capitalized')
+
+
+class _Revolvers:
+    """CV5/N1: effective-dated revolver commitment histories (CD24, CD25), reconstructed from
+    verified contract terms, financing events and the verified closing state; every
+    principal-increasing event is validated against the commitment in force at that point
+    of the event sequence. The dated engine executes no F2 limit, so the effective limit is
+    the commitment of an open facility and 0 otherwise."""
+
+    def __init__(self, result, contract):
+        base = {f.id: f for f in contract.structure().facilities if f.type == 'revolver'}
+        self.info = {}
+        for fid, f in base.items():
+            sch = contract.schedules[fid]
+            self.info[fid] = dict(funding=sch.funding, maturity=sch.maturity,
+                                  commitment=float(f.commitment), replaces=None,
+                                  reconstruction='verified', reason=None)
+        for e in result.events:
+            if e['kind'] == 'replacement_funding' and e.get('replaces') in self.info:
+                fin = (result.closing_state or {}).get('facilities', {}).get(e['facility'])
+                ok = fin is not None and not fin['closed']
+                self.info[e['facility']] = dict(
+                    funding=e['date'], maturity=e.get('maturity'), replaces=e['replaces'],
+                    commitment=float(fin['commitment']) if ok else None,
+                    reconstruction='verified' if ok else 'unsupported',
+                    reason=None if ok else 'replacement revolver closed within the horizon: its '
+                                           'commitment is not recorded and is not inferred')
+        self.closed = {}
+        self.principal_changes = {k: [] for k in self.info}
+        running = {k: 0.0 for k in self.info}
+        for e in result.events:
+            k = e['facility']
+            if k not in self.info or e['amount'] is None:
+                continue
+            if e['kind'] == 'facility_closed':
+                self.closed.setdefault(k, e['date'])
+                continue
+            if e['kind'] in UP:
+                running[k] += e['amount']
+            elif e['kind'] in PRINCIPAL_DOWN:
+                running[k] -= e['amount']
+            else:
+                continue
+            self.principal_changes[k].append(e['date'])
+            c = self.info[k]['commitment']
+            if e['kind'] in UP and c is not None:
+                limit = 0.0 if k in self.closed else c
+                if running[k] > limit + 1e-9 * max(1.0, limit):
+                    raise MeasurementIntegrityError(
+                        f'{k}: principal {running[k]!r} after {e["kind"]} on {e["date"]} exceeds '
+                        f'the commitment in force ({limit!r})')
+
+    def stock(self, day, principal):
+        out = {}
+        for k, i in sorted(self.info.items()):
+            drawn = principal.get(k, 0.0)
+            closed_on = self.closed.get(k)
+            rec = dict(funding_date=_iso(i['funding']), maturity=_iso(i['maturity']),
+                       replaces=i['replaces'], closed_on=_iso(closed_on), drawn=drawn,
+                       reconstruction=i['reconstruction'], reason=i['reason'],
+                       last_principal_change=_iso(max((x for x in self.principal_changes[k]
+                                                       if x <= day), default=None)))
+            if day < i['funding']:
+                rec.update(status='not_funded', commitment=0.0, effective_limit=0.0,
+                           eligible_available=0.0, last_commitment_change=None)
+            elif closed_on is not None and closed_on <= day:
+                rec.update(status='closed', commitment=0.0, effective_limit=0.0,
+                           eligible_available=0.0, last_commitment_change=_iso(closed_on))
+            elif i['maturity'] is not None and day >= i['maturity']:
+                rec.update(status='matured_open', commitment=None, effective_limit=None,
+                           eligible_available=None, reconstruction='inconsistent',
+                           reason='on or after maturity without a recorded closure',
+                           last_commitment_change=None)
+            elif i['commitment'] is None:
+                rec.update(status='open', commitment=None, effective_limit=None,
+                           eligible_available=None, last_commitment_change=_iso(i['funding']))
+            else:
+                c = i['commitment']
+                rec.update(status='open', commitment=c, effective_limit=c,
+                           eligible_available=max(0.0, c - drawn),
+                           last_commitment_change=_iso(i['funding']))
+            out[k] = rec
+        return out
 
 
 def derive_measurements(result, contract, time_grid, path_id):
@@ -195,16 +283,20 @@ def derive_measurements(result, contract, time_grid, path_id):
     facilities = tuple(sorted({f.id for f in contract.structure().facilities}
                               | {e['facility'] for e in result.events if e['facility']}))
     snaps = []
+    rev = _Revolvers(result, contract)
     for s in result.snapshots:
         m = s.measurement_date
+        stocks = dict(end_of_day=_stock(result, facilities, closing, m),
+                      start_of_day=_stock(result, facilities, closing, m - DAY))
+        for basis, day in (('end_of_day', m), ('start_of_day', m - DAY)):
+            st = stocks[basis]
+            st['revolvers'] = rev.stock(day, st['principal']) if st['defined'] else None
         snaps.append(MeasurementSnapshot(dict(
             schema=SCHEMA, measurement_date=_iso(m), availability_date=_iso(s.availability_date),
             lag_days=(s.availability_date - m).days,
             engine_snapshot=dict(debt=s.debt, cash=s.cash),
             ebitda_ttm=dict(value=s.ltm_ebitda, reason=s.ltm_reason, source=s.ltm_source),
-            stocks=dict(end_of_day=_stock(result, facilities, closing, m),
-                        start_of_day=_stock(result, facilities, closing, m - DAY)),
-            flows=_flows(result, facilities, closing, m))))
+            stocks=stocks, flows=_flows(result, facilities, closing, m))))
         eod = snaps[-1].content['stocks']['end_of_day']
         if not eod['defined'] or abs(eod['debt_total'] - s.debt) > 1e-9 * max(1.0, abs(s.debt)) \
                 or abs(eod['cash'] - s.cash) > 1e-9 * max(1.0, abs(s.cash)):

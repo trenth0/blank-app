@@ -3,7 +3,7 @@
 Updated: 2026-12-14 (UTC)
 Repository: trenth0/blank-app
 Last merged: UI refinement PR #16 (main 5d829ed; 843 tests: 703 backend + 140 workspace); analyst workspace V0.1 PR #15 (bd8031f); V065-TIME tranche III PR #14 (efccba3); earlier tranches II (#13), I (#12), V06-COMPARE (#10), V05-RISK (#9), V042 (#8), V041 (#7), V04-PATHS (#6), V0.3 (#4).
-Current task: V07-COVENANTS observational core CV0–CV4 (owner-authorized 2026-12-14) on dev/v0.7-observational-core; one implementation PR, five checkpoints. PR #18. Main d006da7 (PR #17 merged) merged into the branch 2026-12-15.
+Current task: V0.7 CV5+CV7+CV8 covenant risk (owner-authorized 2026-12-15) on dev/v0.7-covenant-risk; one PR, checkpoints N1-N7. Main 2a7c56a (PR #18 merged).
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -20,11 +20,6 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Task: targeted corrections CORE-R01 to CORE-R03 (CHATGPT REVIEW | 42509fc) on PR #18; CV-DELIVERY already accepted; no broad campaign re-run.
-- CORE-R01: `replay` is verified-only (requires `trusted_measurements` fingerprint from a verified derivation or manifest; expected path/result/feed/grid from the verified outcome); `observe_result` / `observe_path` / `verify_observation` check path id, contract, grid, result and feed against the outcome binding, incl. refused paths.
-- CORE-R02: cure window opens when the cure clock starts running (breach, notice delivery, day after grace, day after deadline under a stated rule) and closes on its last day; eligibility separate; no-period and undetermined windows never "open"; earliest possible determination after path end → censored known-no-EoD (earlier unknowns kept visible).
-- CORE-R03: finiteness guards on sums/caps/components (NOT_TESTABLE with reason), exact high-precision decimal comparison/rounding/headroom, unrepresentable diagnostics → None + `unrepresentable`, determination kept, final sanitizer.
-- Docs: METHODOLOGY §20, guide, validation report §9, C6 reference text, CV7 invariant correction in the next-tranche proposal; demo output regenerated.
-- Tests: local 960 OK (944 + 16 new regressions). Remote CI for the final head recorded in the PR #18 CLAUDE RESPONSE.
-- Next: independent review. No CV5+; never merge from Claude.
-- Lock: released in the next commit by this session.
+- Checkpoint N1 (dev/v0.7-covenant-risk): `docs/V07_COVENANT_RISK_SPEC.md` (owner clarifications documented before code); `measurement.py` → `V07-MEASUREMENT-3` revolver stocks per basis (status not_funded/open/closed/matured_open, effective-dated commitment, drawn, effective limit = commitment (no F2 executed), eligible undrawn availability, source dates, replacements from verified closing state only if still open; draws validated against the commitment in force; v2 documents still readable); `terms.py` → `covenant_package_v2` (activation block, minimum_liquidity profile, CD25 refusal of stated limits, explicit revolver selection), explicit `migrate_package_v1_to_v2`, v1 fingerprints unchanged. Tests: `tests/test_cov_n1_revolvers.py` (11).
+- Next: N2 springing activation and liquidity evaluation in the monitor (monitor V07-OBS-CORE-2).
+- Lock: held by this session.
