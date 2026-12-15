@@ -197,8 +197,9 @@ def _term(v, where, t, known, allow_cap=True):
                 out['cap'] = dict(amount=v.number(f'{where} cap amount', c['amount'], nonneg=True))
             elif isinstance(c, dict) and set(c) == {'percent', 'of'}:
                 pct = v.number(f'{where} cap percent', c['percent'], nonneg=True)
-                base = [_term(v, f'{where} cap base[{i}]', b, known, allow_cap=False)
-                        for i, b in enumerate(c['of'] if isinstance(c['of'], list) else [])]
+                base = _canonical_order(
+                    [_term(v, f'{where} cap base[{i}]', b, known, allow_cap=False)
+                     for i, b in enumerate(c['of'] if isinstance(c['of'], list) else [])])
                 if not isinstance(c['of'], list) or not c['of']:
                     v.p.append(f'{where} cap "of" must be a non-empty list of terms')
                 out['cap'] = dict(percent=pct, of=base)
@@ -211,7 +212,15 @@ def _side(v, where, terms, known):
     if not isinstance(terms, list) or not terms:
         v.p.append(f'{where} must be a non-empty list of terms')
         return []
-    return [_term(v, f'{where}[{i}]', t, known) for i, t in enumerate(terms)]
+    return _canonical_order([_term(v, f'{where}[{i}]', t, known) for i, t in enumerate(terms)])
+
+
+def _canonical_order(terms):
+    """Terms of a signed sum in a canonical order: listing order is not economically
+    meaningful, and a fixed summation order keeps results and fingerprints bit-stable."""
+    if any(t is None for t in terms):
+        return terms
+    return sorted(terms, key=lambda t: fingerprint(_plain(t)))
 
 
 def _profile(v, where, metric, p, known):

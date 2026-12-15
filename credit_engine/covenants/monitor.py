@@ -168,6 +168,8 @@ def _rights(cov, ep, alive_end):
         closed = ep['closed']
         if trig == 'on_eod_determination' and ep['eod_state'] == 'undetermined':
             rec['status'] = 'undetermined'
+        elif trig == 'on_eod_determination' and ep['eod_state'].startswith('censored'):
+            rec['status'] = 'censored'
         elif when is None or when > alive_end:
             rec['status'] = 'not_eligible_while_alive' if when is None else 'censored'
         elif closed and closed['date'] <= when and not (trig == 'on_failed_test'):
@@ -226,12 +228,16 @@ def monitor_covenant(cov, package, ms, inputs=None):
                 continue
             snap, miss = ms.snapshot_for(t['M'], t['T'])
             if snap is None:
-                row.update(lifecycle='NOT_TESTABLE', reason=miss, threshold=th)
+                row.update(lifecycle='NOT_TESTABLE', reason=miss, threshold=th,
+                           open_episode=open_ep['seq'] if open_ep is not None else None)
                 rec['tests'].append(row)
+                if open_ep is not None:
+                    _during_episode(cov, open_ep, t, row)
                 continue
             ev = evaluate(cov, snap, basis, th)
             row.update(ev, snapshot_hash=snap.content_hash, stock_source_date=snap.stock(basis)[
                 'stock_source_date'], lifecycle=ev['outcome'] or STATUS[ev['status']])
+            row['open_episode'] = open_ep['seq'] if open_ep is not None else None
             rec['tests'].append(row)
             if open_ep is not None:
                 _during_episode(cov, open_ep, t, row)
@@ -261,9 +267,19 @@ def _during_episode(cov, ep, t, row):
     if row['lifecycle'] == 'FAIL':
         ep['failures'].append(_iso(t['T']))
         return
-    if row['lifecycle'] != 'PASS' or not cov['breach']['cured_by_compliance']:
+    if not cov['breach']['cured_by_compliance']:
         return
     x, det = t['T'], ep['determination']
+    if row['lifecycle'] in UNKNOWN_TESTS:
+        # an undeterminable test that could have cured the breach before its determination
+        # leaves the episode's outcome undetermined (never silently a non-cure)
+        before = det is None or x < det or (
+            x == det and cov['breach']['same_day_order'] == 'test_before_determination')
+        if before and ep.get('compliance_cure_undetermined') is None:
+            ep['compliance_cure_undetermined'] = _iso(x)
+        return
+    if row['lifecycle'] != 'PASS':
+        return
     if det is None:                                   # clock undetermined
         if x < ep['determination_lower_bound']:
             ep['closed'] = dict(date=x, reason='cured_by_subsequent_compliance')
@@ -339,6 +355,11 @@ def _outcomes(cov, rec, alive_end, end_reason):
         tf = dict(cls='KNOWN_NO_EVENT', censored=censored, reason=None)
     eods = [e for e in rec['episodes'] if e['eod_state'] == 'CONTRACTUAL_EVENT_OF_DEFAULT']
     pending = [e for e in rec['episodes'] if e['eod_state'] == 'undetermined']
+    # an unknown test matters for the EoD outcome only if no episode was open (it could have
+    # opened one) and the earliest possible determination of that episode falls while alive
+    reach = _min_determination_offset(cov)
+    unknown_eod = [t for t in unknown if t.get('open_episode') is None
+                   and _d(t['T']) + reach <= alive_end]
     if not cov['breach']['eod']:
         eod = dict(cls='NOT_AT_RISK', censored=censored,
                    reason='an unresolved breach is not an event of default under the contract')
@@ -346,15 +367,26 @@ def _outcomes(cov, rec, alive_end, end_reason):
         eod = dict(cls='NOT_AT_RISK', censored=censored, reason='no test while the path is alive')
     elif eods:
         eod = dict(cls='KNOWN_EVENT', censored=censored, reason=None)
-    elif unknown or pending:
+    elif unknown_eod or pending:
         eod = dict(cls='UNKNOWN', censored=censored,
-                   reason=f'{len(unknown)} undetermined test(s), {len(pending)} undetermined '
-                          'clock(s)')
+                   reason=f'{len(unknown_eod)} undetermined test(s) that could open an episode, '
+                          f'{len(pending)} undetermined episode outcome(s)')
     else:
         late = [e for e in rec['episodes'] if e['eod_state'].startswith('censored')]
         eod = dict(cls='KNOWN_NO_EVENT', censored=censored or ('pending_determination'
                                                                if late else None), reason=None)
     return dict(test_failure=tf, contractual_eod=eod)
+
+
+def _min_determination_offset(cov):
+    """Earliest possible distance between breach identification and determination."""
+    b = cov['breach']
+    g, c = b['grace_days'], b['cure_days']
+    if not g and not c:
+        return _dt.timedelta(0)
+    if c and b['cure_anchor'] == 'grace_end':
+        return _dt.timedelta(days=g + c + 1)
+    return _dt.timedelta(days=max(g, c) + 1)
 
 
 def status_on(record, day):

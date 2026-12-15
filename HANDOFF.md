@@ -20,7 +20,13 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- **Delivery correction (CV-DELIVERY):** the earlier "CV4" commit d80056e contained only `.agent/LOCK`. The checkpoint script ran `git add .agent -A`, which restricts `-A` to `.agent`, so `observe.py`, its tests and the doc updates stayed uncommitted locally; remote CI correctly ran 909 tests. The original files were recovered unchanged from the local working tree (not rebuilt) and are delivered in this checkpoint. The script now stages separately and verifies every committed file against the remote head after each push.
-- Checkpoint CV4 (this commit): `credit_engine/covenants/observe.py` (single-path and batch observation, `CovenantRecord`, verification, replay), `tests/test_cov_cv4_observe.py` (13), `docs/METHODOLOGY.md` §20, DECISIONS (15 approved, rest deferred), DEVELOPMENT_QUEUE, TASKS. Branch now includes main d006da7.
-- Next: verify remote tree and exact-head CI count (expect 922), then Phase B validation, Phase C demo, Phase D next-tranche docs.
-- Lock: held by this session (execution in .agent/LOCK).
+- CV4 delivered at 9249fd6 (remote tree verified; exact-head CI 922 tests on 3.10/3.12/3.13/clean-install, 47 optional skips; workspace 140).
+- Phase B checkpoint (this commit): self-review defects fixed within approved methodology, each with a regression test in `tests/test_cov_validation.py`:
+  - D1 an undeterminable test during a cure-by-compliance window left a later EoD recorded as known → episode outcome now undetermined;
+  - D2 EoD outcome counted irrelevant unknown tests (during an open episode, or too late to reach a determination while alive) → now only tests that could open an episode determining while alive;
+  - D3 term order of defined metrics changed float sums and fingerprints → canonical term order;
+  - D4 near-zero positive denominators overflowed to infinity and crashed canonical JSON / rounding → unbounded-metric rule (outcome by sign, no headroom), cure amounts finite only;
+  - D5 records lacked the path set and independent result/feed/grid checks; replay accepted no expectations → binding now includes path set, lag, result/feed/grid from the outcome; batch verifies against independent identities; replay requires expected result and path_id; new `verify_observation` re-derives the whole record from the engine result.
+  - Also: rights triggered by a determination after path end are labelled `censored`.
+- Next: seeded stress campaign script, demo, guide, next-tranche docs.
+- Lock: held by this session.

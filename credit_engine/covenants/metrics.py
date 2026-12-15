@@ -2,6 +2,7 @@
 classification before any division (CD2a/CD2b), contract operators with stated rounding
 only (CD3), headroom divided only by a positive threshold, EBITDA cushion, and required cure
 amount *records* (CD10a; no cash, no exercise). Pure functions; synthetic data only."""
+import math
 from decimal import ROUND_DOWN, ROUND_HALF_EVEN, ROUND_HALF_UP, Decimal
 
 from credit_engine.covenants.terms import direction, family
@@ -167,7 +168,7 @@ def required_cure(cov, n, d, metric_value, threshold, outcome):
             x = n / t - d
         elif m in ('interest_coverage', 'debt_service_coverage') and d is not None and d > 0:
             x = t * d - n
-        elif m == 'minimum_ebitda':
+        elif m == 'minimum_ebitda' and metric_value is not None:
             x = t - metric_value
         else:
             out['reason'] = 'cure mechanic not defined for this metric or domain'
@@ -178,6 +179,9 @@ def required_cure(cov, n, d, metric_value, threshold, outcome):
             out['reason'] = 'debt-repayment cure defined only for gross leverage with ' \
                             'positive EBITDA'
     if x is None:
+        return out
+    if not math.isfinite(x):
+        out['reason'] = 'boundary amount not finite'
         return out
     strict = op in ('<', '>')
     out['boundary_amount'] = x
@@ -207,7 +211,7 @@ def evaluate(cov, snap, basis, threshold):
     rec = dict(status=None, outcome=None, domain_class=None, numerator=None, denominator=None,
                metric=None, compared_metric=None, threshold=threshold, headroom_abs=None,
                headroom_rel=None, knife_edge=False, ebitda_cushion=None, reason=None,
-               cure_required=None)
+               cure_required=None, metric_not_finite=False)
     if threshold is None:
         rec.update(status='not_applicable', reason='no threshold in force')
         return rec
@@ -232,6 +236,16 @@ def evaluate(cov, snap, basis, threshold):
         rec['cure_required'] = required_cure(cov, n, d, None, threshold, rec['outcome'])
         return rec
     m = n if d is None else n / d
+    if not math.isfinite(m):
+        # a tiny positive denominator overflows binary floating point: the ratio is
+        # unbounded, the outcome follows its sign; no headroom or cushion is reported.
+        up = m > 0
+        ok = (not up) if direction(cov) == 'maximum' else up
+        rec.update(status='determined', outcome='PASS' if ok else 'FAIL',
+                   reason='metric not finite in binary floating point (denominator near zero)',
+                   metric_not_finite=True)
+        rec['cure_required'] = required_cure(cov, n, d, None, threshold, rec['outcome'])
+        return rec
     c = _round(m, cov['rounding'])
     t = Decimal(repr(threshold))
     ok = _holds(cov['operator'], c, t)
@@ -241,7 +255,8 @@ def evaluate(cov, snap, basis, threshold):
                headroom_rel=float(head / t) if threshold > 0 else None,
                knife_edge=abs(m - threshold) <= 1e-9 * max(1.0, abs(threshold)))
     if cov['metric'] in ('gross_leverage', 'net_leverage') and n > 0 and d > 0:
-        rec['ebitda_cushion'] = 1.0 - (n / threshold) / d
+        cushion = 1.0 - (n / threshold) / d
+        rec['ebitda_cushion'] = cushion if math.isfinite(cushion) else None
     elif cov['metric'] in ('gross_leverage', 'net_leverage') and n <= 0:
         rec['ebitda_cushion'] = 'unconstrained'
     rec['cure_required'] = required_cure(cov, n, d, m, threshold, rec['outcome'])

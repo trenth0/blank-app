@@ -91,3 +91,28 @@ def quarter(m, **kw):
     import datetime as dt
     avail = (dt.date.fromisoformat(m) + dt.timedelta(days=kw.pop('lag', 45))).isoformat()
     return snap(m=m, avail=avail, **kw)
+
+
+STRUCTURES = {
+    'base': [],
+    'fast_amortization': [('first_lien_tl', 'amortization/pct_of_original_per_year', 0.05)],
+    'large_revolver': [('revolver', 'principal/commitment', 40.0)],
+    'expensive_debt': [('first_lien_tl', 'interest/cash_spread', 0.075),
+                       ('second_lien_tl', 'interest/cash_spread', 0.095)],
+}
+
+
+def structure(grid, name, lag_days=None):
+    """Synthetic dated contract variants of the shipped three-facility structure."""
+    from credit_engine.contracts.changes import ChangeRequest, apply_change
+    from credit_engine.timing.ledger import DatedContract
+    from tests.dated_helpers import ALL, conv
+    from tests.dated_risk_helpers import shipped_timing
+    from tests.timing_helpers import base_version
+    v = base_version()
+    for fid, field, value in STRUCTURES[name]:
+        r = apply_change(v, ChangeRequest(operation='set_facility_term', facility_id=fid,
+                                          field=field, value=value, reason='synthetic variant',
+                                          requested_by='covenant validation'))
+        v = r.after
+    return DatedContract(v, shipped_timing(v, lag_days), grid, conv(*ALL))

@@ -86,8 +86,9 @@ class TestObservationalIdentity(unittest.TestCase):
             obs = observe_path(self.dc, self.b.feed(i), self.b.grid, self.b.tax_settings(),
                                self.b.market(), self.rs, self.pk, self.b.path_ids[i], INPUTS)
             doc = json.loads(json.dumps(obs['measurements'].to_document()))
-            rec = replay(doc, self.pk, obs['outcome'].fingerprint, INPUTS,
-                         expected=dict(result=obs['result'].fingerprint))
+            rec = replay(doc, self.pk, obs['outcome'], INPUTS,
+                         expected=dict(result=obs['result'].fingerprint,
+                                       path_id=self.b.path_ids[i]))
             self.assertEqual(rec.fingerprint, self.recs[i].fingerprint)
 
     def test_contract_scope_and_disclosures_unchanged(self):
@@ -157,12 +158,14 @@ class TestIntegrity(unittest.TestCase):
         doc = self.p[0]['measurements'].to_document()
         bad = copy.deepcopy(doc)
         bad['snapshots'][2]['ebitda_ttm']['value'] = 1.0
+        exp = dict(result=self.p[0]['result'].fingerprint, path_id=self.b.path_ids[0])
         with self.assertRaises(CovenantIntegrityError):
-            replay(bad, self.pk, self.p[0]['outcome'].fingerprint, INPUTS)
+            replay(bad, self.pk, self.p[0]['outcome'], INPUTS, expected=exp)
         other = self.p[1]['measurements'].to_document()
         with self.assertRaises(CovenantIntegrityError):
-            replay(other, self.pk, self.p[0]['outcome'].fingerprint, INPUTS,
-                   expected=dict(result=self.p[0]['result'].fingerprint))
+            replay(other, self.pk, self.p[0]['outcome'], INPUTS, expected=exp)
+        with self.assertRaises(CovenantIntegrityError):            # expectations are mandatory
+            replay(doc, self.pk, self.p[0]['outcome'], INPUTS)
 
     def test_inputs_and_package_bound(self):
         a = self.p[0]['covenants'].fingerprint
