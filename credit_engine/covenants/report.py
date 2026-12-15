@@ -148,7 +148,8 @@ def _per_date(rows):
     return out
 
 
-SECTIONS = []          # extended by N4 (timing, headroom, cure and rights, joint tables)
+from credit_engine.covenants.report_detail import SECTIONS  # noqa: E402  (N4 detail sections)
+from credit_engine.timing.risk import dated_risk  # noqa: E402
 
 
 def build_content(obs, config=None):
@@ -177,7 +178,10 @@ def build_content(obs, config=None):
     os_ = obs.outcome_set
     return dict(schema=SCHEMA, methodology=METHODOLOGY, note=NOTE,
                 binding=dict(obs.binding, trust=obs.trust, config=cfg),
-                financial=dict(outcome_set=os_.fingerprint, status_counts=os_.counts()),
+                financial=dict(outcome_set=os_.fingerprint, status_counts=os_.counts(),
+                               dated_risk=dated_risk(os_),
+                               note='existing V0.6.5 financial risk report of the same verified '
+                                    'outcome set, embedded unchanged (not recomputed)'),
                 covenants=covs)
 
 

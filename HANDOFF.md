@@ -20,7 +20,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- N2 CI green at 8bf275d (989 tests on 3.10/3.12/3.13/clean-install, 47 optional skips; workspace 140).
-- Checkpoint N3 (this commit): `credit_engine/covenants/verified.py` (VerifiedCovenantObservations; created only by observe_verified, reverify or from_trusted_manifest; complete-population reconciliation refuses missing, duplicate, reordered, substituted or rebound records) and `credit_engine/covenants/report.py` (V07-COVENANT-RISK-1 content: scope labels incl. not_executed, full-population / conditional / at-risk estimands with exact fractions and denominator labels, censoring counts, per-date populations). Tests: `tests/test_cov_n3_report.py` (9: reference cases 1–12, G16, 30/50/20, independent Fraction reference, engine reconciliation, trust-boundary attacks).
-- Next: N4 detail sections (report_detail.py).
+- N3 CI green at ca0c77b (998 tests on 3.10/3.12/3.13/clean-install, 47 optional skips; workspace 140).
+- Checkpoint N4 (this commit): `credit_engine/covenants/report_detail.py`, wired into `report.py`: first failed test (exact vs interval), first contractual EoD (exact / bounded / pending), lead-time ordering and exact vs lower-bound days, stress duration (exact / lower bound / uncertain), per-date headroom with excluded counts, exact path minima vs separate upper bounds (CD28), cure requirements (sufficient / infimum / undefined, caps, windows), rights (eligible / exercisable, never exercised), joint tables reconciled to outcome-set margins; existing dated_risk embedded unchanged. Tests: `tests/test_cov_n4_detail.py` (9).
+- Next: N5 reports and exports (report_export.py).
 - Lock: held by this session.
