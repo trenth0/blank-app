@@ -186,6 +186,22 @@ Source: docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md section 15, cases in docs/V07
 | CD21 | Early-warning overlay | Deferred (optional; not approved) |
 | CD22 | Consequence effective date as stated; silent → refused | Deferred (CV9) |
 
+**Proposed for the next tranche (NOT APPROVED; docs/V07_NEXT_TRANCHE_IMPLEMENTATION_PROPOSAL.md):**
+
+| ID | Topic | Status |
+|---|---|---|
+| CD23 | Utilisation threshold comparison in decimal arithmetic on drawn vs pct × commitment | Proposed (CV5) |
+| CD24 | Revolver commitment history reconstruction and reconciliation | Proposed (CV5) |
+| CD25 | Effective-limit source: commitment unless the engine executes a stated F2 limit; else refuse | Proposed (CV5) |
+| CD26 | Restricted undrawn availability never counted as liquidity | Proposed (CV5) |
+| CD27 | First-breach timing as an interval when earlier tests are unknown | Proposed (CV7) |
+| CD28 | Minimum headroom with undetermined tests reported as an upper bound | Proposed (CV7) |
+| CD29 | Not-executed covenants get no frequency | Proposed (CV7) |
+| CD30 | Paired per-path interval bounds for B − A differences | Proposed (CV8) |
+| CD31 | B − A orientation throughout | Proposed (CV8) |
+
+Validation corrections D1–D5 (2026-12-15) apply the approved decisions; they add no new methodology (docs/V07_OBSERVATIONAL_CORE_VALIDATION.md).
+
 ## Decision record template
 
 - ID:

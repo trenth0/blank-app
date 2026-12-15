@@ -20,8 +20,17 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- Phase B checkpoint 54745d0: D1–D5 fixed with regressions; exact-head CI 940 tests (3.10/3.12/3.13/clean-install, 47 optional skips), workspace 140.
-- Phase C checkpoint (this commit): `examples/observational_covenant_demo.py` + committed output `examples/observational_covenant_demo_output.txt` (two packages on identical paths; eight per-path situations, case 7 from a labelled deterministic fixture), `docs/V07_OBSERVATIONAL_CORE_GUIDE.md`, `tests/test_cov_demo.py`; `validation/covenant_stress_campaign.py` (seeded campaign; full report written to outputs/validation/, not committed); clocks now listed chronologically within an episode.
-- Running: 100 configurations × 100 paths campaign (results to be summarised in docs/V07_OBSERVATIONAL_CORE_VALIDATION.md).
-- Next: validation report, Phase D next-tranche docs, final docs, CI, lock release.
-- Lock: held by this session.
+- Task: V0.7 observational core CV0–CV4, completion and validation session of 2026-12-15 on dev/v0.7-observational-core (PR #18). Main d006da7 (PR #17 merged) is merged into the branch.
+- CV-DELIVERY resolved: the earlier "CV4" commit d80056e held only `.agent/LOCK` because of a staging bug (`git add .agent -A`). The original CV4 files were recovered unchanged and pushed at 9249fd6; the remote tree and exact-head CI (922 tests) were verified.
+- Checkpoints of this session, each pushed with remote-tree verification and exact-head CI read from the logs:
+  - 9249fd6 CV4 delivery: 922 tests.
+  - 54745d0 D1–D5 fixes and validation tests: 940 tests.
+  - 8bdb064 demo, guide and campaign script: 941 tests.
+  - final docs commit (this one): reference cases S1–S10, validation report, next-tranche proposal, methodology, decisions, queue and tasks.
+  - Workspace job: 140 tests on every checkpoint.
+- Local full suite at the final docs commit: 944 tests OK. Remote CI count for the final head is recorded in the PR #18 CLAUDE RESPONSE.
+- Delivered docs: `docs/V07_OBSERVATIONAL_CORE_VALIDATION.md` (defects, metric and unsupported-provision review, identity, integrity, campaign), `docs/V07_OBSERVATIONAL_CORE_GUIDE.md`, `docs/V07_NEXT_TRANCHE_IMPLEMENTATION_PROPOSAL.md` (CV5/CV7/CV8 design only; CD23–CD31 proposed).
+- Stress campaign (local): 100 configurations × 100 paths, 0 problems, 298 s. Full JSON is in outputs/validation/ (not committed).
+- Not done (not authorized): CV5–CV11, aggregate reporting, attribution, cure exercise, consequences, workspace mapping, V0.8/V0.9. Live AI extraction and browser checks untested.
+- Exact next action: independent review of PR #18; owner decisions (CD7–CD9, CD14, CD16, CD23–CD31) before any next tranche. Never merge from Claude.
+- Lock: released in the next commit by this session.

@@ -956,5 +956,19 @@ Owner-authorized 2026-12-14 (decisions CD1, CD2a, CD2b, CD3, CD4, CD5, CD6, CD10
 - **Measurements (CV1).** One derived snapshot (`V07-MEASUREMENT-2`) per engine reporting date: release rule of the engine snapshot (`M + lag`), end-of-day and start-of-day (end of `M − 1`) stocks reconciled to the ledger, TD36 12-month EBITDA, exact half-open flow windows `(M − n months, M]` with completeness. Tests read the snapshot of their own `M` only (never the latest released one). Start-of-day basis: prior closing stocks, flows to `M`, release of `M`.
 - **Metrics (CV2).** Domain classes before division (leverage: EBITDA ≤ 0 with positive debt fails, with non-positive debt undefined, net cash passes; coverage: no obligation and zero paid despite amounts due are undefined unless stated, non-positive numerator fails; defined ratios state zero and negative denominators). Headroom = threshold − metric (maximum) or metric − threshold (minimum), relative only over a positive threshold; strict equality fails at zero headroom. Required cure amounts are records with boundary versus sufficiency, undefined under rounding or unsupported profiles.
 - **Lifecycle (CV3).** Calendar with lag ≥ 1 and `T ≥ R`; lifecycle SCHEDULED/AWAITING_REPORT then PASS, FAIL, NOT_TESTABLE, DOMAIN_UNDEFINED, NOT_APPLICABLE or CENSORED; independent episodes never overwritten by later tests; causal notice states; grace/cure clocks (calendar days, "within k days after A" = last day `A + k`); contractual EoD recorded only on its determination date and never accelerating or ending the path; rights eligible/exercisable, never exercised; cure-right records without any equity contribution; while-alive outcome classes (KNOWN_EVENT, KNOWN_NO_EVENT, UNKNOWN, NOT_AT_RISK) with censoring that never erases unknowns.
-- **Integrity (CV4).** `CovenantRecord` binds path, result, outcome, contract, feed, grid, package, inputs, measurement set, mode and monitor version; it is verified against identities supplied independently by the caller and against its measurement set. Replay over stored measurements reproduces in-engine records exactly.
+- **Integrity (CV4).** `CovenantRecord` binds:
+  - the path id, the path set (annual and sub-annual), the feed, the grid and the reporting lag;
+  - the dated result, the financial outcome and the contract;
+  - the covenant package (profiles, thresholds, clocks, conventions) and the notice inputs;
+  - the measurement set (a hash per snapshot), the execution mode and the monitor version.
+
+  The record is refused if the outcome's own result, feed or grid identities disagree with the measurements. It is verified against identities the caller supplies independently. `verify_observation` re-derives the whole record from the engine result and requires an exact match. Replay over stored measurements requires the expected result and path id, and then reproduces the in-engine records exactly.
+- **Validation rules added after the self-review (2026-12-15; D1–D5, `docs/V07_OBSERVATIONAL_CORE_VALIDATION.md`):**
+  - A test that cannot be determined, inside a cure-by-compliance window, makes that episode's EoD outcome undetermined.
+  - For the EoD outcome, an unknown test counts only if no episode was open at its test date and the earliest possible determination falls while the path is alive.
+  - Defined-metric terms are summed in canonical order.
+  - An unbounded ratio (a near-zero positive denominator overflows) is decided by its sign, with no headroom reported.
+  - Clocks are listed chronologically.
+  - A right whose determination falls after path end is `censored`.
+- **Demonstration and campaign:** `examples/observational_covenant_demo.py` (guide: `docs/V07_OBSERVATIONAL_CORE_GUIDE.md`) and `validation/covenant_stress_campaign.py` (100 configurations × 100 paths, 0 problems; local run, 2026-12-15).
 - **Not included:** aggregate covenant frequencies (CV7), comparison/attribution (CV8), springing and liquidity (CV5), cure exercise (CV6), consequences (CV9/CV10), workspace mapping (CV11). Covenant outcomes are model-implied under synthetic scenario assumptions, not calibrated probabilities or ratings.

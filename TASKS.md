@@ -392,4 +392,9 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] CV2 metric evaluators, domain classes, headroom, required cure records
 - [x] CV3 calendar, lifecycle, episodes, notice/grace/cure clocks, rights and cure-right records
 - [x] CV4 observational integration, integrity records, replay, worker determinism, identity tests
-- [ ] Independent review; owner decision on CV5–CV11 (not authorized)
+- [x] CV4 delivery discrepancy resolved (files recovered and pushed at 9249fd6; remote tree and exact-head CI verified)
+- [x] Self-review and validation: defects D1–D5 fixed with regressions; adversarial, lifecycle and multi-structure identity tests
+- [x] Seeded stress campaign (100 configurations × 100 paths, 0 problems) and validation report
+- [x] Underwriting demonstration and analyst guide
+- [x] Next-tranche proposal for CV5, CV7, CV8 (docs only)
+- [ ] Independent review of PR #18; owner decisions on CD7–CD9, CD14, CD16, CD23–CD31 before any next tranche

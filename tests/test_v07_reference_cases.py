@@ -223,5 +223,41 @@ class TestV07GuardFixtures(unittest.TestCase):
         self.assertEqual(len({fp(base)} | {fp(v) for v in variants}), 1 + len(variants))
 
 
+
+class TestV07NextTrancheSpringingCases(unittest.TestCase):
+    """CV5 proposal cases S1-S10 (docs/V07_NEXT_TRANCHE_IMPLEMENTATION_PROPOSAL.md 1.3).
+    Arithmetic and dates only; no covenant logic or engine code."""
+
+    def test_s1_s4_activation_and_leverage(self):
+        from decimal import Decimal
+        c = Decimal('50.0')
+        t = Decimal('0.35') * c
+        self.assertEqual(t, Decimal('17.500'))
+        self.assertTrue(Decimal('20.0') > t and near(120.0 / 25.0, 4.8) and near(5.0 - 4.8, 0.2))
+        self.assertTrue(Decimal('10.0') <= t and near(110.0 / 25.0, 4.4))
+        self.assertTrue(not Decimal('17.5') > t and Decimal('17.5') >= t)      # S3
+        self.assertTrue(near(117.5 / 25.0, 4.7))
+        self.assertTrue(near(130.0 / 25.0, 5.2) and near(130.0 / 5.0 - 25.0, 1.0))
+
+    def test_s5_s6_deactivation_dates(self):
+        b = D('2027-08-14')
+        self.assertEqual(b + timedelta(days=30) + timedelta(days=1), D('2027-09-14'))
+        last = b + timedelta(days=120)
+        self.assertEqual((last, last + timedelta(days=1)), (D('2027-12-12'), D('2027-12-13')))
+        self.assertTrue(D('2027-11-14') < last)                 # deactivation test precedes D_e
+        self.assertTrue(near(5.0 / 50.0, 0.10))
+
+    def test_s7_s10_liquidity_and_utilisation(self):
+        self.assertEqual(4.0 + max(0.0, 30.0 - 10.0), 24.0)
+        self.assertTrue(near(10.0 / 50.0, 0.20) and not near(10.0 / 50.0, 10.0 / 30.0))
+        self.assertEqual(4.0 + max(0.0, 8.0 - 10.0), 4.0)
+        self.assertEqual(4.0 + 40.0, 44.0)
+        draw = 3.0 + 5.0 + 2.0 - 4.0
+        self.assertEqual(draw, 6.0)
+        self.assertTrue(near(draw / 20.0, 0.30) and draw / 20.0 > 0.25)
+        self.assertEqual(2.0 + (20.0 - draw), 16.0)
+        self.assertEqual(4.0 + 20.0, 24.0)
+
+
 if __name__ == '__main__':
     unittest.main()
