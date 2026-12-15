@@ -1,5 +1,7 @@
 # Contract execution architecture (design for V0.7–V0.8; nothing here is implemented)
 
+> **Note (V0.7 proposal):** the annual-period event sequence and "quarterly tests refused" statements below predate the accepted V0.6.5 dated engine. `docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md` section 2 reconciles them (proposal only; nothing changes until approved).
+
 This is the proposed design for executing contractual rules, conditional rights and negotiated interventions. It is a **proposal for owner review**. Each part needs its own approved milestone, and V0.4.2 implements none of it beyond representing the terms (CONTRACT_SCHEMA.md).
 
 ## 1. Seven categories that must stay distinct

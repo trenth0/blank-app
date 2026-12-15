@@ -373,3 +373,13 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 ### UI-R01b (PR #16 review)
 
 - The headline key difference is suppressed whenever the backend refused the paired comparison ("not available"); standalone metrics, diagnostic navigation and the labelled export stay. A valid backend-supplied difference is still shown when recovery alone is unavailable. Tests: 842 -> 843.
+
+## V0.7 covenant architecture proposal (docs only; in review)
+
+- [x] Verify repository state, lock and canonical branch dev/v0.7-covenant-architecture
+- [x] docs/V07_FINANCIAL_REFERENCE_CASES.md (C1–C14) and independent arithmetic test tests/test_v07_reference_cases.py (11 tests)
+- [x] docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md with consolidated owner decisions CD1–CD22 (proposed, not approved)
+- [x] docs/V07_IMPLEMENTATION_PROPOSAL.md (tranches CV0–CV11)
+- [x] Queue, decisions and handoff updated
+- [x] Revision 1 for review CV-R01 to CV-R04: domain rules and headroom, exact snapshot binding, lifecycle/episodes/clocks/notices/rights, population classes and bounds, integrity fingerprint, observational-core PR (CV0–CV4) with checkpoints, cure records vs exercise split, guard fixtures G1–G18 (arithmetic tests 11 -> 20)
+- [ ] Independent re-review and owner decisions; no implementation until explicitly authorized
