@@ -1,0 +1,118 @@
+"""Shared synthetic covenant packages for the V0.7 observational core tests (synthetic data
+only)."""
+import copy
+
+LEVERAGE = dict(
+    id='L1', kind='maintenance', metric='gross_leverage',
+    profile=dict(debt_facilities='all', ebitda_window_months=12),
+    operator='<=', threshold=dict(schedule=[dict(**{'from': '2027-01-01'}, value=4.5)]),
+    timing=dict(first_measurement_date='2027-03-31', frequency_months=3,
+                test_date=dict(rule='on_delivery'), measurement_basis='end_of_day'),
+    breach=dict(notice_days=6, grace_days=0, cure_days=30, cure_anchor='notice',
+                unresolved_is_event_of_default=True, cured_by_subsequent_compliance=False),
+    rights=[dict(id='acceleration', trigger='on_eod_determination', termination='none',
+                 preconditions='unmodelled'),
+            dict(id='draw_stop', trigger='on_failed_test', termination='on_episode_cure',
+                 preconditions='unmodelled')],
+    equity_cure=dict(allowed=True, max_uses_total=4, max_consecutive=2, max_amount=3.0,
+                     mechanic='ebitda_deemed'))
+
+COVERAGE = dict(
+    id='C1', kind='maintenance', metric='interest_coverage',
+    profile=dict(interest_basis='cash_paid', interest_facilities='all',
+                 include_commitment_fees=False, window_months=12),
+    operator='>=', threshold=dict(schedule=[dict(**{'from': '2027-01-01'}, value=2.5)]),
+    timing=dict(first_measurement_date='2027-12-31', frequency_months=3,
+                test_date=dict(rule='on_delivery'), measurement_basis='end_of_day'),
+    breach=dict(notice_days=None, grace_days=0, cure_days=0,
+                unresolved_is_event_of_default=True, cured_by_subsequent_compliance=False))
+
+
+def cov(base=LEVERAGE, **changes):
+    c = copy.deepcopy(base)
+    for k, v in changes.items():
+        if v is None:
+            c.pop(k, None)
+        elif isinstance(v, dict) and isinstance(c.get(k), dict) and k not in ('profile', 'domain'):
+            c[k] = {**c[k], **v}
+        else:
+            c[k] = v
+    return c
+
+
+def package(*covs, conventions=None):
+    d = dict(schema='covenant_package_v1', covenants=list(covs) or [cov()])
+    if conventions is not None:
+        d['conventions'] = conventions
+    return d
+
+
+FAC = ('first_lien_tl', 'revolver', 'second_lien_tl')
+FLOW_ITEMS = ('interest_paid', 'interest_due', 'commitment_fee_paid', 'commitment_fee_due',
+              'scheduled_principal_due', 'scheduled_principal_paid', 'maturity_principal_due',
+              'maturity_principal_paid', 'taxes_paid')
+
+
+def snap(debt=110.0, cash=12.0, ebitda=27.0, flows=None, m='2027-06-30', avail='2027-08-14',
+         complete=True, sod=None):
+    """Synthetic MeasurementSnapshot (all debt and flows on first_lien_tl)."""
+    from credit_engine.covenants.measurement import MeasurementSnapshot
+
+    def stock(d, c, day):
+        return dict(stock_source_date=day, defined=True, reason=None, cash=c, debt_total=d,
+                    principal={'first_lien_tl': d, 'revolver': 0.0, 'second_lien_tl': 0.0})
+    sums = {}
+    for it in FLOW_ITEMS:
+        x = (flows or {}).get(it, 0.0)
+        sums[it] = {'first_lien_tl': x, 'revolver': 0.0, 'second_lien_tl': 0.0, '_total': x}
+    w = dict(window_start_exclusive='x', complete=complete,
+             reason=None if complete else 'window_starts_before_closing',
+             sums=sums if complete else None)
+    sd = sod or (debt, cash)
+    return MeasurementSnapshot(dict(
+        schema='V07-MEASUREMENT-2', measurement_date=m, availability_date=avail, lag_days=45,
+        engine_snapshot=dict(debt=debt, cash=cash),
+        ebitda_ttm=dict(value=ebitda, reason=None if ebitda is not None else 'insufficient_history',
+                        source='test'),
+        stocks=dict(end_of_day=stock(debt, cash, m), start_of_day=stock(sd[0], sd[1], 'prev')),
+        flows={str(n): w for n in (3, 6, 9, 12)}))
+
+
+def mset(snaps, horizon='2029-01-01', path_end=None, lag=45):
+    """Synthetic MeasurementSet for replay-mode monitor tests."""
+    from credit_engine.covenants.measurement import MeasurementSet
+    return MeasurementSet(dict(schema='V07-MEASUREMENT-2', path_id='p0', result='r', lag_days=lag,
+                               contract='c', feed='f', time_grid='g', closing='2027-01-01',
+                               horizon_end=horizon, path_end=path_end, status='performing',
+                               facilities=['first_lien_tl', 'revolver', 'second_lien_tl']), snaps)
+
+
+def quarter(m, **kw):
+    import datetime as dt
+    avail = (dt.date.fromisoformat(m) + dt.timedelta(days=kw.pop('lag', 45))).isoformat()
+    return snap(m=m, avail=avail, **kw)
+
+
+STRUCTURES = {
+    'base': [],
+    'fast_amortization': [('first_lien_tl', 'amortization/pct_of_original_per_year', 0.05)],
+    'large_revolver': [('revolver', 'principal/commitment', 40.0)],
+    'expensive_debt': [('first_lien_tl', 'interest/cash_spread', 0.075),
+                       ('second_lien_tl', 'interest/cash_spread', 0.095)],
+}
+
+
+def structure(grid, name, lag_days=None):
+    """Synthetic dated contract variants of the shipped three-facility structure."""
+    from credit_engine.contracts.changes import ChangeRequest, apply_change
+    from credit_engine.timing.ledger import DatedContract
+    from tests.dated_helpers import ALL, conv
+    from tests.dated_risk_helpers import shipped_timing
+    from tests.timing_helpers import base_version
+    v = base_version()
+    for fid, field, value in STRUCTURES[name]:
+        r = apply_change(v, ChangeRequest(operation='set_facility_term', facility_id=fid,
+                                          field=field, value=value, reason='synthetic variant',
+                                          requested_by='covenant validation'))
+        v = r.after
+    return DatedContract(v, shipped_timing(v, lag_days), grid, conv(*ALL))

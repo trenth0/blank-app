@@ -1,0 +1,154 @@
+V0.7 observational covenant core - per-path underwriting demonstration
+Synthetic borrower and paths; illustrative only; not calibrated; not a real deal.
+
+Paths: 200 correlated downside paths, seed 20261215; dated contract 45c08585e810; package A 2449ae9ed027, package B 5473812c0e7f
+Financial identity: outcome-set fingerprint plain / A / B = 8484b76ba265 / 8484b76ba265 / 8484b76ba265 -> IDENTICAL
+
+### 1. Compliant borrower (leverage covenant)
+Package A, path P000049: financial outcome performing; lender (10% first-lien participation) principal loss none
+  LEV (funded debt (all facilities, incl. capitalised PIK) at end of day M / TD36 LTM EBITDA to M)
+    M           R           T           numerator    denom.     metric   threshold headroom  determination
+    2027-03-31  2027-05-15  2027-05-15     250.000    31.398    7.962     9.00    1.038  PASS
+    2027-06-30  2027-08-14  2027-08-14     249.750    32.368    7.716     9.00    1.284  PASS
+    2027-09-30  2027-11-14  2027-11-14     249.504    36.863    6.768     9.00    2.232  PASS
+    2027-12-31  2028-02-14  2028-02-14     249.262    33.618    7.415     9.00    1.585  PASS
+    2028-03-31  2028-05-15  2028-05-15     243.710    29.796    8.179     9.00    0.821  PASS
+    2028-06-30  2028-08-14  2028-08-14     243.468    31.353    7.765     9.00    1.235  PASS
+    2028-09-30  2028-11-14  2028-11-14     243.227    34.360    7.079     9.00    1.921  PASS
+    2028-12-31  2029-02-14  2029-02-14     242.990    40.430    6.010     9.00    2.990  PASS
+    ... 11 later test(s) omitted (all are in the record)
+    outcome classes: test failure KNOWN_NO_EVENT, contractual EoD KNOWN_NO_EVENT (censored: after_horizon)
+
+### 2. Deteriorating leverage headroom without breach
+Package A, path P000139: financial outcome performing; lender (10% first-lien participation) principal loss none
+  LEV (funded debt (all facilities, incl. capitalised PIK) at end of day M / TD36 LTM EBITDA to M)
+    M           R           T           numerator    denom.     metric   threshold headroom  determination
+    2027-03-31  2027-05-15  2027-05-15     250.000    37.225    6.716     9.00    2.284  PASS
+    2027-06-30  2027-08-14  2027-08-14     249.750    36.023    6.933     9.00    2.067  PASS
+    2027-09-30  2027-11-14  2027-11-14     249.504    34.201    7.295     9.00    1.705  PASS
+    2027-12-31  2028-02-14  2028-02-14     249.262    34.762    7.171     9.00    1.829  PASS
+    2028-03-31  2028-05-15  2028-05-15     243.235    33.792    7.198     9.00    1.802  PASS
+    2028-06-30  2028-08-14  2028-08-14     242.993    36.038    6.743     9.00    2.257  PASS
+    2028-09-30  2028-11-14  2028-11-14     242.752    37.104    6.543     9.00    2.457  PASS
+    2028-12-31  2029-02-14  2029-02-14     242.515    34.273    7.076     9.00    1.924  PASS
+    ... 11 later test(s) omitted (all are in the record)
+    outcome classes: test failure KNOWN_NO_EVENT, contractual EoD KNOWN_NO_EVENT (censored: after_horizon)
+
+### 3. Failed covenant test (with notice, grace and cure clocks)
+Package B, path P000001: financial outcome performing; lender (10% first-lien participation) principal loss none
+  LEV (funded debt (all facilities, incl. capitalised PIK) at end of day M / TD36 LTM EBITDA to M)
+    M           R           T           numerator    denom.     metric   threshold headroom  determination
+    2027-03-31  2027-05-15  2027-05-15     250.000    28.408    8.800     7.75   -1.050  FAIL
+    2027-06-30  2027-08-14  2027-08-14     249.750    27.164    9.194     7.75   -1.444  FAIL
+    2027-09-30  2027-11-14  2027-11-14     249.504    25.186    9.906     7.75   -2.156  FAIL
+    2027-12-31  2028-02-14  2028-02-14     249.262    27.516    9.059     7.75   -1.309  FAIL
+    2028-03-31  2028-05-15  2028-05-15     246.398    26.337    9.356     7.75   -1.606  FAIL
+    2028-06-30  2028-08-14  2028-08-14     246.156    37.002    6.653     7.75    1.097  PASS
+    2028-09-30  2028-11-14  2028-11-14     245.915    41.643    5.905     7.75    1.845  PASS
+    2028-12-31  2029-02-14  2029-02-14     245.679    36.304    6.767     7.75    0.983  PASS
+    ... 11 later test(s) omitted (all are in the record)
+    breach episode 1: identified 2027-05-15; notice [('2027-05-15', 'PENDING'), ('2027-05-17', 'DELIVERED')] (assumed_within_window)
+      clocks [('2027-05-15', 'grace', 'RUNNING'), ('2027-05-21', 'grace', 'EXPIRED'), ('2027-05-21', 'cure', 'RUNNING'), ('2027-06-20', 'cure', 'EXPIRED')]
+      cure right (record only): eligible 2027-05-15; window determined 2027-05-21 to 2027-06-19; boundary amount 3.850, within cap True; exercised False
+      contractual determination 2027-06-20: CONTRACTUAL_EVENT_OF_DEFAULT; continuing failures ['2027-08-14', '2027-11-14', '2028-02-14', '2028-05-15', '2031-05-15', '2031-08-14', '2031-11-14']
+      right acceleration: eligible, eligible since 2027-06-20, exercisable None, exercised False
+      right draw_stop: eligible, eligible since 2027-05-15, exercisable None, exercised False
+    outcome classes: test failure KNOWN_EVENT, contractual EoD KNOWN_EVENT (censored: after_horizon)
+  same path under package A: leverage test failures KNOWN_EVENT; financial outcome identical (True)
+
+### 4. Unresolved contractual breach that is not an event of default
+Package B, path P000003: financial outcome defaulted (payment_default on 2031-07-01); lender (10% first-lien participation) principal loss 4.020
+  EBITDA (TD36 LTM EBITDA to M (level test))
+    M           R           T           numerator    denom.     metric   threshold headroom  determination
+    2027-03-31  2027-05-15  2027-05-15      26.505         -   26.505    22.00    4.505  PASS
+    2027-06-30  2027-08-14  2027-08-14      26.084         -   26.084    22.00    4.084  PASS
+    2027-09-30  2027-11-14  2027-11-14      26.089         -   26.089    22.00    4.089  PASS
+    2027-12-31  2028-02-14  2028-02-14      22.987         -   22.987    22.00    0.987  PASS
+    2028-03-31  2028-05-15  2028-05-15      23.373         -   23.373    22.00    1.373  PASS
+    2028-06-30  2028-08-14  2028-08-14      21.348         -   21.348    22.00   -0.652  FAIL
+    2028-09-30  2028-11-14  2028-11-14      15.207         -   15.207    22.00   -6.793  FAIL
+    2028-12-31  2029-02-14  2029-02-14      15.702         -   15.702    22.00   -6.298  FAIL
+    ... 9 later test(s) omitted (all are in the record)
+    breach episode 1: identified 2028-08-14; notice [('2028-08-14', 'PENDING'), ('2028-08-20', 'UNKNOWN')] (unknown)
+      clocks [('2028-08-14', 'grace', 'RUNNING'), ('2028-08-20', 'grace', 'EXPIRED'), ('2028-08-20', 'cure', 'RUNNING'), ('2028-09-19', 'cure', 'EXPIRED')]
+      contractual determination 2028-09-19: UNRESOLVED_BREACH; continuing failures ['2028-11-14', '2029-02-14', '2029-05-15', '2029-08-14', '2031-05-15']
+      right draw_stop: eligible, eligible since 2028-08-14, exercisable None, exercised False
+    outcome classes: test failure KNOWN_EVENT, contractual EoD NOT_AT_RISK (censored: path_ended)
+  same path under package A: leverage test failures KNOWN_EVENT; financial outcome identical (True)
+
+### 5. Contractual event of default without payment default (rights available, unexercised)
+Package B, path P000001: financial outcome performing; lender (10% first-lien participation) principal loss none
+  LEV (funded debt (all facilities, incl. capitalised PIK) at end of day M / TD36 LTM EBITDA to M)
+    M           R           T           numerator    denom.     metric   threshold headroom  determination
+    2027-03-31  2027-05-15  2027-05-15     250.000    28.408    8.800     7.75   -1.050  FAIL
+    2027-06-30  2027-08-14  2027-08-14     249.750    27.164    9.194     7.75   -1.444  FAIL
+    2027-09-30  2027-11-14  2027-11-14     249.504    25.186    9.906     7.75   -2.156  FAIL
+    2027-12-31  2028-02-14  2028-02-14     249.262    27.516    9.059     7.75   -1.309  FAIL
+    2028-03-31  2028-05-15  2028-05-15     246.398    26.337    9.356     7.75   -1.606  FAIL
+    2028-06-30  2028-08-14  2028-08-14     246.156    37.002    6.653     7.75    1.097  PASS
+    2028-09-30  2028-11-14  2028-11-14     245.915    41.643    5.905     7.75    1.845  PASS
+    2028-12-31  2029-02-14  2029-02-14     245.679    36.304    6.767     7.75    0.983  PASS
+    ... 11 later test(s) omitted (all are in the record)
+    breach episode 1: identified 2027-05-15; notice [('2027-05-15', 'PENDING'), ('2027-05-17', 'DELIVERED')] (assumed_within_window)
+      clocks [('2027-05-15', 'grace', 'RUNNING'), ('2027-05-21', 'grace', 'EXPIRED'), ('2027-05-21', 'cure', 'RUNNING'), ('2027-06-20', 'cure', 'EXPIRED')]
+      cure right (record only): eligible 2027-05-15; window determined 2027-05-21 to 2027-06-19; boundary amount 3.850, within cap True; exercised False
+      contractual determination 2027-06-20: CONTRACTUAL_EVENT_OF_DEFAULT; continuing failures ['2027-08-14', '2027-11-14', '2028-02-14', '2028-05-15', '2031-05-15', '2031-08-14', '2031-11-14']
+      right acceleration: eligible, eligible since 2027-06-20, exercisable None, exercised False
+      right draw_stop: eligible, eligible since 2027-05-15, exercisable None, exercised False
+    outcome classes: test failure KNOWN_EVENT, contractual EoD KNOWN_EVENT (censored: after_horizon)
+  same path under package A: leverage test failures KNOWN_EVENT; financial outcome identical (True)
+
+### 6. Contractual event of default preceding a payment default
+Package B, path P000003: financial outcome defaulted (payment_default on 2031-07-01); lender (10% first-lien participation) principal loss 4.020
+  LEV (funded debt (all facilities, incl. capitalised PIK) at end of day M / TD36 LTM EBITDA to M)
+    M           R           T           numerator    denom.     metric   threshold headroom  determination
+    2027-03-31  2027-05-15  2027-05-15     250.000    26.505    9.432     7.75   -1.682  FAIL
+    2027-06-30  2027-08-14  2027-08-14     249.750    26.084    9.575     7.75   -1.825  FAIL
+    2027-09-30  2027-11-14  2027-11-14     249.504    26.089    9.563     7.75   -1.813  FAIL
+    2027-12-31  2028-02-14  2028-02-14     249.262    22.987   10.844     7.75   -3.094  FAIL
+    2028-03-31  2028-05-15  2028-05-15     250.006    23.373   10.696     7.75   -2.946  FAIL
+    2028-06-30  2028-08-14  2028-08-14     252.945    21.348   11.848     7.75   -4.098  FAIL
+    2028-09-30  2028-11-14  2028-11-14     257.481    15.207   16.932     7.75   -9.182  FAIL
+    2028-12-31  2029-02-14  2029-02-14     263.479    15.702   16.780     7.75   -9.030  FAIL
+    ... 9 later test(s) omitted (all are in the record)
+    breach episode 1: identified 2027-05-15; notice [('2027-05-15', 'PENDING'), ('2027-05-17', 'DELIVERED')] (assumed_within_window)
+      clocks [('2027-05-15', 'grace', 'RUNNING'), ('2027-05-21', 'grace', 'EXPIRED'), ('2027-05-21', 'cure', 'RUNNING'), ('2027-06-20', 'cure', 'EXPIRED')]
+      cure right (record only): eligible 2027-05-15; window determined 2027-05-21 to 2027-06-19; boundary amount 5.753, within cap False; exercised False
+      contractual determination 2027-06-20: CONTRACTUAL_EVENT_OF_DEFAULT; continuing failures ['2027-08-14', '2027-11-14', '2028-02-14', '2028-05-15', '2028-08-14', '2028-11-14', '2029-02-14', '2029-05-15', '2029-08-14', '2029-11-14', '2030-02-14', '2030-05-15', '2030-08-14', '2030-11-14', '2031-02-14', '2031-05-15']
+      right acceleration: eligible, eligible since 2027-06-20, exercisable None, exercised False
+      right draw_stop: eligible, eligible since 2027-05-15, exercisable None, exercised False
+    outcome classes: test failure KNOWN_EVENT, contractual EoD KNOWN_EVENT (censored: path_ended)
+  same path under package A: leverage test failures KNOWN_EVENT; financial outcome identical (True)
+
+### 7. Payment default before the contractual determination (censored clock)
+LABELLED DETERMINISTIC REFERENCE FIXTURE (not a simulated path; this configuration produced no such path). Synthetic: debt 110.0, LTM EBITDA 22.5, maximum 4.50x, notice 6 days, cure 30 days after notice; payment default on 2027-09-10.
+  test M 2027-06-30 R 2027-08-14 T 2027-08-14: 110.000 / 22.500 = 4.889x vs 4.50x -> FAIL
+  notice [('2027-08-14', 'PENDING'), ('2027-08-18', 'DELIVERED')]; clocks [('2027-08-14', 'cure', 'NOT_STARTED'), ('2027-08-18', 'cure', 'RUNNING')]
+  determination would be 2027-09-18 but the path ended first: censored (determination after path end); rights [('acceleration', 'censored'), ('draw_stop', 'eligible')]
+  outcome classes: EoD {'cls': 'KNOWN_NO_EVENT', 'censored': 'path_ended', 'reason': None}
+
+### 8. Undetermined test or contractual clock (first-year coverage windows incomplete; coverage notice not known, so the cure clock is undetermined)
+Package B, path P000001: financial outcome performing; lender (10% first-lien participation) principal loss none
+  ICR (TD36 LTM EBITDA / cash interest paid in (M - 12 months, M])
+    M           R           T           numerator    denom.     metric   threshold headroom  determination
+    2027-03-31  2027-05-15  2027-05-15           -         -        -     2.00        -  NOT_TESTABLE (interest_paid: window_starts_before_closing (12-month window))
+    2027-06-30  2027-08-14  2027-08-14           -         -        -     2.00        -  NOT_TESTABLE (interest_paid: window_starts_before_closing (12-month window))
+    2027-09-30  2027-11-14  2027-11-14           -         -        -     2.00        -  NOT_TESTABLE (interest_paid: window_starts_before_closing (12-month window))
+    2027-12-31  2028-02-14  2028-02-14      27.516    16.694    1.648     2.00   -0.352  FAIL
+    2028-03-31  2028-05-15  2028-05-15      26.337    22.419    1.175     2.00   -0.825  FAIL
+    2028-06-30  2028-08-14  2028-08-14      37.002    22.226    1.665     2.00   -0.335  FAIL
+    2028-09-30  2028-11-14  2028-11-14      41.643    21.697    1.919     2.00   -0.081  FAIL
+    2028-12-31  2029-02-14  2029-02-14      36.304    21.332    1.702     2.00   -0.298  FAIL
+    ... 11 later test(s) omitted (all are in the record)
+    breach episode 1: identified 2028-02-14; notice [('2028-02-14', 'PENDING'), ('2028-02-20', 'UNKNOWN')] (unknown)
+      clocks [('2028-02-14', 'grace', 'RUNNING'), ('2028-02-14', 'cure', 'NOT_STARTED'), ('2028-02-20', 'grace', 'EXPIRED'), ('2028-02-20', 'cure', 'UNDETERMINED')]
+      cure right (record only): eligible 2028-02-14; window undetermined None to None; boundary amount 5.873, within cap False; exercised False
+      contractual determination None: undetermined; continuing failures ['2028-05-15', '2028-08-14', '2028-11-14', '2029-02-14', '2030-08-14', '2030-11-14', '2031-02-14', '2031-05-15', '2031-08-14', '2031-11-14']
+      right acceleration: undetermined, eligible since None, exercisable None, exercised False
+      right draw_stop: eligible, eligible since 2028-02-14, exercisable None, exercised False
+    outcome classes: test failure KNOWN_EVENT, contractual EoD UNKNOWN (censored: after_horizon)
+  same path under package A: leverage test failures KNOWN_EVENT; financial outcome identical (True)
+
+Audit: single-path re-run of the case-5 path reproduces the batch record exactly: True; record bound to outcome b27551666075, measurements 5b446003e436
+
+Why a breach is not a loss: a covenant breach or contractual event of default only creates conditional lender rights. In this model they are recorded, never exercised; the lender loses principal only if the borrower actually misses a payment or cannot repay at maturity and recovery falls short. Case 5 is such a path: an event of default with every payment made and zero principal loss.
