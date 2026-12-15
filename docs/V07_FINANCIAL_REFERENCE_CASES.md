@@ -1,8 +1,10 @@
 # V0.7 financial reference cases (covenant architecture)
 
-Status: **proposal for owner review. Nothing here is implemented or approved.** Companion documents: `docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md` (design, owner decisions CD1–CD22) and `docs/V07_IMPLEMENTATION_PROPOSAL.md` (tranches). The earlier timing fixtures T13 and T14 (`docs/V065_FINANCIAL_REFERENCE_CASES.md`) are the starting points; they test dates and ordering only, and these cases add covenant logic on top.
+Status: **proposal for owner review. Nothing here is implemented or approved.** Revision 1 (review CV-R01 to CV-R04): headroom redefined, domain rules and guard fixtures G1–G18 added, C1, C5, C6, C9, C10, C11, C13 and C14 clarified. Companion documents: `docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md` (design, owner decisions CD1–CD22) and `docs/V07_IMPLEMENTATION_PROPOSAL.md` (tranches). The earlier timing fixtures T13 and T14 (`docs/V065_FINANCIAL_REFERENCE_CASES.md`) are the starting points; they test dates and ordering only, and these cases add covenant logic on top.
 
-All data is synthetic. Amounts are USD millions. Every number below was calculated by hand and then re-checked by an independent stdlib-only script (`tests/test_v07_reference_cases.py`) that imports **no engine code**: it guards the arithmetic of this document, not any implementation.
+All data is synthetic. Amounts are USD millions. Every number below was calculated by hand and then re-checked by an independent stdlib-only script (`tests/test_v07_reference_cases.py`) that imports **no engine code**: it guards the arithmetic of this document, not any implementation. **Arithmetic checks are not implementation tests**: each case and fixture must also be reproduced by implementation tests in the tranche that makes it computable.
+
+**Precision.** Displayed values are rounded for reading (ratios to 6 decimals, percentages to 2 or 4). Expected values are the exact rational results; implementations compare to 1e-12 against them. Display rounding is never a contractual rounding (CD3; see G6).
 
 ## Conventions used by all cases
 
@@ -11,7 +13,7 @@ All data is synthetic. Amounts are USD millions. Every number below was calculat
 - **Test date** = availability date ("tested on delivery of the compliance certificate", as in T13) unless a case says otherwise.
 - **Gross leverage** = total funded debt / trailing-twelve-month (TTM) EBITDA, where funded debt = outstanding principal of all funded facilities including capitalised PIK, excluding undrawn commitments, letters of credit and accrued interest. **TTM EBITDA** = sum of the last four quarterly EBITDA figures, unadjusted (the synthetic model has no add-backs). **Interest coverage** = TTM EBITDA / TTM cash interest paid. **Liquidity** = unrestricted cash + undrawn revolver commitment that is available to draw. Contracts differ; these are the definitions of the synthetic reference contract only, stated per case in a `definition profile` (architecture §3.2).
 - **Operators.** Maximum tests pass at equality (`<=`); minimum tests pass at equality (`>=`).
-- **Headroom.** For a maximum ratio, headroom = `1 - metric/threshold`; for a minimum test, headroom = `1 - threshold/metric` (negative when failed). For leverage this equals the EBITDA cushion `1 - minimum EBITDA / actual EBITDA` exactly, because the ratio is linear in `1/EBITDA` (checked in C1).
+- **Headroom** (architecture §3.5, revised). Absolute headroom = `threshold − metric` for a maximum test and `metric − threshold` for a minimum test; relative headroom = absolute / threshold (threshold > 0 only). The metric is never a divisor. For leverage with positive debt and EBITDA, relative headroom equals the EBITDA cushion `1 − minimum EBITDA / actual EBITDA` exactly (C1). Headroom 0 passes inclusive operators and fails strict ones.
 - **Breach never means payment default.** Payment and maturity defaults are the existing cash-based events (TD19); no case below creates one from a covenant.
 - Unresolved owner decisions are named `CD#`. A case that depends on one says so; its expected value is the **recommended treatment**, and the alternative is given.
 
@@ -32,7 +34,7 @@ Reference contract `ALPHA` (reused): term loan 100.0 funded, scheduled amortisat
 | Minimum EBITDA to pass | 110.0 / 4.50 = 24.4444; cushion 1 − 24.4444/27.0 = **9.4650%** (identical, as predicted) |
 | Availability / test date | 2027-06-30 + 45 = **2027-08-14** |
 
-**Expected states.** 2027-06-30 – 08-13: `NOT_TESTABLE` (information not yet available; this is **not** `COMPLIANT`). 2027-08-14: `COMPLIANT`. No breach, notice, cure or right. Cash flows: none.
+**Expected states.** 2027-06-30 – 08-13: test lifecycle `AWAITING_REPORT` (information not yet due; neither compliance nor breach, and **not** unknown; revised from `NOT_TESTABLE`). 2027-08-14: test `PASS`, status `COMPLIANT`; the test record binds the 06-30 snapshot, profile and threshold 4.50x. No breach, notice, cure or right. Cash flows: none.
 **Must fail.** (a) A test that outputs `COMPLIANT` before 08-14. (b) A headroom of 5.56% (computed against the debt instead of the threshold).
 
 ## C2 — Failed leverage test without payment default
@@ -79,7 +81,7 @@ Same covenant. Measurement 2027-06-30: revolver drawn **15.0** of 50.0; term loa
 
 ## C5 — Reporting lag and unavailable information
 
-**C5a (lag).** Quarterly leverage covenant, lag 45 days. A monitor evaluated on **2027-08-10** (an interim date, e.g. an early lender review) may not read the 06-30 snapshot (available 08-14): result `NOT_TESTABLE`, reason `information_not_yet_available`. The 09-30 snapshot (EBITDA Q3-27 could be anything) is available **2027-09-30 + 45 = 2027-11-14**, so the 2027-08-14 test must ignore it. **Look-ahead trap:** Q3-27 EBITDA 3.0 (would yield a failure) is invisible on 08-14.
+**C5a (lag).** Quarterly leverage covenant, lag 45 days. On **2027-08-10** (an interim lender review date, not a contractual test date) the 06-30 snapshot (available 08-14) may not be read; the test is `AWAITING_REPORT` (not due, so not `NOT_TESTABLE`) and an interim review produces no determination. The 09-30 snapshot (EBITDA Q3-27 could be anything) is available **2027-09-30 + 45 = 2027-11-14**, so the 2027-08-14 test must ignore it. **Look-ahead trap:** Q3-27 EBITDA 3.0 (would yield a failure) is invisible on 08-14.
 
 **C5b (insufficient history).** Closing 2027-03-31. First test measured 2027-06-30 needs TTM EBITDA but only 3 post-closing months exist and no history or contract-stated pre-history is supplied.
 
@@ -105,12 +107,14 @@ Failure as in C2 (leverage 4.888889x, minimum EBITDA 24.4444, test date **2027-0
 | Cure period | starts 08-18; deadline **2027-09-17** (08-18 + 30) |
 | Required cure (EBITDA) | 110.0 / 4.50 − 22.5 = **1.9444** ≤ `max_amount` 3.0 and uses 0 < 4 → **cure right available** |
 
-**Expected states.** 2027-08-14 `FAILED_TEST` (08-14 – 08-17, notice not yet delivered) → 2027-08-18 `CURE_PERIOD` (opens at actual notice; the cure *right* is recorded as available from the identification date, the cure *clock* runs from the notice). `cure_right_available = true`, `cure_exercised = false`, `required_cure_amount = 1.9444`. No cash flow. Rights to accelerate are **not yet available** (cure period open).
+**Expected records (revised).** Test `FAIL` on 08-14 opens episode 1. Notice state 08-14 – 08-17 `PENDING` (known, not unknown); 08-18 `DELIVERED(2027-08-18)`; the cure clock is `NOT_STARTED` until then and `RUNNING(last_day = 2027-09-17)` from 08-18 (days 08-19 … 09-17). Cure-right record (CD10a, observational): eligible at `B` = 08-14 (uses 0 < 4, consecutive 0 < 2, required 1.9444 ≤ 3.0); ALPHA's text allows exercise from `B` to the last day of the cure period, 09-17. `exercised = false`; no cash flow.
+
+**Rights (explicit triggers).** ALPHA states: *draw-stop* right triggered `on_failed_test` → eligible 08-14, `exercisable = undetermined` (lender instruction not modelled), not exercised; *acceleration* right triggered `on_eod_determination` → **not eligible** while the cure period runs; eligible only from `D_e` (C7). A right without a stated trigger would stay information-only. The cure right (borrower) and lender rights are separate records.
 **Must fail.** (a) Cure deadline 2027-07-30 (from the measurement date) or 2027-09-19 (from the notice deadline although actual delivery is earlier) or silently equating actual delivery with the deadline; (b) recording an equity contribution without an election.
 
 ## C7 — Cure-period expiration
 
-Continuation of C6 with **no exercise**.
+Continuation of C6 with **no exercise** (observational core).
 
 | Date | State |
 |---|---|
@@ -118,12 +122,12 @@ Continuation of C6 with **no exercise**.
 | **2027-09-18** | cure period expired unexercised → `UNRESOLVED_BREACH` → `CONTRACTUAL_EVENT_OF_DEFAULT` → `RIGHTS_AVAILABLE` (determination date = expiry + 1) |
 | 2027-09-30 | interest 3.0 paid in full → **no payment default** |
 
-**C7b (cure exercised by analyst schedule; depends on CD10).** An explicit dated input: equity cure of **2.0** on **2027-09-10**, inside the window and within `max_amount` 3.0. EBITDA for the test is deemed 22.5 + 2.0 = 24.5; leverage 110.0 / 24.5 = **4.489796x** ≤ 4.50 → state `CURED` on 2027-09-10; uses_total becomes 1, consecutive 1. Cash: +2.0 equity cash **once** (not operating cash; reconciled per TD35). No acceleration right ever becomes available for this breach. If the exercised amount were 1.5 (< 1.9444), leverage 110.0 / 24.0 = 4.5833x fails the cure test: the cure is ineffective, the clock is not extended, and the state still expires on 09-18 (the cash was nonetheless contributed).
+**C7b (cure exercised by analyst schedule; mode `scheduled_cure_executed`, tranche CV6, depends on CD10b; changes cash, so it is never part of an observational run).** An explicit dated input: equity cure of **2.0** on **2027-09-10**, inside the window and within `max_amount` 3.0. EBITDA for the test is deemed 22.5 + 2.0 = 24.5; leverage 110.0 / 24.5 = **4.489796x** ≤ 4.50 → state `CURED` on 2027-09-10; uses_total becomes 1, consecutive 1. Cash: +2.0 equity cash **once** (not operating cash; reconciled per TD35). No acceleration right ever becomes available for this breach. If the exercised amount were 1.5 (< 1.9444), leverage 110.0 / 24.0 = 4.5833x fails the cure test: the cure is ineffective, the clock is not extended, and the state still expires on 09-18 (the cash was nonetheless contributed).
 **Must fail.** Expiry on 09-17 or 09-19; a cure counted twice; a payment default on 09-18.
 
 ## C8 — Conditional rights remaining unexercised
 
-Path of C7 (no cure). From 2027-09-18 the rights record lists: *acceleration right* and *commitment draw-stop right*, `available_since = 2027-09-18`, `exercised = false`, `exercise_policy = none`.
+Path of C7 (no cure). Rights records: *draw-stop* `eligible_since = 2027-08-14` (trigger `on_failed_test`), *acceleration* `eligible_since = 2027-09-18` (trigger `on_eod_determination`); both `exercisable = undetermined`, `exercised = false`, `exercise_policy = none`.
 
 Economic consequences (all must hold): no balance, interest rate, accrual, payment date or maturity changes because of the right; no default interest and no acceleration; interest keeps accruing at the contract rate (the C14 base figure 2.555556 for the 06-30 → 09-30 period is unchanged); the 09-30 and 12-31 payments are made as in C13. The borrower default, EAD, LGD and expected loss of this path are **bit-identical** to the same path with covenants switched off.
 **Must fail.** Any balance, rate, maturity or default change caused by the unexercised right; a right marked exercised without an explicit policy.
@@ -134,39 +138,46 @@ Same measurement 2027-06-30, test 2027-08-14. Data: debt 110.0, TTM EBITDA **22.
 
 | Covenant | Metric | Threshold | Result | Cure requirement |
 |---|---|---|---|---|
-| L1 maximum gross leverage | 4.888889x | 4.50x | **fail** | EBITDA +1.9444 |
-| L2 minimum interest coverage | 22.5 / 11.0 = 2.045455x | 2.50x | **fail** | EBITDA +5.0 (2.50 × 11.0 − 22.5 = 5.0) |
-| L3 minimum liquidity | 12.0 + (25.0 − 10.0) = **27.0** | 15.0 | pass (headroom 1 − 15.0/27.0 = 44.44%) | — |
-| L4 minimum EBITDA | 22.5 | 20.0 | pass (headroom 11.11%) | — |
+| L1 maximum gross leverage | 4.888889x | 4.50x | **fail** (absolute −0.388889x, relative −8.64%) | EBITDA +1.9444 |
+| L2 minimum interest coverage (basis `interest_cash_paid`) | 22.5 / 11.0 = 2.045455x | 2.50x | **fail** (absolute −0.454545x, relative −18.18%) | EBITDA +5.0 (2.50 × 11.0 − 22.5) |
+| L3 minimum liquidity (CV5; effective limit = commitment) | 12.0 + max(0, 25.0 − 10.0) = **27.0** | 15.0 | pass (absolute 12.0, relative 80.00%) | — |
+| L4 minimum EBITDA | 22.5 | 20.0 | pass (absolute 2.5, relative 12.50%) | — |
 
-**Expected.** Two independent covenant instances in `FAILED_TEST` on the same date, each with its own clocks; evaluation and record order is by covenant id (never input order); the path's `failed_covenants_on_date = 2`; the first-breach date is 2027-08-14 for both. With `max_amount` 3.0 the L1 cure right is available (1.9444 ≤ 3.0) but the L2 cure is **not eligible by amount** (5.0 > 3.0); curing L1 does not cure L2, and a combined EoD exists as long as any instance is unresolved. The distribution of "number of covenants failing" and the joint-failure table are populated.
+(Revised: relative headroom of minimum tests is now `(metric − threshold)/threshold`; the earlier 44.44% and 11.11% used the withdrawn formula.)
+
+**Expected.** Two independent covenant instances in `FAILED_TEST` on the same date, each with its own clocks; evaluation and record order is by covenant id (never input order); the path's `failed_covenants_on_date = 2`; the first-breach date is 2027-08-14 for both. With `max_amount` 3.0 the L1 cure right is available (1.9444 ≤ 3.0) but the L2 cure is **not eligible by amount** (5.0 > 3.0); curing L1 does not close the L2 episode. A path-level contractual EoD exists only once some episode reaches its contractual determination date `D_e`; an unresolved episode before `D_e` is not an EoD. The distribution of "number of covenants failing" and the joint-failure table are populated.
 **Must fail.** One failure masking the other; double-counting the first-breach date; an order dependent on listing.
 
-## C10 — Negative or zero EBITDA
+## C10 — Negative or zero EBITDA (domain classes, CD2a/CD2b)
 
-Debt 110.0, test 2027-08-14, maximum leverage 4.50x, minimum EBITDA 20.0, minimum coverage 2.50x with TTM interest 11.0.
+Debt 110.0, test 2027-08-14, maximum leverage 4.50x, minimum EBITDA 20.0, minimum coverage 2.50x with TTM cash interest paid 11.0. Classification happens **before** any division (architecture §3.3).
 
-| TTM EBITDA | Leverage arithmetic | Required result |
-|---|---|---|
-| **0.0** | 110.0 / 0.0 undefined | leverage **fails** (recommended CD2) |
-| **−3.0** | 110.0 / −3.0 = **−36.67x** (numerically ≤ 4.50!) | leverage **fails**, never "passes" |
-| −3.0 | coverage −3.0 / 11.0 = −0.2727x | fails (below 2.50x) |
-| −3.0 | minimum EBITDA −3.0 < 20.0 | fails |
+| TTM EBITDA | Metric | Domain class | Required result | Headroom |
+|---|---|---|---|---|
+| **0.0** | leverage 110.0 / 0.0 | `nonpositive_ebitda_positive_debt` | **fail** (CD2a) | not reported |
+| **−3.0** | leverage 110.0 / −3.0 = −36.67x (numerically ≤ 4.50: the trap) | `nonpositive_ebitda_positive_debt` | **fail**, never pass | not reported |
+| −3.0 | coverage −3.0 / 11.0 = −0.272727x | `nonpositive_numerator` (coverage) | **fail** | absolute −2.772727x; relative −110.91% (the withdrawn formula `1 − 2.50/−0.2727` would have given **+1016.67%**, a false cushion) |
+| −3.0 | minimum EBITDA −3.0 vs 20.0 (level) | — | **fail** | absolute −23.0; relative −115.00% |
 
-Alternative treatments (CD2): the contract states "not meaningful, covenant not tested" (state `NOT_APPLICABLE` for the date, labelled) or the run is refused. A silent pass is never allowed. Cure amount for leverage when EBITDA is negative = 110.0 / 4.50 − (−3.0) = **27.4444** (information only; usually exceeds `max_amount`).
-**Must fail.** A pass from a negative ratio; a division error; a zero converted to a very large number that passes.
+Alternative (contract-stated): "not meaningful, not tested" → `NOT_APPLICABLE` for the date, labelled. A silent pass is never allowed. Required EBITDA cure for leverage = 110.0 / 4.50 − (−3.0) = **27.4444** (record only; exceeds `max_amount`). Zero-interest coverage, net cash and other boundaries: G1–G7.
+**Must fail.** A pass from a negative ratio; a division error; a positive cushion for negative EBITDA.
 
-## C11 — Same-date revolver draw and covenant measurement
+## C11 — Same-date revolver draw and covenant measurement (CD4)
 
-Closing-state data on **2027-06-30** (T14a figures): opening cash 4.0, minimum cash 2.0, interest due 3.0, scheduled principal due 5.0, revolver commitment **20.0**, drawn 0.0 before; term loan 100.0 before. Draw needed = 3.0 + 5.0 + 2.0 − 4.0 = **6.0** (within availability 20.0). TTM EBITDA 25.0. Springing leverage covenant 4.02x maximum, active if revolver drawn > 25.0% of commitments.
+Data on **2027-06-30** (T14a figures): opening cash 4.0, minimum cash 2.0, interest due 3.0, scheduled principal due 5.0, revolver commitment **20.0**, drawn 0.0 before; term loan 100.0 before. Draw needed = 3.0 + 5.0 + 2.0 − 4.0 = **6.0** (within availability 20.0; P5 before P6 is the valid phase order). TTM EBITDA 25.0.
 
-| Measurement basis | Debt | Utilisation | Active? | Leverage | Result |
-|---|---|---|---|---|---|
-| **A. End of day, after all same-date events** (accepted convention, CD4) | 95.0 + 6.0 = **101.0** | 6.0 / 20.0 = **30.0%** | yes | 101.0 / 25.0 = **4.04x** | **fail** (4.04 > 4.02) |
-| B. Start of day, before draw and payments | 100.0 | 0.0% | **no** | (not tested; shadow 4.00x) | inactive |
+**C11-core (observational core; non-springing leverage, maximum 4.02x).**
 
-The same-date order changes both the activation and the outcome: the case is flagged `ordering_sensitive` with the convention recorded in `conventions_in_force`; if the contract states the measurement basis, that statement overrides the convention and a basis not representable by the dated phases is refused. A measurement before the payments but after the draw (an infeasible order, since the draw funds the payments) must never be offered by the sensitivity diagnostic.
-**Must fail.** A result that depends on input listing order; no sensitivity flag; treating the convention as contract-specified.
+| Measurement basis | Supported? | Debt | Leverage | Result |
+|---|---|---|---|---|
+| **A. `end_of_day(M)`** (P9, after all same-date events; recommended) | yes | 95.0 + 6.0 = **101.0** | 101.0 / 25.0 = **4.04x** | **fail** |
+| B. `start_of_day(M)` = `end_of_day(M − 1)` | yes, if stated | 100.0 | **4.00x** | pass |
+| C. after the P5 draw, before P6 payments | **no**: a valid phase order but not a snapshot point | 106.0 | (106.0 / 25.0 = 4.24x, not produced) | **refused** if the contract requires it |
+
+If the contract states A or B, that basis executes. If it is **silent**, the covenant is **not executed** until the analyst accepts a labelled convention (T14); after acceptance the record carries `conventions_in_force` and `ordering_sensitive`. Row C is refused rather than approximated by another basis.
+
+**C11-springing (CV5).** Same data, springing activation if revolver drawn **> 25.0% of commitments** (utilisation over the commitment). Basis A: 6.0 / 20.0 = **30.0%** → active → 4.04x fails. Basis B: 0.0% → `INACTIVE` (shadow 4.00x, diagnostic only). Activation is validated only in CV5, never claimed by the core.
+**Must fail.** A result depending on input listing order; executing a contract-silent basis without an accepted convention; offering row C as a sensitivity.
 
 ## C12 — Covenant threshold changes across dates
 
@@ -193,28 +204,83 @@ Two runs of the C2 path, same inputs: **Run X** covenants absent; **Run Y** cove
 All of: ledger events, balances, cash, default flags and dates, EAD, LGD, recovery, expected loss, snapshots and the outcome fingerprint are **bit-identical** in X and Y; only the covenant record differs, and it carries the scope label `covenants_observed_not_enforced`.
 
 **Joint timing (path P2, same covenant failure).** P2 differs from the C2 path only by a fully drawn revolver (commitment 10.0, availability 0) and Q4 operating cash flow **−8.0**. Cash at 2027-09-30 is 10.5 as above (P2 and C2 share Q3). On 2027-12-31 cash before payments = 10.5 − 8.0 = **2.5** < obligations 4.0 (interest 3.0 first, then principal 1.0): interest is paid 2.5 of 3.0, unpaid interest 0.5 and unpaid principal 1.0 → **payment default on 2027-12-31** (first unpaid obligation, TD19). The covenant EoD (2027-08-14) precedes it by **139 days** (17 + 30 + 31 + 30 + 31). Joint table row: `covenant_eod_before_payment_default`, lead 139 days. Run X and Run Y report the same payment-default date, EAD, LGD and EL for P2.
-(C13 uses stylised round interest of 3.0 per quarter for the whole structure; C14 isolates one term-loan interest period at the contract rate. The two are not meant to reconcile.)
+(C13 is a **stylised arithmetic ledger** with round interest of 3.0 per quarter; it fixes the expected pattern, not engine output. Observational identity is validated in CV4 on **actual dated-engine paths**, deterministic and stochastic, 1/2/4 workers. C14 isolates one term-loan interest period at the contract rate; the two are not meant to reconcile.)
+
+**Population note.** P2's payment default on 2027-12-31 censors later tests (`CENSORED(path_ended)`); later tests of P2 are not at risk and are not unknown (architecture §8.1).
 **Must fail.** Any difference between X and Y outside the covenant record; a covenant event changing a default flag or date.
 
-## C14 — A supported mandatory consequence affecting later financing cash flows (depends on CD11 and CD22)
+## C14 — A supported mandatory consequence affecting later financing cash flows (CV9; depends on CD11 and CD22; later approval)
 
-Contract ALPHA adds a **pricing step-up**: if the leverage test fails, the term-loan margin increases by **0.50%** (50 bps) for interest periods **commencing on or after the determination date** (CD22; this is the contract's text, not a model choice). It reverses for periods commencing on or after a determination of compliance. Failure as in C2/C6 determined **2027-08-14**; the Q3-27 test (measurement 2027-09-30, available 2027-11-14) shows leverage **4.40x** ≤ 4.50 (debt 110.0, TTM EBITDA 25.0) → compliance determined **2027-11-14**.
+**Isolated fixture.** One facility (term loan 100.0, constant balance in this fixture), not the amortising ALPHA structure; the C8/C13 amortisation would be applied identically with and without the step-up. The contract text (synthetic) states **both** mechanics explicitly:
+
+1. *Step-up:* "if a leverage test fails, the margin increases by 0.50% for interest periods commencing on or after the date of that determination";
+2. *Reversal:* "the increase ceases for interest periods commencing on or after a subsequent determination of compliance."
+
+Reversal is applied **only because clause 2 exists**. Without a reversal clause the step-up persists until another contract-defined end, and if the contract defines no end the consequence is refused (not executed). Reversal of pricing does **not** cure the breach episode: the C2 episode (no grace, no cure) remains a contractual EoD determined 08-14.
+
+Failure determined **2027-08-14**; the Q3-27 test (measurement 2027-09-30, available 2027-11-14) shows leverage **4.40x** ≤ 4.50 (debt 110.0, TTM EBITDA 25.0) → compliance determined **2027-11-14**.
 
 | Interest period | Starts | Determination in force at start? | Rate | Balance | Days | Interest (ACT/360) |
 |---|---|---|---|---|---|---|
 | 06-30 → 09-30 | 2027-06-30 | no (failure not yet determined) | 10.00% | 100.0 | 92 | 100.0 × 0.10 × 92/360 = **2.555556** (unchanged) |
 | **09-30 → 12-31** | 2027-09-30 | **yes (failure determined 08-14)** | **10.50%** | 100.0 | 92 | 100.0 × 0.105 × 92/360 = **2.683333** |
-| 12-31 → 03-31 | 2027-12-31 | no: compliance determined 11-14 → reverted | 10.00% | 100.0 | 91 | 100.0 × 0.10 × 91/360 = **2.527778** |
+| 12-31 → 03-31 | 2027-12-31 | no: compliance determined 11-14 → clause 2 | 10.00% | 100.0 | 91 | 100.0 × 0.10 × 91/360 = **2.527778** |
 
-(The balance is shown at 100.0 for clarity; the amortisation of C8 would reduce it and is applied identically with and without the step-up.) Extra cash interest from the step-up = 2.683333 − 2.555556 = **0.127778** paid on 2027-12-31, reducing cash by that amount; the base case without the consequence pays 2.555556. The test of 08-14 reads only the 06-30 snapshot and the step-up affects only interest accrued after 09-30, so there is **no circularity**; an extra payment burden can create a later payment default on some paths, which is a legitimate consequence and is labelled `covenant_consequences_executed` in the scope (PD, EAD and EL then differ from the observational run **only because of this term**, and the difference is attributable to it).
-**Must fail.** Retroactive step-up of the 06-30 → 09-30 period; step-up persisting after compliance; double counting the step-up in fees and interest; any consequence that is not in the contract text.
+Extra cash interest = 2.683333 − 2.555556 = **0.127778**, paid 2027-12-31. The 08-14 test reads only the 06-30 snapshot (`F` = 09-30 > `M` = 06-30): no circularity. Mode `consequences_executed`; the observational run is the control, and differences are statements about the model under its assumptions, not claims of enforceability or real-world causation.
+**Must fail.** Retroactive step-up of the 06-30 → 09-30 period; reversal without a reversal clause; treating reversal as a cure; double counting in fees and interest.
+
+---
+
+## Guard fixtures G1–G18 (revision 1)
+
+Small boundary fixtures for CV-R01 to CV-R03. Synthetic; dates calendar; same conventions unless stated.
+
+### Numerical domain (CV-R01)
+
+| ID | Data | Domain class / rule | Expected |
+|---|---|---|---|
+| G1 | coverage: EBITDA 20.0, interest 0.0 (no obligation) | `no_obligation` (CD2b) | `DOMAIN_UNDEFINED` (not fail, not pass) unless the contract states an outcome; reported as unknown |
+| G2 | coverage: EBITDA −3.0, interest 11.0, minimum 2.50x | `nonpositive_numerator` | fail; absolute −2.772727x, relative −110.91% (withdrawn formula would give +1016.67%) |
+| G3 | net leverage: debt 10.0, cash 15.0, EBITDA 20.0, maximum 4.50x | `nonpositive_numerator`, flag `net_cash` | metric −0.25x, **pass**; absolute 4.75x, relative 105.56%; EBITDA cushion `unconstrained` |
+| G4 | net leverage: net debt −5.0, EBITDA −2.0 | `nonpositive_ebitda_nonpositive_debt` | numeric 2.50x would pass; required `DOMAIN_UNDEFINED` unless contract states |
+| G5 | debt 112.5, EBITDA 25.0 → exactly 4.50x vs 4.50x | equality | operator `<=` pass, `<` **fail**; absolute headroom 0 in both |
+| G6 | debt 112.6 / 25.0 = 4.504x; 112.625 / 25.0 = 4.505x; maximum `<=` 4.50 | rounding (CD3) | no stated rounding: both fail. 2 dp `half_up`: 4.50 pass, 4.51 fail. 2 dp `half_even`: 4.50 pass, 4.50 pass. 2 dp `truncate`: both 4.50 pass. Rounding stated without method: refused. Neither is `knife_edge` (\|m − t\| ≥ 0.004 > 1e-9 × 4.50) |
+| G7 | minimum EBITDA threshold 0.0, EBITDA 5.0; ratio threshold 0.0 | thresholds | level: pass, absolute 5.0, relative not reported; ratio with threshold ≤ 0: refused at validation |
+| G8 | cash 4.0, revolver commitment 25.0, F2 effective limit 18.0, drawn 10.0 (CV5) | liquidity / utilisation | availability max(0, 18 − 10) = 8.0, liquidity 12.0; utilisation 10/25 = **40.0%** (not 10/18 = 55.6%). Drawn 20.0 with limit 18.0: availability max(0, −2) = **0**, liquidity 4.0, utilisation 80.0%. Active `borrowing_block`: availability 0 |
+
+### Calendar and lifecycle (CV-R02)
+
+| ID | Data | Expected |
+|---|---|---|
+| G9 | `M` 2027-06-30, lag 45, **fixed** test date 2027-11-20 (`M` + 143); on 11-20 the 09-30 snapshot (available 11-14) is also released | test binds the **06-30** snapshot; the newer one is ignored (the existing latest-snapshot accessor would return 09-30: mutation must fail) |
+| G10 | covenant `M` 2027-06-15, grid snapshots only at month ends | `NOT_TESTABLE(missing_snapshot)`; never the 05-31 or 06-30 snapshot |
+| G11 | horizon 2027-12-31; tests `M` 09-30 (`T` 11-14) and `M` 12-31 (`T` 2028-02-14) | first evaluated; second `CENSORED(after_horizon)` |
+| G12 | `B` 2027-08-14, grace 10, cure 30 | serial: grace last day 08-24, cure last day 09-23, `D_e` **09-24**; concurrent (both from `B`): last day max(08-24, 09-13) = 09-13, `D_e` **09-14**; composition unstated: refused |
+| G13 | `B` 08-14, grace 0 cure 0; grace 5 only | `D_e` = 08-14 (C2); grace only: last day 08-19, `D_e` **08-20** |
+| G14 | C6 window (notice 08-18, last day 09-17); scheduled cure (CV6 mode) on 09-17 vs 09-18 | 09-17 inside the window (P1 before P0c of 09-18) → effective; 09-18 = `D_e` → late, ineffective, EoD 09-18 |
+| G15 | `B` 08-14, notice deadline 08-20, cure 30 days after notice | 08-16 no delivery yet: `PENDING` (known); input missing: `UNKNOWN` → clock `UNDETERMINED` from 08-21; delivered 08-22: `LATE` → contract rule, silent → `UNDETERMINED`. With an accepted within-window assumption only: bounds last day 09-13 … 09-19, `D_e` 09-14 … 09-20 (6 days) |
+
+### Population, pairing, integrity (CV-R03)
+
+**G16 (10 paths, one covenant).** P1, P2: determined `FAIL`; P3: `FAIL` on one date and `NOT_TESTABLE` on another (still `KNOWN_EVENT`); P4–P8: all `PASS`; P9: one `NOT_TESTABLE`, rest `PASS`; P10: `DOMAIN_UNDEFINED`, rest `PASS`.
+
+| Output | K+ | K− | U | Bounds | Conditional on known |
+|---|---|---|---|---|---|
+| Test failure | 3 | 5 | 2 | [30.0%, 50.0%]; **no point estimate** | 3/8 = 37.5% (labelled conditional) |
+| Contractual EoD (P1 `D_e` reached; P2 clock `UNDETERMINED`; P3 path ended by payment default before `D_e` → censored, known no EoD while alive) | 1 | 6 | 3 (P2, P9, P10) | [10.0%, 40.0%] | 1/7 = 14.29% |
+
+Joint table rows {EoD determined 1, known none 6, unknown 3} are kept separate; P3 appears under "known none" × "payment default" with the censoring count shown.
+
+**G17 (paired).** Structure A failure bounds [30.0%, 50.0%] (G16); structure B fully known 20.0%. Paired difference A − B: bounds [10.0%, 30.0%]; point difference refused; Shapley attribution of this output refused (a coalition has `U > 0`).
+
+**G18 (integrity).** Covenant integrity fingerprint = SHA-256 of canonical JSON of the binding identities and ordered records (each with the bound snapshot content hash). Substituting the 06-30 snapshot by the 09-30 snapshot, by another path's 06-30 snapshot, swapping the threshold or the notice input, or reordering two records must each change the fingerprint and fail verification; the **legacy economic outcome fingerprint is unchanged** by adding covenant records.
 
 ---
 
 ## Cross-case validation requirements
 
-1. Every state, date and value above is reproduced exactly (dates to the day, ratios to 1e-12).
-2. **Mutation tests** that must make at least one case fail: use current statements instead of released snapshots (C1, C5); key a threshold by test date (C12); cure from measurement date (C6); treat negative EBITDA as pass (C10); order dependent on input listing (C9, C11); consequence applied retroactively (C14); breach → payment default (C2, C7, C8, C13).
-3. **Observational identity** (C13) holds for deterministic and stochastic runs, for 1, 2 and 4 workers.
-4. **Replay equivalence.** A monitor run inside the engine and the same monitor replayed over the stored snapshots of a monitor-free run produce identical covenant records (observational mode).
-5. Cases depending on owner decisions: C4b (CD7), C5b (CD18), C6/C7 notice (CD6), C7b (CD10), C10 (CD2), C11 (CD4), C14 (CD11, CD22). Their expected values are the recommended treatments; an alternative decision changes the case, not the architecture.
+1. Every state, date and value above is reproduced exactly (dates to the day, ratios to 1e-12 against exact rationals) by implementation tests in the tranche that makes it computable (implementation proposal, case allocation table).
+2. **Mutation tests** that must make at least one case fail: latest instead of bound snapshot (G9); current statements (C1, C5); threshold keyed by test date (C12); cure from measurement date (C6); negative-EBITDA leverage passing (C10); zero-interest coverage failing by default (G1); metric used as headroom divisor (G2); strict equality passing (G5); unknown counted as no event (G16); input-order dependence (C9, C11); retroactive consequence (C14); breach → payment default (C2, C7, C8, C13).
+3. **Observational identity** (C13 pattern) on actual engine paths, deterministic and stochastic, 1/2/4 workers.
+4. **Replay, parallel and tamper equivalence** (G18).
+5. Decision dependence (expected values are the recommended treatments; alternatives change the case, not the architecture): core — C1–C2 and G9–G11 (CD5), C5b (CD18), C6/C7, G12–G15 (CD6, CD13), C10, G1–G7 (CD2, CD3), C11-core (CD4); deferred — C3, C4, C4b, C11-springing, G8 (CD7–CD9, CV5), C7b, G14 exercise (CD10b, CV6), G16–G17 (CD14, CD16), C14 (CD11, CD22, CV9).
