@@ -20,7 +20,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- N4 CI green at 83f2ffe (1007 tests on 3.10/3.12/3.13/clean-install, 47 optional skips; workspace 140).
-- Checkpoint N5 (this commit): `credit_engine/covenants/report_export.py` — immutable `CovenantRiskReport` (canonical JSON, V07-COVENANT-RISK-1, scope note mandatory), `build_report`, `verify_report_document` (byte-identical re-derivation from verified observations; self-rehashed altered reports fail), path-level and summary CSV with re-derivation check. Tests: `tests/test_cov_n5_export.py` (6: round trip, rehashed tamper, cross-package substitution, missing/duplicate records, export reconciliation, completeness labels, unverified inputs).
-- Next: N6 paired comparison (compare.py).
+- N5 CI green at 61ae699 (1013 tests on 3.10/3.12/3.13/clean-install, 47 optional skips; workspace 140).
+- Checkpoint N6 (this commit): `credit_engine/covenants/compare.py` — verified paired B-minus-A covenant comparisons (eligibility refusals, whole-horizon vs identical-universe labels, per-path difference intervals, migration tables, creation/avoidance/persistence, headroom comparability, financial identity without a manufactured zero). Tests: `tests/test_cov_n6_compare.py` (9).
+- Next: N7 exact Shapley attribution (attribution.py), focused validation campaign, demo, docs.
 - Lock: held by this session.
