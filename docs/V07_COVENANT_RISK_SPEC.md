@@ -161,7 +161,7 @@ Distributions are given over exact values, with interval counts reported separat
 **First contractual EoD:**
 - `exact` when no earlier episode is `undetermined` and no relevant unknown test could have produced an earlier determination (`T + minimum period length` before it);
 - otherwise `bounded` (an earlier EoD is possible);
-- `pending` when the EoD is undetermined with no known EoD.
+- `unavailable` (legacy key `pending`) when the EoD is undetermined with no known EoD; the earliest possible date is still reported.
 
 **Lead time to financial default:** `default date − first EoD date`, exact only when the first EoD is exact. A bounded first EoD gives a lead-time lower bound. The ordering classes are:
 
@@ -259,3 +259,12 @@ Otherwise the output is refused with the reason; values are never interpolated.
 **Reported per output:** the baseline, the alternative, the total, each group's contribution, the efficiency gap and the number of coalitions.
 
 **Financial attribution** is exactly zero, asserted by the identical outcome-set fingerprint. It is never presented as covenants lowering expected loss: only executed consequences or interventions (CV9/CV10, V0.8) could change financial outcomes.
+
+## 5. Review corrections RISK-R01..R04
+
+Normative additions to §3–§4 (details in `docs/METHODOLOGY.md` §21).
+
+- **Trust (R01).** Records of every path, refused paths included, are derived from, or re-derived against, the verified measurement set, outcome, package and bound inputs; there is no public way to elevate a caller-supplied record. The measurement population must match the outcome set in length, schema and content identity; the binding records the measurement schema and measurement-set identity.
+- **Population (R02).** Per-date rows cover all N paths: `population`, `absent` (by status), `censored`, `known_at_risk`, `unknown_eligibility`, `failed` with `failed_count_bounds {lower, upper, of}`, `compliant` (PASS only), `inactive`, `activation_undetermined_no_failure`, `complete`. Scope labels: `executed`, `executed (financially refused paths unknown)`, `partially_executed`, `not_executed`, `refused_by_monitor`, `financially_refused`; no frequencies when no path executed. Right classes use the right's own trigger (`on_failed_test`, `on_grace_expiry`, `on_eod_determination`).
+- **Timing (R03).** Path timing rows: `first_failed_test_kind/earliest/latest` and `first_contractual_eod_kind/earliest/latest`; kinds `exact`, `interval`|`bounded`, `unknown`|`unavailable`, `none`, `not_evaluable`. Exports carry these columns instead of a single date.
+- **Attribution and comparison (R04).** `V07-COVENANT-ATTRIBUTION-1` and `V07-COVENANT-COMPARISON-1` envelopes include methodology, estimator, coalition identities, bindings and complete outputs, and are verified by re-derivation. Optional `alternative` argument binds the all-groups coalition to verified alternative observations.

@@ -9,10 +9,11 @@ packages change no financial outcome: incremental EL is 0 where EL is defined; o
 structural invariance is reported. Synthetic data only."""
 from fractions import Fraction
 
+from credit_engine.covenants.monitor import UNKNOWN_TESTS
 from credit_engine.covenants.report import CLASSES, estimands
-from credit_engine.covenants.report_detail import quantiles
+from credit_engine.covenants.report_detail import quantiles, validate_quantiles
 from credit_engine.covenants.verified import VerifiedCovenantObservations
-from credit_engine.timing.identity import canonical, fingerprint
+from credit_engine.timing.identity import canonical, fingerprint, load
 from credit_engine.timing.risk import dated_risk
 
 SCHEMA = 'V07-COVENANT-COMPARISON-1'
@@ -115,14 +116,29 @@ def _cov_by_id(pkg):
     return {c['id']: c for c in pkg.covenants}
 
 
-def _same_universe(ca, cb):
-    return ca['timing'] == cb['timing']
+def _basis(pkg, c):
+    return pkg.basis_of(c)
 
 
-def _same_headroom_quantity(ca, cb):
-    return (ca['metric'], ca['profile'], ca['rounding'], ca['threshold']['keyed_by'],
+def _same_universe(ca, cb, pa=None, pb=None):
+    """Same test calendar AND the same resolved measurement basis (a contract-silent basis is
+    resolved by each package's own accepted convention, so equal timing terms alone do not
+    make the tests comparable)."""
+    if ca['timing'] != cb['timing']:
+        return False
+    if pa is None:
+        return True
+    ba, bb = _basis(pa, ca), _basis(pb, cb)
+    return ba is not None and ba == bb
+
+
+def _same_headroom_quantity(ca, cb, pa=None, pb=None):
+    same = (ca['metric'], ca['profile'], ca['rounding'], ca['threshold']['keyed_by'],
             ca['operator'][0]) == (cb['metric'], cb['profile'], cb['rounding'],
                                    cb['threshold']['keyed_by'], cb['operator'][0])
+    if same and pa is not None:
+        same = _basis(pa, ca) == _basis(pb, cb)
+    return same
 
 
 def _rows(obs, cid):
@@ -135,6 +151,21 @@ def _output_names(ca, cb):
         names.append('activation')
     common = sorted({r['id'] for r in ca['rights']} & {r['id'] for r in cb['rights']})
     return names + [f'rights.{r}' for r in common]
+
+
+def _right_trigger(c, rid):
+    return next(r['trigger'] for r in c['rights'] if r['id'] == rid)
+
+
+def _definition_notes(ca, cb, name):
+    """Differences in what an output means; the output is compared only where its meaning is
+    the same (rights triggers), otherwise the difference is stated next to the numbers."""
+    notes = []
+    if name in ('contractual_eod', 'uncured_breach') and \
+            ca['breach']['eod'] != cb['breach']['eod']:
+        notes.append('an unresolved breach is an event of default in one package only: the '
+                     'full-population event definitions differ')
+    return notes
 
 
 def _cls(c, name):
@@ -154,44 +185,116 @@ def _exact_minimum(c):
     return min(hs) if (hs and complete) else None
 
 
+def _fin_float(fr):
+    """Finite float of an exact rational, or None when it is not representable."""
+    try:
+        v = float(fr)
+    except OverflowError:
+        return None
+    return v if v == v and v not in (float('inf'), float('-inf')) else None
+
+
+def _delta_quantiles(deltas, probs):
+    """Nearest-rank quantiles of exact (Fraction) differences; a value that cannot be
+    represented as a finite float is reported as None and counted, never as infinity."""
+    q = quantiles(deltas, probs)
+    if q is None:
+        return None, 0
+    out = {k: _fin_float(v) for k, v in q.items()}
+    return out, sum(1 for v in out.values() if v is None)
+
+
+def _per_date_compare(ra, rb):
+    """Per-date failed-test counts over the COMMON population, with bounds: a path with an
+    undetermined test or no test row (financially/monitor refused) is unknown on that date."""
+    n = len(ra)
+    seqs, maps = {}, []
+    for rows in (ra, rb):
+        per = []
+        for c in rows:
+            m = {t['seq']: t for t in c['tests']}
+            for t in c['tests']:
+                seqs.setdefault(t['seq'], dict(seq=t['seq'], M=t['M'], T=t['T']))
+            per.append(m)
+        maps.append(per)
+    out = []
+    for seq in sorted(seqs):
+        d = dict(seqs[seq], population=n)
+        lo = hi = 0
+        for side, per in zip('AB', maps):
+            fail = unk = absent = 0
+            for m in per:
+                t = m.get(seq)
+                if t is None:
+                    absent += 1
+                elif t['lifecycle'] == 'FAIL':
+                    fail += 1
+                elif t['lifecycle'] in UNKNOWN_TESTS:
+                    unk += 1
+            d[f'{side}_failed'], d[f'{side}_unknown'], d[f'{side}_absent'] = fail, unk, absent
+        for pa, pb in zip(maps[0], maps[1]):
+            ia = _state(pa.get(seq))
+            ib = _state(pb.get(seq))
+            lo += ib[0] - ia[1]
+            hi += ib[1] - ia[0]
+        d['difference_failed_bounds_B_minus_A'] = dict(lower=lo, upper=hi, of=n)
+        d['difference_failed_B_minus_A'] = lo if lo == hi else None
+        d['complete'] = lo == hi
+        out.append(d)
+    return out
+
+
+def _state(t):
+    if t is None or t['lifecycle'] in UNKNOWN_TESTS:
+        return (0, 1)
+    return (1, 1) if t['lifecycle'] == 'FAIL' else (0, 0)
+
+
 def compare_covenant(a, b, cid, cfg):
     ca, cb = _cov_by_id(a.package)[cid], _cov_by_id(b.package)[cid]
     ra, rb = _rows(a, cid), _rows(b, cid)
     if any(c['status'] == 'not_executed' for c in ra + rb):
         return dict(status='not_compared', reason='not executed in A or B (no frequency, CD29)')
-    universe = _same_universe(ca, cb)
+    if all(c['status'] != 'executed' for c in ra) or all(c['status'] != 'executed' for c in rb):
+        return dict(status='not_compared', reason='no path of the covenant was executed in A or '
+                                                  'B: nothing is known to compare')
+    ia, ib = a.inputs.get(cid), b.inputs.get(cid)
+    if ia != ib:
+        return dict(status='not_compared', reason='the accepted notice/convention inputs of '
+                                                  'this covenant differ between A and B: a '
+                                                  'difference would mix package terms with '
+                                                  'assumptions')
+    universe = _same_universe(ca, cb, a.package, b.package)
     out = dict(status='compared',
                comparison_kind='identical_test_universe' if universe else
                'whole_horizon_package_effect',
+               resolved_basis=dict(A=_basis(a.package, ca), B=_basis(b.package, cb)),
                schedule_difference=None if universe else dict(A=_plain(ca['timing']),
                                                               B=_plain(cb['timing'])),
                outputs={})
     for name in _output_names(ca, cb):
+        if name.startswith('rights.') and _right_trigger(ca, name[7:]) != _right_trigger(cb,
+                                                                                         name[7:]):
+            out['outputs'][name] = dict(status='refused', reason='the right has a different '
+                                                                 'trigger in A and B')
+            continue
         xa, xb = [_cls(c, name) for c in ra], [_cls(c, name) for c in rb]
         out['outputs'][name] = dict(paired_difference=paired(xa, xb), migration=migration(xa, xb))
+        notes = _definition_notes(ca, cb, name)
+        if notes:
+            out['outputs'][name]['definition_notes'] = notes
     if not universe:
-        out['per_date'] = dict(status='refused', reason='different test calendars: per-date '
-                                                        'outputs are not comparable')
-        out['headroom'] = dict(status='refused', reason='different test calendars')
+        out['per_date'] = dict(status='refused', reason='different test calendars or resolved '
+                                                        'measurement bases: per-date outputs '
+                                                        'are not comparable')
+        out['headroom'] = dict(status='refused', reason='different test calendars or resolved '
+                                                        'measurement bases')
         return out
-    seqs = {}
-    for side, rows in (('A', ra), ('B', rb)):
-        for c in rows:
-            for t in c['tests']:
-                d = seqs.setdefault(t['seq'], dict(seq=t['seq'], M=t['M'], A_failed=0,
-                                                   B_failed=0, A_unknown=0, B_unknown=0))
-                if t['lifecycle'] == 'FAIL':
-                    d[f'{side}_failed'] += 1
-                if t['lifecycle'] in ('NOT_TESTABLE', 'DOMAIN_UNDEFINED',
-                                      'ACTIVATION_UNDETERMINED'):
-                    d[f'{side}_unknown'] += 1
-    for d in seqs.values():
-        d['difference_failed_B_minus_A'] = d['B_failed'] - d['A_failed'] if not (
-            d['A_unknown'] or d['B_unknown']) else None
-    out['per_date'] = dict(status='compared', rows=[seqs[k] for k in sorted(seqs)])
-    if not _same_headroom_quantity(ca, cb):
+    out['per_date'] = dict(status='compared', population=len(ra), rows=_per_date_compare(ra, rb))
+    if not _same_headroom_quantity(ca, cb, a.package, b.package):
         out['headroom'] = dict(status='refused', reason='different metric, definition profile, '
-                                                        'rounding or threshold keying')
+                                                        'rounding, threshold keying or '
+                                                        'measurement basis')
         return out
     deltas, excluded = [], 0
     for x, y in zip(ra, rb):
@@ -199,11 +302,13 @@ def compare_covenant(a, b, cid, cfg):
         if mx is None or my is None:
             excluded += 1
         else:
-            deltas.append(my - mx)
+            deltas.append(Fraction(my) - Fraction(mx))       # exact: cannot overflow
+    qd, unrep = _delta_quantiles(deltas, cfg['quantiles'])
     out['headroom'] = dict(status='compared', quantity='path minimum absolute headroom (exact '
                                                        'only), B minus A',
-                           paths_compared=len(deltas), paths_excluded_not_exact=excluded,
-                           quantiles=quantiles(deltas, cfg['quantiles']))
+                           population=len(ra), paths_compared=len(deltas),
+                           paths_excluded_not_exact=excluded, quantiles=qd,
+                           unrepresentable_quantiles=unrep)
     return out
 
 
@@ -217,33 +322,82 @@ def _plain(x):
     return x
 
 
+FIN_METRICS = ('probability_of_default_horizon', 'exposure_at_default_total',
+               'expected_loss_borrower', 'expected_loss_lender')
+
+
+def financial_metrics(outcome_set):
+    """Per-metric definedness of the existing dated risk report: a value where the report
+    defines it, otherwise the reason. Nothing is recomputed."""
+    r = dated_risk(outcome_set)
+    value = (r.get('losses') or {}).get('value')
+    if not value:
+        why = (r.get('population_estimates') or {}).get('reason', 'not defined for this outcome '
+                                                                  'set')
+        return {k: dict(status='undefined', value=None, reason=why) for k in FIN_METRICS}
+    bw, ln = value.get('borrower') or {}, value.get('lender') or {}
+    src = dict(probability_of_default_horizon=bw.get('horizon_default_frequency'),
+               exposure_at_default_total=bw.get('total_exposure_at_default'),
+               expected_loss_borrower=bw.get('expected_loss'),
+               expected_loss_lender=ln.get('expected_loss'))
+    return {k: dict(status='defined', value=v) if isinstance(v, (int, float)) else
+            dict(status='undefined', value=None, reason='not reported for this outcome set')
+            for k, v in src.items()}
+
+
 def financial_identity(a, b):
+    """Structural invariance of the financial outcome set, and a numerical B - A change per
+    metric only where the metric is defined for both sets; no numerical zero is manufactured
+    for an undefined metric."""
     ra, rb = dated_risk(a.outcome_set), dated_risk(b.outcome_set)
     same = canonical(ra) == canonical(rb)
     out = dict(outcome_set_A=a.outcome_set.fingerprint, outcome_set_B=b.outcome_set.fingerprint,
                structural_invariance=same and a.outcome_set.fingerprint ==
                b.outcome_set.fingerprint)
-    la = ((ra.get('losses') or {}).get('value') or {}).get('borrower') or {}
-    lb = ((rb.get('losses') or {}).get('value') or {}).get('borrower') or {}
-    if 'expected_loss' in la and 'expected_loss' in lb:
-        out['incremental_expected_loss_B_minus_A'] = lb['expected_loss'] - la['expected_loss']
-    else:
-        out['incremental_expected_loss_B_minus_A'] = None
+    ma, mb = financial_metrics(a.outcome_set), financial_metrics(b.outcome_set)
+    out['metrics'] = {}
+    for k in FIN_METRICS:
+        if ma[k]['status'] == 'defined' and mb[k]['status'] == 'defined':
+            out['metrics'][k] = dict(status='defined', A=ma[k]['value'], B=mb[k]['value'],
+                                     difference_B_minus_A=mb[k]['value'] - ma[k]['value'])
+        else:
+            out['metrics'][k] = dict(status='undefined', difference_B_minus_A=None,
+                                     reason=ma[k].get('reason') or mb[k].get('reason'))
+    out['incremental_expected_loss_B_minus_A'] = \
+        out['metrics']['expected_loss_borrower']['difference_B_minus_A']
+    if out['incremental_expected_loss_B_minus_A'] is None:
         out['expected_loss_note'] = ('expected loss is undefined for this outcome set (e.g. '
-                                     'refused paths); no numerical zero is manufactured')
+                                     'refused paths); no numerical zero is manufactured; only '
+                                     'structural invariance of the outcome set is asserted')
     return out
 
 
+def _config(config):
+    cfg = dict(quantiles=[0.0, 0.05, 0.25, 0.5, 0.75, 0.95, 1.0],
+               quantile_method='inverted_cdf (nearest rank, no interpolation)')
+    cfg.update(config or {})
+    try:
+        cfg['quantiles'] = validate_quantiles(cfg.get('quantiles'))
+    except ValueError as e:
+        raise CovenantComparisonError([f'invalid estimator configuration: {e}']) from e
+    extra = sorted(set(cfg) - {'quantiles', 'quantile_method'})
+    if extra:
+        raise CovenantComparisonError([f'unknown estimator configuration keys {extra}'])
+    return cfg
+
+
 def compare_packages(a, b, config=None):
-    """Verified paired comparison of covenant package B against A (B minus A)."""
+    """Verified paired comparison of covenant package B against A (B minus A). The content
+    (methodology, both observation bindings with trust, estimator configuration, financial
+    identity and every compared output) is deterministic and carries its own fingerprint;
+    `verify_comparison` re-derives it from independently verified observations."""
     problems = eligibility_problems(a, b)
     if problems:
         raise CovenantComparisonError(problems)
-    cfg = dict(quantiles=[0.0, 0.05, 0.25, 0.5, 0.75, 0.95, 1.0])
-    cfg.update(config or {})
+    cfg = _config(config)
     ida, idb = _cov_by_id(a.package), _cov_by_id(b.package)
     covs = {cid: compare_covenant(a, b, cid, cfg) for cid in sorted(set(ida) & set(idb))}
-    content = dict(schema=SCHEMA, orientation='B minus A',
+    content = dict(schema=SCHEMA, methodology=SCHEMA, orientation='B minus A',
                    binding=dict(A=dict(a.binding, trust=a.trust), B=dict(b.binding, trust=b.trust),
                                 config=cfg),
                    financial=financial_identity(a, b),
@@ -257,5 +411,19 @@ def compare_packages(a, b, config=None):
     return content
 
 
-__all__ = ['CovenantComparisonError', 'compare_packages', 'eligibility_problems', 'migration',
-           'paired']
+def verify_comparison(document, a, b):
+    """Accept a stored comparison only if it equals the deterministic re-derivation from the
+    independently verified observations (a self-rehashed altered document fails)."""
+    if not isinstance(document, dict):
+        raise CovenantComparisonError(['comparison document must be an object'])
+    fresh = compare_packages(a, b, (document.get('binding') or {}).get('config'))
+    if canonical(document) != canonical(load(canonical(fresh))):
+        raise CovenantComparisonError(['comparison does not equal its re-derivation from the '
+                                       'verified observations (altered, stale or bound to '
+                                       'other observations)'])
+    return fresh
+
+
+__all__ = ['CovenantComparisonError', 'compare_packages', 'eligibility_problems',
+           'financial_identity', 'financial_metrics', 'migration', 'paired',
+           'verify_comparison']

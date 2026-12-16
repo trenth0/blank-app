@@ -38,8 +38,9 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from credit_engine.covenants.attribution import (CovenantAttributionError,  # noqa: E402
-                                                 attribute_covenants)
-from credit_engine.covenants.compare import CovenantComparisonError, compare_packages  # noqa: E402
+                                                 attribute_covenants, verify_attribution)
+from credit_engine.covenants.compare import (CovenantComparisonError, compare_packages,  # noqa: E402
+                                             verify_comparison)
 from credit_engine.covenants.report_export import (build_report, summary_rows,  # noqa: E402
                                                    verify_report_document)
 from credit_engine.covenants.terms import CovenantPackage  # noqa: E402
@@ -148,6 +149,7 @@ def run(paths, workers):
     ra, rb = build_report(oa), build_report(ob)
     verify_report_document(json.loads(json.dumps(ra.to_document())), oa)
     cmp = compare_packages(oa, ob)
+    verify_comparison(json.loads(json.dumps(cmp)), oa, ob)
     t3 = time.perf_counter()
 
     print('V0.7 COVENANT RISK DEMONSTRATION (synthetic data only)')
@@ -243,10 +245,12 @@ def run(paths, workers):
                                                                      cure_days=15))
                       for c in ('SPR', 'ICR', 'LIQ')])]
     t4 = time.perf_counter()
-    att = attribute_covenants(oa, copy.deepcopy(A), dc, groups, inputs=INPUTS)
+    att = attribute_covenants(oa, copy.deepcopy(A), dc, groups, inputs=INPUTS, alternative=ob)
     t5 = time.perf_counter()
-    print(f'  {att["coalitions_evaluated"]} coalitions (budget {att["budget"]}); financial '
+    print(f'  {att["coalitions_evaluated"]} coalitions (budget {att["estimator"]["max_evaluations"]}); '
+          f'endpoint: {att["alternative_endpoint"]["status"]}; financial '
           f'attribution: {att["financial"]["attribution"]}')
+    verify_attribution(att, oa, copy.deepcopy(A), dc, groups, INPUTS, alternative=ob)
     names = ['SPR.activation', 'SPR.test_failure', 'SPR.contractual_eod',
              'SPR.headroom_median_exact_minimum', 'ICR.test_failure', 'ICR.contractual_eod',
              'LIQ.test_failure', 'LIQ.contractual_eod', 'LIQ.headroom_median_exact_minimum']

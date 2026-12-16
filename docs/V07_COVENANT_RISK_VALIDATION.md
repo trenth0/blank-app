@@ -33,7 +33,7 @@ Baseline before the tranche: 960 tests (main 2a7c56a). Final-head CI is recorded
 - **Report (N3):** twelve reference cases of K+/K−/U/NAR with an independent reference
   calculation of all three estimands; G16 (all unknown); 30/50/20 mix; undefined conditional,
   not-applicable and refused at-risk estimands; scope labels.
-- **Detail (N4):** timing exact/interval/bounded/pending, lead-time ordering, censoring, stress
+- **Detail (N4):** timing exact/interval/bounded/unavailable, lead-time ordering, censoring, stress
   durations; exact vs upper-bound headroom never pooled; no cross-metric pooling; joint tables
   reconcile to the outcome set; PD/EAD/LGD/EL embedded unchanged.
 - **Exports (N5):** round trip; self-rehashed altered report fails re-derivation; cross-package
@@ -90,6 +90,15 @@ Coverage reached (counts over all paths and tests):
 2 CPUs): engine 16.5 s, observing A and B 64.9 s, reports and comparison 8.1 s, attribution
 (32 + 16 coalitions) 308.1 s, total 686.6 s. Two consecutive runs produced byte-identical report
 fingerprints and results. Output: `examples/covenant_risk_demo_output.txt`.
+
+## 4a. Review corrections (RISK-R01..R04)
+
+Targeted regression tests (the broad 4,800-path campaign was not repeated; a 2-configuration, 30-path smoke run of the campaign and a 40-path run of the demonstration confirmed the changed APIs):
+
+- **R01** `tests/test_risk_r01_trust.py`: forged-but-rehashed records (direct, trusted manifest), public derived-observation escalation, refused-path reconstruction, private copies of inputs/bindings, missing/extra/reordered measurements, schema and content identities, genuine manifest restoration and coalition derivation.
+- **R02** `tests/test_risk_r02_population.py`: reference per-date reconciliation with absent, inactive, undetermined and censored paths; scope labels; engine-level financially refused paths; per-date comparison bounds; resolved-basis comparison; right-specific counterexample (fails on the previous monitor).
+- **R03** `tests/test_risk_r03_timing.py`: exact / interval / bounded / unavailable endpoints, bracketed closed-episode duration, uncertain ordering, export columns, overflow-safe paired deltas, quantile validation.
+- **R04** `tests/test_risk_r04_attribution.py`: baseline notice inputs, empty-coalition identity, alternative-endpoint identity, forged envelopes, comparison re-derivation, incompatible definitions, refused populations without manufactured zeros, shape and budget validation.
 
 ## 5. Limitations
 

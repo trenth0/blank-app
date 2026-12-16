@@ -47,86 +47,189 @@ def _fin_category(o):
     return o.default_type or 'default_type_unknown'
 
 
+def validate_quantiles(qs):
+    """Validated quantile probabilities (finite numbers in [0, 1], at least one, distinct
+    after formatting); raises ValueError otherwise."""
+    if not isinstance(qs, (list, tuple)) or not qs:
+        raise ValueError('quantiles must be a non-empty list of probabilities')
+    keys = set()
+    for q in qs:
+        if type(q) not in (int, float) or q != q or q in (math.inf, -math.inf) \
+                or not 0 <= q <= 1:
+            raise ValueError(f'quantile probabilities must be finite numbers in [0, 1], got {q!r}')
+        keys.add(f'{q:g}')
+    if len(keys) != len(qs):
+        raise ValueError('quantile probabilities must be distinct')
+    return [float(q) for q in qs]
+
+
+def excluded_population(rows):
+    """Population disclosure for a detail section: paths without an executed record are not
+    evaluated and are listed by status, never silently dropped."""
+    cnt = {}
+    for c, _ in rows:
+        if c['status'] != 'executed':
+            cnt[c['status']] = cnt.get(c['status'], 0) + 1
+    n = len(rows)
+    return dict(total=n, evaluated=n - sum(cnt.values()), excluded_by_status=dict(sorted(cnt.items())),
+                note='paths that were not executed (financially refused, monitor-refused or '
+                     'unexecuted) are excluded from this section, not counted as compliant')
+
+
+def path_timing(c, reach):
+    """First failed test and first contractual EoD of one EXECUTED covenant path with their
+    uncertainty (single source for the report and the exports). Kinds: first failed test
+    exact | interval | unknown | none; first EoD exact | bounded | unavailable | none.
+    `earliest`/`latest` are ISO test/determination dates; an interval or bound means an
+    undetermined earlier test or episode could have produced an earlier event; `latest` is
+    None where no confirmed event bounds it (unavailable / unknown)."""
+    tests = [t for t in c['tests'] if t['lifecycle'] != 'CENSORED']
+    earliest_unknown, fail = None, None
+    for t in tests:
+        if t['lifecycle'] == 'FAIL':
+            fail = t
+            break
+        if t['lifecycle'] in UNKNOWN_TESTS and earliest_unknown is None:
+            earliest_unknown = t
+    if fail is None:
+        if c['outcomes']['test_failure']['cls'] == 'UNKNOWN' and earliest_unknown is not None:
+            ff = dict(kind='unknown', earliest=earliest_unknown['T'], latest=None)
+        else:
+            ff = dict(kind='unknown' if c['outcomes']['test_failure']['cls'] == 'UNKNOWN'
+                      else 'none', earliest=None, latest=None)
+    elif earliest_unknown is None:
+        ff = dict(kind='exact', earliest=fail['T'], latest=fail['T'])
+    else:
+        ff = dict(kind='interval', earliest=earliest_unknown['T'], latest=fail['T'])
+    eods = sorted(_d(e['eod_date']) for e in c['episodes']
+                  if e['eod_state'] == 'CONTRACTUAL_EVENT_OF_DEFAULT')
+    first = eods[0] if eods else None
+    cand = [_d(e['breach_date']) + reach for e in c['episodes']
+            if e['eod_state'] == 'undetermined' and (first is None or _d(e['breach_date']) < first)]
+    cand += [_d(t['T']) + reach for t in tests
+             if t['lifecycle'] in UNKNOWN_TESTS and t.get('open_episode') is None]
+    if first is not None:
+        earlier = [x for x in cand if x < first]
+        eod = dict(kind='bounded', earliest=min(earlier).isoformat(), latest=first.isoformat()) \
+            if earlier else dict(kind='exact', earliest=first.isoformat(), latest=first.isoformat())
+    elif c['outcomes']['contractual_eod']['cls'] == 'UNKNOWN':
+        eod = dict(kind='unavailable', earliest=min(cand).isoformat() if cand else None,
+                   latest=None)
+    else:
+        eod = dict(kind='none', earliest=None, latest=None)
+    return dict(first_failed_test=ff, first_contractual_eod=eod)
+
+
+def _days(iso, closing):
+    return None if iso is None else (_d(iso) - closing).days
+
+
 def timing(cov, rows, obs, cfg):
     closing = _d(dict(obs.outcome_set.outcomes[0].binding)['closing'])
     reach = _min_determination_offset(cov)
-    first_fail, first_fail_interval = [], 0
     ff_counts = dict(exact=0, interval=0, none=0, unknown=0, not_evaluable=0)
-    eod_counts = dict(exact=0, bounded=0, pending=0, none=0, not_evaluable=0)
+    eod_counts = dict(exact=0, bounded=0, unavailable=0, none=0, not_evaluable=0)
+    ff = dict(exact=[], interval_earliest=[], interval_latest=[], unknown_earliest=[])
+    eo = dict(exact=[], bounded_earliest=[], bounded_latest=[], unavailable_earliest=[])
     lead_exact, lead_lower, order = [], [], {}
-    dur_exact, dur_lower, dur_uncertain, open_eps, closed_eps = [], [], 0, 0, 0
+    dur = dict(exact=[], closed_lo=[], closed_hi=[], open_lower=[])
+    open_eps = closed_eps = closed_uncertain = open_uncertain = 0
     for c, o in rows:
         if c['status'] != 'executed':
             ff_counts['not_evaluable'] += 1
             eod_counts['not_evaluable'] += 1
             continue
-        tests = [t for t in c['tests'] if t['lifecycle'] != 'CENSORED']
-        earliest_unknown, fail = None, None
-        for t in tests:
-            if t['lifecycle'] == 'FAIL':
-                fail = t
-                break
-            if t['lifecycle'] in UNKNOWN_TESTS and earliest_unknown is None:
-                earliest_unknown = t
-        if fail is None:
-            ff_counts['unknown' if c['outcomes']['test_failure']['cls'] == 'UNKNOWN'
-                      else 'none'] += 1
-        elif earliest_unknown is None:
-            ff_counts['exact'] += 1
-            first_fail.append((_d(fail['T']) - closing).days)
-        else:
-            ff_counts['interval'] += 1
-            first_fail_interval += 1
-        eods = sorted((_d(e['eod_date']), e) for e in c['episodes']
-                      if e['eod_state'] == 'CONTRACTUAL_EVENT_OF_DEFAULT')
-        exact_eod = None
-        if eods:
-            first = eods[0][0]
-            earlier_undet = any(e['eod_state'] == 'undetermined' and _d(e['breach_date']) < first
-                                for e in c['episodes'])
-            earlier_unknown = any(t['lifecycle'] in UNKNOWN_TESTS and t.get('open_episode') is None
-                                  and _d(t['T']) + reach < first for t in tests)
-            exact_eod = not (earlier_undet or earlier_unknown)
-            eod_counts['exact' if exact_eod else 'bounded'] += 1
-        else:
-            eod_counts['pending' if c['outcomes']['contractual_eod']['cls'] == 'UNKNOWN'
-                       else 'none'] += 1
+        pt = path_timing(c, reach)
+        f, e = pt['first_failed_test'], pt['first_contractual_eod']
+        ff_counts[f['kind']] += 1
+        eod_counts[e['kind']] += 1
+        if f['kind'] == 'exact':
+            ff['exact'].append(_days(f['earliest'], closing))
+        elif f['kind'] == 'interval':
+            ff['interval_earliest'].append(_days(f['earliest'], closing))
+            ff['interval_latest'].append(_days(f['latest'], closing))
+        elif f['kind'] == 'unknown' and f['earliest']:
+            ff['unknown_earliest'].append(_days(f['earliest'], closing))
+        if e['kind'] == 'exact':
+            eo['exact'].append(_days(e['earliest'], closing))
+        elif e['kind'] == 'bounded':
+            eo['bounded_earliest'].append(_days(e['earliest'], closing))
+            eo['bounded_latest'].append(_days(e['latest'], closing))
+        elif e['kind'] == 'unavailable' and e['earliest']:
+            eo['unavailable_earliest'].append(_days(e['earliest'], closing))
         cat = _fin_category(o)
-        if eods:
-            if cat in ('performing',):
+        if e['kind'] in ('exact', 'bounded'):
+            first = _d(e['latest'])
+            if cat == 'performing':
                 key = 'eod_without_financial_default'
             else:
-                delta = (_d(o.default_date) - eods[0][0]).days
-                key = 'same_day' if delta == 0 else f'eod_before_{cat}'
-                (lead_exact if exact_eod else lead_lower).append(delta)
+                delta = (_d(o.default_date) - first).days
+                if delta == 0:
+                    key = 'same_day' if e['kind'] == 'exact' else 'same_day_or_earlier'
+                else:
+                    key = f'eod_before_{cat}'
+                (lead_exact if e['kind'] == 'exact' else lead_lower).append(delta)
         elif cat not in ('performing', 'refused') and any(
-                e['eod_state'].startswith('censored') for e in c['episodes']):
+                x['eod_state'].startswith('censored') for x in c['episodes']):
             key = 'default_before_determination'
-        elif cat not in ('performing', 'refused') and \
-                c['outcomes']['contractual_eod']['cls'] == 'UNKNOWN':
+        elif cat not in ('performing', 'refused') and e['kind'] == 'unavailable':
             key = 'uncertain_ordering'
         else:
             key = 'no_contractual_eod'
         order[key] = order.get(key, 0) + 1
         end = _alive_end(o)
-        for e in c['episodes']:
-            b = _d(e['breach_date'])
-            if e['closed'] is not None:
+        for x in c['episodes']:
+            b = _d(x['breach_date'])
+            if x['closed'] is not None:
                 closed_eps += 1
-                dur_exact.append((_d(e['closed']['date']) - b).days)
+                if x.get('compliance_cure_undetermined'):
+                    # an earlier test could also have cured it: the duration is only bracketed
+                    closed_uncertain += 1
+                    dur['closed_lo'].append((_d(x['compliance_cure_undetermined']) - b).days)
+                    dur['closed_hi'].append((_d(x['closed']['date']) - b).days)
+                else:
+                    dur['exact'].append((_d(x['closed']['date']) - b).days)
             else:
                 open_eps += 1
-                if e.get('compliance_cure_undetermined'):
-                    dur_uncertain += 1
+                if x.get('compliance_cure_undetermined'):
+                    open_uncertain += 1
                 else:
-                    dur_lower.append((end - b).days + 1)
+                    dur['open_lower'].append((end - b).days + 1)
     return dict(
-        first_failed_test=dict(counts=ff_counts, exact_days_from_closing=_dist(
-            first_fail, cfg, 'exact first failed-test dates (days from closing)'),
-            interval_count=first_fail_interval,
-            note='an interval means earlier tests were undetermined: the first actual failure '
-                 'may be earlier than the first confirmed failure'),
-        first_contractual_eod=dict(counts=eod_counts),
+        population=excluded_population(rows),
+        first_failed_test=dict(
+            counts=ff_counts,
+            exact_days_from_closing=_dist(
+                ff['exact'], cfg, 'exact first failed-test dates (days from closing)'),
+            interval_count=ff_counts['interval'],
+            interval_earliest_days=_dist(
+                ff['interval_earliest'], cfg, 'earliest possible first failure (an undetermined '
+                                              'earlier test), days from closing'),
+            interval_latest_days=_dist(
+                ff['interval_latest'], cfg, 'first confirmed failure (latest possible first '
+                                            'failure), days from closing'),
+            unknown_earliest_days=_dist(
+                ff['unknown_earliest'], cfg, 'no confirmed failure: earliest possible failure '
+                                             '(lower bound only), days from closing'),
+            note='interval: earlier tests were undetermined, so the first actual failure lies '
+                 'between the earliest undetermined test and the first confirmed failure; its '
+                 'confirmed date is never reported as exact'),
+        first_contractual_eod=dict(
+            counts=dict(eod_counts, pending=eod_counts['unavailable']),
+            exact_days_from_closing=_dist(
+                eo['exact'], cfg, 'exact first contractual EoD (days from closing)'),
+            bounded_earliest_days=_dist(
+                eo['bounded_earliest'], cfg, 'earliest possible first EoD (an undetermined '
+                                             'earlier episode or test), days from closing'),
+            bounded_latest_days=_dist(
+                eo['bounded_latest'], cfg, 'first confirmed EoD (latest possible first EoD), '
+                                           'days from closing'),
+            unavailable_earliest_days=_dist(
+                eo['unavailable_earliest'], cfg, 'no confirmed EoD but one is possible: earliest '
+                                                 'possible date (lower bound only)'),
+            note='exact: nothing undetermined could have produced an earlier EoD; bounded: an '
+                 'earlier EoD is possible; unavailable (legacy key "pending"): an EoD is '
+                 'possible but no confirmed date or latest bound exists'),
         lead_time_to_financial_default=dict(
             ordering=dict(sorted(order.items())),
             exact_days=_dist(lead_exact, cfg, 'exact lead time (days), EoD before or on default'),
@@ -134,10 +237,21 @@ def timing(cov, rows, obs, cfg):
                                                     'possible)')),
         stress_duration=dict(
             closed_episodes=closed_eps, open_episodes=open_eps,
-            exact_days=_dist(dur_exact, cfg, 'closed episodes (exact days)'),
-            lower_bound_days=_dist(dur_lower, cfg, 'open at path end (lower bounds, days)'),
-            uncertain=dur_uncertain,
-            note='uncertain: an earlier cure was possible, so no bound is asserted'))
+            exact_days=_dist(dur['exact'], cfg, 'closed episodes (exact days; no earlier cure '
+                                                'was possible)'),
+            closed_uncertain=dict(
+                count=closed_uncertain,
+                earliest_possible_days=_dist(dur['closed_lo'], cfg, 'closed episodes whose cure '
+                                                                    'may have come earlier: '
+                                                                    'shortest possible days'),
+                latest_days=_dist(dur['closed_hi'], cfg, 'the same episodes: confirmed '
+                                                         '(longest possible) days')),
+            lower_bound_days=_dist(dur['open_lower'], cfg, 'open at path end (lower bounds, '
+                                                           'days)'),
+            uncertain=open_uncertain,
+            note='uncertain: an earlier cure was possible, so no bound is asserted for open '
+                 'episodes; a closed episode whose cure may have come earlier is bracketed, '
+                 'never reported as exact'))
 
 
 def headroom(cov, rows, obs, cfg):
@@ -183,7 +297,7 @@ def headroom(cov, rows, obs, cfg):
                           absolute=_dist(d['absolute'], cfg, 'absolute headroom'),
                           relative=_dist(d['relative'], cfg, 'relative headroom (threshold > 0)')))
     return dict(units=UNITS[cov['metric']], threshold_keyed_by=cov['threshold']['keyed_by'],
-                per_date=dates,
+                population=excluded_population(rows), per_date=dates,
                 path_minimum_exact=_dist(exact_min, cfg, 'exact path minima (all at-risk tests '
                                                          'determined)'),
                 path_minimum_upper_bound=_dist(upper_min, cfg, 'upper bounds only (undetermined '
@@ -238,7 +352,7 @@ def cure_and_rights(cov, rows, obs, cfg):
                                            amounts, cfg, 'boundary amounts (sufficient or '
                                                          'infimum); record only, never exercised')),
                 cure_windows=dict(states=windows, open_while_alive=open_alive),
-                rights=rights,
+                rights=rights, population=excluded_population(rows),
                 note='rights are recorded, never exercised; undetermined preconditions stay '
                      'undetermined; no cure is assumed')
 
@@ -273,4 +387,5 @@ def joint(cov, rows, obs, cfg):
 SECTIONS = [('timing', timing), ('headroom', headroom), ('cure_and_rights', cure_and_rights),
             ('joint', joint)]
 
-__all__ = ['SECTIONS', 'quantiles']
+__all__ = ['SECTIONS', 'excluded_population', 'path_timing', 'quantiles',
+           'validate_quantiles']

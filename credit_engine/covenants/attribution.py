@@ -14,17 +14,19 @@ Financial attribution is exactly zero for observational covenant changes (identi
 outcome-set fingerprint), never a claim that tighter covenants lower expected loss.
 Synthetic data only."""
 import copy
+import math
 from fractions import Fraction
 from itertools import combinations
 from math import factorial
 
 from credit_engine.comparison.attribution import DEFAULT_MAX_EVALUATIONS, MAX_SHAPLEY_GROUPS
-from credit_engine.covenants.observe import _record
 from credit_engine.covenants.terms import CovenantPackage, CovenantPackageRefusal
 from credit_engine.covenants.verified import (VerifiedCovenantObservations,
                                               derived_observations)
-from credit_engine.timing.identity import fingerprint
+from credit_engine.covenants.compare import financial_metrics
+from credit_engine.timing.identity import canonical, fingerprint, load
 
+SCHEMA = 'V07-COVENANT-ATTRIBUTION-1'
 METHODOLOGY = 'V07-COVENANT-ATTRIBUTION-1 (exact Shapley; V0.6 budget safeguards)'
 OPS = {'set_threshold_schedule': 'threshold', 'set_activation_threshold': 'activation.threshold',
        'set_activation_operator': 'activation.operator', 'set_clocks': 'breach.clocks',
@@ -45,6 +47,17 @@ def _validate(baseline_doc, groups, max_evaluations):
     p = []
     if not isinstance(groups, list) or not groups:
         return ['groups must be a non-empty list']
+    if type(max_evaluations) is not int or max_evaluations < 1:
+        return ['max_evaluations must be a positive integer']
+    for g in groups:
+        if not isinstance(g, dict):
+            return ['each group must be an object with id and changes']
+        for ch in g.get('changes') if isinstance(g.get('changes'), list) else ():
+            if not isinstance(ch, dict) or set(ch) != {'op', 'covenant_id', 'value'} or \
+                    not isinstance(ch.get('op'), str) or not isinstance(ch.get('covenant_id'),
+                                                                        str):
+                return [f'group {g.get("id")}: every change must be an object with exactly op, '
+                        'covenant_id and value (strings for op and covenant_id)']
     if len(groups) > MAX_SHAPLEY_GROUPS:
         p.append(f'{len(groups)} groups exceed the maximum of {MAX_SHAPLEY_GROUPS}')
     if 2 ** len(groups) > max_evaluations:
@@ -155,7 +168,10 @@ def _value(obs, cid, name):
                     complete = False
             if not hs or not complete:
                 return None, 'a path has no exact minimum headroom'
-            mins.append(Fraction(min(hs)))          # exact rational of the stored float
+            m = min(hs)
+            if not isinstance(m, (int, float)) or not math.isfinite(m):
+                return None, 'a path has a non-finite headroom'
+            mins.append(Fraction(m))                 # exact rational of the stored float
         mins.sort()
         return mins[(len(mins) + 1) // 2 - 1], None              # lower median, exact value
     cls = [(c['outcomes']['rights'][name[7:]] if name.startswith('rights.')
@@ -167,9 +183,24 @@ def _value(obs, cid, name):
     return Fraction(cls.count('KNOWN_EVENT'), len(cls)), None
 
 
+def _label(sub):
+    return '+'.join(sub) if sub else '(baseline)'
+
+
 def attribute_covenants(base, baseline_document, contract, groups, inputs=None,
-                        max_evaluations=DEFAULT_MAX_EVALUATIONS):
-    """Exact Shapley attribution of covenant outputs (baseline -> all groups applied)."""
+                        max_evaluations=DEFAULT_MAX_EVALUATIONS, alternative=None):
+    """Exact Shapley attribution of covenant outputs (baseline -> all groups applied).
+
+    Identity rules (RISK-R04): the notice/convention inputs are those of the verified
+    baseline (an explicit different `inputs` is refused); every coalition, the empty one
+    included, is re-monitored on the baseline's verified measurement sets, and the empty
+    coalition must reproduce the verified baseline records exactly. If the independently
+    verified observations of the actual alternative package are supplied (`alternative`),
+    the all-groups coalition must be bound to exactly that package and those records;
+    otherwise the endpoint is labelled as derived, not independently observed. The returned
+    content (methodology, estimator budget, ordered coalition identities, every coalition
+    value, outputs, financial block) is deterministic and carries its own fingerprint;
+    `verify_attribution` re-derives it."""
     if not isinstance(base, VerifiedCovenantObservations) or base.measurements is None:
         raise CovenantAttributionError(['attribution needs verified observations with their '
                                         'measurement sets (observe_verified)'])
@@ -180,12 +211,18 @@ def attribute_covenants(base, baseline_document, contract, groups, inputs=None,
     if check.fingerprint != base.package.fingerprint:
         raise CovenantAttributionError(['baseline document is not the package of the verified '
                                         'observations'])
-    groups = sorted(groups, key=lambda g: str(g.get('id')))     # order invariance
+    if inputs is not None and fingerprint(inputs or {}) != base.binding['inputs']:
+        raise CovenantAttributionError(['the notice/convention inputs differ from those of the '
+                                        'verified observations; attribution always uses the '
+                                        'verified baseline inputs'])
+    if not isinstance(groups, list):
+        raise CovenantAttributionError(['groups must be a non-empty list'])
     problems = _validate(baseline_document, groups, max_evaluations)
     if problems:
         raise CovenantAttributionError(problems)
+    groups = sorted(groups, key=lambda g: g['id'])              # order invariance
     ids = [g['id'] for g in groups]
-    coalition = {}
+    coalition, identities = {}, []
     for r in range(len(ids) + 1):
         for sub in combinations(ids, r):
             doc = copy.deepcopy(baseline_document)
@@ -198,29 +235,62 @@ def attribute_covenants(base, baseline_document, contract, groups, inputs=None,
             except CovenantPackageRefusal as e:
                 raise CovenantAttributionError([f'coalition {list(sub)} produces an invalid '
                                                 f'package: {e}']) from e
-            recs = []
-            for o, ms in zip(base.outcome_set.outcomes, base.measurements):
-                recs.append(_record(pkg, ms, o, inputs, None if ms is not None else
-                                    'path refused by the dated engine', path_id=str(o.path_id)))
-            coalition[_key(sub)] = derived_observations(base, pkg, recs, inputs)
+            obs = derived_observations(base, pkg)
+            coalition[_key(sub)] = obs
+            identities.append(dict(members=list(_key(sub)), package=pkg.fingerprint,
+                                   records=obs.binding['records'],
+                                   inputs=obs.binding['inputs']))
     full = _key(ids)
+    if coalition[()].binding['records'] != base.binding['records'] or \
+            coalition[()].package.fingerprint != base.package.fingerprint:
+        raise CovenantAttributionError(['the empty coalition does not reproduce the verified '
+                                        'baseline observations'])
+    if alternative is not None:
+        alt = alternative
+        if not isinstance(alt, VerifiedCovenantObservations):
+            raise CovenantAttributionError(['the alternative must be verified observations'])
+        endpoint = coalition[full]
+        bad = [k for k, ok in (
+            ('outcome set', alt.outcome_set.fingerprint == base.outcome_set.fingerprint),
+            ('inputs', alt.binding['inputs'] == base.binding['inputs']),
+            ('package', alt.package.fingerprint == endpoint.package.fingerprint),
+            ('records', alt.binding['records'] == endpoint.binding['records'])) if not ok]
+        if bad:
+            raise CovenantAttributionError([f'the all-groups coalition is not the verified '
+                                            f'alternative observations: {bad} differ'])
+        endpoint_binding = dict(status='bound to independently verified alternative observations',
+                                alternative_trust=alt.trust,
+                                alternative_records=alt.binding['records'])
+    else:
+        endpoint_binding = dict(status='derived from the verified baseline measurement sets; '
+                                       'not bound to independently observed alternative '
+                                       'observations')
     profile_changed = {ch['covenant_id'] for g in groups for ch in g['changes']
                        if ch['op'] == 'set_profile'}
+    activation_changed = {ch['covenant_id'] for g in groups for ch in g['changes']
+                          if ch['op'].startswith('set_activation')}
     results = {}
     for cid, name in _outputs_for(base.package):
+        key = f'{cid}.{name}'
         if name == 'headroom_median_exact_minimum' and cid in profile_changed:
-            results[f'{cid}.{name}'] = dict(status='refused', reason='a definition-profile change '
-                                            'makes headroom quantities incomparable')
+            results[key] = dict(status='refused', reason='a definition-profile change makes '
+                                                         'headroom quantities incomparable')
+            continue
+        if name == 'headroom_median_exact_minimum' and cid in activation_changed:
+            results[key] = dict(status='refused', reason='an activation change alters the set '
+                                                         'of tests the minimum is taken over: '
+                                                         'the headroom statistic is not '
+                                                         'comparable across coalitions')
             continue
         vals, why = {}, None
         for k, obs in coalition.items():
             v, reason = _value(obs, cid, name)
             if v is None:
-                why = f'coalition {list(k)}: {reason}'
+                why = f'coalition {_label(k)}: {reason}'
                 break
             vals[k] = v
         if why:
-            results[f'{cid}.{name}'] = dict(status='refused', reason=why)
+            results[key] = dict(status='refused', reason=why)
             continue
         n = len(ids)
         contrib = {}
@@ -234,28 +304,61 @@ def attribute_covenants(base, baseline_document, contract, groups, inputs=None,
             contrib[g] = phi
         total = vals[full] - vals[()]
         gap = sum(contrib.values()) - total
-        exact = True
-        results[f'{cid}.{name}'] = dict(
+        results[key] = dict(
             status='attributed', baseline=_num(vals[()]), alternative=_num(vals[full]),
             total_change=_num(total), contributions={g: _num(v) for g, v in contrib.items()},
-            efficiency_gap=_num(gap),
-            efficiency_exact=exact and gap == 0, coalitions_evaluated=len(vals))
+            efficiency_gap=_num(gap), efficiency_exact=gap == 0, coalitions_evaluated=len(vals),
+            coalition_values={_label(k): _num(v) for k, v in vals.items()})
     fps = {o.outcome_set.fingerprint for o in coalition.values()}
-    return dict(methodology=METHODOLOGY, groups=ids, coalitions_evaluated=len(coalition),
-                budget=dict(max_groups=MAX_SHAPLEY_GROUPS, max_evaluations=max_evaluations),
-                baseline_package=base.package.fingerprint,
-                alternative_package=coalition[full].package.fingerprint,
-                outputs=results,
-                financial=dict(outcome_set=base.outcome_set.fingerprint,
-                               identical_across_coalitions=len(fps) == 1,
-                               attribution='exactly zero for every group' if len(fps) == 1
-                               else 'not applicable',
-                               note='observational covenant terms cannot change cash flows, '
-                                    'defaults or losses; tighter covenants are not credited with '
-                                    'lower expected loss. Executed consequences or interventions '
-                                    '(CV9/CV10, V0.8) are outside this tranche.'),
-                fingerprint=fingerprint(dict(base=base.binding, groups=groups,
-                                             outputs=_plain(results))))
+    metrics = financial_metrics(base.outcome_set)
+    fin = dict(outcome_set=base.outcome_set.fingerprint, identical_across_coalitions=len(fps) == 1,
+               structural_invariance=len(fps) == 1, metrics={})
+    for k, m in metrics.items():
+        if len(fps) == 1 and m['status'] == 'defined':
+            fin['metrics'][k] = dict(status='defined', value=m['value'],
+                                     contribution_per_group={g: 0.0 for g in ids})
+        else:
+            fin['metrics'][k] = dict(status='undefined', contribution_per_group=None,
+                                     reason=m.get('reason', 'outcome sets differ'))
+    all_defined = len(fps) == 1 and all(m['status'] == 'defined' for m in fin['metrics'].values())
+    fin['attribution'] = ('exactly zero for every group' if all_defined else
+                          'structural invariance only: no numerical zero for an undefined metric'
+                          if len(fps) == 1 else 'not applicable')
+    fin['note'] = ('observational covenant terms cannot change cash flows, defaults or losses: '
+                   'the financial outcome set is identical in every coalition (structural '
+                   'invariance). A numerical change of exactly zero is reported only for a '
+                   'metric that is defined for this outcome set; for an undefined metric no '
+                   'number is manufactured. Tighter covenants are not credited with lower '
+                   'expected loss; executed consequences or interventions (CV9/CV10, V0.8) are '
+                   'outside this tranche.')
+    content = dict(
+        schema=SCHEMA, methodology=METHODOLOGY, groups=ids, group_definitions=_plain_groups(groups),
+        coalitions_evaluated=len(coalition), coalitions=identities,
+        estimator=dict(arithmetic='exact rational (Fraction); Shapley weights |S|!(n-|S|-1)!/n!',
+                       max_groups=MAX_SHAPLEY_GROUPS, max_evaluations=max_evaluations,
+                       headroom_statistic='lower median of exact path-minimum absolute headroom'),
+        binding=dict(base.binding, trust=base.trust), baseline_package=base.package.fingerprint,
+        alternative_package=coalition[full].package.fingerprint,
+        alternative_endpoint=endpoint_binding, outputs=results, financial=fin)
+    content['fingerprint'] = fingerprint(content)
+    return content
+
+
+def verify_attribution(document, base, baseline_document, contract, groups, inputs=None,
+                       max_evaluations=DEFAULT_MAX_EVALUATIONS, alternative=None):
+    """Accept a stored attribution only if it equals the deterministic re-derivation from the
+    independently verified observations (a self-rehashed altered envelope fails)."""
+    fresh = attribute_covenants(base, baseline_document, contract, groups, inputs,
+                                max_evaluations, alternative)
+    if not isinstance(document, dict) or canonical(document) != canonical(load(canonical(fresh))):
+        raise CovenantAttributionError(['attribution does not equal its re-derivation from the '
+                                        'verified observations (altered, stale or bound to '
+                                        'other observations)'])
+    return fresh
+
+
+def _plain_groups(groups):
+    return load(canonical(groups))
 
 
 def _num(v):
@@ -270,4 +373,5 @@ def _plain(x):
     return x
 
 
-__all__ = ['CovenantAttributionError', 'METHODOLOGY', 'attribute_covenants']
+__all__ = ['CovenantAttributionError', 'METHODOLOGY', 'SCHEMA', 'attribute_covenants',
+           'verify_attribution']

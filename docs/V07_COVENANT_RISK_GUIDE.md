@@ -80,8 +80,17 @@ from credit_engine.covenants.attribution import attribute_covenants
 obs_a = observe_verified(contract, batch, recovery, CovenantPackage(doc_a, contract), inputs)
 report = build_report(obs_a)              # immutable; verify_report_document re-derives it
 cmp = compare_packages(obs_a, obs_b)      # B minus A, refuses ineligible pairs
-att = attribute_covenants(obs_a, doc_a, contract, groups, inputs=inputs)
+att = attribute_covenants(obs_a, doc_a, contract, groups,
+                           alternative=obs_b)   # optional: bind the endpoint to verified B
+# stored documents are accepted only by re-derivation:
+#   verify_comparison(cmp_doc, obs_a, obs_b); verify_attribution(att_doc, obs_a, doc_a,
+#   contract, groups, alternative=obs_b)
 ```
+
+Attribution always uses the notice inputs of the verified baseline observations (a different
+`inputs` argument is refused). Without `alternative`, the endpoint is labelled as derived, not
+independently observed. Per-date tables always cover the whole financial population: refused
+paths appear as absent, and a failure frequency is bounded, not exact, when any path is unknown.
 
 Methodology: docs/METHODOLOGY.md §21; specification: docs/V07_COVENANT_RISK_SPEC.md; validation:
 docs/V07_COVENANT_RISK_VALIDATION.md.

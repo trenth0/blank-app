@@ -12,15 +12,27 @@ It can be created in exactly three ways (spec §3.1; CORE-R01 trust boundary):
 
 A self-consistent fingerprint is never treated as proof of authenticity. Construction also
 reconciles the complete record population with the verified financial outcome set: missing,
-duplicate, reordered or substituted records are refused. Synthetic data only."""
+duplicate, reordered or substituted records are refused; the measurement population (length,
+schema, content digests, bindings to the verified outcomes) is validated; records of financially
+refused paths are always independently reconstructed; records restored from a manifest are
+re-derived from the (trusted) measurement sets when those are supplied.
+
+Alternative-package observations (comparison and attribution coalitions) come only from
+`derived_observations(base, package)`, which itself generates every record - refused paths
+included - from the base's verified measurement sets, outcomes and bound inputs. There is no
+function that accepts caller-supplied records as trusted. The object keeps private immutable
+copies of its inputs and bindings (reads return fresh copies), so later caller-side mutation
+cannot change the meaning of a verified object. No claim is made against arbitrary Python
+runtime code execution (a caller who bypasses this module's API can bypass any Python
+immutability). Synthetic data only."""
 import threading
 
-from credit_engine.covenants.measurement import (SCHEMA as MEASUREMENT_SCHEMA,
+from credit_engine.covenants.measurement import (LEGACY_SCHEMAS, SCHEMA as MEASUREMENT_SCHEMA,
                                                  MeasurementIntegrityError, MeasurementSet)
 from credit_engine.covenants.observe import (MODE, MONITOR_VERSION, CovenantIntegrityError,
-                                             CovenantRecord, _inputs_fp, _path_set,
+                                             CovenantRecord, _inputs_fp, _path_set, _record,
                                              observe_contract, verify_observation)
-from credit_engine.timing.identity import fingerprint
+from credit_engine.timing.identity import canonical, fingerprint, load
 from credit_engine.timing.outcomes import evaluate_dated_outcome
 
 _TOKEN = object()
@@ -34,7 +46,8 @@ class VerifiedCovenantObservations:
     def __init__(self, token, outcome_set, package, inputs, records, measurements, trust):
         if token is not _TOKEN:
             raise CovenantIntegrityError('verified observations are created only by '
-                                         'observe_verified, reverify or from_trusted_manifest')
+                                         'observe_verified, reverify, from_trusted_manifest or '
+                                         'derived_observations')
         outcome_set.verify()
         outs = outcome_set.outcomes
         if len(records) != len(outs):
@@ -43,9 +56,13 @@ class VerifiedCovenantObservations:
         ids = [str(o.path_id) for o in outs]
         if len(set(ids)) != len(ids):
             raise CovenantIntegrityError('duplicate path ids in the outcome set')
-        ifp = _inputs_fp(inputs)
+        inputs_text = canonical(inputs or {})              # private immutable copy
+        ifp = fingerprint(load(inputs_text))
+        measurements = _check_measurements(outs, measurements)
         seen = set()
         for i, (o, r) in enumerate(zip(outs, records)):
+            if not isinstance(r, CovenantRecord):
+                raise CovenantIntegrityError(f'record {i} is not a covenant record')
             r.verify()
             b = r.binding
             ob = dict(o.binding)
@@ -62,40 +79,99 @@ class VerifiedCovenantObservations:
             if r.fingerprint in seen:
                 raise CovenantIntegrityError('duplicate covenant record')
             seen.add(r.fingerprint)
+            ms = None if measurements is None else measurements[i]
             if measurements is not None:
-                ms = measurements[i]
                 if (ms is None) != (b.get('measurements') is None) or (
                         ms is not None and ms.fingerprint != b['measurements']):
                     raise CovenantIntegrityError(f'measurement set {i} is not the one record {i} '
                                                  'is bound to')
+                if ms is not None:
+                    r.verify(measurements=ms)
+            # refused paths have no measurements: their records are always reconstructed
+            # independently; records restored from a manifest are re-derived from the
+            # measurement sets whenever those are present (never trusted on their own)
+            if o.status == 'refused' or (trust == 'trusted_manifest' and ms is not None):
+                fresh = _record(package, ms, o, load(inputs_text),
+                                None if ms is not None else 'path refused by the dated engine',
+                                path_id=ids[i])
+                if fresh.fingerprint != r.fingerprint:
+                    raise CovenantIntegrityError(f'record {i} ({ids[i]}) differs from its '
+                                                 'independent re-derivation')
         if package.contract_fingerprint != dict(outs[0].binding).get('dated_contract'):
             raise CovenantIntegrityError('package and outcome set belong to different contracts')
-        object.__setattr__(self, 'outcome_set', outcome_set)
-        object.__setattr__(self, 'package', package)
-        object.__setattr__(self, 'inputs', inputs)
-        object.__setattr__(self, 'records', tuple(records))
-        object.__setattr__(self, 'measurements', None if measurements is None
-                           else tuple(measurements))
-        object.__setattr__(self, 'trust', trust)
-        object.__setattr__(self, 'binding', dict(
+        schemas = sorted({m.binding.get('schema') for m in (measurements or ()) if m is not None})
+        if len(schemas) > 1:
+            raise CovenantIntegrityError(f'measurement sets of mixed schemas {schemas}')
+        binding = dict(
             outcome_set=outcome_set.fingerprint, contract=package.contract_fingerprint,
             path_set=_path_set(dict(outs[0].binding)), path_ids=fingerprint(ids),
             path_count=len(ids), time_grid=dict(outs[0].binding).get('time_grid'),
             package=package.fingerprint, package_schema=package.schema, inputs=ifp,
             conventions=fingerprint(_plain(package.conventions)),
             records=fingerprint([r.fingerprint for r in records]),
-            measurement_schema=MEASUREMENT_SCHEMA, monitor=MONITOR_VERSION, mode=MODE))
+            measurement_schema=(schemas[0] if schemas else 'not_loaded' if measurements is None
+                                else 'none (all paths financially refused)'),
+            measurement_set=None if measurements is None else fingerprint(
+                [None if m is None else m.fingerprint for m in measurements]),
+            monitor=MONITOR_VERSION, mode=MODE)
+        object.__setattr__(self, 'outcome_set', outcome_set)
+        object.__setattr__(self, 'package', package)
+        object.__setattr__(self, '_inputs_text', inputs_text)
+        object.__setattr__(self, '_binding_text', canonical(binding))
+        object.__setattr__(self, 'records', tuple(records))
+        object.__setattr__(self, 'measurements', measurements)
+        object.__setattr__(self, 'trust', trust)
+
+    @property
+    def inputs(self):
+        """The bound notice inputs: a fresh copy on every read (the verified copy is private)."""
+        return load(self._inputs_text)
+
+    @property
+    def binding(self):
+        """The bound identities: a fresh copy on every read."""
+        return load(self._binding_text)
 
     def manifest(self):
         """Identities to store separately (trusted) for a later `from_trusted_manifest`."""
         return dict(outcome_set=self.outcome_set.fingerprint, package=self.package.fingerprint,
-                    inputs=_inputs_fp(self.inputs), monitor=MONITOR_VERSION,
+                    inputs=self.binding['inputs'], monitor=MONITOR_VERSION,
                     records=[r.fingerprint for r in self.records],
                     measurements=None if self.measurements is None else
                     [None if m is None else m.fingerprint for m in self.measurements])
 
     def __setattr__(self, name, value):
         raise AttributeError('VerifiedCovenantObservations is immutable')
+
+
+def _check_measurements(outs, measurements):
+    """Population length, schema, content digests and bindings of the measurement sets."""
+    if measurements is None:
+        return None
+    measurements = tuple(measurements)
+    if len(measurements) != len(outs):
+        raise CovenantIntegrityError(f'{len(measurements)} measurement sets for {len(outs)} '
+                                     'financial paths (missing or extra measurements)')
+    for i, (o, ms) in enumerate(zip(outs, measurements)):
+        if o.status == 'refused':
+            if ms is not None:
+                raise CovenantIntegrityError(f'measurement set {i} supplied for a financially '
+                                             'refused path')
+            continue
+        if not isinstance(ms, MeasurementSet):
+            raise CovenantIntegrityError(f'measurement set {i} is missing for a path the engine '
+                                         'did not refuse')
+        ob = dict(o.binding)
+        try:
+            ms.verify(dict(result=ob.get('dated_result'), path_id=str(o.path_id),
+                           feed=ob.get('feed'), time_grid=ob.get('time_grid'),
+                           contract=ob.get('dated_contract')))
+        except MeasurementIntegrityError as e:
+            raise CovenantIntegrityError(f'measurement set {i}: {e}') from e
+        if ms.binding.get('schema') not in (MEASUREMENT_SCHEMA,) + tuple(LEGACY_SCHEMAS):
+            raise CovenantIntegrityError(f'measurement set {i}: unknown schema '
+                                         f'{ms.binding.get("schema")!r}')
+    return measurements
 
 
 def _plain(x):
@@ -180,13 +256,22 @@ def from_trusted_manifest(record_documents, outcome_set, package, inputs, manife
                                         'trusted_manifest')
 
 
-def derived_observations(base, package, records, inputs=None):
-    """Observations of another package on the SAME verified measurement sets and outcome set
-    (used by comparison and attribution coalitions; no engine re-run)."""
+def derived_observations(base, package):
+    """Observations of another package on the SAME verified measurement sets, outcome set and
+    bound inputs (comparison and attribution coalitions; no engine re-run). Every record,
+    including those of financially refused paths, is generated here from the base's trusted
+    measurement sets and verified outcomes; nothing is accepted from the caller."""
     if not isinstance(base, VerifiedCovenantObservations) or base.measurements is None:
         raise CovenantIntegrityError('coalition evaluation needs verified observations with '
                                      'their measurement sets')
-    return VerifiedCovenantObservations(_TOKEN, base.outcome_set, package, inputs, records,
+    if package.contract_fingerprint != base.package.contract_fingerprint:
+        raise CovenantIntegrityError('package prepared for another contract')
+    inputs = base.inputs
+    recs = [_record(package, ms, o, inputs,
+                    None if ms is not None else 'path refused by the dated engine',
+                    path_id=str(o.path_id))
+            for o, ms in zip(base.outcome_set.outcomes, base.measurements)]
+    return VerifiedCovenantObservations(_TOKEN, base.outcome_set, package, inputs, recs,
                                         base.measurements, 'derived_from_verified_measurements')
 
 

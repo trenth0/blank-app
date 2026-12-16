@@ -25,6 +25,14 @@ CLASSES = ('KNOWN_EVENT', 'KNOWN_NO_EVENT', 'UNKNOWN', 'NOT_AT_RISK')
 UNKNOWN_ELIGIBILITY = ('path_refused', 'refused', 'not_executed')
 
 
+NOT_EXECUTED_NOTE = {
+    'not_executed': 'not executed (unsupported or unaccepted definition): no frequency is '
+                    'computed (CD29)',
+    'refused_by_monitor': 'refused by the monitor on every path: no frequency is computed',
+    'financially_refused': 'supported covenant, but the dated engine completed no path: its '
+                           'outcome is unknown on every path and no frequency is computed'}
+
+
 class CovenantReportError(ValueError):
     """The report cannot be built from the supplied observations."""
 
@@ -88,20 +96,30 @@ def _covenant_views(obs):
 
 
 def _scope(rows):
+    """Execution scope of one covenant over the whole financial population. Distinguishes a
+    covenant the package/monitor cannot execute (`not_executed`, `refused_by_monitor`) from a
+    supported covenant none of whose paths the dated engine completed
+    (`financially_refused`, no frequency can be known) and from partial execution."""
     counts = {}
     for c, _ in rows:
         counts[c['status']] = counts.get(c['status'], 0) + 1
-    n = len(rows)
-    if counts.get('not_executed') and not counts.get('executed'):
-        label = 'not_executed'                  # package-level; refused paths are irrelevant
-    elif counts.get('executed', 0) == n:
+    n, ex = len(rows), counts.get('executed', 0)
+    if ex == n:
         label = 'executed'
-    elif counts.get('executed', 0) + counts.get('path_refused', 0) == n:
+    elif ex == 0:
+        if counts.get('not_executed'):
+            label = 'not_executed'              # unsupported or unaccepted definition (CD29)
+        elif counts.get('refused'):
+            label = 'refused_by_monitor'
+        else:
+            label = 'financially_refused'       # supported, but no path was completed
+    elif ex + counts.get('path_refused', 0) == n:
         label = 'executed (financially refused paths unknown)'
     else:
         label = 'partially_executed'
     reasons = sorted({c['reason'] for c, _ in rows if c['status'] != 'executed' and c['reason']})
-    return dict(label=label, status_counts=dict(sorted(counts.items())), reasons=reasons[:10])
+    return dict(label=label, status_counts=dict(sorted(counts.items())), reasons=reasons[:10],
+                population=dict(N=n, executed=ex, not_executed_or_refused=n - ex))
 
 
 def _outputs(cov, rows):
@@ -124,31 +142,60 @@ def _outputs(cov, rows):
 
 
 def _per_date(rows):
-    """Per test sequence: population, lifecycle counts, at-risk and censored counts."""
-    table = {}
+    """Per test sequence over the COMMON population N (every financial path): lifecycle counts
+    of paths that have a test row, `ABSENT:<status>` counts of paths with none (financially
+    refused, monitor-refused or not executed: their eligibility is unknown), and the
+    reconciliation  N = known_at_risk + censored + unknown_eligibility.  `at_risk` keeps its
+    historical meaning (N - censored: not known to be censored, so it includes paths whose
+    eligibility is unknown). Inactive and activation-undetermined tests are never compliance;
+    `compliant` counts PASS only. Failure counts are bounds when anything is unknown."""
+    n = len(rows)
+    calendar, by_path = {}, []
     for c, _ in rows:
+        m = {}
         for t in c['tests']:
-            d = table.setdefault(t['seq'], dict(seq=t['seq'], M=t['M'], T=t['T'], population=0,
-                                                lifecycle={}))
+            d = calendar.setdefault(t['seq'], dict(seq=t['seq'], M=t['M'], T=t['T']))
             if (d['M'], d['T']) != (t['M'], t['T']):
                 raise CovenantReportError('test calendars differ across paths of one covenant')
-            d['population'] += 1
-            d['lifecycle'][t['lifecycle']] = d['lifecycle'].get(t['lifecycle'], 0) + 1
+            m[t['seq']] = t
+        by_path.append((c, m))
     out = []
-    for seq in sorted(table):
-        d = table[seq]
-        d['censored'] = d['lifecycle'].get('CENSORED', 0)
-        d['at_risk'] = d['population'] - d['censored']
-        d['unknown'] = sum(v for k, v in d['lifecycle'].items() if k in UNKNOWN_TESTS)
-        d['failed'] = d['lifecycle'].get('FAIL', 0)
-        d['lifecycle'] = dict(sorted(d['lifecycle'].items()))
-        if sum(d['lifecycle'].values()) != d['population']:
-            raise CovenantReportError('per-date counts do not reconcile')
+    for seq in sorted(calendar):
+        d = dict(calendar[seq], population=n)
+        life, absent = {}, {}
+        for c, m in by_path:
+            t = m.get(seq)
+            if t is None:
+                k = c['status'] if c['status'] != 'executed' else 'missing_test_row'
+                absent[k] = absent.get(k, 0) + 1
+                life[f'ABSENT:{k}'] = life.get(f'ABSENT:{k}', 0) + 1
+            else:
+                life[t['lifecycle']] = life.get(t['lifecycle'], 0) + 1
+        n_abs = sum(absent.values())
+        observed = n - n_abs
+        d['censored'] = life.get('CENSORED', 0)
+        d['known_at_risk'] = observed - d['censored']
+        d['unknown_eligibility'] = n_abs
+        d['at_risk'] = n - d['censored']
+        d['unknown'] = sum(life.get(k, 0) for k in UNKNOWN_TESTS)
+        d['failed'] = life.get('FAIL', 0)
+        d['compliant'] = life.get('PASS', 0)
+        d['inactive'] = life.get('INACTIVE', 0)
+        d['activation_undetermined_no_failure'] = life.get('NO_FAILURE_ACTIVATION_UNDETERMINED', 0)
+        d['absent'] = dict(sorted(absent.items()))
+        d['failed_count_bounds'] = dict(lower=d['failed'], upper=d['failed'] + d['unknown'] + n_abs,
+                                        of=n)
+        d['complete'] = n_abs == 0
+        d['lifecycle'] = dict(sorted(life.items()))
+        if sum(life.values()) != n or d['known_at_risk'] + d['censored'] + n_abs != n:
+            raise CovenantReportError('per-date counts do not reconcile to the financial '
+                                      'population')
         out.append(d)
     return out
 
 
-from credit_engine.covenants.report_detail import SECTIONS  # noqa: E402  (N4 detail sections)
+from credit_engine.covenants.report_detail import (SECTIONS,  # noqa: E402  (N4 detail sections)
+                                                   validate_quantiles)
 from credit_engine.timing.risk import dated_risk  # noqa: E402
 
 
@@ -159,6 +206,13 @@ def build_content(obs, config=None):
     cfg = dict(quantiles=[0.0, 0.05, 0.25, 0.5, 0.75, 0.95, 1.0],
                quantile_method='inverted_cdf (nearest rank, no interpolation)')
     cfg.update(config or {})
+    try:
+        cfg['quantiles'] = validate_quantiles(cfg.get('quantiles'))
+    except ValueError as e:
+        raise CovenantReportError(f'invalid estimator configuration: {e}') from e
+    if set(cfg) - {'quantiles', 'quantile_method'}:
+        raise CovenantReportError(f'unknown estimator configuration keys '
+                                  f'{sorted(set(cfg) - {"quantiles", "quantile_method"})}')
     views = _covenant_views(obs)
     covs = {}
     for cov in obs.package.covenants:
@@ -166,9 +220,9 @@ def build_content(obs, config=None):
         scope = _scope(rows)
         entry = dict(metric=cov['metric'], springing=cov.get('activation') is not None,
                      scope=scope)
-        if scope['label'] == 'not_executed':
+        if scope['population']['executed'] == 0:
             entry['outputs'] = None
-            entry['note'] = 'not executed: no frequency is computed (CD29)'
+            entry['note'] = NOT_EXECUTED_NOTE[scope['label']]
         else:
             entry['outputs'] = _outputs(cov, rows)
             entry['per_date'] = _per_date(rows)

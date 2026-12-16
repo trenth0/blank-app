@@ -8,13 +8,17 @@ import csv
 import io
 
 from credit_engine.covenants.report import (NOTE, SCHEMA, CovenantReportError, build_content)
+from credit_engine.covenants.monitor import _min_determination_offset
+from credit_engine.covenants.report_detail import path_timing
 from credit_engine.covenants.verified import VerifiedCovenantObservations
 from credit_engine.timing.identity import canonical, fingerprint, load
 
 PATH_COLUMNS = ('path_id', 'covenant_id', 'covenant_status', 'test_failure', 'contractual_eod',
-                'uncured_breach', 'activation', 'censored', 'first_failed_test',
-                'first_failed_test_timing', 'first_contractual_eod', 'financial_status',
-                'default_type', 'default_date', 'min_headroom', 'min_headroom_kind')
+                'uncured_breach', 'activation', 'censored', 'first_failed_test_kind',
+                'first_failed_test_earliest', 'first_failed_test_latest',
+                'first_contractual_eod_kind', 'first_contractual_eod_earliest',
+                'first_contractual_eod_latest', 'financial_status', 'default_type',
+                'default_date', 'min_headroom', 'min_headroom_kind')
 SUMMARY_COLUMNS = ('covenant_id', 'scope', 'output', 'N', 'known_event', 'known_no_event',
                    'unknown', 'not_at_risk', 'full_population_status', 'full_lower',
                    'full_upper', 'conditional_status', 'conditional', 'at_risk_status',
@@ -59,28 +63,24 @@ def verify_report_document(doc, obs):
     return fresh
 
 
-def _first(c, life):
-    for t in c['tests']:
-        if t['lifecycle'] == life:
-            return t
-    return None
-
-
 def path_rows(obs):
-    """One row per path and covenant (strings; empty cells are unknown/not applicable)."""
-    from credit_engine.covenants.monitor import UNKNOWN_TESTS
+    """One row per path and covenant (strings; empty cells are unknown/not applicable).
+    Timing columns carry the kind and both endpoints: `exact` (earliest = latest), `interval`
+    or `bounded` (the event may be earlier than the latest = first confirmed date),
+    `unknown`/`unavailable` (no confirmed date; earliest is only a lower bound) or `none`;
+    a first confirmed date is never labelled exact when an earlier event remains possible."""
+    cov_by_id = {c['id']: c for c in obs.package.covenants}
     rows = []
     for r, o in zip(obs.records, obs.outcome_set.outcomes):
         for c in r.covenants:
             oc = c['outcomes']
-            fail = _first(c, 'FAIL')
-            timing = ''
-            if fail is not None:
-                earlier = [t for t in c['tests'] if t['T'] < fail['T'] and
-                           t['lifecycle'] in UNKNOWN_TESTS]
-                timing = 'interval' if earlier else 'exact'
-            eods = sorted(e['eod_date'] for e in c['episodes']
-                          if e['eod_state'] == 'CONTRACTUAL_EVENT_OF_DEFAULT')
+            executed = c['status'] == 'executed'
+            pt = path_timing(c, _min_determination_offset(cov_by_id[c['covenant_id']])) \
+                if executed else None
+            f = pt['first_failed_test'] if pt else dict(kind='not_evaluable', earliest=None,
+                                                        latest=None)
+            e = pt['first_contractual_eod'] if pt else dict(kind='not_evaluable', earliest=None,
+                                                            latest=None)
             hs = [t['headroom_abs'] for t in c['tests'] if t['lifecycle'] in ('PASS', 'FAIL')
                   and t.get('headroom_abs') is not None]
             complete = all(t['lifecycle'] in ('PASS', 'FAIL', 'INACTIVE', 'CENSORED')
@@ -92,9 +92,12 @@ def path_rows(obs):
                 uncured_breach=oc['uncured_breach']['cls'],
                 activation=(oc.get('activation') or {}).get('cls', ''),
                 censored=oc['test_failure'].get('censored') or '',
-                first_failed_test=fail['T'] if fail else '', first_failed_test_timing=timing,
-                first_contractual_eod=eods[0] if eods else '', financial_status=o.status,
-                default_type=o.default_type or '',
+                first_failed_test_kind=f['kind'], first_failed_test_earliest=f['earliest'] or '',
+                first_failed_test_latest=f['latest'] or '',
+                first_contractual_eod_kind=e['kind'],
+                first_contractual_eod_earliest=e['earliest'] or '',
+                first_contractual_eod_latest=e['latest'] or '',
+                financial_status=o.status, default_type=o.default_type or '',
                 default_date=str(o.default_date) if o.default_date else '',
                 min_headroom=repr(min(hs)) if hs else '',
                 min_headroom_kind=('' if not hs else 'exact' if complete else 'upper_bound')))

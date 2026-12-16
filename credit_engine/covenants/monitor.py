@@ -181,6 +181,9 @@ def _rights(cov, ep, alive_end):
             rec['status'] = 'not_eligible_while_alive' if when is None else 'censored'
         elif closed and closed['date'] <= when and not (trig == 'on_failed_test'):
             rec['status'] = 'not_eligible (episode cured first)'
+        elif trig == 'on_grace_expiry' and ep.get('compliance_cure_undetermined') and \
+                _d(ep['compliance_cure_undetermined']) <= when:
+            rec['status'] = 'undetermined'          # a possible earlier cure may have prevented it
         else:
             rec.update(eligible_since=_iso(when), status='eligible',
                        exercisable=True if r['preconditions'] == 'none' else None)
@@ -492,8 +495,18 @@ def _outcomes(cov, rec, alive_end, end_reason):
                        for e in rec['episodes'] for x in e['rights'])
         undetermined = any(x['id'] == r['id'] and x['status'] == 'undetermined'
                            for e in rec['episodes'] for x in e['rights'])
-        basis_cls = tf['cls'] if r['trigger'] in ('on_failed_test', 'on_grace_expiry') \
-            else eod['cls']
+        if r['trigger'] == 'on_grace_expiry':
+            # right-specific relevance: a known failure elsewhere must not hide an earlier
+            # unknown test whose grace could have expired while the path was alive
+            g = cov['breach']['grace_days']
+            span = _dt.timedelta(days=g + 1) if g else _dt.timedelta(0)
+            could = [t for t in unknown if t.get('open_episode') is None
+                     and _d(t['T']) + span <= alive_end]
+            basis_cls = 'UNKNOWN' if could else 'KNOWN'
+        elif r['trigger'] == 'on_failed_test':
+            basis_cls = tf['cls']
+        else:
+            basis_cls = eod['cls']
         if not at_risk:
             cls = 'NOT_AT_RISK'
         elif eligible:

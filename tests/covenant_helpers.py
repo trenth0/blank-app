@@ -132,3 +132,25 @@ def structure(grid, name, lag_days=None):
                                           requested_by='covenant validation'))
         v = r.after
     return DatedContract(v, shipped_timing(v, lag_days), grid, conv(*ALL))
+
+
+def with_refused(obs, indices, b, dc, reason='synthetic refusal for the test'):
+    """TEST HELPER: the verified observations `obs` re-built with the paths at `indices`
+    financially refused by the dated engine (a synthetic refused outcome, a None measurement
+    set and an independently built refused-path record), so refused-population handling can be
+    exercised on a stochastic batch. Uses the module-private construction token deliberately."""
+    from credit_engine.covenants.observe import _record
+    from credit_engine.covenants.verified import _TOKEN, VerifiedCovenantObservations
+    from credit_engine.timing.outcomes import _refused
+    from credit_engine.timing.risk import DatedOutcomeSet
+    outs = list(obs.outcome_set.outcomes)
+    recs, mss = list(obs.records), list(obs.measurements)
+    for i in indices:
+        outs[i] = _refused(outs[i].binding, reason)
+        mss[i] = None
+        recs[i] = _record(obs.package, None, outs[i], obs.inputs,
+                          'path refused by the dated engine', path_id=str(outs[i].path_id))
+    os_ = DatedOutcomeSet(outs, dc, b.grid, b.path_ids, deterministic_sample=b.deterministic_sample,
+                          seed=b.seed, label=None, runtime=dict(workers=1, seconds=0.0), batch=b)
+    return VerifiedCovenantObservations(_TOKEN, os_, obs.package, obs.inputs, recs, mss,
+                                        'derived')

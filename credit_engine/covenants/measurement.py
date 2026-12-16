@@ -176,6 +176,9 @@ class MeasurementSet:
     def from_document(cls, doc, expected=None):
         if doc.get('schema') not in (SCHEMA,) + LEGACY_SCHEMAS:
             raise MeasurementIntegrityError('unknown measurement schema')
+        if (doc.get('binding') or {}).get('schema') != doc.get('schema'):
+            raise MeasurementIntegrityError('measurement document schema label differs from its '
+                                            'bound schema (legacy documents are never relabelled)')
         ms = cls(doc['binding'], [MeasurementSnapshot(c) for c in doc['snapshots']])
         if ms.fingerprint != doc.get('fingerprint'):
             raise MeasurementIntegrityError('stored measurement set does not match its '
