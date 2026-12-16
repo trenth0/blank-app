@@ -77,6 +77,14 @@ def render(s):
         if _card('Open Saved Analysis', 'Restore an analysis you saved earlier (identity is '
                  'verified).', 'Open Saved Analysis', 'home_open_saved'):
             st.session_state['home_open'] = True
+    with st.container(border=True):
+        st.markdown('<div class="ws-card-title">Analyst forecast and calibration preview '
+                    '(AASC, preview only)</div>', unsafe_allow_html=True)
+        st.caption('Enter or import your own bear, base and bull forecast, keep every version and '
+                   'source cell, and preview what your scenarios imply as a distribution. '
+                   'Nothing here changes the simulation or any credit result.')
+        from . import aasc_page
+        st.button('Open the analyst forecast area', key='home_aasc', on_click=aasc_page.open_aasc)
     if st.session_state.get('home_open'):
         analysis_pages.open_saved_panel(s, key='home_open')
     steps = progress.workflow(s)
