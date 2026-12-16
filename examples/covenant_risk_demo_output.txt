@@ -7,7 +7,7 @@ Model-implied frequencies on synthetic scenario paths; NOT calibrated probabilit
   path statuses {'performing': 904, 'defaulted': 96}; borrower-level expected loss (PV) 11.238084961668918
   comparison: structural invariance True; incremental EL (B minus A) 0.0
 
-== Package A (report 8c9d40b7d069) ==
+== Package A (report 7343185c2599) ==
 2. springing activation frequency (SPR ever active): 55.5%
 3-5. SPR: test failure 46.6%; contractual EoD 46.6%; uncured breach 46.6%
 3-5. ICR: test failure [62.9%, 100.0%] (371 unknown); contractual EoD [0.0%, 100.0%] (1000 unknown); uncured breach [0.0%, 100.0%] (1000 unknown)
@@ -16,7 +16,7 @@ Model-implied frequencies on synthetic scenario paths; NOT calibrated probabilit
 6. ICR path-minimum headroom (coverage multiple): exact none; upper bounds n=1000: p5 -0.34, median -0.07, p95 0.29; paths with no active test 0
 6. LIQ path-minimum headroom (currency): exact n=1000: p5 -0.87, median 24.59, p95 45.38; upper bounds none; paths with no active test 0
 7. SPR first failed test (days from closing): {'exact': 466, 'interval': 0, 'none': 534, 'not_evaluable': 0, 'unknown': 0}; exact n=466: p5 683, median 1048, p95 1595
-   SPR first contractual EoD: {'bounded': 0, 'exact': 466, 'none': 534, 'not_evaluable': 0, 'pending': 0}; lead-time ordering {'eod_before_payment_default': 96, 'eod_without_financial_default': 370, 'no_contractual_eod': 534}
+   SPR first contractual EoD: {'bounded': 0, 'exact': 466, 'none': 534, 'not_evaluable': 0, 'pending': 0, 'unavailable': 0}; lead-time ordering {'eod_before_payment_default': 96, 'eod_without_financial_default': 370, 'no_contractual_eod': 534}
 8. SPR stress duration: closed none; open at path end (lower bounds) n=466: p5 231, median 686, p95 1051
 9. SPR equity-cure requirement (record only, never exercised): n=2017: p5 0.36, median 3.66, p95 9.47; within cap 5.0: {'outside': 686, 'unknown': 0, 'within': 1331}
 10. rights eligibility (recorded, never exercised): SPR draw stop 46.6%; SPR acceleration 46.6%; LIQ acceleration [0.0%, 6.7%] (67 unknown)
@@ -26,7 +26,7 @@ Model-implied frequencies on synthetic scenario paths; NOT calibrated probabilit
 15. unknowns: ICR EoD unknown paths 1000 (no notice input; conditional-on-known shown separately: -)
 16. execution coverage: ICR executed, LIQ executed, SPR executed
 
-== Package B (report e4d0b23943c3) ==
+== Package B (report 93bd9cb9395b) ==
 2. springing activation frequency (SPR ever active): 65.0%
 3-5. SPR: test failure 58.9%; contractual EoD 58.9%; uncured breach 58.9%
 3-5. ICR: test failure [77.9%, 100.0%] (221 unknown); contractual EoD [0.0%, 100.0%] (1000 unknown); uncured breach [0.0%, 100.0%] (1000 unknown)
@@ -35,7 +35,7 @@ Model-implied frequencies on synthetic scenario paths; NOT calibrated probabilit
 6. ICR path-minimum headroom (coverage multiple): exact none; upper bounds n=1000: p5 -0.44, median -0.17, p95 0.19; paths with no active test 0
 6. LIQ path-minimum headroom (currency): exact n=1000: p5 1.13, median 2.00, p95 7.38; upper bounds none; paths with no active test 0
 7. SPR first failed test (days from closing): {'exact': 589, 'interval': 0, 'none': 411, 'not_evaluable': 0, 'unknown': 0}; exact n=589: p5 591, median 956, p95 1595
-   SPR first contractual EoD: {'bounded': 0, 'exact': 589, 'none': 411, 'not_evaluable': 0, 'pending': 0}; lead-time ordering {'eod_before_payment_default': 96, 'eod_without_financial_default': 493, 'no_contractual_eod': 411}
+   SPR first contractual EoD: {'bounded': 0, 'exact': 589, 'none': 411, 'not_evaluable': 0, 'pending': 0, 'unavailable': 0}; lead-time ordering {'eod_before_payment_default': 96, 'eod_without_financial_default': 493, 'no_contractual_eod': 411}
 8. SPR stress duration: closed none; open at path end (lower bounds) n=589: p5 231, median 779, p95 1143
 9. SPR equity-cure requirement (record only, never exercised): n=3184: p5 0.46, median 4.38, p95 10.67; within cap 5.0: {'outside': 1370, 'unknown': 0, 'within': 1814}
 10. rights eligibility (recorded, never exercised): SPR draw stop 58.9%; SPR acceleration 58.9%; LIQ acceleration [0.0%, 1.6%] (16 unknown)
@@ -57,15 +57,15 @@ Model-implied frequencies on synthetic scenario paths; NOT calibrated probabilit
 13. LIQ contractual_eod difference [-6.7, +1.6] pts; 12. migrations: created 0, avoided 0, persisted 0, undetermined 67
 
 14. Exact Shapley attribution of A -> B differences (stochastic paths)
-  32 coalitions (budget {'max_groups': 6, 'max_evaluations': 64}); financial attribution: exactly zero for every group
+  32 coalitions (budget 64); endpoint: bound to independently verified alternative observations; financial attribution: exactly zero for every group
   SPR.activation: 55.5% -> 65.0%, total +9.50 pts; clocks +0.00 pts, icr_level +0.00 pts, liq_terms +0.00 pts, spr_level +0.00 pts, spr_trigger +9.50 pts; efficiency exact: True
   SPR.test_failure: 46.6% -> 58.9%, total +12.30 pts; clocks +0.00 pts, icr_level +0.00 pts, liq_terms +0.00 pts, spr_level +4.65 pts, spr_trigger +7.65 pts; efficiency exact: True
   SPR.contractual_eod: 46.6% -> 58.9%, total +12.30 pts; clocks +0.00 pts, icr_level +0.00 pts, liq_terms +0.00 pts, spr_level +4.65 pts, spr_trigger +7.65 pts; efficiency exact: True
-  SPR.headroom_median_exact_minimum: REFUSED (coalition []: a path has no exact minimum headroom)
-  ICR.test_failure: REFUSED (coalition []: 371 unknown path outcome(s))
-  ICR.contractual_eod: REFUSED (coalition []: 1000 unknown path outcome(s))
+  SPR.headroom_median_exact_minimum: REFUSED (an activation change alters the set of tests the minimum is taken over: the headroom statistic is not comparable across coalitions)
+  ICR.test_failure: REFUSED (coalition (baseline): 371 unknown path outcome(s))
+  ICR.contractual_eod: REFUSED (coalition (baseline): 1000 unknown path outcome(s))
   LIQ.test_failure: 6.7% -> 1.6%, total -5.10 pts; clocks +0.00 pts, icr_level +0.00 pts, liq_terms -5.10 pts, spr_level +0.00 pts, spr_trigger +0.00 pts; efficiency exact: True
-  LIQ.contractual_eod: REFUSED (coalition []: 67 unknown path outcome(s))
+  LIQ.contractual_eod: REFUSED (coalition (baseline): 67 unknown path outcome(s))
   LIQ.headroom_median_exact_minimum: REFUSED (a definition-profile change makes headroom quantities incomparable)
   Completely determined fixture (same paths; a separate, labelled fixture package, not an assumption about package A): no notice/cure clocks (EoD determined on the test date) and coverage first tested on 2028-03-31, once 12 months of cash interest history exist; the clock group is therefore omitted
   16 coalitions
@@ -79,4 +79,4 @@ Refusals (shown deliberately)
   B with a 60-day reporting lag (a dated-contract term) vs A (45 days) refused: different financial outcome sets (economic paths, financing economics, horizon or financial methodology differ); different contract
   summary CSV rows for A: 16
 
-Runtime (s): engine 16.5; observe A+B 64.9; reports+comparison 8.1; attribution 308.1; total 686.6 (workers=2).
+Runtime (s): engine 16.8; observe A+B 89.9; reports+comparison 14.2; attribution 641.6; total 1913.4 (workers=2).
