@@ -247,3 +247,22 @@ Owner authorization, 2026-12-14 ("Owner Authorization — V065-TIME Tranche III"
 | TD32 | Audit traces | Audit off by default in batches; minimal outcomes and provenance kept; deterministic single-path audit replay; audit on/off identical outcomes; refused/undetermined results keep path id, contract identity and reason. |
 | TD37 | Discount year fraction | ACT/365F between actual dates, independent of facility day counts; recovery PV at default R/(1+r)^((R_date-D)/365); economic loss at default EAD - PV; at closing / (1+r)^((D-C)/365); fixed F6 rate; nominal EL primary. |
 | TD40 | Common default and recovery dates | All outstanding facilities measured at the same borrower default date and share one recovery date; claims, priorities, lender shares and entry/exit dates per facility; a model convention, not a legal conclusion; facilities repaid before default have no claim. |
+
+## AASC Tranche I — design decisions and open methodology questions
+
+Owner authorization: 2026-12-16 ("Analyst-Anchored Stochastic Calibration — Architecture, Roadmap and Tranche I Implementation Authorization"). Scope: Tranche I only (AASC-01, 02, 03, 04a). Details: docs/AASC_TRANCHE_I.md.
+
+| ID | Topic | Treatment in Tranche I (agent decision, for owner review) |
+|---|---|---|
+| AASC-D1 | Base case interpretation | Median only; the implied mean is shown, never assumed; mean anchoring deferred |
+| AASC-D2 | Scenario to percentile | Proposal only (10 / 50 / 90, adverse scenario to the adverse tail); becomes an anchor only on analyst approval with a rationale |
+| AASC-D3 | Marginal family | Piecewise normal quantile transform, independently computed scales, preview only; thin tails; unbounded support |
+| AASC-D4 | Bounded and derived drivers | Preview refused (with the exact mass outside the domain); planned AASC-05; derived drivers (revenue, EBITDA) never calibrated |
+| AASC-D5 | Extension drivers | customer retention, new bookings, pricing change stored and previewed where unbounded but NOT mapped into production |
+| AASC-D6 | Frequency | Annual only; no conversion of any kind |
+| AASC-D7 | Import of partial workbooks | Merge into the working forecast by default (found in browser testing); replace creates a new original |
+| AASC-D8 | Cached formula values | Read as cached results only and labelled; missing cached value = missing, never calculated |
+| AASC-D9 | Approvals | Value-bound; any value change makes the approval or anchor stale |
+| AASC-D10 | Navigation | AASC area is opened through a flag from Home or the sidebar; the ten workflow pages and their tests are unchanged |
+
+Open for the owner: (1) median vs mean in production simulation; (2) default percentile presets; (3) marginal family, tails and bounded transforms; (4) calibration uncertainty; (5) correlation specification and invalid-matrix policy; (6) temporal dependence; (7) quarterly / monthly forecasts; (8) promotion of extension drivers to production drivers.

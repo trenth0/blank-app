@@ -2,8 +2,8 @@
 
 Updated: 2026-12-16 (UTC)
 Repository: trenth0/blank-app
-Last merged: V0.7 covenant risk PR #19 (main 0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
-Current task: V0.7 CV11 integrated covenant workspace (PR #20, dev/v0.7-covenant-workspace); targeted corrections WS-CV-R01..R04 applied, Ready for Re-review. Main 0f029ea (unchanged). Nothing merged.
+Last merged: V0.7 covenant workspace PR #20 (main e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
+Current task: AASC Tranche I (analyst-anchored stochastic calibration: forecast schema, import, manual editor, quantile-anchor preview) on dev/aasc-tranche-1; Ready for Review. Tranches II–VI NOT authorized. Preview only: nothing feeds production results.
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -20,4 +20,4 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-CV11 corrections WS-CV-R01..R04 complete on dev/v0.7-covenant-workspace; lock released in the final commit. Next action: independent re-review of PR #20 (reviewer's own CI/source review; the browser flow was exercised by examples/covenant_workspace_browser_corrections.py). Owner decides on merge. Open items disclosed in the PR response: data-editor grouping was driven through the canvas in the browser test; accessibility / mobile / cross-browser untested; the 2,000-path covenant limit is a prototype ceiling, not a memory-safety guarantee (Standard 1,000 paths is the practical maximum on 2 cores).
+AASC Tranche I complete on dev/aasc-tranche-1 (docs/AASC_TRANCHE_I.md): why AASC and how it differs from the existing mean-anchored stochastic paths; forecast representation and versioning (immutable snapshots, merge / replace import, value-bound approvals); probability anchors vs deterministic scenarios (a scenario is not a probability statement until the analyst approves a percentile); preview methodology and limitations (piecewise-normal, median = base, marginal only, thin tails, bounded and derived drivers refused); supported Excel (explicit cell mapping, cached values only) and unsupported (formula evaluation, macros, external links, conversions); future correlation / temporal dependence; production integration strategy (none in Tranche I, opt-in later); unresolved decisions in DECISIONS.md. Next action: independent review of the Tranche I PR; the owner decides on merge. Do not start Tranche II without a separate authorization. Browser flow exercised by examples/aasc_workspace_browser_check.py (screenshots in docs/screenshots/aasc); the data-editor grid itself was not driven through the canvas in the browser; accessibility, mobile and cross-browser untested.

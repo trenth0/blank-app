@@ -427,3 +427,14 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] W7 Load Example wiring, demonstration script and output, guide / validation / performance docs, real-interface smoke test, integrated validation tests, decisions and queue
 - [x] Targeted corrections WS-CV-R01..R04 (independent review of 36cc1ed): R01 approval-bound result currentness (cov_engine.approval_state / covenant_key; numerical caches unchanged); R02 verified immutable export snapshots and attribution bound to run, groups, rationales, budget and content; R03 accurate execution coverage, clause-identity provenance, explicit unit review, duplicate / contradictory adoption refused; R04 observation eviction with the measurement context, actual retained-population disclosure, atomic validated restore, reproduction over saved and current packages. 62 new tests (R01 12, R02 14, R03 17, R04 15, widget 4); real-browser verification of the ten-step flow (docs/V07_COVENANT_WORKSPACE_VALIDATION.md); retention benchmark (docs/V07_COVENANT_WORKSPACE_PERFORMANCE.md)
 - [ ] Independent re-review of the corrected PR #20; owner decision on merge
+
+## AASC Tranche I (Ready for Review, dev/aasc-tranche-1)
+
+- [x] Preflight: PR #20 reviewed and merged by the owner; main e300137; no open PRs; no lock.
+- [x] AASC-01 forecast schema, driver registry, immutable versions, value-bound approvals, package persistence (credit_engine/aasc).
+- [x] AASC-02 CSV / Excel template and explicit workbook-cell mapping with safe parsing and cached-value labelling.
+- [x] AASC-03 forecast editor page (Driver | Period | Bear | Base | Bull | Units | Source | Approval), versions, diff, merge / replace import.
+- [x] AASC-04a probability anchors and piecewise-normal preview (illustrative, approval-gated, no production effect).
+- [x] Tests: tests/test_aasc_*.py, tests/test_workspace_aasc_*.py; browser check examples/aasc_workspace_browser_check.py (docs/screenshots/aasc).
+- [x] Docs: docs/AASC_TRANCHE_I.md, METHODOLOGY §23, DECISIONS.md, DEVELOPMENT_QUEUE.md, HANDOFF.md.
+- [ ] Owner review. Tranches II–VI are NOT started.
