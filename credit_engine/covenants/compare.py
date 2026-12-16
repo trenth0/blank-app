@@ -11,7 +11,7 @@ from fractions import Fraction
 
 from credit_engine.covenants.monitor import UNKNOWN_TESTS
 from credit_engine.covenants.report import CLASSES, estimands
-from credit_engine.covenants.report_detail import quantiles, validate_quantiles
+from credit_engine.covenants.report_detail import quantiles, normalise_estimator_config
 from credit_engine.covenants.verified import VerifiedCovenantObservations
 from credit_engine.timing.identity import canonical, fingerprint, load
 from credit_engine.timing.risk import dated_risk
@@ -239,7 +239,8 @@ def _per_date_compare(ra, rb):
             hi += ib[1] - ia[0]
         d['difference_failed_bounds_B_minus_A'] = dict(lower=lo, upper=hi, of=n)
         d['difference_failed_B_minus_A'] = lo if lo == hi else None
-        d['complete'] = lo == hi
+        d['population_complete'] = d['A_absent'] == 0 and d['B_absent'] == 0
+        d['complete'] = lo == hi          # the difference is determined (legacy name kept)
         out.append(d)
     return out
 
@@ -322,27 +323,44 @@ def _plain(x):
     return x
 
 
-FIN_METRICS = ('probability_of_default_horizon', 'exposure_at_default_total',
-               'expected_loss_borrower', 'expected_loss_lender')
+FIN_METRICS = ('probability_of_default_horizon', 'conditional_ead_borrower',
+               'exposure_at_default_total', 'expected_loss_borrower', 'expected_loss_lender')
+
+
+def _reported(v, why):
+    """A number the existing dated risk report states, else undefined with its reason."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)):
+        return dict(status='undefined', value=None, reason=why)
+    return dict(status='defined', value=v)
 
 
 def financial_metrics(outcome_set):
-    """Per-metric definedness of the existing dated risk report: a value where the report
-    defines it, otherwise the reason. Nothing is recomputed."""
+    """Per-metric definedness read from the existing dated risk report; nothing is recomputed
+    and nothing is substituted. Default frequency (PD) and the conditional EAD on borrower
+    defaults come from `borrower_default`, which the report defines whenever every path's
+    default status is known - also when recovery is undetermined. Total EAD and expected loss
+    come from `losses`, which exists only when recovery is determined for every default.
+    Conditional EAD (per default) and total EAD are separate metrics and never stand in for
+    each other. With refused paths nothing is defined."""
     r = dated_risk(outcome_set)
-    value = (r.get('losses') or {}).get('value')
-    if not value:
+    if r.get('borrower_default') is None:
         why = (r.get('population_estimates') or {}).get('reason', 'not defined for this outcome '
                                                                   'set')
         return {k: dict(status='undefined', value=None, reason=why) for k in FIN_METRICS}
-    bw, ln = value.get('borrower') or {}, value.get('lender') or {}
-    src = dict(probability_of_default_horizon=bw.get('horizon_default_frequency'),
-               exposure_at_default_total=bw.get('total_exposure_at_default'),
-               expected_loss_borrower=bw.get('expected_loss'),
-               expected_loss_lender=ln.get('expected_loss'))
-    return {k: dict(status='defined', value=v) if isinstance(v, (int, float)) else
-            dict(status='undefined', value=None, reason='not reported for this outcome set')
-            for k, v in src.items()}
+    bd = r['borrower_default']
+    cond = bd.get('conditional_ead') or {}
+    loss_why = (r.get('losses') or {}).get('reason') or 'not reported for this outcome set'
+    out = dict(
+        probability_of_default_horizon=_reported(bd.get('default_frequency'),
+                                                 'not reported for this outcome set'),
+        conditional_ead_borrower=_reported(cond.get('value'), cond.get('reason') or
+                                           'not reported for this outcome set'))
+    value = (r.get('losses') or {}).get('value')
+    bw, ln = ((value or {}).get('borrower') or {}), ((value or {}).get('lender') or {})
+    out['exposure_at_default_total'] = _reported(bw.get('total_exposure_at_default'), loss_why)
+    out['expected_loss_borrower'] = _reported(bw.get('expected_loss'), loss_why)
+    out['expected_loss_lender'] = _reported(ln.get('expected_loss'), loss_why)
+    return out
 
 
 def financial_identity(a, b):
@@ -373,17 +391,10 @@ def financial_identity(a, b):
 
 
 def _config(config):
-    cfg = dict(quantiles=[0.0, 0.05, 0.25, 0.5, 0.75, 0.95, 1.0],
-               quantile_method='inverted_cdf (nearest rank, no interpolation)')
-    cfg.update(config or {})
     try:
-        cfg['quantiles'] = validate_quantiles(cfg.get('quantiles'))
+        return normalise_estimator_config(config)
     except ValueError as e:
         raise CovenantComparisonError([f'invalid estimator configuration: {e}']) from e
-    extra = sorted(set(cfg) - {'quantiles', 'quantile_method'})
-    if extra:
-        raise CovenantComparisonError([f'unknown estimator configuration keys {extra}'])
-    return cfg
 
 
 def compare_packages(a, b, config=None):
@@ -411,12 +422,17 @@ def compare_packages(a, b, config=None):
     return content
 
 
-def verify_comparison(document, a, b):
+def verify_comparison(document, a, b, config=None):
     """Accept a stored comparison only if it equals the deterministic re-derivation from the
     independently verified observations (a self-rehashed altered document fails)."""
     if not isinstance(document, dict):
         raise CovenantComparisonError(['comparison document must be an object'])
-    fresh = compare_packages(a, b, (document.get('binding') or {}).get('config'))
+    supplied = _config(config) if config is not None else None
+    stored = (document.get('binding') or {}).get('config')
+    if supplied is not None and stored != supplied:
+        raise CovenantComparisonError(['the stored estimator configuration differs from the '
+                                       'independently supplied one'])
+    fresh = compare_packages(a, b, supplied if supplied is not None else stored)
     if canonical(document) != canonical(load(canonical(fresh))):
         raise CovenantComparisonError(['comparison does not equal its re-derivation from the '
                                        'verified observations (altered, stale or bound to '

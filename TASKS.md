@@ -413,4 +413,5 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Demonstration (examples/covenant_risk_demo.py and output) and analyst guide (docs/V07_COVENANT_RISK_GUIDE.md)
 - [x] CV11 workspace integration proposal (docs only; docs/V07_WORKSPACE_INTEGRATION_PROPOSAL.md)
 - [x] Independent-review corrections RISK-R01..R04 (trust boundary, population and rights, timing/numerics, attribution identity); 1,074 tests (1,031 + 43 regression tests); no new financial methodology
+- [x] Residual corrections RISK-R02b/R03b/R04b (coverage vs outcome completeness, unknown-EoD precedence, PD/conditional-EAD definedness, Shapley overflow, estimator configuration); 18 regression tests; no new financial methodology
 - [ ] Independent re-review of the corrected PR; owner decision on merge and on CV11

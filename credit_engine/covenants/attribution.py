@@ -320,10 +320,18 @@ def attribute_covenants(base, baseline_document, contract, groups, inputs=None,
         else:
             fin['metrics'][k] = dict(status='undefined', contribution_per_group=None,
                                      reason=m.get('reason', 'outcome sets differ'))
-    all_defined = len(fps) == 1 and all(m['status'] == 'defined' for m in fin['metrics'].values())
-    fin['attribution'] = ('exactly zero for every group' if all_defined else
-                          'structural invariance only: no numerical zero for an undefined metric'
-                          if len(fps) == 1 else 'not applicable')
+    n_def = sum(1 for m in fin['metrics'].values() if m['status'] == 'defined')
+    all_defined = len(fps) == 1 and n_def == len(fin['metrics'])
+    if len(fps) != 1:
+        fin['attribution'] = 'not applicable'
+    elif all_defined:
+        fin['attribution'] = 'exactly zero for every group'
+    elif n_def:
+        fin['attribution'] = ('exactly zero for the defined metrics; structural invariance only '
+                              'for the undefined metrics (no numerical zero is manufactured)')
+    else:
+        fin['attribution'] = ('structural invariance only: no numerical zero for an undefined '
+                              'metric')
     fin['note'] = ('observational covenant terms cannot change cash flows, defaults or losses: '
                    'the financial outcome set is identical in every coalition (structural '
                    'invariance). A numerical change of exactly zero is reported only for a '
@@ -362,8 +370,18 @@ def _plain_groups(groups):
 
 
 def _num(v):
+    """Exact rational with a finite float view. A value whose float conversion overflows keeps
+    its exact numerator/denominator, reports `value` None and is labelled unrepresentable;
+    NaN and infinity are never emitted."""
     if isinstance(v, Fraction):
-        return dict(numerator=v.numerator, denominator=v.denominator, value=float(v))
+        try:
+            f = float(v)
+        except OverflowError:
+            f = None
+        if f is not None and (f != f or f in (float('inf'), float('-inf'))):
+            f = None
+        return dict(numerator=v.numerator, denominator=v.denominator, value=f,
+                    float_representable=f is not None)
     return v
 
 

@@ -103,6 +103,10 @@ Targeted regression tests (the broad 4,800-path campaign was not repeated; a 2-c
 - **R03** `tests/test_risk_r03_timing.py`: exact / interval / bounded / unavailable endpoints, bracketed closed-episode duration, uncertain ordering, export columns, overflow-safe paired deltas, quantile validation.
 - **R04** `tests/test_risk_r04_attribution.py`: baseline notice inputs, empty-coalition identity, alternative-endpoint identity, forged envelopes, comparison re-derivation, incompatible definitions, refused populations without manufactured zeros, shape and budget validation.
 
+## 4b. Residual corrections (RISK-R02b/R03b/R04b)
+
+`tests/test_risk_residual.py` (18 tests, no campaign rerun): coverage versus outcome completeness (all rows present but unknown failure; known non-failure with unknown activation; absent paths); unknown-EoD precedence with a later censored episode and its control; a real undetermined-recovery fixture (`default_recovery_undetermined`, test helper `with_undetermined_recovery`) with defined PD and conditional EAD, undefined total EAD and EL, zero attribution only for defined metrics; positive defined-metric assertions on a complete population; Shapley overflow (exact values kept, `float_representable` false, no NaN/infinity, re-derivation still verifies); unsupported quantile-method labels refused and independently supplied configurations verified.
+
 ## 5. Limitations
 
 - Undetermined springing activation and refused or not-applicable at-risk estimands did not

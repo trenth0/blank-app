@@ -63,6 +63,29 @@ def validate_quantiles(qs):
     return [float(q) for q in qs]
 
 
+QUANTILE_METHOD = 'inverted_cdf (nearest rank, no interpolation)'
+DEFAULT_QUANTILES = (0.0, 0.05, 0.25, 0.5, 0.75, 0.95, 1.0)
+
+
+def normalise_estimator_config(config):
+    """The one estimator configuration both reports and comparisons support: validated
+    quantile probabilities and the single implemented quantile method label (nearest rank).
+    Any other method label is refused rather than silently computed as nearest rank; unknown
+    keys are refused. Raises ValueError."""
+    if config is not None and not isinstance(config, dict):
+        raise ValueError('the estimator configuration must be an object')
+    cfg = dict(quantiles=list(DEFAULT_QUANTILES), quantile_method=QUANTILE_METHOD)
+    cfg.update(config or {})
+    extra = sorted(set(cfg) - {'quantiles', 'quantile_method'})
+    if extra:
+        raise ValueError(f'unknown estimator configuration keys {extra}')
+    if cfg['quantile_method'] != QUANTILE_METHOD:
+        raise ValueError(f'unsupported quantile_method {cfg["quantile_method"]!r}: only '
+                         f'{QUANTILE_METHOD!r} is implemented')
+    cfg['quantiles'] = validate_quantiles(cfg['quantiles'])
+    return cfg
+
+
 def excluded_population(rows):
     """Population disclosure for a detail section: paths without an executed record are not
     evaluated and are listed by status, never silently dropped."""
@@ -169,11 +192,13 @@ def timing(cov, rows, obs, cfg):
                 else:
                     key = f'eod_before_{cat}'
                 (lead_exact if e['kind'] == 'exact' else lead_lower).append(delta)
+        elif cat not in ('performing', 'refused') and e['kind'] == 'unavailable':
+            # an earlier contractual EoD remains possible: the ordering is uncertain whatever
+            # later (censored) episode there is (RISK-R03b)
+            key = 'uncertain_ordering'
         elif cat not in ('performing', 'refused') and any(
                 x['eod_state'].startswith('censored') for x in c['episodes']):
             key = 'default_before_determination'
-        elif cat not in ('performing', 'refused') and e['kind'] == 'unavailable':
-            key = 'uncertain_ordering'
         else:
             key = 'no_contractual_eod'
         order[key] = order.get(key, 0) + 1
@@ -388,4 +413,4 @@ SECTIONS = [('timing', timing), ('headroom', headroom), ('cure_and_rights', cure
             ('joint', joint)]
 
 __all__ = ['SECTIONS', 'excluded_population', 'path_timing', 'quantiles',
-           'validate_quantiles']
+           'validate_quantiles', 'normalise_estimator_config', 'QUANTILE_METHOD']

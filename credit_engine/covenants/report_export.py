@@ -9,7 +9,7 @@ import io
 
 from credit_engine.covenants.report import (NOTE, SCHEMA, CovenantReportError, build_content)
 from credit_engine.covenants.monitor import _min_determination_offset
-from credit_engine.covenants.report_detail import path_timing
+from credit_engine.covenants.report_detail import normalise_estimator_config, path_timing
 from credit_engine.covenants.verified import VerifiedCovenantObservations
 from credit_engine.timing.identity import canonical, fingerprint, load
 
@@ -49,14 +49,23 @@ def build_report(obs, config=None):
     return CovenantRiskReport(build_content(obs, config))
 
 
-def verify_report_document(doc, obs):
+def verify_report_document(doc, obs, config=None):
     """Accept a stored report only if it equals the deterministic re-derivation from the
     independently verified observations (same estimator configuration)."""
     if not isinstance(obs, VerifiedCovenantObservations):
         raise CovenantReportError('reports are verified only against VerifiedCovenantObservations')
     content = doc.get('content') or {}
-    cfg = (content.get('binding') or {}).get('config')
-    fresh = build_report(obs, cfg)
+    stored = (content.get('binding') or {}).get('config')
+    if config is not None:
+        try:
+            supplied = normalise_estimator_config(config)
+        except ValueError as e:
+            raise CovenantReportError(f'invalid estimator configuration: {e}') from e
+        if stored != supplied:
+            raise CovenantReportError('the stored estimator configuration differs from the '
+                                      'independently supplied one')
+        stored = supplied
+    fresh = build_report(obs, stored)
     if canonical(content) != fresh._text or doc.get('fingerprint') != fresh.fingerprint:
         raise CovenantReportError('report does not equal its re-derivation from the verified '
                                   'observations (altered, stale or bound to other observations)')

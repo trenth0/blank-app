@@ -154,3 +154,34 @@ def with_refused(obs, indices, b, dc, reason='synthetic refusal for the test'):
                           seed=b.seed, label=None, runtime=dict(workers=1, seconds=0.0), batch=b)
     return VerifiedCovenantObservations(_TOKEN, os_, obs.package, obs.inputs, recs, mss,
                                         'derived')
+
+
+def with_undetermined_recovery(obs, b, dc):
+    """TEST HELPER: `obs` re-built so that every defaulted path is a known default whose recovery
+    is undetermined (the dated engine's `default_recovery_undetermined` status: counted in the
+    default frequency and the exposure, loss never imputed). Records are re-derived from the
+    kept measurement sets against the new outcomes. Uses the private construction token."""
+    import dataclasses
+    from credit_engine.covenants.observe import _record
+    from credit_engine.covenants.verified import _TOKEN, VerifiedCovenantObservations
+    from credit_engine.timing.outcomes import _finish
+    from credit_engine.timing.risk import DatedOutcomeSet
+    none_fields = dict(enterprise_value=None, distributable_value=None, residual_equity_value=None,
+                       recovery=None, claim_loss=None, principal_loss=None, lender_recovery=None,
+                       lender_claim_loss=None, lender_principal_loss=None, discount=None)
+    outs, recs = list(obs.outcome_set.outcomes), list(obs.records)
+    for i, o in enumerate(outs):
+        if o.status != 'defaulted':
+            continue
+        fac = tuple(dataclasses.replace(f, recovery=None, claim_loss=None, principal_loss=None,
+                                        lender_recovery=None, lender_claim_loss=None,
+                                        lender_principal_loss=None) for f in o.facilities)
+        outs[i] = _finish(dataclasses.replace(
+            o, status='default_recovery_undetermined', recovery_status='undetermined',
+            recovery_reason='insufficient_history: synthetic test fixture', facilities=fac,
+            **none_fields))
+        recs[i] = _record(obs.package, obs.measurements[i], outs[i], obs.inputs)
+    os_ = DatedOutcomeSet(outs, dc, b.grid, b.path_ids, deterministic_sample=b.deterministic_sample,
+                          seed=b.seed, label=None, runtime=dict(workers=1, seconds=0.0), batch=b)
+    return VerifiedCovenantObservations(_TOKEN, os_, obs.package, obs.inputs, recs,
+                                        obs.measurements, 'derived')

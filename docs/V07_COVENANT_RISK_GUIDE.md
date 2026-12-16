@@ -94,3 +94,11 @@ paths appear as absent, and a failure frequency is bounded, not exact, when any 
 
 Methodology: docs/METHODOLOGY.md §21; specification: docs/V07_COVENANT_RISK_SPEC.md; validation:
 docs/V07_COVENANT_RISK_VALIDATION.md.
+
+Reading the per-date table: `population_complete` means every path has a test row; it does not
+mean the failure count is exact. Use `failure_complete` (exact count) and `failed_count_bounds`.
+`at_risk` and `complete` are legacy names (see `legacy_aliases` in the report) and `pending` is
+only an alias of `unavailable`; none of them is a strict count and none should be summed with the
+new fields. A known default with undetermined recovery still has a defined default frequency and
+conditional EAD; total EAD and expected loss are then undefined, never zero. For an A-to-B
+attribution always pass the verified Package B observations as `alternative`.

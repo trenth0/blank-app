@@ -268,3 +268,13 @@ Normative additions to §3–§4 (details in `docs/METHODOLOGY.md` §21).
 - **Population (R02).** Per-date rows cover all N paths: `population`, `absent` (by status), `censored`, `known_at_risk`, `unknown_eligibility`, `failed` with `failed_count_bounds {lower, upper, of}`, `compliant` (PASS only), `inactive`, `activation_undetermined_no_failure`, `complete`. Scope labels: `executed`, `executed (financially refused paths unknown)`, `partially_executed`, `not_executed`, `refused_by_monitor`, `financially_refused`; no frequencies when no path executed. Right classes use the right's own trigger (`on_failed_test`, `on_grace_expiry`, `on_eod_determination`).
 - **Timing (R03).** Path timing rows: `first_failed_test_kind/earliest/latest` and `first_contractual_eod_kind/earliest/latest`; kinds `exact`, `interval`|`bounded`, `unknown`|`unavailable`, `none`, `not_evaluable`. Exports carry these columns instead of a single date.
 - **Attribution and comparison (R04).** `V07-COVENANT-ATTRIBUTION-1` and `V07-COVENANT-COMPARISON-1` envelopes include methodology, estimator, coalition identities, bindings and complete outputs, and are verified by re-derivation. Optional `alternative` argument binds the all-groups coalition to verified alternative observations.
+
+## 6. Residual corrections RISK-R02b/R03b/R04b
+
+- **Per-date flags.** `population_complete`, `failure_complete`, `activation_complete` (separate); legacy `complete` = `failure_complete`; legacy `at_risk` = N − censored (includes unknown eligibility; not a strict count; use `known_at_risk`). In comparisons, per-date `complete` means the B − A failed-count difference is determined and `population_complete` means no path is absent on either side.
+- **Timing.** `pending` = legacy alias of `unavailable`; not an independent category. Lead-time ordering: an `unavailable` first EoD gives `uncertain_ordering` before `default_before_determination` is considered.
+- **Financial metrics.** `probability_of_default_horizon` and `conditional_ead_borrower` (from `borrower_default`); `exposure_at_default_total`, `expected_loss_borrower`, `expected_loss_lender` (from `losses`). Undefined metrics carry the source reason; no zero is manufactured.
+- **Estimator configuration.** Only the nearest-rank (inverted CDF) method label is supported; verification accepts an independently supplied configuration. Path CSV schema `V07-COVENANT-PATH-CSV-2`.
+- **Attribution numbers.** Each exact value is `{numerator, denominator, value, float_representable}`; `value` is null when not representable as a finite float.
+- **Alternative endpoint.** A derived endpoint is supported only when labelled; analyst-facing A-to-B attribution (CV11) must pass the actual verified Package B as `alternative` and refuse on mismatch.
+
