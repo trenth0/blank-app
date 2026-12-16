@@ -1,9 +1,9 @@
 # Development handoff
 
-Updated: 2026-12-15 (UTC)
+Updated: 2026-12-16 (UTC)
 Repository: trenth0/blank-app
-Last merged: V0.7 observational core PR #18 (main 2a7c56a; 960 backend tests + 140 workspace); V0.7 architecture PR #17 (d006da7); UI refinement PR #16 (5d829ed); analyst workspace V0.1 PR #15 (bd8031f); V065-TIME tranche III PR #14 (efccba3); earlier tranches II (#13), I (#12), V06-COMPARE (#10), V05-RISK (#9), V042 (#8), V041 (#7), V04-PATHS (#6), V0.3 (#4).
-Current task: V0.7 CV5+CV7+CV8 covenant risk (PR #19, dev/v0.7-covenant-risk); independent-review corrections RISK-R01..R04 and residual R02b/R03b/R04b applied, Ready for Re-review. Main 2a7c56a (PR #18 merged).
+Last merged: V0.7 covenant risk PR #19 (main 0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
+Current task: V0.7 CV11 integrated covenant workspace (PR #20, dev/v0.7-covenant-workspace); targeted corrections WS-CV-R01..R04 applied, Ready for Re-review. Main 0f029ea (unchanged). Nothing merged.
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -20,4 +20,4 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-CV11 W7 pushed (demo, docs, smoke test, validation); next: lock release, final CI, PR #20 and the single CLAUDE RESPONSE
+CV11 corrections WS-CV-R01..R04 complete on dev/v0.7-covenant-workspace; lock released in the final commit. Next action: independent re-review of PR #20 (reviewer's own CI/source review; the browser flow was exercised by examples/covenant_workspace_browser_corrections.py). Owner decides on merge. Open items disclosed in the PR response: data-editor grouping was driven through the canvas in the browser test; accessibility / mobile / cross-browser untested; the 2,000-path covenant limit is a prototype ceiling, not a memory-safety guarantee (Standard 1,000 paths is the practical maximum on 2 cores).

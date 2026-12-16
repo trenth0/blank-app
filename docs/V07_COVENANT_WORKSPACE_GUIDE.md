@@ -55,8 +55,16 @@ Implemented: manual covenant editor and validation, verified orchestration with 
 
 Not implemented (explicit exclusions): cash-changing cure exercise (CV6), pricing consequences (CV9), borrowing restrictions (CV10), acceleration, default interest, collateral/borrowing base, lender interventions, amendments and waivers, lender IRR, calibration or ratings, live AI extraction or OCR.
 
+## Corrections to know about (WS-CV-R01..R04)
+
+- A covenant result is current only while the confirmations, information-only treatment, source provenance and assumptions it was produced under still hold: withdrawing or changing a confirmation, excluding covenants, or replacing a source document makes it STALE and removes the covenant downloads. Reconfirming the same terms makes it current again without recomputation. The financial analysis is not affected.
+- Downloads are built from the snapshots verified on page 9 and are unavailable once anything they depend on changes. Changing attribution groups, assignments or rationales discards the attribution.
+- Coverage labels: Unconfirmed, Confirmed and ready (not yet run), Executed observationally, Partially executed, Refused, Financially refused, Unsupported, Stale, Consequence not executed, Information only. "Executed" comes only from the current verified run.
+- A threshold stated in a document is proposed only when its unit is clear; percentages, missing units and bare numbers need you to enter the value and say how the unit was resolved. Adopting a clause twice, or as both a covenant and information-only, needs an explicit replace.
+- Opening a saved analysis restores inputs only. Confirmations whose content or source wording cannot be checked are withdrawn (reconfirm); those that remain are the file's own records, not independently authenticated.
+
 ## Limits
 
-- Covenant analysis is limited to **2,000 paths** per run (verified measurement sets: about 0.65 MB per path per contract, measured).
+- Covenant analysis is limited to **2,000 paths** per run (verified measurement sets: about 0.65 MB per path per contract, measured; a disclosed prototype ceiling, not a memory-safety guarantee: at most two measurement populations are retained and Standard, 1,000 paths, is the practical maximum on a 2-core machine).
 - Attribution costs about 10 s per coalition per 1,000 paths (measured earlier on the backend demo); 6 groups means up to 64 coalitions.
 - Only the two-package, up-to-six-group design is supported.

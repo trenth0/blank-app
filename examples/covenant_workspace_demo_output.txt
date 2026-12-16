@@ -18,7 +18,7 @@
   B: validated -> confirm as "demo analyst"
 
 [ 5] Run: verified financial and covenant observation
-  mode: same_financing; run ef378b47e971; phases (s): Executing financing and deriving measurements 10.4, Observing covenants 2.8, Aggregating reports 0.4, Comparing packages 1.0
+  mode: same_financing; run 58012afcff16; phases (s): Executing financing and deriving measurements 9.5, Observing covenants 2.6, Aggregating reports 0.4, Comparing packages 0.9
   backend calls: {'path_generation': 1, 'dated_engine': 1, 'measurement_derivation': 1, 'derived_observations': 1, 'report': 2, 'comparison': 1}
 
 [ 6] Financial risk (identical for A and B: covenants observe, they do not act)
@@ -48,7 +48,7 @@
   comparison fingerprint: 27bf378736d71727
 
 [ 9] Attribution of the A -> B covenant differences (3 typed groups, exact Shapley)
-  12 typed changes in 3 groups; 8 coalitions; 31.7 s; refusal reasons: none
+  12 typed changes in 3 groups; 8 coalitions; 27.1 s; refusal reasons: none
   ICR.test_failure: REFUSED - coalition (baseline): 81 unknown path outcome(s)
   ICR.contractual_eod: REFUSED - coalition (baseline): 81 unknown path outcome(s)
   ICR.uncured_breach: REFUSED - coalition (baseline): 81 unknown path outcome(s)
@@ -94,9 +94,9 @@
 
 [13] A covenant-only edit invalidates the covenant result, not the financial one
   covenant result status: stale; financial result status: current
-  export refused: the covenant result is STALE (covenant terms, notice inputs or conventions changed since t
+  export refused: the covenant result is STALE (Package A is not confirmed (confirmation withdrawn or the te
 
 [14] Scope reminder
   OBSERVATIONAL covenants: measurement, tests, breach episodes, notice, grace and cure clocks, contractual event-of-default determination and conditional-right eligibility are observed on the verified financial paths. No acceleration, draw restriction, pricing step-up, equity cure, enforcement or waiver is executed; no financial outcome changes.
 
-Elapsed 100 s (machine-dependent). Synthetic data only.
+Elapsed 86 s (machine-dependent). Synthetic data only.

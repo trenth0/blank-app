@@ -37,6 +37,19 @@ Eight coalitions (3 groups) on 200 paths took 27.6 s in the demonstration run (`
 
 Verification re-derives each report and path CSV and the comparison from the verified observations and is reused while the run identity is unchanged (`export_verification` counter 1 across repeated downloads). It is small next to the run (see the counters in the demonstration output).
 
+## Memory retention (WS-CV-R04)
+
+The verified measurement sets are the large objects. Before the correction the measurement cache was limited to 2 contexts but the observation cache (8 entries) kept references to the measurement sets of contexts the measurement layer had already evicted, so the real retained population count was larger than the disclosed limit. Now an evicted measurement context also evicts every observation derived from it, the previous covenant run is released before a new one is built, and `CovEngine.disclosure()` counts the unique measurement populations reachable from the caches and the current run.
+
+Measured with `examples/covenant_workspace_retention_benchmark.py 40` (40 paths, three runs, traced Python memory, `docs/benchmarks/covenant_workspace_retention_40paths.json`; absolute times are inflated by tracing and are not performance figures):
+
+| Scenario | Runs | Retained populations, with the correction | Without it (earlier behaviour) | Traced memory after run 3 (MB) with / without |
+|---|---|---|---|---|
+| Repeated seed (identical financing) | 3 | 1, 2, 2 | 1, 2, 3 | 52.3 / 70.5 |
+| Two contracts, Deal B financing changed | 3 | 2, 2, 2 | 2, 3, 4 | 46.1 / 88.0 |
+
+Without the correction the retained populations grow with every change; with it they are capped at the limit of 2. The process peak RSS is a high-water mark across the whole benchmark process and is not informative per scenario. A population is about 0.65 MB per path (measured earlier at 200 and 1,000 paths); the figure shown in the app is that estimate times the unique retained measurement sets, not a measurement. The 2,000-path limit is unchanged and is a disclosed prototype ceiling, not a guarantee of memory safety: up to 2 populations stay retained (about 2.6 GB at 2,000 paths by the same estimate) and a third is transiently held while a new population is being built before the oldest is evicted (about 3.9 GB), which is more than this 2-core reference machine is intended to hold, so the Standard preset (1,000 paths, measured RSS about 1.2 GB for one population) is the practical maximum here and a lower ceiling or an explicit memory budget is a candidate follow-up. 10,000-path covenant execution remains disabled.
+
 ## Not measured
 
 Browser rendering time and memory of the Streamlit process were not benchmarked; the browser smoke test (`examples/covenant_workspace_browser_smoke.py`) checks that pages render, nothing more. No claim is made for more than two workers, other machines, or 10,000-path covenant analysis.
