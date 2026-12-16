@@ -85,3 +85,12 @@ def render(s, pid):
             st.caption('Both packages observe the same verified path and financial outcome. '
                        '"Earlier in" compares the first failed-test dates only: an earlier '
                        'observed protection does not mean a lower loss, and no loss is changed.')
+    from .. import cov_export as CE
+    import json
+    try:
+        st.download_button('Download this path\'s covenant observation record (JSON)',
+                           json.dumps(CE.audit_record(s, pid), indent=1),
+                           file_name=f'covenant_path_{pid}.json', mime='application/json',
+                           key=f'dl_cov_path_{pid}')
+    except CE.CovExportRefused as e:
+        st.caption(str(e))

@@ -77,6 +77,7 @@ class WorkspaceSession:
 
     def reset_covenant_results(self):
         self.cov_attribution = None
+        self.cov_verified = None
         self.cov_run = None
         self.cov_blocked = []
         self.cov_error = None
@@ -176,7 +177,15 @@ class WorkspaceSession:
         self.acknowledgements.update(unexecuted_provisions=False, dependencies=False,
                                      unexecuted_covenants=False)
         self.input_mode = 'manual'
+        self._covenant_sources_changed()
         self.drop_synthetic_covenants()
+
+    def _covenant_sources_changed(self):
+        """A document was replaced or detached: covenants citing a different source lose their
+        confirmation and their provenance is marked as no longer matching (CV11 W6)."""
+        from . import cov_doc
+        for side in cv.SIDES:
+            cov_doc.source_changed(self, side)
 
     def drop_synthetic_covenants(self):
         """Leaving the synthetic example: its covenants and notice assumptions are removed.
@@ -391,6 +400,7 @@ class WorkspaceSession:
             rec['error'] = '; '.join(doc.messages) or 'no readable text'
         self.documents[side] = rec
         self.document_objects[side] = doc
+        self._covenant_sources_changed()
         self.applied.pop(side, None)
         self.rejected_ack.pop(side, None)
         self.timing_acceptance.pop(side, None)

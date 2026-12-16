@@ -20,4 +20,4 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-CV11 W5 integrated path inspection pushed; next W6 (document mapping, verified exports, save/restore)
+CV11 W6 verified exports, document mapping and saved-analysis extension pushed; next W7 (demo wiring, docs, smoke test, final validation)

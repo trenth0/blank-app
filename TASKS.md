@@ -423,5 +423,5 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] W3 covenant risk results dashboard (workspace/cov_views.py, workspace/ui/cov_results_page.py) and the springing NOT_TESTABLE activation-completeness fix
 - [x] W4 eligible A/B comparison and actual-endpoint attribution (workspace/cov_compare.py, workspace/ui/cov_compare_page.py)
 - [x] W5 integrated path inspection (workspace/cov_path.py, ui/cov_path_page.py; covenant path classes on the Path audit page, covenant context, liquidity components, chronological timeline, A vs B path rows)
-- [ ] W6 source-confirmed mapping, verified exports, saved analyses
+- [x] W6 source-confirmed covenant mapping, verified covenant exports, saved-analysis extension (workspace/cov_doc.py, workspace/cov_export.py, UI panels)
 - [ ] W7 synthetic Covenant Comparison example, docs, interface smoke test, final validation

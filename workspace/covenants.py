@@ -530,10 +530,14 @@ class CovenantWorkspace:
         """Identity of the package content the analyst confirms (covenants, conventions,
         notice inputs and their labelled sources, information-only list)."""
         p = self.packages[side]
-        return fingerprint(dict(side=side, covenants=p['covenants'],
-                                conventions=p['conventions'], notice=p['notice'],
-                                notice_meta=p['notice_meta'],
-                                info_only=[x['id'] for x in p['info_only']]))
+        d = dict(side=side, covenants=p['covenants'], conventions=p['conventions'],
+                 notice=p['notice'], notice_meta=p['notice_meta'],
+                 info_only=[x['id'] for x in p['info_only']])
+        prov = {cid: m['provenance'] for cid, m in sorted(p['meta'].items())
+                if m.get('provenance')}
+        if prov:                                  # a changed source citation is a changed package
+            d['provenance'] = prov
+        return fingerprint(d)
 
     def confirm(self, side, who):
         if not isinstance(who, str) or not who.strip():

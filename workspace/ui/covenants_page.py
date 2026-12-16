@@ -513,6 +513,50 @@ def status_line(side, st_):
     return f'**Package {side}:** ' + ' · '.join(chips)
 
 
+def document_clauses(s, side):
+    """Covenant clauses read from the uploaded document (offline extraction). Adopting a clause
+    is the analyst's source confirmation: the wording proposes a threshold and direction only;
+    the definition and every date are the analyst's. Nothing here calls a provider."""
+    from .. import cov_doc
+    rows = cov_doc.clauses(s, side)
+    if not rows:
+        return
+    with st.expander(f'Covenant clauses in the Deal {side} document ({len(rows)})',
+                     expanded=any(r['state'] in ('unconfirmed', 'ambiguous') for r in rows)):
+        st.caption('Nothing is executed from wording alone. Adopt a clause with an explicit '
+                   'definition (a labelled analyst choice, not read from the document), or keep '
+                   'it as unsupported. A partial covenant is never shown as implemented.')
+        for r in rows:
+            lab = cv.EXECUTION_STATES.get(r['state'], r['state'].replace('_', ' ').capitalize())
+            st.markdown(f'**{r["kind"]}** - {r["document"]}, {r["location"]} - *{lab}*')
+            st.code(r['wording'], language=None)
+            st.caption(r['detail'] + (f' Proposed from the wording: {r["proposal"]["value"]} '
+                                      f'{r["proposal"]["unit"]}, {r["proposal"]["direction"]}.'
+                                      if (r.get('proposal') or {}).get('status') == 'proposed'
+                                      else ''))
+            if r['state'] in ('unconfirmed', 'ambiguous') and r['field'] in cov_doc.COVENANT_FIELDS:
+                a, b, c_ = st.columns([2, 2, 2])
+                preset = a.selectbox('Definition (analyst choice)',
+                                     cov_doc.PRESET_CHOICES[r['field']], key=key(side, 'dp', r['index']),
+                                     format_func=lambda k_: cv.PRESETS[k_][0])
+                first = b.text_input('First test date (YYYY-MM-DD, optional)',
+                                     key=key(side, 'dd', r['index']))
+                who = st.session_state.get('analyst')
+                if c_.button('Adopt as covenant', key=key(side, 'da', r['index']),
+                             disabled=not who or r['state'] == 'ambiguous'):
+                    try:
+                        cov_doc.adopt(s, side, r['index'], preset, f'DOC{r["index"]}', who,
+                                      first or None)
+                        st.rerun()
+                    except cv.CovenantInputError as e:
+                        st.error('; '.join(e.problems))
+                if c_.button('Keep as unsupported', key=key(side, 'du', r['index']),
+                             disabled=not who):
+                    cov_doc.retain_unsupported(s, side, r['index'],
+                                               'analyst: definition not representable here', who)
+                    st.rerun()
+
+
 def package_tab(s, side, prepared):
     p = s.cov.package(side)
     status = s.covenant_check(side, prepared)
@@ -532,6 +576,7 @@ def package_tab(s, side, prepared):
         st.info('No covenants: this side is analysed on its financing terms only. Add a '
                 'covenant from a preset, import a structured package, or load the synthetic '
                 'Covenant Comparison example on the Operating forecast page.')
+    document_clauses(s, side)
     for c_ in list(p['covenants']):
         covenant_editor(s, side, c_, status)
     if p['info_only']:
