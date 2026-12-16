@@ -437,4 +437,5 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] AASC-04a probability anchors and piecewise-normal preview (illustrative, approval-gated, no production effect).
 - [x] Tests: tests/test_aasc_*.py, tests/test_workspace_aasc_*.py; browser check examples/aasc_workspace_browser_check.py (docs/screenshots/aasc).
 - [x] Docs: docs/AASC_TRANCHE_I.md, METHODOLOGY §23, DECISIONS.md, DEVELOPMENT_QUEUE.md, HANDOFF.md.
-- [ ] Owner review. Tranches II–VI are NOT started.
+- [x] PR #21 independent review (CHANGES_REQUESTED on bfaa22c): AASC-I-R01..R05 corrected with reproduction tests (tests/test_aasc_review_r1.py, tests/test_workspace_aasc_review_r1.py) and browser re-validation.
+- [ ] Independent re-review; owner decides on merge. Tranches II–VI are NOT started.

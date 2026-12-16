@@ -147,6 +147,9 @@ def forecast_tab(s, a):
         disabled=[c for c in df.columns if c not in ('Bear', 'Base', 'Bull')] if latest else True,
         column_config={c: st.column_config.NumberColumn(c, format='%.6g')
                        for c in ('Bear', 'Base', 'Bull')})
+    counts = pd.Series([r['approval_status'] for r in table]).value_counts()
+    st.caption(f'Approval of the {len(table)} row(s) shown (version {ver}): '
+               + ', '.join(f'{v} {k_}' for k_, v in counts.items()))
     changes = []
     for i, r in enumerate(table):
         for sc, col in (('bear', 'Bear'), ('base', 'Base'), ('bull', 'Bull')):

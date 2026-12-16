@@ -1,6 +1,6 @@
 # Analyst-Anchored Stochastic Calibration (AASC) — architecture, roadmap and Tranche I
 
-Status: Tranche I **Ready for Review** (branch `dev/aasc-tranche-1`). Tranches II–VI are a roadmap only and
+Status: Tranche I **Ready for Re-review** after the PR #21 independent review corrections (AASC-I-R01..R05) (branch `dev/aasc-tranche-1`). Tranches II–VI are a roadmap only and
 are NOT authorized. Synthetic data only. Nothing here is production calibration, a rating or a probability of default.
 
 ## 1. Why AASC, and how it differs from the existing stochastic framework
@@ -84,9 +84,32 @@ preview class (`unbounded` or `bounded`).
 `verify()`). Kinds: `original_import`, `synthetic_example`, `manual_entry`, `manual_edit`, `import_merge`. An edit
 creates a new version and records the previous value; an edited imported point keeps its original source and imported
 value. **Merge import** lays imported points over the working forecast (nothing else dropped; found in browser testing,
-see §7) and *replace import* makes the import a new original. Approvals (`unreviewed → reviewed → approved`) are bound to the exact value: a changed value
-reads as `stale`. Package export/import is atomic, fingerprint-checked and says explicitly that the check detects accidental
-change but does not authenticate the author.
+see §7) and *replace import* makes the import a new original. Package export/import is atomic, fingerprint-checked and says
+explicitly that the check detects accidental change but does not authenticate the author.
+
+**Approval identity and lineage (PR #21 review, AASC-I-R01).** Approvals are an append-only list of events
+(`reviewed`, `approved`, `withdrawn`), each recording who, the forecast **version** it was made at, and the SHA-256
+fingerprint of the point's **full content** (deal, value, unit, currency, period label, source reference including workbook /
+sheet / cell / file hash, commentary, provenance). Approvals are recorded against the current version only (no back-dating).
+*Carry-forward policy:* an approval made at version *v* applies to version *w* only if *w* descends from *v* through parent
+links **and** the point is identical in every version on that path. Consequences: a new original or a replacement import
+starts unreviewed even with identical values; re-importing the same number from another workbook or cell, changing the
+label or commentary, or editing A → B → A makes the approval `stale` (numerical equality is never treated as approval);
+an unrelated edit or merge keeps unaffected approvals; a historical version shows only the approvals it had at the time;
+records are returned as copies. Per-scenario states are `absent`, `missing`, `unreviewed`, `reviewed`, `approved`, `stale`;
+the row aggregate is `approved` only when bear, base and bull are all present and approved, `incomplete` when one is
+absent or missing, `stale` when an approved point changed (AASC-I-R02). Restore validates every event (numbered 1..N
+without duplicates, not back-dated, bound to an existing point of the version it names, fingerprint and value matching)
+and is refused otherwise; earlier file formats (`…-LEDGER-1`, `…-PACKAGE-1`) are refused.
+
+**Period identity (AASC-I-R02).** Within a version a period index has exactly one label and a label exactly one index,
+across all scenarios and drivers; a conflict is refused (never re-mapped). Mapped workbook cells take the working
+forecast's label for each period index; a template whose labels differ cannot be merged (only replaced), and the preview says so.
+
+**Untrusted input (AASC-I-R05).** Raw values are validated before any coercion: a value must be `None` (missing) or a finite real
+number; booleans, text (`"0.1"`), NaN and containers are refused, as are non-integer period indices. Edits are validated
+as a whole (exact fields, no duplicate keys, analyst name) before any change is applied; merge input is validated before
+duplicates could collapse.
 
 Validation collects every problem at once (unknown driver or scenario, period / horizon rules, unit / currency /
 classification mismatches — "no conversion is performed" —, missing vs present, theoretical bounds "never clipped",
@@ -104,7 +127,18 @@ Supported:
   label cell is cross-checked. A preview lists every cell read with its status and every warning; import requires
   explicit acknowledgement. Source workbook, worksheet, cell, formula status and file SHA-256 are kept on every point.
 
-Safe parsing: size ≤ 20 MB, ≤ 200 MB uncompressed, ≤ 500 parts; macros (`.xlsm`, `.xlsb`, `.xls`, `vbaProject`),
+**Bound previews (AASC-I-R04).** Every preview carries an identifier derived from the exact file SHA-256, the mapping rows,
+the target deal, the working version (number and fingerprint) and the points, problems and warnings shown. Confirmation
+must name that identifier; the service refuses it if the preview was discarded, the mapping or open workbook changed, the
+working version moved on, or its content changed. Adding or removing a mapping, opening another workbook (also when the
+new file is refused), or selecting a different file discards the preview; the warning acknowledgement is per preview and
+every warning is listed (no truncation). *Merge* creates a NEW VERSION of the working forecast; *replace* creates a new ORIGINAL.
+
+Safe parsing and resource policy: size ≤ 20 MB, ≤ 50 MB expanded, ≤ 500 parts, per-part compression ratio ≤ 100:1 (parts
+over 1 MB), every XML part streamed in full for `DOCTYPE`/`ENTITY`, ≤ 50 worksheets, streaming **read-only** openpyxl loads
+(formulas and cached values), only the bounding box of requested cells read (≤ 250,000 cells per read), template sheets ≤ 20,000
+rows and never truncated at a wrong declared dimension. These bound ordinary resource use but are **not** a guarantee: the importer
+is not safe against all malicious workbooks and needs a separate security review before real third-party use. Macros (`.xlsm`, `.xlsb`, `.xls`, `vbaProject`),
 `DOCTYPE`/`ENTITY`, unsafe zip paths and non-spreadsheet packages are refused; external links are flagged and **never
 followed**; hidden sheets and external-workbook formulas produce warnings. Formula cells are read as **cached results only** and labelled
 so; a formula without a cached value is MISSING (with a "possibly stale / never calculated" warning), error values
@@ -126,7 +160,13 @@ touching the production forecast or any simulation.
 ### 4.4 Calibration preview (AASC-04a) — methodology
 
 An *anchor record* binds, for one driver-period, a percentile to each scenario value (bear p_lo, base 0.5, bull p_hi),
-a rationale, who, and the three forecast values it was made for (changing any value makes it `stale`). The base percentile must be exactly 0.5; the three percentiles must be distinct with one below and one above 0.5; the
+a rationale and who. Anchors are an append-only event list bound to the forecast ledger (AASC-I-R01): the values are
+taken from the current forecast version (never supplied by the caller), and each event records the version and the
+fingerprints of the three points; the forecast carry-forward rule decides whether it still applies (otherwise `stale`, or
+`not_set` outside the lineage). Changing the percentiles of an approved anchor needs a new rationale; removal is an event.
+**Saved vs draft (AASC-I-R03):** the preview always uses the percentiles on screen; it is labelled as the saved record
+(approved only if that record is approved and still applies) only when screen and saved record are identical, otherwise
+"UNSAVED DRAFT (not saved, not approved)" with the saved record shown separately and unchanged. The base percentile must be exactly 0.5; the three percentiles must be distinct with one below and one above 0.5; the
 values must rise strictly with the percentile (for a driver where the adverse case is numerically higher, the adverse scenario is
 assigned the higher percentile). Anything else, including equal values at different percentiles, is rejected, never reordered or repaired.
 
@@ -143,7 +183,8 @@ Illustration (bear −5%, base 10%, bull 18% at 10 / 50 / 90): s_d = 0.11705, s_
 The preview shows anchors, assigned percentiles, scales and asymmetry ratio, implied mean and median, standard deviation,
 percentiles 0.1%–99.9%, illustrative P1 / P99, the probability beyond each anchor, further excursions, the probability
 mass beyond the driver's theoretical bounds, a density and cumulative curve, the methodology and limitations, the approval
-status (label "ILLUSTRATIVE (proposed)" vs "Approved anchors (analyst)") and `production_effect: none`.
+status (labels "ILLUSTRATIVE: anchors not approved", "ILLUSTRATIVE: UNSAVED DRAFT percentiles" or "Approved anchors (analyst)")
+and `production_effect: none`.
 
 Limitations (stated in the preview): marginal only; thin Gaussian tails on both sides (no fat tails, no tail parameter is
 chosen silently); the density is discontinuous at the median whenever the scales differ; unbounded support, so
@@ -170,8 +211,10 @@ dependence layers; (4) reconcile the existing, unchanged production results as a
 
 ## 7. Validation
 
-Tests (all new): `tests/test_aasc_forecast.py`, `tests/test_aasc_calibration.py`, `tests/test_aasc_template.py` (all jobs),
-`tests/test_workspace_aasc_workbook.py` and `tests/test_workspace_aasc_ui.py` (workspace job; the workbook tests are skipped without openpyxl).
+Tests (all new): `tests/test_aasc_forecast.py`, `tests/test_aasc_calibration.py`, `tests/test_aasc_template.py`,
+`tests/test_aasc_review_r1.py` (all jobs), `tests/test_workspace_aasc_workbook.py`, `tests/test_workspace_aasc_ui.py` and
+`tests/test_workspace_aasc_review_r1.py` (workspace job; workbook tests are skipped without openpyxl). The two `review_r1` files
+reproduce every finding of the PR #21 independent review (36 of their 37 initial tests failed on head bfaa22c) and pin the corrections.
 They cover the schema, multi-period data, scenario preservation, immutable originals, version changes, units and currency, missing and ambiguous
 inputs, template round trips, workbook source-cell provenance, unsupported workbook content, manual vs imported, drivers where higher is adverse,
 anchor approval and staleness, probability and numerical ordering, exact quantile reconciliation, asymmetry, extreme tails, bounded-driver
@@ -181,6 +224,9 @@ The browser check `examples/aasc_workspace_browser_check.py` drives the real Str
 example, edit a value, inspect provenance and versions, import a CSV, map a workbook, propose and approve an anchor, view the preview, see it go stale after an edit,
 download and restore the package, and open a production page afterwards. Screenshots and the log are in `docs/screenshots/aasc/`.
 It found and led to fixing: a partial workbook import replacing the whole working forecast (now merge by default), and selections resetting after each save (stable keys).
+Review steps added (R01–R04): approval of rows, stale after an edit and after a same-value re-import from another source, the historical
+version view; all warnings listed; a different template file, a mapping change and a refused workbook discard the preview; merge described and
+confirmed as a new version; an unsaved percentile change shown as UNSAVED DRAFT and the approved label restored when the screen matches the saved record.
 Not tested: the data-editor grid editing through the canvas (the single-value editor was used in the browser; the grid is covered only by the headless render), accessibility, mobile, other browsers, large workbooks.
 
 ## 8. Synthetic example

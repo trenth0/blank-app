@@ -6,6 +6,10 @@ Optional (needs playwright and a Chrome). Each step logs what was actually obser
  3 edit a value (new version)       8 edit the anchored value -> anchor STALE
  4 provenance, versions, diff       9 download the AASC package and restore it
  5 import a CSV template           10 production pages unaffected (Run page has no AASC data)
+PR #21 review steps (labelled R01..R04): forecast approval, stale after an edit and after a
+same-value re-import from another source, historical version view; every warning listed and
+merge described as a new version; mapping change and failed workbook open discard the preview;
+an unsaved percentile change shown as UNSAVED DRAFT, never as approved.
 
 Usage: python examples/aasc_workspace_browser_check.py [outdir] [chrome-path]
 """
@@ -56,6 +60,11 @@ def main(outdir='/tmp/aasc_browser', chrome='/usr/bin/google-chrome'):
     ws['B6'] = '=B5*2'
     xlsx_path = f'{outdir}/underwriting_model_synthetic.xlsx'
     wb.save(xlsx_path)
+    warn_pts = [dict(p, value=None, status='missing') for p in pts if p['scenario_id'] == 'base']
+    warn_path = f'{outdir}/base_only_missing.csv'
+    open(warn_path, 'w', newline='').write(template.to_csv(warn_pts, examples.DEAL_ID))
+    bad_path = f'{outdir}/corrupt_workbook.xlsx'
+    open(bad_path, 'wb').write(b'this is not a workbook')
 
     port = free_port()
     proc = subprocess.Popen([sys.executable, '-m', 'streamlit', 'run', 'streamlit_app.py',
@@ -92,7 +101,20 @@ def main(outdir='/tmp/aasc_browser', chrome='/usr/bin/google-chrome'):
             def key(prefix):
                 return pg.locator(f'[class*="st-key-{prefix}"]').first
 
+            def idle(timeout_ms=60000):
+                """Wait until Streamlit has finished re-running (no status widget)."""
+                pg.wait_for_timeout(400)
+                waited = 0
+                while waited < timeout_ms:
+                    if pg.locator('[data-testid="stStatusWidget"]').count() == 0:
+                        pg.wait_for_timeout(300)
+                        if pg.locator('[data-testid="stStatusWidget"]').count() == 0:
+                            return
+                    pg.wait_for_timeout(250)
+                    waited += 250
+
             def text():
+                idle()
                 return pg.inner_text('body')
 
             def open_edit_expander():
@@ -101,21 +123,31 @@ def main(outdir='/tmp/aasc_browser', chrome='/usr/bin/google-chrome'):
                     d.first.locator('summary').click()
                 pg.wait_for_timeout(800)
 
+            def ensure_checked(prefix):
+                box = key(prefix)
+                idle()
+                if not box.locator('input').first.is_checked():
+                    box.locator('label').first.click()
+                    idle()
+
             def tab(name):
                 pg.get_by_role('tab', name=name).click()
                 pg.wait_for_timeout(1200)
 
             def click(prefix, wait=2500):
+                idle()
                 key(prefix).locator('button').first.click()
-                pg.wait_for_timeout(wait)
+                pg.wait_for_timeout(min(wait, 1000))
+                idle()
 
             def pick(prefix, option):
+                idle()
                 sel = key(prefix)
                 sel.locator('input').first.click()
                 pg.keyboard.type(option, delay=15)
                 pg.wait_for_timeout(500)
                 pg.keyboard.press('Enter')
-                pg.wait_for_timeout(1500)
+                idle()
 
             pg.goto(f'http://127.0.0.1:{port}', wait_until='networkidle')
             pg.get_by_text('Credit Structuring Workspace').first.wait_for(timeout=30000)
@@ -137,6 +169,13 @@ def main(outdir='/tmp/aasc_browser', chrome='/usr/bin/google-chrome'):
                 f'{"Primary forecast table" in t} (grid cells are canvas-drawn; see screenshot); '
                 f'exception banners {exceptions()}')
             shot('02_forecast_table')
+            # R01a approve the revenue-growth rows of version 1
+            pick('aasc_s_driver_filter', 'Revenue growth')
+            click('aasc_ap_approved_', 3500)
+            t = text()
+            say('R01a revenue-growth rows approved at version 1: caption "5 approved" = '
+                f'{"5 approved" in t}; exception banners {exceptions()}')
+            shot('R01a_approved_v1')
             # 3 edit one value through the (reliable) single-value editor
             open_edit_expander()
             pick('aasc_s_e_driver', 'Revenue growth')
@@ -150,7 +189,16 @@ def main(outdir='/tmp/aasc_browser', chrome='/usr/bin/google-chrome'):
             t = text()
             say(f'3 edit saved as a new version: "version 2 of 2" shown = {"version 2 of 2" in t}; '
                 f'exception banners {exceptions()}')
+            say('R01b after editing year-1 bull, version 2 shows the edited row stale and the '
+                f'others still approved ("1 stale" and "4 approved") = '
+                f'{"1 stale" in t and "4 approved" in t}')
             shot('03_after_edit')
+            pick('aasc_version_', 'v1 ')
+            t = text()
+            say('R01c historical version 1 still shows its approvals ("5 approved", read-only) = '
+                f'{"5 approved" in t and "read-only" in t}; exception banners {exceptions()}')
+            shot('R01c_history_v1')
+            pick('aasc_version_', 'v2 ')
             # 4 provenance
             tab('Provenance and versions')
             t = text()
@@ -160,23 +208,52 @@ def main(outdir='/tmp/aasc_browser', chrome='/usr/bin/google-chrome'):
             shot('04_provenance')
             # 5 CSV import
             tab('Import')
-            pg.locator('input[type="file"]').first.set_input_files(csv_path)
+            pg.locator('input[type="file"]').first.set_input_files(warn_path)
             pg.wait_for_timeout(1500)
+            click('aasc_tpl_preview_', 3500)
+            t = text()
+            say('R04a a template with many warnings: every warning listed = '
+                f'{"All 124 warnings (every one is listed" in t}; acknowledgement names the count '
+                f'and the preview = {"I have read all 124 warning(s) of preview" in t}')
+            shot('R04a_all_warnings')
+            pg.locator('input[type="file"]').first.set_input_files(csv_path)
+            pg.wait_for_timeout(2500)
+            t = text()
+            say('R04e selecting a different template file discards the old preview (no Confirm '
+                f'button; notice shown) = {"Confirm and import" not in t} / '
+                f'{"discarded: a different template file was selected" in t}')
             click('aasc_tpl_preview_', 3000)
             t = text()
             say('5 CSV preview shown = '
-                f'{"Import preview" in t}; values ready = {"values ready" in t}; '
-                f'warnings listed = {"warning" in t.lower() or "Warning" in t}')
+                f'{"Import preview" in t}; values ready = {"values ready" in t}')
+            say('R04f merge option described as a new version = '
+                f'{"Merge: a NEW VERSION of the working forecast" in t}; no "immutable original '
+                f'version" wording = {"immutable original version" not in t}')
             shot('05_csv_preview')
-            key('aasc_ack_').locator('label').first.click()
-            pg.wait_for_timeout(800)
+            ensure_checked('aasc_ack_')
             click('aasc_confirm_', 4000)
+            t = text()
+            say('R04g confirmation message says merged new version = '
+                f'{"a new version merged over the working forecast" in t}')
             tab('Provenance and versions')
             t = text()
             say("5b CSV import confirmed: v3 import merge recorded = "
                 f"{'v3 import merge' in t.lower()}; exception banners {exceptions()}")
+            tab('Forecast')
+            t = text()
+            say('R01d the CSV re-import gave every revenue-growth point a new source (mostly the '
+                'same numbers): all 7 rows are stale, none approved ("7 stale" at version 3) = '
+                f'{"(version 3): 7 stale" in t}')
+            shot('R01d_after_reimport')
             # 6 workbook mapping
             tab('Import')
+            pg.locator('input[type="file"]').nth(1).set_input_files(bad_path)
+            pg.wait_for_timeout(1500)
+            click('aasc_wb_open_', 3000)
+            t = text()
+            say(f'R04b a corrupt workbook is refused and nothing is open (no mapping editor) = '
+                f'{"could not" in t or "not an .xlsx" in t} / {"Start cell" not in t}')
+            shot('R04b_refused_workbook')
             pg.locator('input[type="file"]').nth(1).set_input_files(xlsx_path)
             pg.wait_for_timeout(1500)
             click('aasc_wb_open_', 3000)
@@ -185,16 +262,26 @@ def main(outdir='/tmp/aasc_browser', chrome='/usr/bin/google-chrome'):
             key('aasc_m_cell_').locator('input').first.fill('B5')
             pg.keyboard.press('Enter')
             pg.wait_for_timeout(800)
-            key('aasc_m_unit_').locator('label').first.click()
-            pg.wait_for_timeout(800)
+            ensure_checked('aasc_m_unit_')
             click('aasc_m_add_', 2500)
             click('aasc_m_preview_', 3500)
             t = text()
             say('6b mapping preview: cell table with workbook cells shown = '
                 f'{"literal" in t}; points ready = {"values ready" in t}; exception banners {exceptions()}')
             shot('06_workbook_mapping_preview')
-            key('aasc_ack_').locator('label').first.click()
-            pg.wait_for_timeout(800)
+            pick('aasc_m_sc_', 'Bull')
+            ensure_checked('aasc_m_unit_')
+            click('aasc_m_add_', 2500)
+            t = text()
+            say('R04c adding a mapping after the preview discards it (no Confirm button; notice '
+                f'shown) = {"Confirm and import" not in t} / {"discarded: the mapping changed" in t}')
+            shot('R04c_preview_discarded')
+            click('aasc_m_pop_', 2500)
+            click('aasc_m_preview_', 3500)
+            t = text()
+            say(f'R04d preview made again for the one mapping: values ready = {"values ready" in t}; '
+                f'preview identifier shown = {"Import preview `" in t or "Import preview" in t}')
+            ensure_checked('aasc_ack_')
             click('aasc_confirm_', 4000)
             tab('Provenance and versions')
             pick('aasc_s_pv_driver', 'Revenue growth')
@@ -221,6 +308,22 @@ def main(outdir='/tmp/aasc_browser', chrome='/usr/bin/google-chrome'):
                 f'{all(x in t for x in ("Median", "Implied mean", "P1", "P99"))}; '
                 f'exception banners {exceptions()}')
             shot('07b_calibration_approved')
+            inp = key('aasc_pct_bear_').locator('input').first
+            inp.fill('0.2')
+            pg.keyboard.press('Enter')
+            pg.wait_for_timeout(2500)
+            t = text()
+            say('R03a bear percentile changed to 0.2 WITHOUT saving: "UNSAVED DRAFT" shown = '
+                f'{"UNSAVED DRAFT" in t}; no "Approved anchors" label = {"Approved anchors" not in t}; '
+                f'saved record still approved = {"Saved anchors: approved" in t}')
+            shot('R03a_unsaved_draft')
+            inp = key('aasc_pct_bear_').locator('input').first
+            inp.fill('0.1')
+            pg.keyboard.press('Enter')
+            pg.wait_for_timeout(2500)
+            t = text()
+            say('R03b screen equal to the saved record again: approved label back and no draft '
+                f'notice = {"Approved anchors" in t} / {"UNSAVED DRAFT" not in t}')
             # 8 stale
             tab('Forecast')
             open_edit_expander()

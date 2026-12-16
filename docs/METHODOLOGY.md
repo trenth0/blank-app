@@ -1033,3 +1033,6 @@ Q(u) = b + s_d Φ⁻¹(u) for u < 0.5 and b + s_u Φ⁻¹(u) for u ≥ 0.5, with
 Bear / bull are percentile anchors only when the analyst approves them; they are not hard bounds and bear is not automatically the 10th percentile. The preview is marginal
 (no cross-driver or temporal dependence), has thin Gaussian tails, refuses bounded and derived drivers, never clips and never feeds the simulation, PD, LGD, EAD,
 expected loss, lender IRR or covenant results. It is a scenario-assumption preview, not a calibrated credit rating.
+Approvals and probability anchors are append-only events bound to the full content of the approved points and to the forecast
+version lineage; they carry forward only while the points are unchanged, never on numerical equality alone. A preview whose on-screen
+percentiles differ from the saved anchors is an unsaved draft and is never shown as approved.

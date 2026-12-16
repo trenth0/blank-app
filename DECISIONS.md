@@ -262,7 +262,11 @@ Owner authorization: 2026-12-16 ("Analyst-Anchored Stochastic Calibration — Ar
 | AASC-D6 | Frequency | Annual only; no conversion of any kind |
 | AASC-D7 | Import of partial workbooks | Merge into the working forecast by default (found in browser testing); replace creates a new original |
 | AASC-D8 | Cached formula values | Read as cached results only and labelled; missing cached value = missing, never calculated |
-| AASC-D9 | Approvals | Value-bound; any value change makes the approval or anchor stale |
+| AASC-D9 | Approvals | Append-only events bound to the point's full content and the version lineage; carried forward only while unchanged on the parent path; never resurrected by equal values (revised after PR #21 review, AASC-I-R01) |
+| AASC-D11 | Period identity | One label per period index and one index per label within a version; conflicts refused, never re-mapped; mapped cells take the working forecast's labels (AASC-I-R02) |
+| AASC-D12 | Draft calibration | Preview always uses on-screen percentiles; labelled approved only when identical to a saved, still-applicable approved record; changing an approved anchor needs a new rationale (AASC-I-R03) |
+| AASC-D13 | Import binding | Preview id from file hash, mapping, deal, working version and shown content; stale previews refused at service level (AASC-I-R04) |
+| AASC-D14 | Workbook resource policy | 50 MB expanded, compression ratio 100:1, full XML scan, streaming read-only loads, 250k cells per read, 20k template rows; not a guarantee against malicious files (AASC-I-R05) |
 | AASC-D10 | Navigation | AASC area is opened through a flag from Home or the sidebar; the ten workflow pages and their tests are unchanged |
 
 Open for the owner: (1) median vs mean in production simulation; (2) default percentile presets; (3) marginal family, tails and bounded transforms; (4) calibration uncertainty; (5) correlation specification and invalid-matrix policy; (6) temporal dependence; (7) quarterly / monthly forecasts; (8) promotion of extension drivers to production drivers.

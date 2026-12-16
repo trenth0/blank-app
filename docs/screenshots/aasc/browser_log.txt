@@ -1,15 +1,28 @@
 1 AASC area opened from the Home card; preview-only banner shown = True; exception banners 0
 2 synthetic example loaded: label "SYNTHETIC EXAMPLE DATA" = True; primary-table caption present = True (grid cells are canvas-drawn; see screenshot); exception banners 0
+R01a revenue-growth rows approved at version 1: caption "5 approved" = True; exception banners 0
 3 edit saved as a new version: "version 2 of 2" shown = True; exception banners 0
+R01b after editing year-1 bull, version 2 shows the edited row stale and the others still approved ("1 stale" and "4 approved") = True
+R01c historical version 1 still shows its approvals ("5 approved", read-only) = True; exception banners 0
 4 provenance: version table shows original import and manual edit = True; diff section present = True; exception banners 0
-5 CSV preview shown = True; values ready = True; warnings listed = True
+R04a a template with many warnings: every warning listed = True; acknowledgement names the count and the preview = True
+R04e selecting a different template file discards the old preview (no Confirm button; notice shown) = True / True
+5 CSV preview shown = True; values ready = True
+R04f merge option described as a new version = True; no "immutable original version" wording = True
+R04g confirmation message says merged new version = True
 5b CSV import confirmed: v3 import merge recorded = True; exception banners 0
+R01d the CSV re-import gave every revenue-growth point a new source (mostly the same numbers): all 7 rows are stale, none approved ("7 stale" at version 3) = True
+R04b a corrupt workbook is refused and nothing is open (no mapping editor) = True / True
 6 workbook opened safely: sheet list and SHA shown = True
 6b mapping preview: cell table with workbook cells shown = True; points ready = True; exception banners 0
+R04c adding a mapping after the preview discards it (no Confirm button; notice shown) = True / True
+R04d preview made again for the one mapping: values ready = True; preview identifier shown = True
 6c source inspector shows workbook/sheet/cell = True; exception banners 0
 7 defaults proposed (not approved): "recorded as PROPOSED" = True
 7b anchor approved with rationale; preview labelled as approved = True; metrics Median/Implied mean/P1/P99 shown = True; exception banners 0
+R03a bear percentile changed to 0.2 WITHOUT saving: "UNSAVED DRAFT" shown = True; no "Approved anchors" label = True; saved record still approved = True
+R03b screen equal to the saved record again: approved label back and no draft notice = True / True
 8 after the edit the anchor status shows stale = True; exception banners 0
-9 package downloaded: 791024 bytes
+9 package downloaded: 812628 bytes
 9b package restored: notice shown = True; exception banners 0
 10 a production workflow page renders after AASC use; exception banners 0
