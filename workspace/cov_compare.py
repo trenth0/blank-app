@@ -255,6 +255,62 @@ def run_attribution(engine, session, cov_run, groups, max_evaluations=DEFAULT_MA
     return doc, [], dt
 
 
+def attribution_binding(cov_run, groups, max_evaluations):
+    """Identity an attribution result is valid for: the current covenant run (its key carries
+    the approval state), the actual verified observations of A and B, the current group
+    definitions (assignments, rationales) and the evaluation budget."""
+    return fingerprint(dict(run=cov_run.key,
+                            key=list(attribution_key(cov_run, groups, max_evaluations))))
+
+
+def store_attribution(session, cov_run, doc, problems, seconds, groups,
+                      max_evaluations=DEFAULT_MAX_EVALUATIONS):
+    """Record an attribution result bound to its run, groups and budget."""
+    rec = dict(doc=doc, problems=list(problems or []), seconds=seconds, groups=groups,
+               run_key=cov_run.key, max_evaluations=max_evaluations,
+               binding=attribution_binding(cov_run, groups, max_evaluations),
+               content=fingerprint(doc) if doc is not None else None)
+    session.cov_attribution = rec
+    return rec
+
+
+def current_attribution(session):
+    """The stored attribution only while it is bound to the CURRENT covenant run (current,
+    approved), its actual verified observations, its own groups and budget, and its content
+    is unchanged; otherwise None (never displayed, verified or exported as current)."""
+    rec = getattr(session, 'cov_attribution', None)
+    run = session.cov_run
+    if not rec or run is None or session.cov_result_status()[0] != 'current':
+        return None
+    if 'A' not in run.sides or 'B' not in run.sides:
+        return None
+    if rec.get('run_key') != run.key:
+        return None
+    if rec['binding'] != attribution_binding(run, rec['groups'], rec['max_evaluations']):
+        return None
+    if rec.get('doc') is not None and rec['content'] != fingerprint(rec['doc']):
+        return None
+    return rec
+
+
+def sync_attribution(session, groups, max_evaluations=DEFAULT_MAX_EVALUATIONS):
+    """Called with the groups currently defined in the interface: an attribution calculated
+    for other groups, assignments, rationales or budget is discarded (together with its
+    verification) without touching the financial or covenant results."""
+    rec = getattr(session, 'cov_attribution', None)
+    if not rec:
+        return False
+    run = session.cov_run
+    if run is None or 'B' not in run.sides or \
+            rec.get('binding') != attribution_binding(run, groups, max_evaluations):
+        session.cov_attribution = None
+        v = getattr(session, 'cov_verified', None)
+        if v:
+            v['attribution'] = None
+        return True
+    return False
+
+
 # ------------------------------------------------------------------ display rows
 def attribution_rows(doc):
     """One row per output from the verified attribution document (exact rationals carry a
@@ -278,6 +334,7 @@ def attribution_rows(doc):
     return rows
 
 
-__all__ = ['ATTRIBUTABLE_OUTPUTS', 'TEMPLATES', 'attribution_key', 'attribution_rows',
+__all__ = ['ATTRIBUTABLE_OUTPUTS', 'attribution_binding', 'current_attribution',
+           'store_attribution', 'sync_attribution', 'TEMPLATES', 'attribution_key', 'attribution_rows',
            'build_groups', 'candidate_changes', 'comparison_basis', 'eligibility',
            'endpoint_problems', 'plan_text', 'run_attribution', 'cv_difference']

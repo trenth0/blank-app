@@ -1,0 +1,159 @@
+{
+  "paths": 40,
+  "limit": 2,
+  "prototype_path_ceiling": 2000,
+  "results": {
+    "repeated_seed/with_dependent_eviction": [
+      {
+        "run": 1,
+        "seconds": 18.7,
+        "mode": "same_financing",
+        "retained_populations": 1,
+        "retained_measurement_sets": 40,
+        "estimated_mb": 26.0,
+        "traced_current_mb": 27.4,
+        "traced_peak_mb": 35.5,
+        "max_rss_mb": 129.0,
+        "observation_entries": 2
+      },
+      {
+        "run": 2,
+        "seconds": 20.7,
+        "mode": "same_financing",
+        "retained_populations": 2,
+        "retained_measurement_sets": 80,
+        "estimated_mb": 52.0,
+        "traced_current_mb": 50.7,
+        "traced_peak_mb": 64.6,
+        "max_rss_mb": 196.0,
+        "observation_entries": 4
+      },
+      {
+        "run": 3,
+        "seconds": 20.3,
+        "mode": "same_financing",
+        "retained_populations": 2,
+        "retained_measurement_sets": 80,
+        "estimated_mb": 52.0,
+        "traced_current_mb": 52.3,
+        "traced_peak_mb": 86.5,
+        "max_rss_mb": 260.0,
+        "observation_entries": 4
+      }
+    ],
+    "repeated_seed/without_dependent_eviction": [
+      {
+        "run": 1,
+        "seconds": 19.4,
+        "mode": "same_financing",
+        "retained_populations": 1,
+        "retained_measurement_sets": 40,
+        "estimated_mb": 26.0,
+        "traced_current_mb": 24.7,
+        "traced_peak_mb": 34.8,
+        "max_rss_mb": 260.0,
+        "observation_entries": 2
+      },
+      {
+        "run": 2,
+        "seconds": 21.1,
+        "mode": "same_financing",
+        "retained_populations": 2,
+        "retained_measurement_sets": 80,
+        "estimated_mb": 52.0,
+        "traced_current_mb": 48.1,
+        "traced_peak_mb": 61.8,
+        "max_rss_mb": 260.0,
+        "observation_entries": 4
+      },
+      {
+        "run": 3,
+        "seconds": 20.4,
+        "mode": "same_financing",
+        "retained_populations": 3,
+        "retained_measurement_sets": 120,
+        "estimated_mb": 78.0,
+        "traced_current_mb": 70.5,
+        "traced_peak_mb": 83.9,
+        "max_rss_mb": 284.0,
+        "observation_entries": 6
+      }
+    ],
+    "two_contract/with_dependent_eviction": [
+      {
+        "run": 1,
+        "seconds": 27.5,
+        "mode": "different_financing",
+        "retained_populations": 2,
+        "retained_measurement_sets": 80,
+        "estimated_mb": 52.0,
+        "traced_current_mb": 44.8,
+        "traced_peak_mb": 58.1,
+        "max_rss_mb": 284.0,
+        "observation_entries": 2
+      },
+      {
+        "run": 2,
+        "seconds": 14.0,
+        "mode": "different_financing",
+        "retained_populations": 2,
+        "retained_measurement_sets": 80,
+        "estimated_mb": 52.0,
+        "traced_current_mb": 45.5,
+        "traced_peak_mb": 80.1,
+        "max_rss_mb": 284.0,
+        "observation_entries": 2
+      },
+      {
+        "run": 3,
+        "seconds": 14.0,
+        "mode": "different_financing",
+        "retained_populations": 2,
+        "retained_measurement_sets": 80,
+        "estimated_mb": 52.0,
+        "traced_current_mb": 46.1,
+        "traced_peak_mb": 80.9,
+        "max_rss_mb": 284.0,
+        "observation_entries": 2
+      }
+    ],
+    "two_contract/without_dependent_eviction": [
+      {
+        "run": 1,
+        "seconds": 27.9,
+        "mode": "different_financing",
+        "retained_populations": 2,
+        "retained_measurement_sets": 80,
+        "estimated_mb": 52.0,
+        "traced_current_mb": 44.8,
+        "traced_peak_mb": 58.1,
+        "max_rss_mb": 284.0,
+        "observation_entries": 2
+      },
+      {
+        "run": 2,
+        "seconds": 13.9,
+        "mode": "different_financing",
+        "retained_populations": 3,
+        "retained_measurement_sets": 120,
+        "estimated_mb": 78.0,
+        "traced_current_mb": 66.4,
+        "traced_peak_mb": 80.1,
+        "max_rss_mb": 284.0,
+        "observation_entries": 3
+      },
+      {
+        "run": 3,
+        "seconds": 14.0,
+        "mode": "different_financing",
+        "retained_populations": 4,
+        "retained_measurement_sets": 160,
+        "estimated_mb": 104.0,
+        "traced_current_mb": 88.0,
+        "traced_peak_mb": 101.8,
+        "max_rss_mb": 301.0,
+        "observation_entries": 4
+      }
+    ]
+  }
+}

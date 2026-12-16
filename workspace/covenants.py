@@ -33,8 +33,15 @@ NOTICE_SOURCES = {
 SYNTHETIC_NOTICE_NOTE = ('Synthetic notice assumption: notice is assumed delivered 2 days after '
                          'the breach. Illustrative only; a real analysis must state its own.')
 EXECUTION_STATES = {
-    'executed_observationally': 'Executed observationally',
+    'executed_observationally': 'Executed observationally (current verified report)',
+    'partially_executed': 'Partially executed',
+    'confirmed_ready': 'Confirmed and ready: not yet executed',
+    'financially_refused': 'Financially refused (no path completed)',
+    'unsupported': 'Unsupported definition: not executed',
+    'stale': 'Stale: the result it came from is no longer current',
+    'conflict': 'Conflicting mapping: resolve explicitly',
     'confirmed_unsupported': 'Confirmed but not executed',
+    'partial': 'Partially defined: not executed',
     'unconfirmed': 'Unconfirmed',
     'ambiguous': 'Ambiguous',
     'refused': 'Refused',
@@ -532,7 +539,7 @@ class CovenantWorkspace:
         p = self.packages[side]
         d = dict(side=side, covenants=p['covenants'], conventions=p['conventions'],
                  notice=p['notice'], notice_meta=p['notice_meta'],
-                 info_only=[x['id'] for x in p['info_only']])
+                 info_only=p['info_only'])
         prov = {cid: m['provenance'] for cid, m in sorted(p['meta'].items())
                 if m.get('provenance')}
         if prov:                                  # a changed source citation is a changed package
@@ -801,24 +808,45 @@ def comparison_mode(cw, prepared):
 
 
 # ------------------------------------------------------------------ execution coverage
-def execution_coverage(cw, side, report=None):
-    """Clause-level coverage of one package: what is executed observationally and what is
-    recorded only. ``report`` (optional) is the covenant report content, used to show the
-    actual execution status of each covenant after a run."""
+def execution_coverage(cw, side, report=None, stale=False):
+    """Clause-level coverage of one package (WS-CV-R03).
+
+    'Executed' is stated ONLY from a current verified covenant report (``report``): confirmation
+    and readiness alone give 'confirmed_ready'. ``stale=True`` marks a report whose result is
+    no longer current: its rows are 'stale', never 'executed'. Without a report nothing has
+    been executed. Unconfirmed packages are never shown as executing."""
     p = cw.package(side)
     rows = []
     confirmed = cw.is_confirmed(side)
     for c in p['covenants']:
         cid = c['id']
-        stat = 'executed_observationally' if confirmed else 'unconfirmed'
-        detail = 'tested and observed on the verified financial paths'
-        if report:
+        if not confirmed:
+            stat, detail = 'unconfirmed', 'the package is not confirmed: nothing is executed'
+        elif report is None:
+            stat, detail = 'confirmed_ready', ('confirmed; it is observed when the analysis '
+                                               'runs')
+        elif stale:
+            stat, detail = 'stale', 'the result that executed it is no longer current'
+        else:
             e = (report.get('covenants') or {}).get(cid)
-            if e:
-                lab = e['scope']['label']
-                if lab in ('not_executed', 'refused_by_monitor', 'financially_refused'):
-                    stat = 'refused' if lab == 'refused_by_monitor' else 'confirmed_unsupported'
-                    detail = e['scope'].get('reason') or e.get('note') or lab
+            if not e:
+                stat, detail = 'confirmed_ready', 'not part of the current verified report'
+            else:
+                sc = e['scope']
+                lab = sc['label']
+                pop = sc.get('population') or {}
+                why = '; '.join(sc.get('reasons') or []) or e.get('note') or ''
+                stat = dict(executed='executed_observationally',
+                            partially_executed='partially_executed',
+                            refused_by_monitor='refused',
+                            financially_refused='financially_refused',
+                            not_executed='unsupported').get(lab, 'refused')
+                detail = {'executed_observationally': 'tested and observed on every verified '
+                                                      'financial path',
+                          'partially_executed': f'observed on {pop.get("executed")} of '
+                                                f'{pop.get("N")} paths; the rest are not '
+                                                f'executed or refused ({why})',
+                          }.get(stat, why or lab)
         rows.append(dict(side=side, covenant=cid, clause='covenant test and breach episodes',
                          status=stat, detail=detail))
         b = c.get('breach') or {}
@@ -826,7 +854,8 @@ def execution_coverage(cw, side, report=None):
             rows.append(dict(side=side, covenant=cid,
                              clause='notice, grace and cure clocks', status=stat,
                              detail='clocks and the contractual event-of-default determination '
-                                    'are observed'))
+                                    'are observed' if stat == 'executed_observationally' else
+                                    detail))
         for r in c.get('rights') or []:
             rows.append(dict(side=side, covenant=cid, clause=f'right {r.get("id")} '
                              f'({r.get("trigger")})', status='consequence_not_executed',

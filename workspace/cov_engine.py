@@ -47,6 +47,7 @@ LIMITS = dict(paths=1, outcome=4, measurement=2, observation=8, report=8, compar
 # many paths the covenant stage is refused (the financial analysis still runs) rather than
 # exhausting memory; it is a disclosed limit, not a methodological one.
 COV_PATH_LIMIT = 2000
+MB_PER_PATH = 0.65            # measured per path and financing contract (see PERFORMANCE)
 PHASES = ('Validating inputs', 'Generating economic paths',
           'Executing financing and deriving measurements', 'Observing covenants',
           'Aggregating reports', 'Comparing packages', 'Financial risk reports', 'Completed')
@@ -63,10 +64,11 @@ class EngineRefusal(Exception):
 class LayerCache:
     """A bounded least-recently-used map that counts hits and misses."""
 
-    def __init__(self, name, limit):
+    def __init__(self, name, limit, on_evict=None):
         self.name, self.limit = name, limit
         self.data = collections.OrderedDict()
         self.hits = self.misses = 0
+        self.on_evict = on_evict            # called with (key, value) for every eviction
 
     def get(self, key):
         if key in self.data:
@@ -80,7 +82,9 @@ class LayerCache:
         self.data[key] = value
         self.data.move_to_end(key)
         while len(self.data) > self.limit:
-            self.data.popitem(last=False)
+            k, v = self.data.popitem(last=False)
+            if self.on_evict:
+                self.on_evict(k, v)
 
     def peek(self, key):
         return self.data.get(key)
@@ -107,6 +111,11 @@ class CovEngine:
 
     def __init__(self):
         self.layers = {n: LayerCache(n, LIMITS[n]) for n in LAYERS}
+        # an evicted measurement context releases every observation derived from it: the
+        # observation objects hold the measurement sets, so evicting only the measurement layer
+        # would not free the memory (WS-CV-R04)
+        self.layers['measurement'].on_evict = self._evict_measurement_dependents
+        self.evicted_dependents = 0
         self.calls = collections.Counter()      # actual backend service calls
         self.timings = {}                       # last measured durations by phase [s]
 
@@ -132,16 +141,43 @@ class CovEngine:
         for n in (names or LAYERS):
             self.layers[n].clear()
 
-    def disclosure(self):
-        """Memory disclosure of the retained measurement layer (the large objects)."""
-        sets = 0
-        for obs in self.layers['measurement'].data.values():
-            sets += sum(1 for m in (obs.measurements or ()) if m is not None)
+    def _evict_measurement_dependents(self, key, _value):
+        obs = self.layers['observation']
+        for k in [k for k in obs.data if k[0] == key]:
+            del obs.data[k]
+            self.evicted_dependents += 1
+
+    def retained_populations(self, extra=()):
+        """Unique verified measurement populations actually reachable from the caches and from
+        the given observations (the current runs): (populations, per-path measurement sets)."""
+        pops, sets = set(), set()
+        objs = list(self.layers['measurement'].data.values()) + list(
+            self.layers['observation'].data.values()) + list(extra)
+        for obs in objs:
+            ms = getattr(obs, 'measurements', None)
+            if not ms:
+                continue
+            ids = [id(m) for m in ms if m is not None]
+            if ids:
+                pops.add(id(next(m for m in ms if m is not None)))
+                sets.update(ids)
+        return len(pops), len(sets)
+
+    def disclosure(self, extra=()):
+        """Memory disclosure: the unique measurement populations actually retained (by the
+        measurement layer, the observation layer and the current runs), not the layer's
+        nominal limit."""
+        pops, sets = self.retained_populations(extra)
         return dict(measurement_entries=len(self.layers['measurement']),
-                    measurement_entry_limit=LIMITS['measurement'], retained_measurement_sets=sets,
-                    note='Verified measurement sets are kept in memory only for the most recent '
-                         f'{LIMITS["measurement"]} financing contract(s); older ones are evicted '
-                         'and re-derived on demand.')
+                    measurement_entry_limit=LIMITS['measurement'],
+                    observation_entries=len(self.layers['observation']),
+                    retained_populations=pops, retained_measurement_sets=sets,
+                    estimated_mb=round(sets * MB_PER_PATH, 1),
+                    evicted_dependent_observations=self.evicted_dependents,
+                    note=f'At most {LIMITS["measurement"]} verified measurement populations '
+                         '(one per financing contract) are kept; evicting one also evicts the '
+                         'observations derived from it. The memory figure is an ESTIMATE from '
+                         'the measured benchmark, not a guarantee.')
 
     # ------------------------------------------------------------------ identities
     @staticmethod
@@ -267,13 +303,52 @@ class CovenantRun:
         return out
 
 
-def covenant_key(financial_key, cw, sides):
-    """Identity of the covenant analysis inputs (content, notice inputs, conventions)."""
+def approval_state(cw, sides, input_mode='manual'):
+    """The complete approval state a covenant result depends on (WS-CV-R01): per package the
+    content digest, who confirmed that exact digest (None when unconfirmed or when the content
+    changed after confirmation), the information-only treatment with its content, source
+    provenance, and whether every synthetic assumption is permitted under the input mode.
+    Binds presentation and export eligibility; the numerical caches do NOT use it."""
+    out = {}
+    for s in sides:
+        p = cw.package(s)
+        c = p['confirmation']
+        out[s] = dict(
+            digest=cw.digest(s),
+            confirmed_by=(c['by'] if cw.is_confirmed(s) else None),
+            information_only=fingerprint(p['info_only']),
+            provenance=fingerprint({cid: m['provenance'] for cid, m in sorted(p['meta'].items())
+                                    if m.get('provenance')}),
+            assumptions_accepted=not any(
+                m.get('source') == 'synthetic_assumption' for m in p['notice_meta'].values())
+            or input_mode == 'synthetic_example')
+    return out
+
+
+def approval_problems(cw, sides, input_mode='manual'):
+    """Why a covenant result may not be presented or exported as current right now."""
+    why = []
+    for s, a in approval_state(cw, sides, input_mode).items():
+        if a['confirmed_by'] is None:
+            why.append(f'Package {s} is not confirmed (confirmation withdrawn or the terms '
+                       'changed after it)')
+        if not a['assumptions_accepted']:
+            why.append(f'Package {s} uses a synthetic notice assumption that is not accepted '
+                       'outside the synthetic example')
+    return why
+
+
+def covenant_key(financial_key, cw, sides, input_mode='manual'):
+    """Identity of the covenant RESULT as presented and exported: the analysis inputs (content,
+    notice inputs, conventions) and the approval state. The numerical caches are keyed by the
+    packages and measurements, not by this key, so an approval-only change does not recompute
+    anything."""
     return fingerprint(dict(engine=ENGINE_VERSION, financial=financial_key,
                             sides={s: dict(document=cw.document(s), inputs=cw.inputs(s),
                                            notice_sources={k: v['source'] for k, v in
                                                            cw.package(s)['notice_meta'].items()})
-                                   for s in sides}))
+                                   for s in sides},
+                            approval=approval_state(cw, sides, input_mode)))
 
 
 def plan(session, prepared):
@@ -384,11 +459,11 @@ def run_covenants(engine, session, prepared, paths, rs, rs_fp, financial_key, wo
                                               'different_financing')
     synthetic = any(m.get('source') == 'synthetic_assumption'
                     for s in order for m in cw.package(s)['notice_meta'].values())
-    run = CovenantRun(covenant_key(financial_key, cw, order), financial_key, mode, out,
+    run = CovenantRun(covenant_key(financial_key, cw, order, session.input_mode), financial_key, mode, out,
                       comparison, refusal, time.perf_counter() - t0, phases,
                       engine.counters(), synthetic)
     return run, outcome_sets
 
 
 __all__ = ['CovEngine', 'CovenantRun', 'ENGINE_VERSION', 'EngineRefusal', 'LAYERS', 'LIMITS',
-           'PHASES', 'COV_PATH_LIMIT', 'covenant_key', 'estimator_config', 'plan', 'run_covenants']
+           'PHASES', 'COV_PATH_LIMIT', 'MB_PER_PATH', 'approval_problems', 'approval_state', 'covenant_key', 'estimator_config', 'plan', 'run_covenants']

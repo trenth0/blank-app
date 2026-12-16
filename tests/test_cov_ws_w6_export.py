@@ -31,8 +31,7 @@ class TestVerifiedExports(unittest.TestCase):
         rat = {k: 'all supported changes of this covenant' for k in set(assign.values())}
         cls.groups = CC.build_groups(changes, assign, rat)
         doc, why, dt = CC.run_attribution(cls.s.engine, cls.s, cls.s.cov_run, cls.groups)
-        cls.s.cov_attribution = dict(doc=doc, problems=why, seconds=dt, groups=cls.groups,
-                                     run_key=cls.s.cov_run.key)
+        CC.store_attribution(cls.s, cls.s.cov_run, doc, why, dt, cls.groups)
 
     def test_verification_is_reused_under_unchanged_identity_and_counted(self):
         s = session()
@@ -43,7 +42,8 @@ class TestVerifiedExports(unittest.TestCase):
         self.assertEqual(s.engine.calls['export_verification'], 1)
         files = CE.files(s)
         self.assertEqual(s.engine.calls['export_verification'], 1)
-        self.assertEqual(v1['sides']['A']['report'], s.cov_run.sides['A']['report'].fingerprint)
+        self.assertEqual(v1['manifest']['sides']['A']['observation'],
+                         CE.cov_engine._obs_identity(s.cov_run.sides['A']['obs']))
 
     def test_files_carry_scope_identities_denominators_and_schema(self):
         f = CE.files(self.s)
@@ -79,12 +79,10 @@ class TestVerifiedExports(unittest.TestCase):
 
     def test_forged_attribution_is_not_verified(self):
         s = session()
-        s.cov_attribution = dict(doc=copy.deepcopy(self.s.cov_attribution['doc']),
-                                 problems=[], seconds=0, groups=self.groups,
-                                 run_key=s.cov_run.key)
-        key = next(k for k, o in s.cov_attribution['doc']['outputs'].items()
-                   if o['status'] == 'attributed')
-        s.cov_attribution['doc']['outputs'][key]['total_change']['value'] += 0.5
+        forged = copy.deepcopy(self.s.cov_attribution['doc'])
+        key = next(k for k, o in forged['outputs'].items() if o['status'] == 'attributed')
+        forged['outputs'][key]['total_change']['value'] += 0.5
+        CC.store_attribution(s, s.cov_run, forged, [], 0, self.groups)
         with self.assertRaises(CE.CovExportRefused):
             CE.verify_attribution_now(s)
         self.assertNotIn('covenant_attribution.json', CE.files(s))

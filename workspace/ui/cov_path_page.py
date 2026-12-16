@@ -87,6 +87,10 @@ def render(s, pid):
                        'observed protection does not mean a lower loss, and no loss is changed.')
     from .. import cov_export as CE
     import json
+    if CE.verification(s) is None:
+        st.caption('Verify the covenant results on page 9 to enable the covenant path record '
+                   'download.')
+        return
     try:
         st.download_button('Download this path\'s covenant observation record (JSON)',
                            json.dumps(CE.audit_record(s, pid), indent=1),

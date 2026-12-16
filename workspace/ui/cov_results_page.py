@@ -69,7 +69,7 @@ def executive(s, side):
         df.columns = ['Covenant', 'Output', 'Execution', 'Full population', 'Conditional on '
                                                                            'known outcomes']
         st.dataframe(df, hide_index=True, width='stretch')
-    cov_rows = cv.execution_coverage(s.cov, side, d['report'].content)
+    cov_rows = cv.execution_coverage(s.cov, side, d['report'].content, s.cov_result_status()[0] != 'current')
     cnt = {}
     for r in cov_rows:
         cnt[cv.EXECUTION_STATES[r['status']]] = cnt.get(cv.EXECUTION_STATES[r['status']], 0) + 1

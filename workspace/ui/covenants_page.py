@@ -7,6 +7,7 @@ import json
 import pandas as pd
 import streamlit as st
 
+from .. import cov_engine
 from .. import covenants as cv
 from .. import fmt, progress
 from .. import forecast as fc
@@ -534,27 +535,51 @@ def document_clauses(s, side):
                                       f'{r["proposal"]["unit"]}, {r["proposal"]["direction"]}.'
                                       if (r.get('proposal') or {}).get('status') == 'proposed'
                                       else ''))
-            if r['state'] in ('unconfirmed', 'ambiguous') and r['field'] in cov_doc.COVENANT_FIELDS:
+            if r['state'] in ('unconfirmed', 'ambiguous', 'conflict', 'stale') and \
+                    r['field'] in cov_doc.COVENANT_FIELDS and r['covenant_id'] is None or \
+                    r['state'] == 'conflict':
+                prop = r.get('proposal') or {}
+                review = prop.get('status') == 'unit_review'
                 a, b, c_ = st.columns([2, 2, 2])
                 preset = a.selectbox('Definition (analyst choice)',
-                                     cov_doc.PRESET_CHOICES[r['field']], key=key(side, 'dp', r['index']),
+                                     cov_doc.PRESET_CHOICES[r['field']],
+                                     key=key(side, 'dp', r['index']),
                                      format_func=lambda k_: cv.PRESETS[k_][0])
                 first = b.text_input('First test date (YYYY-MM-DD, optional)',
                                      key=key(side, 'dd', r['index']))
+                resolved = note_ = None
+                if review:
+                    st.warning('The unit of this threshold must be resolved explicitly: nothing '
+                               'is converted automatically.')
+                    resolved = st.number_input('Threshold in the covenant unit (x or USD m)',
+                                               value=0.0, step=0.05, key=key(side, 'dv', r['index']))
+                    note_ = st.text_input('How the stated unit was resolved',
+                                          key=key(side, 'dn', r['index']))
                 who = st.session_state.get('analyst')
+                replace = st.checkbox('Replace an earlier mapping of this clause',
+                                      key=key(side, 'dr', r['index']),
+                                      value=False) if r['state'] == 'conflict' or \
+                    r['covenant_id'] else False
+                blocked = not who or (r['state'] == 'ambiguous' and not review) or \
+                    (review and not (note_ or '').strip())
                 if c_.button('Adopt as covenant', key=key(side, 'da', r['index']),
-                             disabled=not who or r['state'] == 'ambiguous'):
+                             disabled=blocked):
                     try:
                         cov_doc.adopt(s, side, r['index'], preset, f'DOC{r["index"]}', who,
-                                      first or None)
+                                      first or None, resolved_value=resolved if review else None,
+                                      resolution_note=note_, replace=replace)
                         st.rerun()
                     except cv.CovenantInputError as e:
                         st.error('; '.join(e.problems))
                 if c_.button('Keep as unsupported', key=key(side, 'du', r['index']),
                              disabled=not who):
-                    cov_doc.retain_unsupported(s, side, r['index'],
-                                               'analyst: definition not representable here', who)
-                    st.rerun()
+                    try:
+                        cov_doc.retain_unsupported(s, side, r['index'],
+                                                   'analyst: definition not representable here',
+                                                   who, replace=replace)
+                        st.rerun()
+                    except cv.CovenantInputError as e:
+                        st.error('; '.join(e.problems))
 
 
 def package_tab(s, side, prepared):
@@ -646,7 +671,7 @@ def compare_tab(s, prepared):
         stt = s.covenant_check(side, prepared)
         col.markdown(status_line(side, stt))
     for side in 'AB':
-        cov_rows = cv.execution_coverage(s.cov, side)
+        cov_rows = cv.execution_coverage(s.cov, side, *s.coverage_report(side))
         if cov_rows:
             with st.expander(f'Execution coverage, Package {side} (clause level)'):
                 df = pd.DataFrame(cov_rows)
@@ -741,4 +766,10 @@ def run_report(s):
                    + ', '.join(f'{k} {v}' for k, v in sorted(c['calls'].items())))
         st.dataframe(pd.DataFrame([dict(layer=k, **v) for k, v in c['layers'].items()]),
                      hide_index=True)
-        st.caption(s.engine.disclosure()['note'])
+        dsc = s.engine.disclosure([d['obs'] for d in r.sides.values()])
+        st.caption(f'Retained verified measurement populations: {dsc["retained_populations"]} '
+                   f'(limit {dsc["measurement_entry_limit"]}), {dsc["retained_measurement_sets"]:,}'
+                   f' per-path sets, about {dsc["estimated_mb"]:,.0f} MB (estimate). '
+                   + dsc['note'] + f' Covenant analysis is refused above '
+                   f'{cov_engine.COV_PATH_LIMIT:,} paths: a disclosed prototype ceiling, not a '
+                   'guarantee of memory safety.')

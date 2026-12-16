@@ -260,9 +260,10 @@ def covenant_exports(s, incl):
             st.rerun()
         except CE.CovExportRefused as e:
             st.error(str(e))
-    att = getattr(s, 'cov_attribution', None)
-    if att and att.get('doc') and att.get('run_key') == s.cov_run.key:
-        done = bool(v and v.get('attribution'))
+    from .. import cov_compare
+    att = cov_compare.current_attribution(s)
+    if att and att.get('doc'):
+        done = CE.attribution_verified(s, v) is not None
         if c2.button('Verify attribution (re-derives every coalition; about as slow as the '
                      'attribution run)' if not done else 'Attribution verified',
                      key='cov_verify_att', disabled=done):

@@ -171,6 +171,10 @@ def attribution_controls(s):
     for g in multi:
         rationales[g] = st.text_input(f'Rationale for grouping into "{g}"', key=f'rat_{g}')
     groups = CC.build_groups(changes, assignment, rationales)
+    if CC.sync_attribution(s, groups):
+        st.info('The groups, assignments or rationales changed: the previous attribution no '
+                'longer applies and was discarded. The financial and covenant results remain '
+                'current.')
     plan = CC.plan_text(r, groups)
     contract = r.sides['A']['contract']
     problems, _ = CC.endpoint_problems(s.cov.document('A'), s.cov.document('B'), groups, contract)
@@ -194,10 +198,9 @@ def attribution_controls(s):
         with st.spinner(f'Observing {plan["coalitions"]} coalition packages on the verified '
                         'measurements'):
             doc, why, dt = CC.run_attribution(s.engine, s, r, groups)
-        s.cov_attribution = dict(doc=doc, problems=why, seconds=dt, groups=groups,
-                                 run_key=r.key)
-    att = getattr(s, 'cov_attribution', None)
-    if not att or att.get('run_key') != r.key:
+        CC.store_attribution(s, r, doc, why, dt, groups)
+    att = CC.current_attribution(s)
+    if att is None:
         return
     if att['problems']:
         st.error('Attribution refused: ' + '; '.join(att['problems']))

@@ -20,6 +20,7 @@ from credit_engine.timing.identity import canonical, fingerprint
 
 from . import WORKSPACE_VERSION, redaction
 from . import covenants as cv
+from . import cov_compare
 from . import cov_engine
 
 COV_RUN_FORMAT = 'WORKSPACE-COVENANT-RUN-1'
@@ -42,71 +43,121 @@ def _require(session):
 
 
 # ------------------------------------------------------------------ verification
+def _canon(x):
+    return json.loads(json.dumps(x, default=str))
+
+
+def live_manifest(session):
+    """Content identities of what WOULD be exported now, computed from the actual objects
+    held by the run (never from a claimed fingerprint field): every report document, every
+    path CSV, the comparison, the estimator configuration, the execution scope and the
+    observation identities. Cheap (hashing, no re-derivation)."""
+    r = _require(session)
+    _, cfp = cov_engine.estimator_config(None)
+    sides = {}
+    for side, d in r.sides.items():
+        sides[side] = dict(observation=cov_engine._obs_identity(d['obs']),
+                           package=d['package'].fingerprint,
+                           report=fingerprint(_canon(d['report'].to_document())),
+                           paths=fingerprint(path_csv(d['obs'])))
+    return dict(run_key=r.key, estimator=cfp, scope=fingerprint(scope_block(session)),
+                sides=sides,
+                comparison=fingerprint(_canon(r.comparison)) if r.comparison is not None
+                else None)
+
+
 def verification(session):
-    """The verification record of the CURRENT covenant run, or None."""
+    """The verification record, only while the CURRENT content still equals the content that
+    was verified (a report or comparison modified after verification is not covered)."""
     v = getattr(session, 'cov_verified', None)
     r = session.cov_run
-    return v if v and r is not None and v['run_key'] == r.key else None
+    if not v or r is None or v['manifest']['run_key'] != r.key:
+        return None
+    if session.cov_result_status()[0] != 'current':
+        return None
+    return v if live_manifest(session) == v['manifest'] else None
 
 
 def verify(session, engine=None):
     """Explicit verification: every report, path CSV and the comparison is re-derived from the
-    run's verified observations (not read from any cache) and must equal what would be
-    downloaded. Reusable while the run identity is unchanged; counted in ``engine.calls``."""
+    run's verified observations (not read from any cache) and must equal the live content.
+    The verified content is stored as an immutable snapshot (serialised text) and the
+    downloads are built FROM that snapshot. Reused only while the live content still equals
+    the verified manifest; otherwise it is re-derived (and refused if the live content
+    differs from its re-derivation). Counted in ``engine.calls``."""
     r = _require(session)
     got = verification(session)
     if got is not None:
         return got
     cfg, cfp = cov_engine.estimator_config(None)
-    out = dict(run_key=r.key, estimator=cfp, sides={}, comparison=None, attribution=None)
+    manifest = live_manifest(session)
+    snap = dict(reports={}, summary={}, paths={}, comparison=None)
     problems = []
     for side, d in r.sides.items():
         try:
             rep = build_report(d['obs'], cfg)                      # fresh, not the cached one
-            verify_report_document(json.loads(json.dumps(d['report'].to_document())),
-                                   d['obs'], cfg)
-            if rep.fingerprint != d['report'].fingerprint:
-                raise CovenantReportError('the report on screen differs from its re-derivation')
-            verify_path_csv(path_csv(d['obs']), d['obs'])
-            out['sides'][side] = dict(report=rep.fingerprint,
-                                      path_csv=fingerprint(path_csv(d['obs'])))
+            doc = _canon(d['report'].to_document())
+            verify_report_document(doc, d['obs'], cfg)
+            if canonical(doc) != canonical(_canon(rep.to_document())):
+                raise CovenantReportError('the report held by the run differs from its '
+                                          're-derivation from the verified observations')
+            csv = path_csv(d['obs'])
+            verify_path_csv(csv, d['obs'])
+            snap['reports'][side] = json.dumps(doc, sort_keys=True)
+            snap['summary'][side] = summary_csv(rep)
+            snap['paths'][side] = csv
         except (CovenantReportError, ValueError) as e:
             problems.append(f'package {side}: {e}')
     if r.comparison is not None and 'A' in r.sides and 'B' in r.sides:
         try:
-            verify_comparison(json.loads(json.dumps(r.comparison)), r.sides['A']['obs'],
-                              r.sides['B']['obs'], cfg)
-            out['comparison'] = r.comparison['fingerprint']
+            cdoc = _canon(r.comparison)
+            verify_comparison(cdoc, r.sides['A']['obs'], r.sides['B']['obs'], cfg)
+            snap['comparison'] = json.dumps(cdoc, sort_keys=True)
         except CovenantComparisonError as e:
             problems.append('comparison: ' + '; '.join(e.problems))
     if problems:
         raise CovExportRefused('verification failed, nothing is exported: ' + ' | '.join(problems))
     if engine is not None:
         engine.calls['export_verification'] += 1
+    out = dict(manifest=manifest, estimator=cfp, snapshot=snap, attribution=None)
     session.cov_verified = out
     return out
 
 
+def attribution_verified(session, v=None):
+    v = v if v is not None else verification(session)
+    att = cov_compare.current_attribution(session)
+    rec = (v or {}).get('attribution')
+    if not v or att is None or not rec:
+        return None
+    return att if rec['binding'] == att['binding'] and rec['content'] == att['content'] else None
+
+
 def verify_attribution_now(session, engine=None):
-    """Re-derive the attribution on screen from the verified observations (every coalition is
-    recomputed: about as expensive as the attribution run) and record the result."""
+    """Re-derive the CURRENT attribution (bound to this run, the actual verified Package B, the
+    current group definitions and its evaluation budget) from the verified observations (every
+    coalition is recomputed: about as expensive as the attribution run) and record the result.
+    Reused only while the binding and the actual content are unchanged."""
     r = _require(session)
-    att = getattr(session, 'cov_attribution', None)
-    if not att or not att.get('doc'):
-        raise CovExportRefused('there is no attribution result to verify')
+    att = cov_compare.current_attribution(session)
+    if att is None or not att.get('doc'):
+        raise CovExportRefused('there is no current attribution result to verify (it was never '
+                               'calculated for this run and these groups, or it is stale)')
     v = verify(session, engine)
-    if v.get('attribution') and v['attribution']['fingerprint'] == fingerprint(att['doc']):
+    if attribution_verified(session, v) is not None:
         return v
     a, b = r.sides['A'], r.sides['B']
     try:
-        verify_attribution(json.loads(json.dumps(att['doc'])), a['obs'],
-                           session.cov.document('A'), a['contract'], att['groups'], None,
-                           alternative=b['obs'])
+        verify_attribution(_canon(att['doc']), a['obs'], session.cov.document('A'),
+                           a['contract'], att['groups'], None,
+                           max_evaluations=att['max_evaluations'], alternative=b['obs'])
     except CovenantAttributionError as e:
         raise CovExportRefused('attribution verification failed: ' + '; '.join(e.problems))
     if engine is not None:
         engine.calls['attribution_verification'] += 1
-    v['attribution'] = dict(fingerprint=fingerprint(att['doc']))
+    v['attribution'] = dict(binding=att['binding'], content=att['content'],
+                            doc=json.dumps(_canon(att['doc']), sort_keys=True),
+                            groups=json.dumps(_canon(att['groups']), sort_keys=True))
     return v
 
 
@@ -136,7 +187,7 @@ def envelope(session, include_verification=True):
                 inputs_key=r.key, financial_key=r.financial_key, mode=r.mode,
                 result_status='current', identities=r.identities(),
                 estimator=dict(config=cfg, fingerprint=cfp), scope=scope_block(session),
-                verification=verification(session) if include_verification else None,
+                verification=(verification(session) or {}).get('manifest') if include_verification else None,
                 denominators={s: len(d['obs'].records) for s, d in r.sides.items()})
 
 
@@ -154,15 +205,14 @@ def _provenance(session, side, include):
 
 
 def package_record(session, side, include=False):
-    """Confirmed package (refused unless confirmed) with execution coverage and provenance."""
+    """Confirmed package (refused unless confirmed) with provenance and the execution coverage
+    of the CURRENT VERIFIED report (never a borrowed or stale one)."""
     cw = session.cov
+    v = verify(session)
     rec = cw.export_package(side)
+    rep = json.loads(v['snapshot']['reports'][side])['content']
     rec.update(side=side, provenance=_provenance(session, side, include),
-               execution_coverage=cv.execution_coverage(cw, side,
-                                                        session.cov_run.sides[side]['report']
-                                                        .content if session.cov_run
-                                                        and side in session.cov_run.sides
-                                                        else None),
+               execution_coverage=cv.execution_coverage(cw, side, rep, False),
                privacy=('source wording INCLUDED (opt-in)' if include else
                         'source wording REDACTED: length and SHA-256 only'),
                format='WORKSPACE-COVENANT-PACKAGE-1')
@@ -176,9 +226,12 @@ def _clean(x):
 
 # ------------------------------------------------------------------ downloads
 def files(session, include_excerpts=False, attribution=True):
-    """name -> text for every covenant download. Verified first; refused when stale."""
+    """name -> text for every covenant download, built from the immutable verified snapshots
+    (WS-CV-R02): content modified after verification can never reach a file, and a result
+    that is not current is refused."""
     r = _require(session)
     v = verify(session)
+    snap = v['snapshot']
     env = envelope(session)
     out = {}
     for side in r.sides:
@@ -186,31 +239,34 @@ def files(session, include_excerpts=False, attribution=True):
             package_record(session, side, include_excerpts), indent=1)
         out[f'covenant_report_{side}.json'] = json.dumps(
             _clean(dict(envelope=env, package=side,
-                        report=r.sides[side]['report'].to_document())), indent=1)
-        out[f'covenant_summary_{side}.csv'] = summary_csv(r.sides[side]['report'])
+                        report=json.loads(snap['reports'][side]))), indent=1)
+        out[f'covenant_summary_{side}.csv'] = snap['summary'][side]
         out[f'covenant_paths_{side}.csv'] = ('# schema ' + PATH_CSV_SCHEMA + '; run '
                                              + r.key[:16] + '; ' + env['scope']['model_implied_note']
-                                             + '\n' + path_csv(r.sides[side]['obs']))
-    if r.comparison is not None:
+                                             + '\n' + snap['paths'][side])
+    if snap['comparison'] is not None:
         out['covenant_comparison.json'] = json.dumps(
-            _clean(dict(envelope=env, comparison=r.comparison)), indent=1)
-    att = getattr(session, 'cov_attribution', None)
-    if attribution and att and att.get('doc') and v.get('attribution') and \
-            v['attribution']['fingerprint'] == fingerprint(att['doc']):
+            _clean(dict(envelope=env, comparison=json.loads(snap['comparison']))), indent=1)
+    att = attribution_verified(session, v) if attribution else None
+    if att is not None:
         out['covenant_attribution.json'] = json.dumps(
-            _clean(dict(envelope=env, attribution=att['doc'], groups=att['groups'])), indent=1)
+            _clean(dict(envelope=env, attribution=json.loads(v['attribution']['doc']),
+                        groups=json.loads(v['attribution']['groups']),
+                        binding=att['binding'], max_evaluations=att['max_evaluations'])),
+            indent=1)
     return out
 
 
 def bundle(session, include_excerpts=False):
     """Complete covenant bundle (one JSON): envelope, packages, reports, comparison and
-    attribution when verified. Every part was verified before being included."""
+    attribution when verified. Every part comes from the verified snapshot."""
     f = files(session, include_excerpts)
     r = session.cov_run
     b = dict(format=COV_RUN_FORMAT, envelope=envelope(session),
              packages={s: json.loads(f[f'covenant_package_{s}.json']) for s in r.sides},
              reports={s: json.loads(f[f'covenant_report_{s}.json'])['report'] for s in r.sides},
-             comparison=r.comparison,
+             comparison=json.loads(f['covenant_comparison.json'])['comparison']
+             if 'covenant_comparison.json' in f else None,
              attribution=json.loads(f['covenant_attribution.json'])
              if 'covenant_attribution.json' in f else None,
              included_files=sorted(f))
@@ -220,6 +276,7 @@ def bundle(session, include_excerpts=False):
 def audit_record(session, path_id):
     """The selected path's covenant observation records (both packages) in the run envelope."""
     r = _require(session)
+    v = verify(session)                    # bound to the verified content; reused when unchanged
     out = {}
     for side, d in r.sides.items():
         ids = list(d['obs'].outcome_set.path_ids)
@@ -227,7 +284,8 @@ def audit_record(session, path_id):
             raise CovExportRefused(f'path {path_id} is not in the verified run')
         i = ids.index(str(path_id))
         out[side] = dict(record=d['obs'].records[i].to_document(),
-                         financial_outcome=d['obs'].outcome_set.outcomes[i].record())
+                         financial_outcome=d['obs'].outcome_set.outcomes[i].record(),
+                         observation=v['manifest']['sides'][side]['observation'])
     return _clean(dict(envelope=envelope(session), path_id=str(path_id), packages=out))
 
 
@@ -255,36 +313,114 @@ def saved_state(session, include_excerpts=False):
                             'only if the re-derived identities equal the recorded ones.'))
 
 
+PACKAGE_KEYS = {'label': str, 'covenants': list, 'conventions': dict, 'convention_meta': dict,
+                'notice': dict, 'notice_meta': dict, 'info_only': list, 'meta': dict,
+                'source': str}
+
+
+def _structure_problems(state):
+    """Structural validation of a restored covenant section (WS-CV-R04). Returns problems;
+    anything malformed refuses the whole covenant section (nothing is restored)."""
+    out = []
+    if not isinstance(state, dict) or not isinstance(state.get('packages'), dict):
+        return ['the covenant section has no packages']
+    if sorted(state['packages']) != sorted(cv.SIDES):
+        return [f'the covenant section must hold exactly the packages {list(cv.SIDES)}']
+    if state.get('example') not in (None, 'covenant_comparison'):
+        out.append('unknown covenant example marker')
+    for side, p in state['packages'].items():
+        if not isinstance(p, dict):
+            out.append(f'package {side} is not an object')
+            continue
+        for k, t in PACKAGE_KEYS.items():
+            if not isinstance(p.get(k), t):
+                out.append(f'package {side}: "{k}" is missing or not a {t.__name__}')
+        if out:
+            continue
+        ids = [c.get('id') if isinstance(c, dict) else None for c in p['covenants']]
+        if any(not isinstance(i, str) or not i for i in ids) or len(set(ids)) != len(ids):
+            out.append(f'package {side}: covenants need unique non-empty text ids')
+        if not isinstance(p['conventions'].get('measurement_basis'), dict):
+            out.append(f'package {side}: conventions.measurement_basis must be an object')
+        for k in ('notice', 'notice_meta', 'meta'):
+            if any(not isinstance(i, str) or not isinstance(v, dict) for i, v in p[k].items()):
+                out.append(f'package {side}: "{k}" entries must be objects keyed by text ids')
+        if any(not isinstance(x, dict) or not isinstance(x.get('id'), str)
+               or not isinstance(x.get('reason'), str) for x in p['info_only']):
+            out.append(f'package {side}: information-only entries need an id and a reason')
+        c = p.get('confirmation')
+        if c is not None and not (isinstance(c, dict) and isinstance(c.get('by'), str)
+                                  and c['by'].strip() and isinstance(c.get('digest'), str)):
+            out.append(f'package {side}: the confirmation record is malformed')
+    return out
+
+
 def restore_state(session, saved):
-    """Restore covenant inputs (safe fallback: inputs only). Confirmations are kept only if
-    each package digest recomputes to the recorded one (a changed package is unconfirmed)."""
+    """Restore covenant inputs (safe fallback: inputs only; atomic).
+
+    * a malformed section is refused as a whole and nothing is restored;
+    * a confirmation is kept only if the restored package content recomputes to the confirmed
+      digest AND its source wording has not been redacted (a redacted source can no longer be
+      checked, so the package must be reconfirmed);
+    * a kept confirmation is a SELF-CONSISTENT record in the uploaded file, not independently
+      authenticated: anyone able to edit the file can write one (disclosed in the result)."""
     if saved is None:
         return dict(restored=False, reason='no covenant section in the file (older bundle): '
                                            'covenant packages are empty and unconfirmed')
     if not isinstance(saved, dict) or saved.get('format') != COV_STATE_FORMAT:
         raise ValueError('covenant section not recognised')
+    if saved.get('schema') != 2:
+        raise ValueError('covenant section schema is not supported; the covenant packages '
+                         'must be entered again')
+    problems = _structure_problems(saved.get('state'))
+    if problems:
+        raise ValueError('covenant section invalid: ' + '; '.join(problems[:4]))
     new = cv.CovenantWorkspace()
     try:
         new.restore(copy.deepcopy(saved['state']))
-    except (KeyError, TypeError, AttributeError) as e:
+        for side in cv.SIDES:
+            if new.has_covenants(side):
+                new.document(side)
+            new.digest(side)
+    except (KeyError, TypeError, AttributeError, ValueError, cv.CovenantInputError) as e:
         raise ValueError(f'covenant section incomplete or invalid: {type(e).__name__}: {e}')
     notes = []
+    top = saved.get('confirmations')
     for side in cv.SIDES:
         c = new.packages[side].get('confirmation')
-        if c and c.get('digest') != new.digest(side):
+        if not c:
+            continue
+        redacted = any(redaction.is_redacted((m.get('provenance') or {}).get('wording'))
+                       for m in new.packages[side]['meta'].values() if m.get('provenance'))
+        if isinstance(top, dict) and top.get(side) != c:
+            new.packages[side]['confirmation'] = None
+            notes.append(f'package {side}: the two confirmation records in the file disagree; '
+                         'confirmation withdrawn, reconfirm')
+        elif redacted:
+            new.packages[side]['confirmation'] = None
+            notes.append(f'package {side}: its source wording is redacted in the file, so the '
+                         'confirmation cannot be checked; reconfirm')
+        elif c.get('digest') != new.digest(side):
             new.packages[side]['confirmation'] = None
             notes.append(f'package {side}: its content does not match the recorded '
                          'confirmation; confirmation withdrawn')
+    kept = [s for s in cv.SIDES if new.packages[s].get('confirmation')]
+    if kept:
+        notes.append('confirmations kept for package(s) ' + ', '.join(kept) + ' are the file\'s '
+                     'own self-consistent records, NOT independently authenticated')
     session.cov = new
     session.cov_excluded = bool(saved.get('excluded'))
     session.reset_covenant_results()
     session.cov_verified = None
-    session.cov_recorded_identities = saved.get('recorded_identities')
-    return dict(restored=True, notes=notes)
+    ident = saved.get('recorded_identities')
+    session.cov_recorded_identities = ident if isinstance(ident, dict) else None
+    return dict(restored=True, notes=notes, authenticated=False)
 
 
 def reproduction(session):
-    """Compare the freshly derived identities with those recorded in the restored file."""
+    """Compare the freshly derived identities with those recorded in the restored file, over
+    the union of the saved and the current package sets (a package present on only one side
+    is a difference, not a pass)."""
     rec = getattr(session, 'cov_recorded_identities', None)
     r = session.cov_run
     if not rec:
@@ -293,9 +429,13 @@ def reproduction(session):
         return dict(status='not_run', detail='run the analysis to re-derive the results')
     cur = r.identities()
     diff = [k for k in ('key', 'financial_key', 'mode') if cur.get(k) != rec.get(k)]
-    for s, d in (cur.get('sides') or {}).items():
-        want = (rec.get('sides') or {}).get(s)
-        if not want or want != d:
+    cs, rs = cur.get('sides') or {}, rec.get('sides') or {}
+    for s in sorted(set(cs) | set(rs)):
+        if s not in rs:
+            diff.append(f'package {s} (not in the saved record)')
+        elif s not in cs:
+            diff.append(f'package {s} (saved, not in the current run)')
+        elif cs[s] != rs[s]:
             diff.append(f'package {s}')
     if cur.get('comparison') != rec.get('comparison'):
         diff.append('comparison')

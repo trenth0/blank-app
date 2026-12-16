@@ -486,6 +486,10 @@ class WorkspaceSession:
         rs = service.recovery_settings(self.forecast, self.settings)
         rs_fp = service.validate_recovery_settings(rs)['fingerprint']
         cov_run, osets, self.cov_blocked, self.cov_error = None, {}, [], None
+        # the previous covenant run (and its measurement populations) is released before the new
+        # one is built, so a repeated-seed or two-contract change never holds old and new
+        # populations together beyond the bounded caches
+        self.cov_run = None
         if not self.cov_excluded:
             try:
                 cov_run, osets = cov_engine.run_covenants(
@@ -528,12 +532,29 @@ class WorkspaceSession:
             return 'none', ''
         if self.result_status()[0] != 'current':
             return 'stale', 'the financial analysis they were observed on is no longer current'
+        if self.cov_excluded:
+            return 'stale', 'covenant analysis is excluded from the current settings'
         sides = [x for x in cv.SIDES if self.cov.has_covenants(x)]
         if sorted(sides) != sorted(self.cov_run.sides):
             return 'stale', 'the set of covenant packages changed since this run'
-        if self.cov_run.key != cov_engine.covenant_key(self.current_key(), self.cov, sides):
-            return 'stale', 'covenant terms, notice inputs or conventions changed since this run'
+        from . import cov_doc
+        why = (cov_engine.approval_problems(self.cov, sides, self.input_mode)
+               + cov_doc.source_problems(self, sides))
+        if why:
+            return 'stale', '; '.join(why)
+        if self.cov_run.key != cov_engine.covenant_key(self.current_key(), self.cov, sides,
+                                                       self.input_mode):
+            return 'stale', ('covenant terms, notice inputs, conventions, approvals or source '
+                             'provenance changed since this run')
         return 'current', ''
+
+    def coverage_report(self, side):
+        """(report content, stale) for clause-level execution coverage: the report of the
+        covenant run when there is one (stale when that result is no longer current)."""
+        r = self.cov_run
+        if r is None or side not in r.sides:
+            return None, False
+        return r.sides[side]['report'].content, self.cov_result_status()[0] != 'current'
 
     def document_state(self):
         """Reviewed document records and the applied mapping (no raw document bytes or

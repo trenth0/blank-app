@@ -85,7 +85,7 @@ def main(paths=200):
     rat = {k: 'all supported changes of this covenant' for k in set(assign.values())}
     groups = CC.build_groups(changes, assign, rat)
     doc, why, dt = CC.run_attribution(s.engine, s, r, groups)
-    s.cov_attribution = dict(doc=doc, problems=why, seconds=dt, groups=groups, run_key=r.key)
+    CC.store_attribution(s, r, doc, why, dt, groups)
     say(f'  {len(changes)} typed changes in {len(groups)} groups; {2 ** len(groups)} coalitions; '
         f'{dt:.1f} s; refusal reasons: {why or "none"}')
     for row in CC.attribution_rows(doc):

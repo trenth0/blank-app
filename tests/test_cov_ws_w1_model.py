@@ -351,8 +351,7 @@ class TestReadabilityAndCoverage(unittest.TestCase):
         s.cov.confirm('A', 'analyst')
         rows = cv.execution_coverage(s.cov, 'A')
         by = {(r['covenant'], r['clause']): r['status'] for r in rows}
-        self.assertEqual(by[('SPR', 'covenant test and breach episodes')],
-                         'executed_observationally')
+        self.assertEqual(by[('SPR', 'covenant test and breach episodes')], 'confirmed_ready')
         self.assertTrue(any(v == 'consequence_not_executed' for v in by.values()))
         s.cov.withdraw('A')
         self.assertEqual({r['status'] for r in cv.execution_coverage(s.cov, 'A')
