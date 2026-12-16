@@ -20,4 +20,4 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-CV11 W6 verified exports, document mapping and saved-analysis extension pushed; next W7 (demo wiring, docs, smoke test, final validation)
+CV11 W7 pushed (demo, docs, smoke test, validation); next: lock release, final CI, PR #20 and the single CLAUDE RESPONSE

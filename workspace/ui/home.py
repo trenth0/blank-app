@@ -23,6 +23,16 @@ def _load_example(s):
     goto(progress.PAGE['run'])
 
 
+def _load_covenant_example(s):
+    """Synthetic Covenant Comparison example: one shared financing structure, two stated
+    covenant packages (labelled synthetic). Opens the Covenants page for review and confirmation
+    (confirming is the analyst's explicit action)."""
+    s.load_covenant_example()
+    st.session_state['ver'] = st.session_state.get('ver', 0) + 1
+    st.session_state.pop('audit', None)
+    goto(progress.PAGE['covenants'])
+
+
 def _card(title, text, label, key, **kw):
     with st.container(border=True):
         st.markdown(f'<div class="ws-card-title">{title}</div>', unsafe_allow_html=True)
@@ -52,9 +62,13 @@ def render(s):
         _card('New Analysis', 'Start empty: every value is entered by you; nothing is '
               'pre-filled.', 'New Analysis', 'home_new', on_click=_new_analysis, args=(s,))
     with c[1]:
-        _card('Load Example', 'The synthetic demonstration borrower and two structures, '
-              'ready to run.', 'Load Example', 'home_example', on_click=_load_example,
-              args=(s,), type='primary')
+        _card('Load Example', 'Financing comparison: the synthetic borrower and two financing '
+              'structures, ready to run.', 'Load Example', 'home_example',
+              on_click=_load_example, args=(s,), type='primary')
+        st.button('Load Covenant Comparison example', key='home_cov_example',
+                  on_click=_load_covenant_example, args=(s,), width='stretch',
+                  help='One shared financing structure and two different synthetic covenant '
+                       'packages: review, confirm, then run (Quick mode, 200 paths).')
     with c[2]:
         _card('Upload Deal Sheets', 'Read two deal sheets (PDF, Word, Excel or text), review '
               'and confirm the terms.', 'Upload Deal Sheets', 'home_upload', on_click=goto,

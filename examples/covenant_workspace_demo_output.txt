@@ -1,0 +1,102 @@
+
+[ 1] Load the synthetic Covenant Comparison example (one shared financing structure)
+  input mode: synthetic_example; paths: 200; seed: 20261212
+
+[ 2] Operating forecast and financing (shared by A and B)
+  forecast: 5 yearly rows (synthetic); financing facilities: ['revolver', 'first_lien_tl', 'second_lien_tl']
+
+[ 3] Covenant packages as entered (A baseline, B negotiated alternative)
+  A SPR  gross_leverage         <= 12x from 2027-01-01
+  A ICR  interest_coverage      >= 0.8x from 2027-01-01
+  A LIQ  minimum_liquidity      >= 10USD m from 2027-01-01
+  B SPR  gross_leverage         <= 11x from 2027-01-01
+  B ICR  interest_coverage      >= 0.9x from 2027-01-01
+  B LIQ  minimum_liquidity      >= 8USD m from 2027-01-01
+
+[ 4] Readiness and explicit confirmation (an analyst action)
+  A: validated -> confirm as "demo analyst"
+  B: validated -> confirm as "demo analyst"
+
+[ 5] Run: verified financial and covenant observation
+  mode: same_financing; run ef378b47e971; phases (s): Executing financing and deriving measurements 10.4, Observing covenants 2.8, Aggregating reports 0.4, Comparing packages 1.0
+  backend calls: {'path_generation': 1, 'dated_engine': 1, 'measurement_derivation': 1, 'derived_observations': 1, 'report': 2, 'comparison': 1}
+
+[ 6] Financial risk (identical for A and B: covenants observe, they do not act)
+  probability_of_default_horizon A defined:0.25  B defined:0.25
+  conditional_ead_borrower     A defined:272.4414421684086  B defined:272.4414421684086
+  exposure_at_default_total    A defined:13622.07210842043  B defined:13622.07210842043
+  expected_loss_borrower       A defined:36.60084552415644  B defined:36.60084552415644
+  expected_loss_lender         A defined:2.032584821266107  B defined:2.032584821266107
+  outcome-set fingerprints equal: True
+
+[ 7] Covenant risk: test-failure and contractual-EoD frequencies (ranges when unknown)
+  A ICR  Contractual event of default (observed, not enfo events 119, unknown 81, population: 59.5% to 100.0% (119-200 of 200; 81 unknown)
+  A ICR  Covenant test failure                            events 119, unknown 81, population: 59.5% to 100.0% (119-200 of 200; 81 unknown)
+  A LIQ  Contractual event of default (observed, not enfo events 33, unknown 0, population: 16.5% (33 of 200)
+  A LIQ  Covenant test failure                            events 33, unknown 0, population: 16.5% (33 of 200)
+  A SPR  Contractual event of default (observed, not enfo events 108, unknown 0, population: 54.0% (108 of 200)
+  A SPR  Covenant test failure                            events 108, unknown 0, population: 54.0% (108 of 200)
+  B ICR  Contractual event of default (observed, not enfo events 146, unknown 54, population: 73.0% to 100.0% (146-200 of 200; 54 unknown)
+  B ICR  Covenant test failure                            events 146, unknown 54, population: 73.0% to 100.0% (146-200 of 200; 54 unknown)
+  B LIQ  Contractual event of default (observed, not enfo events 13, unknown 0, population: 6.5% (13 of 200)
+  B LIQ  Covenant test failure                            events 13, unknown 0, population: 6.5% (13 of 200)
+  B SPR  Contractual event of default (observed, not enfo events 124, unknown 0, population: 62.0% (124 of 200)
+  B SPR  Covenant test failure                            events 124, unknown 0, population: 62.0% (124 of 200)
+
+[ 8] Comparison eligibility and paired comparison (B minus A)
+  eligible: True; basis: {'ICR': 'identical_test_universe', 'LIQ': 'identical_test_universe', 'SPR': 'identical_test_universe'}
+  comparison fingerprint: 27bf378736d71727
+
+[ 9] Attribution of the A -> B covenant differences (3 typed groups, exact Shapley)
+  12 typed changes in 3 groups; 8 coalitions; 31.7 s; refusal reasons: none
+  ICR.test_failure: REFUSED - coalition (baseline): 81 unknown path outcome(s)
+  ICR.contractual_eod: REFUSED - coalition (baseline): 81 unknown path outcome(s)
+  ICR.uncured_breach: REFUSED - coalition (baseline): 81 unknown path outcome(s)
+  ICR.rights.acceleration: REFUSED - coalition (baseline): 81 unknown path outcome(s)
+  ICR.rights.draw_stop: REFUSED - coalition (baseline): 81 unknown path outcome(s)
+  ICR.headroom_median_exact_minimum: REFUSED - coalition (baseline): a path has no exact minimum headroom
+  LIQ.test_failure: baseline 0.165 -> alternative 0.065; contributions ICR +0, LIQ -0.1, SPR +0; efficient: True
+  LIQ.contractual_eod: baseline 0.165 -> alternative 0.065; contributions ICR +0, LIQ -0.1, SPR +0; efficient: True
+  LIQ.uncured_breach: baseline 0.165 -> alternative 0.065; contributions ICR +0, LIQ -0.1, SPR +0; efficient: True
+  LIQ.rights.acceleration: baseline 0.165 -> alternative 0.065; contributions ICR +0, LIQ -0.1, SPR +0; efficient: True
+  LIQ.rights.draw_stop: baseline 0.165 -> alternative 0.065; contributions ICR +0, LIQ -0.1, SPR +0; efficient: True
+  LIQ.headroom_median_exact_minimum: REFUSED - a definition-profile change makes headroom quantities incomparable
+  SPR.test_failure: baseline 0.54 -> alternative 0.62; contributions ICR +0, LIQ +0, SPR +0.08; efficient: True
+  SPR.contractual_eod: baseline 0.54 -> alternative 0.62; contributions ICR +0, LIQ +0, SPR +0.08; efficient: True
+  SPR.uncured_breach: baseline 0.54 -> alternative 0.62; contributions ICR +0, LIQ +0, SPR +0.08; efficient: True
+  SPR.activation: baseline 0.645 -> alternative 0.725; contributions ICR +0, LIQ +0, SPR +0.08; efficient: True
+  SPR.rights.acceleration: baseline 0.54 -> alternative 0.62; contributions ICR +0, LIQ +0, SPR +0.08; efficient: True
+  SPR.rights.draw_stop: baseline 0.54 -> alternative 0.62; contributions ICR +0, LIQ +0, SPR +0.08; efficient: True
+  SPR.headroom_median_exact_minimum: REFUSED - an activation change alters the set of tests the minimum is taken over: the headroom statistic is not comparable across coalitions
+
+[10] Individual path inspection (same verified path id in every panel)
+  classes (paths): {'financial_default': 50, 'test_failure': 129, 'uncured_breach': 129, 'eod': 129, 'eod_before_default': 50, 'eod_no_default': 79, 'unknown': 81, 'inactive': 71, 'migration': 58}
+  path P000001: financial status performing; timeline (Package A):
+    2027-05-15  ICR   Test 1: NOT_TESTABLE
+    2027-08-14  ICR   Test 2: NOT_TESTABLE
+    2027-11-14  ICR   Test 3: NOT_TESTABLE
+    2030-08-14  ICR   Test 14: FAIL
+    2030-08-14  ICR   Breach (failed test)
+    2030-08-14  ICR   Cure clock NOT_STARTED
+    2030-08-14  ICR   Notice pending
+    2030-08-14  ICR   Right "draw_stop" eligible
+    ICR: first failed test A 2030-08-14 / B 2030-08-14; earlier in same date
+    LIQ: first failed test A None / B None; earlier in n/a
+    SPR: first failed test A None / B None; earlier in n/a
+
+[11] Verification before download
+  verified; files: covenant_attribution.json, covenant_comparison.json, covenant_package_A.json, covenant_package_B.json, covenant_paths_A.csv, covenant_paths_B.csv, covenant_report_A.json, covenant_report_B.json, covenant_summary_A.csv, covenant_summary_B.csv
+  verification calls: {'export_verification': 1, 'attribution_verification': 1}
+
+[12] Save analysis, restore into a fresh session, reproduce
+  restored; confirmed A/B: True/True; results loaded: False
+  reproduction: reproduced
+
+[13] A covenant-only edit invalidates the covenant result, not the financial one
+  covenant result status: stale; financial result status: current
+  export refused: the covenant result is STALE (covenant terms, notice inputs or conventions changed since t
+
+[14] Scope reminder
+  OBSERVATIONAL covenants: measurement, tests, breach episodes, notice, grace and cure clocks, contractual event-of-default determination and conditional-right eligibility are observed on the verified financial paths. No acceleration, draw restriction, pricing step-up, equity cure, enforcement or waiver is executed; no financial outcome changes.
+
+Elapsed 100 s (machine-dependent). Synthetic data only.
