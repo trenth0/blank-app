@@ -6,6 +6,7 @@ piecewise-normal preview) and Provenance and versions. The UI collects inputs an
 results of `credit_engine.aasc`; no calculation happens here. Preview only: nothing on this page
 feeds the production simulation or any credit metric.
 """
+import hashlib
 import json
 
 import altair as alt
@@ -138,7 +139,9 @@ def forecast_tab(s, a):
     st.caption('Primary forecast table. Decimals are fractions (0.25 = 25%); money is USD '
                'millions. Bear is the analyst\'s adverse scenario: it is NOT required to be '
                'numerically below base (higher borrowing cost or working capital is adverse). '
-               'A blank cell is MISSING, not zero.')
+               'A blank cell is MISSING, not zero. Approval is per row: "approved" only when bear, base '
+               'and bull are all present and approved; "incomplete" when one is absent or '
+               'missing; "stale" when an approved point changed.')
     edited = st.data_editor(
         df, hide_index=True, width='stretch', key=k(f'grid_{ver}_{shown}'),
         disabled=[c for c in df.columns if c not in ('Bear', 'Base', 'Bull')] if latest else True,
@@ -279,6 +282,10 @@ def import_tab(s, a):
         c[2].caption(e.problems[0])
     up = st.file_uploader('Upload a filled template (.csv or .xlsx)', type=['csv', 'xlsx'],
                           key=k('tpl_upload'))
+    pv = a.import_preview
+    if up is not None and pv and pv['kind'] == 'template' and \
+            hashlib.sha256(up.getvalue()).hexdigest() != pv['file_sha256']:
+        a.discard_preview('a different template file was selected', kind='template')
     if up is not None and st.button('Preview the import', key=k('tpl_preview')):
         try:
             a.preview_template(up.name, up.getvalue())
@@ -292,12 +299,18 @@ def import_tab(s, a):
                'frequency conversion, text such as "10%". Formula cells are read as CACHED '
                'results only. Workbooks with macros are refused.')
     wbup = st.file_uploader('Upload an .xlsx workbook', type=['xlsx'], key=k('wb_upload'))
+    if wbup is not None and a.workbook is not None and \
+            hashlib.sha256(wbup.getvalue()).hexdigest() != a.workbook.flags['sha256']:
+        a.close_workbook('a different workbook file was selected')
+        st.info('A different workbook was selected: the previous workbook and its preview were '
+                'closed. Open the new file to continue.')
     if wbup is not None and st.button('Open the workbook safely', key=k('wb_open')):
         try:
             a.open_workbook(wbup.name, wbup.getvalue())
-            a.mapping_rows = []
         except AascError as e:
             problems(e)
+    if a.preview_note and a.import_preview is None:
+        st.caption(f'The previous import preview was discarded: {a.preview_note}.')
     if a.workbook is not None:
         mapping_editor(a)
     show_preview(a)
@@ -331,13 +344,13 @@ def mapping_editor(a):
                    unit=d['unit'], currency=d['currency'])
         if label.strip():
             row['label_cell'] = label.strip()
-        a.mapping_rows.append(row)
+        a.add_mapping(row)
         st.rerun()
     if a.mapping_rows:
         st.dataframe(pd.DataFrame(a.mapping_rows), hide_index=True, width='stretch')
         c = st.columns(2)
         if c[0].button('Remove the last mapping', key=k('m_pop')):
-            a.mapping_rows.pop()
+            a.remove_last_mapping()
             st.rerun()
         deal = st.text_input('Deal identifier', value=a.ledger.deal_id if a.ledger else '',
                              key=k('m_deal'), disabled=a.ledger is not None)
@@ -346,47 +359,69 @@ def mapping_editor(a):
 
 
 def show_preview(a):
+    flash = st.session_state.pop('aasc_flash', None)
+    if flash:
+        st.success(flash)
     pv = a.import_preview
     if not pv:
         return
-    st.markdown(f'**Import preview** · {pv["kind"]} · `{pv["filename"]}`')
+    pid = pv['preview_id']
+    st.markdown(f'**Import preview** `{pid}` · {pv["kind"]} · `{pv["filename"]}` · file SHA-256 '
+                f'`{pv["file_sha256"][:16]}` · for working version '
+                f'{pv["target_version"] or "(none: first import)"}')
     if pv['status'] != 'ready':
         st.error('Blocked: nothing can be imported until these are resolved.')
-    for p in pv['problems']:
+    for p in pv['problems'] + pv['deal_problems']:
         st.error(p)
-    for w in pv['warnings'][:40]:
-        st.warning(w)
-    if len(pv['warnings']) > 40:
-        st.caption(f'{len(pv["warnings"]) - 40} more warnings not shown')
+    n = len(pv['warnings'])
+    if n:
+        st.caption(f'All {n} warnings (every one is listed; scroll the table):')
+        st.dataframe(pd.DataFrame({'Warning': pv['warnings']}), hide_index=True,
+                     width='stretch', height=min(38 + 35 * n, 320))
     if pv.get('cells'):
         counts = pd.Series([c['status'] for c in pv['cells']]).value_counts()
         st.caption('Cells read: ' + ', '.join(f'{v} {k_.replace("_", " ")}'
                                               for k_, v in counts.items()))
         st.dataframe(pd.DataFrame(pv['cells']), hide_index=True, width='stretch', height=240)
-    if pv['points']:
-        st.caption(f'{len(pv["points"])} values ready; originals are stored unchanged as an '
-                   'immutable version with their source cell references.')
-        eff = a.import_effect()
-        mode = 'merge'
-        if eff:
-            st.caption(f'Effect on the working forecast: {eff["new"]} new value(s), '
-                       f'{eff["changed"]} changed, {eff["unchanged"]} unchanged, '
-                       f'{eff["untouched"]} not touched by this import.')
-            mode = st.radio('How to apply the import', ['merge', 'replace'], key=k('imode'),
-                            format_func={'merge': 'Merge: lay these values over the working '
-                                         'forecast (everything else stays)',
-                                         'replace': 'Replace: the working forecast becomes '
-                                         'only these values (new original)'}.get)
-        ack = st.checkbox('I have read the warnings and confirm this import', key=k('ack'))
-        if st.button('Confirm and import', key=k('confirm'), type='primary',
-                     disabled=not (analyst() and ack and pv['status'] == 'ready')):
-            try:
-                a.confirm_import(analyst(), ack, mode=mode)
-                bump()
-                st.success('Imported as a new immutable original version.')
-                st.rerun()
-            except AascError as e:
-                problems(e)
+    if not pv['points']:
+        return
+    labels = sorted({(p['period_index'], p['period_label']) for p in pv['points']})
+    st.caption(f'{len(pv["points"])} values ready, each with its source reference. Periods: '
+               + ', '.join(f'{i} = {lab}' for i, lab in labels) + '.')
+    eff = a.import_effect()
+    mode = 'replace'
+    if eff:
+        st.caption(f'Effect of a merge on working version {eff["version"]}: {eff["new"]} new '
+                   f'value(s), {eff["changed"]} changed, {eff["unchanged"]} unchanged, '
+                   f'{eff["untouched"]} not touched by this import.')
+        options = ['merge', 'replace']
+        if pv['merge_problems']:
+            st.error('This import cannot be merged into the working forecast (only a replacement '
+                     'is possible):')
+            for p in pv['merge_problems']:
+                st.error(p)
+            options = ['replace']
+        mode = st.radio('How to apply the import', options, key=k(f'imode_{pid}'), format_func={
+            'merge': f'Merge: a NEW VERSION of the working forecast (version {eff["version"]} '
+                     'with these values laid over it; everything else and every original '
+                     'unchanged)',
+            'replace': 'Replace: a new ORIGINAL version holding only these values'}.get)
+    else:
+        st.caption('This first import becomes the original version of the forecast.')
+    ack = st.checkbox(f'I have read all {n} warning(s) of preview {pid} and confirm this import'
+                      if n else f'I confirm the import of preview {pid}', key=k(f'ack_{pid}'))
+    if st.button('Confirm and import', key=k(f'confirm_{pid}'), type='primary',
+                 disabled=not (analyst() and ack and pv['status'] == 'ready')):
+        try:
+            snap = a.confirm_import(analyst(), pid, acknowledge_warnings=ack, mode=mode)
+            st.session_state['aasc_flash'] = (
+                f'Imported as version {snap.version}: '
+                + ('a new version merged over the working forecast (originals unchanged).'
+                   if snap.kind == 'import_merge' else 'a new original version.'))
+            bump()
+            st.rerun()
+        except AascError as e:
+            problems(e)
 
 
 # ------------------------------------------------------------------------------ calibration
@@ -434,27 +469,40 @@ def calibration_tab(s, a):
                                      float(default[sc]), 0.01, format='%.3f',
                                      key=k(f'pct_{sc}_{drv}_{per}'), disabled=sc == 'base')
     pct['base'] = 0.5
-    status = a.anchors.status(drv, per, vals)
-    st.markdown(f'Anchor status: **{status.replace("_", " ")}**'
-                + (f' (set by {rec["by"]})' if rec else ''))
     why = st.text_area('Rationale for these percentiles (required to approve)',
                        value=rec['rationale'] if rec else '', key=k(f'why_{drv}_{per}'))
+    view = a.calibration_view(drv, per, pct, why)
+    status = view['saved_status']
+    if rec:
+        st.markdown(f'Saved anchors: **{status.replace("_", " ")}** · recorded as '
+                    f'{rec["status"]} by {rec["by"]} at forecast version {rec["version"]} · '
+                    + ', '.join(f'{SCEN_LABEL[x]} {rec["percentiles"][x]:.3f}' for x in SCENARIOS)
+                    + (f' · rationale: "{rec["rationale"]}"' if rec['rationale'] else ''))
+    else:
+        st.markdown('Saved anchors: **not set**')
+    if status == 'stale':
+        st.warning('The saved anchors are STALE: a bear, base or bull point of this driver and '
+                   'period changed (value, source, label or commentary) since they were recorded. '
+                   'They are not applied; review and approve again.')
+    if view['draft_differs']:
+        st.warning('UNSAVED DRAFT: the percentiles or rationale on screen differ from the saved '
+                   'record. The preview below uses the values on screen and is NOT approved; the '
+                   'saved record is unchanged until you save or approve.')
     b = st.columns(3)
     for col, label, stt in ((b[0], 'Save as proposed', 'proposed'), (b[1], 'Approve anchors',
                                                                      'approved')):
         if col.button(label, key=k(f'save_{stt}'), disabled=not analyst()):
             try:
-                a.anchors.set(drv, per, vals, pct, analyst(), why, stt)
+                a.anchors.set(drv, per, pct, analyst(), why, stt)
                 bump()
                 st.rerun()
             except AascError as e:
                 problems(e)
-    if b[2].button('Remove anchors', key=k('remove'), disabled=rec is None):
-        a.anchors.remove(drv, per)
+    if b[2].button('Remove anchors', key=k('remove'), disabled=rec is None or not analyst()):
+        a.anchors.remove(drv, per, analyst())
         bump()
         st.rerun()
-    show_distribution(a.preview_for(drv, per) if status == 'approved'
-                      else a.preview_for(drv, per, percentiles=pct))
+    show_distribution(view['preview'])
 
 
 def show_distribution(pv):
@@ -560,6 +608,23 @@ def provenance_tab(s, a):
     st.caption('Source(s) of this series: ' + '; '.join(
         f'{t.replace("_", " ")}' + (f' — workbook {w}, sheet {sh}' if w else '')
         for t, w, sh in srcs) + (f'; cells {cells[0]} to {cells[-1]}' if cells else ''))
+    with st.expander('Approval and anchor history (append-only)'):
+        h = led.approval_history()
+        st.caption(f'{len(h)} forecast approval event(s). An approval applies to a later version '
+                   'only while the point is unchanged on the version path; otherwise it is '
+                   'stale. Earlier versions show the approvals they had at the time.')
+        if h:
+            st.dataframe(pd.DataFrame([{k_: e[k_] for k_ in (
+                'seq', 'action', 'scenario_id', 'driver_id', 'period_index', 'value', 'by',
+                'version')} for e in h]), hide_index=True, width='stretch')
+        ah = a.anchors.history()
+        st.caption(f'{len(ah)} probability-anchor event(s).')
+        if ah:
+            st.dataframe(pd.DataFrame([dict(
+                seq=e['seq'], action=e['action'], driver=e['driver_id'], period=e['period_index'],
+                bear=e['percentiles']['bear'], bull=e['percentiles']['bull'], by=e['by'],
+                version=e['version'], rationale=e['rationale']) for e in ah]), hide_index=True,
+                width='stretch')
     st.markdown('**Save or restore this AASC work** (versions, approvals and anchors).')
     doc = json.dumps(a.to_document(), indent=1)
     st.download_button('Download AASC package (JSON)', doc, f'aasc_{led.deal_id}.json',

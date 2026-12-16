@@ -9,8 +9,12 @@ A forecast is a flat list of POINTS, one per (scenario, driver, period). Each po
   registry), source{type, workbook, sheet, cell, formula_status, cached_value, imported_value,
   original_source}, commentary, provenance{origin, note}.
 
-Approval is NOT stored in a point: it is a separate ledger bound to the exact value
-(versions.py), so a value change can never keep a stale approval.
+Approval is NOT stored in a point: it is a separate, append-only ledger bound to the point's
+full content and to the forecast version lineage (versions.py), so a changed value, source,
+label or commentary can never keep an earlier approval.
+
+Period identity: within one forecast version a period index has exactly one label and a label
+exactly one index, across all scenarios and drivers (never re-mapped automatically).
 
 Rules enforced here, never silently repaired: a missing value is not a zero; units and
 currency must equal the driver's and are never converted; the frequency is never changed;
@@ -51,14 +55,34 @@ def point_key(p):
     return (p['scenario_id'], p['driver_id'], p['period_index'])
 
 
+def check_raw(scenario_id, driver_id, period_index, value):
+    """Problems with raw identifiers and a raw value BEFORE any coercion (untrusted input):
+    a value must be None (missing) or a finite real number; booleans, text and containers are
+    refused, never converted."""
+    from .drivers import DRIVERS
+    out = []
+    if scenario_id not in SCENARIOS:
+        out.append(f'scenario {scenario_id!r} is not one of {list(SCENARIOS)}')
+    if not isinstance(driver_id, str) or driver_id not in DRIVERS:
+        out.append(f'unknown driver {driver_id!r}')
+    if isinstance(period_index, bool) or not isinstance(period_index, int):
+        out.append(f'period index {period_index!r} must be a whole number')
+    if value is not None and not _is_number(value):
+        out.append(f'value {value!r} must be a finite number or missing (None); text, '
+                   'booleans and other types are never converted')
+    return out
+
+
 def new_point(scenario_id, driver_id, period_index, value, source=None, commentary='',
               period_label=None, horizon=None, provenance=None):
     """A fully populated point with unit/currency/classification taken from the registry.
-    value=None records a MISSING value (never a zero)."""
+    value=None records a MISSING value (never a zero). Raw input is validated before any
+    coercion."""
     from .drivers import DRIVERS
-    d = DRIVERS.get(driver_id)
-    if d is None:
-        raise AascError(f'unknown driver "{driver_id}"')
+    problems = check_raw(scenario_id, driver_id, period_index, value)
+    if problems:
+        raise AascError(problems)
+    d = DRIVERS[driver_id]
     return dict(
         scenario_id=scenario_id, driver_id=driver_id, period_index=period_index,
         period_label=period_label if period_label is not None else
@@ -152,9 +176,40 @@ def validate_points(points, deal_id=None):
         if k in seen:
             out.append(f'{where}: duplicate point (conflicting values are never merged)')
         seen.add(k)
+    out += period_identity_problems(points)
     if deal_id is not None and (not isinstance(deal_id, str) or not deal_id.strip()):
         out.append('deal identifier is required')
     return out
+
+
+def period_identity_problems(points):
+    """One period index has ONE label and one label ONE index, across every scenario and
+    driver of a forecast version (AASC-I-R02). A conflict is refused, never re-mapped: the
+    analyst corrects the labels or imports with an explicit replacement."""
+    labels, indices, out = {}, {}, []
+    for p in points if isinstance(points, (list, tuple)) else []:
+        if not isinstance(p, dict) or not isinstance(p.get('period_label'), str):
+            continue
+        pi = p.get('period_index')
+        if isinstance(pi, bool) or not isinstance(pi, int):
+            continue
+        where = f'{p.get("scenario_id")}/{p.get("driver_id")}'
+        lab = p['period_label']
+        if pi in labels and labels[pi][0] != lab:
+            out.append(f'period {pi} is labelled "{labels[pi][0]}" ({labels[pi][1]}) but "{lab}" '
+                       f'({where}): one period must have one label across all scenarios and '
+                       'drivers (never re-mapped automatically)')
+        labels.setdefault(pi, (lab, where))
+        if lab in indices and indices[lab][0] != pi:
+            out.append(f'label "{lab}" is used for period {indices[lab][0]} ({indices[lab][1]}) '
+                       f'and period {pi} ({where}): one label must identify one period')
+        indices.setdefault(lab, (pi, where))
+    return list(dict.fromkeys(out))
+
+
+def period_labels(points):
+    """{period_index: period_label} of a valid forecast version."""
+    return {p['period_index']: p['period_label'] for p in points}
 
 
 def point_warnings(points):

@@ -39,7 +39,9 @@ tested numerically):
 import math
 from statistics import NormalDist
 
-from .canonical import fingerprint
+import json
+
+from .canonical import canonical_json, fingerprint
 from .drivers import DRIVERS
 from .schema import SCENARIOS, AascError
 
@@ -50,6 +52,11 @@ SCENARIO_TREATMENTS = ('deterministic_underwriting', 'quantile_anchor', 'unweigh
                        'probability_weighted')
 SUPPORTED_TREATMENTS = ('deterministic_underwriting', 'quantile_anchor', 'unweighted_stress')
 ANCHOR_STATUSES = ('proposed', 'approved')
+ANCHOR_ACTIONS = ANCHOR_STATUSES + ('removed',)
+ANCHOR_FORMAT = 'AASC-ANCHOR-LEDGER-2'
+ANCHOR_EVENT_KEYS = ('seq', 'action', 'driver_id', 'period_index', 'interpretation',
+                     'percentiles', 'bound_values', 'point_fingerprints', 'version', 'by',
+                     'rationale', 'recorded_at')
 BASE_INTERPRETATIONS = ('median',)
 JOINT_DISCLOSURE = ('The percentile assigned to a scenario applies to THIS driver and period '
                     'only. A coherent multi-driver bear or bull scenario does not have the '
@@ -191,78 +198,190 @@ def _tail_mass(dist, d):
 
 
 class AnchorLedger:
-    """Probability anchors per (driver, period). Each record is bound to the exact bear / base /
-    bull values it was set or approved for: if the forecast values later change, the record is
-    'stale' and must be re-approved (forecasts are never rewritten by calibration)."""
+    """Probability anchors per (driver, period), bound to a ForecastLedger (AASC-I-R01).
 
-    def __init__(self):
-        self._rec = {}
+    An append-only list of events ('proposed' | 'approved' | 'removed'). Each event records the
+    percentiles, the analyst, the rationale, the forecast VERSION it was made at and the
+    fingerprints of the three bear / base / bull points of that version (their full content:
+    value, source, label, commentary, provenance). The values are taken from the forecast,
+    never from the caller. The same carry-forward rule as forecast approvals applies: an anchor
+    applies to a later version only if that version descends from the anchored one and all
+    three points are unchanged on the path; otherwise it is 'stale' (or 'not_set' outside the
+    lineage, e.g. after a replacement import). A calibration change never rewrites a forecast;
+    a forecast change never rewrites an anchor. Changing the percentiles of an APPROVED anchor
+    needs a new rationale."""
 
-    @staticmethod
-    def _k(driver, period):
-        return f'{driver}|{period}'
+    def __init__(self, forecast):
+        from .versions import ForecastLedger
+        if not isinstance(forecast, ForecastLedger):
+            raise AascError('an anchor ledger is bound to a forecast ledger')
+        self.forecast = forecast
+        self._events = []
 
-    def set(self, driver_id, period_index, values, percentiles, who, rationale='',
-            status='proposed', interpretation='median'):
-        """Record an anchor set. A record means: for THIS driver and period the three analyst
-        scenarios are treated as statistical quantile anchors at these percentiles. Scenario
-        treatments other than quantile anchor (unweighted stress, probability weighted) are
-        planned for Tranche II and cannot be recorded here."""
-        problems = validate_anchor(driver_id, values, percentiles, interpretation)
+    def _list(self):
+        return [json.loads(t) for t in self._events]
+
+    def _point_context(self, driver_id, period_index, version):
+        from .versions import point_fingerprint
+        snap = self.forecast.snapshot(version)
+        pts = {s: snap.point(s, driver_id, period_index) for s in SCENARIOS}
+        return snap, pts, {s: (None if p is None else point_fingerprint(p, self.forecast.deal_id))
+                           for s, p in pts.items()}
+
+    def _effective(self, driver_id, period_index, version=None):
+        ch = set(self.forecast.chain(version))
+        last = None
+        for ev in self._list():
+            if (ev['driver_id'], ev['period_index']) == (driver_id, period_index) and \
+                    ev['version'] in ch:
+                last = ev
+        return last
+
+    def set(self, driver_id, period_index, percentiles, who, rationale='', status='proposed',
+            interpretation='median', recorded_at=None):
+        """Record an anchor set for the CURRENT forecast version. A record means: for THIS
+        driver and period the three analyst scenarios are treated as statistical quantile
+        anchors at these percentiles. Scenario treatments other than quantile anchor
+        (unweighted stress, probability weighted) are planned for Tranche II."""
+        problems = []
+        if isinstance(period_index, bool) or not isinstance(period_index, int):
+            raise AascError('period index must be a whole number')
+        snap, pts, fps = self._point_context(driver_id, period_index, None)
+        values = {s: (None if p is None or p['status'] != 'present' else p['value'])
+                  for s, p in pts.items()}
+        if any(v is None for v in values.values()):
+            problems.append('all three scenario values must be present in the current forecast '
+                            'version to set anchors (absent or missing values cannot anchor)')
+        if not isinstance(percentiles, dict) or set(percentiles) != set(SCENARIOS) or any(
+                isinstance(x, bool) or not isinstance(x, (int, float))
+                for x in percentiles.values()):
+            problems.append(f'percentiles must be numbers for exactly {list(SCENARIOS)}')
+        if not problems:
+            problems += validate_anchor(driver_id, values, percentiles, interpretation)
         if status not in ANCHOR_STATUSES:
             problems.append(f'status must be one of {list(ANCHOR_STATUSES)}')
         if not isinstance(who, str) or not who.strip():
             problems.append('the analyst name is required')
-        if status == 'approved' and not str(rationale).strip():
+        if not isinstance(rationale, str):
+            problems.append('the rationale must be text')
+        elif status == 'approved' and not rationale.strip():
             problems.append('an approval needs a rationale (why these percentiles)')
-        if not isinstance(period_index, int) or isinstance(period_index, bool):
-            problems.append('period index must be a whole number')
+        prev = self._effective(driver_id, period_index)
+        if (not problems and status == 'approved' and prev and prev['action'] == 'approved'
+                and self.status(driver_id, period_index) == 'approved'
+                and prev['percentiles'] != {s: float(percentiles[s]) for s in SCENARIOS}
+                and rationale.strip() == prev['rationale'].strip()):
+            problems.append('these percentiles change an APPROVED assumption: give a new '
+                            'rationale for the change')
         if problems:
             raise AascError(problems)
-        self._rec[self._k(driver_id, period_index)] = dict(
-            driver_id=driver_id, period_index=period_index, interpretation=interpretation,
+        self._events.append(canonical_json(dict(
+            seq=len(self._events) + 1, action=status, driver_id=driver_id,
+            period_index=period_index, interpretation=interpretation,
             percentiles={s: float(percentiles[s]) for s in SCENARIOS},
-            bound_values={s: float(values[s]) for s in SCENARIOS}, status=status,
-            by=who.strip(), rationale=str(rationale))
+            bound_values={s: float(values[s]) for s in SCENARIOS}, point_fingerprints=fps,
+            version=snap.version, by=who.strip(), rationale=rationale, recorded_at=recorded_at)))
 
-    def get(self, driver_id, period_index):
-        r = self._rec.get(self._k(driver_id, period_index))
-        return None if r is None else {**r, 'percentiles': dict(r['percentiles']),
-                                       'bound_values': dict(r['bound_values'])}
+    def remove(self, driver_id, period_index, who, recorded_at=None):
+        if not isinstance(who, str) or not who.strip():
+            raise AascError('the analyst name is required')
+        prev = self._effective(driver_id, period_index)
+        if prev is None or prev['action'] == 'removed':
+            raise AascError('there is no anchor record to remove')
+        snap, _, fps = self._point_context(driver_id, period_index, None)
+        self._events.append(canonical_json(dict(
+            prev, seq=len(self._events) + 1, action='removed', version=snap.version,
+            point_fingerprints=fps, by=who.strip(), rationale='', recorded_at=recorded_at)))
 
-    def remove(self, driver_id, period_index):
-        self._rec.pop(self._k(driver_id, period_index), None)
+    def get(self, driver_id, period_index, version=None):
+        """A COPY of the record governing this driver-period in ``version`` (default current);
+        None when there is none. 'status' is the recorded status; use status() for whether it
+        still applies."""
+        ev = self._effective(driver_id, period_index, version)
+        if ev is None or ev['action'] == 'removed':
+            return None
+        return dict(ev, status=ev['action'])
 
-    def records(self):
-        return [self.get(r['driver_id'], r['period_index'])
-                for _, r in sorted(self._rec.items())]
-
-    def status(self, driver_id, period_index, values):
-        """'not_set' | 'proposed' | 'approved' | 'stale' for the current forecast values
-        (dict bear/base/bull, None when missing)."""
-        r = self._rec.get(self._k(driver_id, period_index))
-        if r is None:
+    def status(self, driver_id, period_index, version=None):
+        """'not_set' | 'proposed' | 'approved' | 'stale' in ``version`` (default current)."""
+        ev = self._effective(driver_id, period_index, version)
+        if ev is None or ev['action'] == 'removed':
             return 'not_set'
-        if any(values.get(s) is None or values[s] != r['bound_values'][s] for s in SCENARIOS):
+        if not all(self.forecast.carried_unchanged((s, driver_id, period_index), ev['version'],
+                                                   version) for s in SCENARIOS):
             return 'stale'
-        return r['status']
+        return ev['action']
+
+    def records(self, version=None):
+        keys = sorted({(e['driver_id'], e['period_index']) for e in self._list()})
+        out = [self.get(d, p, version) for d, p in keys]
+        return [r for r in out if r is not None]
+
+    def history(self):
+        return self._list()
 
     def fingerprint(self):
-        return fingerprint(self.to_document()['records'])
+        return fingerprint(self._list())
 
     def to_document(self):
-        return dict(format='AASC-ANCHOR-LEDGER-1', records=self.records())
+        return dict(format=ANCHOR_FORMAT, deal_id=self.forecast.deal_id, events=self._list())
 
     @classmethod
-    def from_document(cls, doc):
-        led = cls()
+    def from_document(cls, doc, forecast):
+        """Atomic, validated restore against the (already restored) forecast ledger: events
+        numbered 1..N without duplicates, not back-dated, bound to existing versions and to the
+        exact points of those versions, with valid percentiles and a rationale for approvals.
+        Anything else is refused; nothing is silently dropped or repaired."""
+        from .versions import point_fingerprint
+        led = cls(forecast)
         try:
-            if not isinstance(doc, dict) or doc.get('format') != 'AASC-ANCHOR-LEDGER-1' \
-                    or not isinstance(doc.get('records'), list):
-                raise AascError('not an AASC anchor ledger')
-            for r in doc['records']:
-                led.set(r['driver_id'], r['period_index'], r['bound_values'], r['percentiles'],
-                        r['by'], r['rationale'], r['status'], r['interpretation'])
+            if not isinstance(doc, dict) or doc.get('format') != ANCHOR_FORMAT \
+                    or not isinstance(doc.get('events'), list):
+                raise AascError(f'not an AASC anchor ledger of format {ANCHOR_FORMAT}')
+            if doc.get('deal_id') != forecast.deal_id:
+                raise AascError('the anchor ledger belongs to another deal')
+            last = 0
+            for n, ev in enumerate(doc['events'], 1):
+                w = f'anchor event {n}'
+                if not isinstance(ev, dict) or set(ev) != set(ANCHOR_EVENT_KEYS):
+                    raise AascError(f'{w}: malformed record')
+                if ev['seq'] != n:
+                    raise AascError(f'{w}: sequence number {ev["seq"]!r} (events must be '
+                                    'numbered 1..N in order, without duplicates)')
+                if ev['action'] not in ANCHOR_ACTIONS:
+                    raise AascError(f'{w}: unknown action {ev["action"]!r}')
+                v = ev['version']
+                if isinstance(v, bool) or not isinstance(v, int) or \
+                        not 1 <= v <= len(forecast.versions):
+                    raise AascError(f'{w}: refers to unknown forecast version {v!r}')
+                if v < last:
+                    raise AascError(f'{w}: back-dated (version {v} after version {last})')
+                last = v
+                if not isinstance(ev['by'], str) or not ev['by'].strip() or \
+                        not isinstance(ev['rationale'], str):
+                    raise AascError(f'{w}: analyst name or rationale malformed')
+                snap = forecast.snapshot(v)
+                pts = {s: snap.point(s, ev['driver_id'], ev['period_index'])
+                       if isinstance(ev['driver_id'], str) and isinstance(ev['period_index'], int)
+                       else None for s in SCENARIOS}
+                fps = {s: None if p is None else point_fingerprint(p, forecast.deal_id)
+                       for s, p in pts.items()}
+                if ev['point_fingerprints'] != fps:
+                    raise AascError(f'{w}: the bound points do not match forecast version {v}')
+                if ev['action'] == 'removed':
+                    continue
+                if any(p is None or p['status'] != 'present' for p in pts.values()) or \
+                        ev['bound_values'] != {s: pts[s]['value'] for s in SCENARIOS}:
+                    raise AascError(f'{w}: the bound values do not match forecast version {v}')
+                probs = validate_anchor(ev['driver_id'], ev['bound_values'], ev['percentiles'],
+                                        ev['interpretation'])
+                if ev['action'] == 'approved' and not ev['rationale'].strip():
+                    probs.append('an approval needs a rationale')
+                if probs:
+                    raise AascError([f'{w}: {p}' for p in probs])
+                if ev['recorded_at'] is not None and not isinstance(ev['recorded_at'], str):
+                    raise AascError(f'{w}: recorded_at must be text or empty')
+            led._events = [canonical_json(ev) for ev in doc['events']]
             return led
         except AascError:
             raise
@@ -311,6 +430,8 @@ def preview(driver_id, values, percentiles, status='proposed', approved_by=None,
             f'{below + above:.4%} outside it. Refused until an explicit bounded treatment '
             'exists (planned AASC-05); nothing is clipped.'],
             probability_outside_domain=dict(below=below, above=above))
+    if status not in ('proposed', 'approved', 'draft'):
+        return dict(base_out, status='invalid', problems=[f'unknown preview status {status!r}'])
     ap = status == 'approved'
     grid_lo, grid_hi = dist.ppf(0.001), dist.ppf(0.999)
     n = 121
@@ -325,9 +446,12 @@ def preview(driver_id, values, percentiles, status='proposed', approved_by=None,
                                prob_below_lower=dist.cdf(x_lo), prob_above_upper=dist.sf(x_hi)))
     adverse_low = d['adverse_direction'] == 'lower'
     return dict(
-        base_out, status='ok', calibration='approved' if ap else 'illustrative',
+        base_out, status='ok',
+        calibration='approved' if ap else 'draft' if status == 'draft' else 'illustrative',
         label=(f'Approved anchors (analyst {approved_by})' if ap and approved_by else
-               'Approved anchors' if ap else 'ILLUSTRATIVE: anchors not approved'),
+               'Approved anchors' if ap else
+               'ILLUSTRATIVE: UNSAVED DRAFT percentiles (not saved, not approved)'
+               if status == 'draft' else 'ILLUSTRATIVE: anchors not approved'),
         approved_by=approved_by if ap else None, base_interpretation=interpretation,
         anchors=[dict(scenario=s, value=values[s], percentile=percentiles[s],
                       treatment='quantile_anchor') for s in SCENARIOS],
@@ -352,10 +476,11 @@ def preview(driver_id, values, percentiles, status='proposed', approved_by=None,
         curve=dict(x=xs, pdf=[dist.pdf(x) for x in xs], cdf=[dist.cdf(x) for x in xs]))
 
 
-def propose_for_snapshot(anchors, snapshot, who, drivers=None, periods=None):
+def propose_for_snapshot(anchors, who, drivers=None, periods=None):
     """Record PROPOSED (never approved) default percentiles for every complete, calibratable
-    driver-period of a snapshot that has no anchor record yet. Returns the (driver, period)
-    list proposed. The analyst must still review and approve each."""
+    driver-period of the CURRENT forecast version that has no anchor record yet. Returns the
+    (driver, period) list proposed. The analyst must still review and approve each."""
+    snapshot = anchors.forecast.current
     by = {}
     for p in snapshot.points:
         if p['period_index'] >= 1 and p['status'] == 'present':
@@ -372,14 +497,16 @@ def propose_for_snapshot(anchors, snapshot, who, drivers=None, periods=None):
             continue
         if validate_anchor(drv, vals, pct):
             continue                      # e.g. values not ordered as proposed: analyst decides
-        anchors.set(drv, pidx, vals, pct, who, rationale='', status='proposed')
+        anchors.set(drv, pidx, pct, who, rationale='', status='proposed')
         out.append((drv, pidx))
     return out
 
 
-def calibration_table(snapshot, anchors):
-    """One row per projected primitive driver-period: forecast values, anchor status and the
-    preview status. A driver without approved anchors is calibration-INCOMPLETE."""
+def calibration_table(anchors, version=None):
+    """One row per projected primitive driver-period of a forecast version (default current):
+    forecast values, anchor status and the preview status. A driver without approved anchors
+    is calibration-INCOMPLETE."""
+    snapshot = anchors.forecast.snapshot(version)
     by = {}
     for p in snapshot.points:
         if p['period_index'] >= 1 and DRIVERS[p['driver_id']]['classification'] == 'primitive':
@@ -387,10 +514,11 @@ def calibration_table(snapshot, anchors):
     rows = []
     for (drv, pidx), vals in sorted(by.items()):
         full = {s: vals.get(s) for s in SCENARIOS}
-        st = anchors.status(drv, pidx, full)
-        rec = anchors.get(drv, pidx)
+        st = anchors.status(drv, pidx, snapshot.version)
+        rec = anchors.get(drv, pidx, snapshot.version)
         pv = preview(drv, full if all(v is not None for v in full.values()) else None,
-                     rec['percentiles'] if rec else None, status=st) if rec else None
+                     rec['percentiles'], status='approved' if st == 'approved' else 'proposed') \
+            if rec else None
         rows.append(dict(driver_id=drv, period_index=pidx, values=full, anchor_status=st,
                          preview_status=None if pv is None else pv['status'],
                          calibration=('approved' if st == 'approved' and pv and pv['status'] == 'ok'

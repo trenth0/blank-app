@@ -3,21 +3,38 @@
 * An ORIGINAL import (or synthetic example) is stored as a frozen snapshot and is never
   changed. Every edit creates a NEW version with a parent link; the edited point keeps the
   original source reference and the originally imported value (source type 'manual_edit').
-* Approval is a separate ledger bound to the exact value of a point. Changing a value makes
-  its earlier approval 'stale'; an approval can never silently carry over to a new number.
+* Approval is a separate, APPEND-ONLY event ledger (AASC-I-R01). An approval event records
+  who reviewed or approved which point, AT WHICH forecast version, and the fingerprint of the
+  point's full content (value, unit, currency, period label, source reference, commentary,
+  provenance). Approvals are recorded against the current version only (no back-dating).
+  Carry-forward policy: an approval applies to a later version only if that version descends
+  from the approved version through parent links AND the point is identical in every version
+  on that path. So: a new original (a replacement, even with identical values) starts
+  unreviewed; a re-import of the same number from another workbook or cell, a label or
+  commentary change, or an edit A -> B -> A makes the approval 'stale'; an unrelated edit or
+  merge keeps it. A historical version shows only the approvals that existed for it.
 * A calibration (probability-anchor) assumption is a different object (calibration.py): a
   forecast edit never rewrites an anchor and an anchor change never rewrites a forecast.
 """
 import json
 
 from .canonical import canonical_json, fingerprint
-from .schema import (SCENARIOS, SCHEMA_VERSION, AascError, new_point, point_key,
+from .schema import (SCENARIOS, SCHEMA_VERSION, AascError, check_raw, new_point, point_key,
                      validate_points)
 
 KINDS = ('original_import', 'manual_entry', 'manual_edit', 'synthetic_example', 'import_merge')
 ORIGINAL_KINDS = ('original_import', 'synthetic_example')
 APPROVAL_STATES = ('reviewed', 'approved')
-LEDGER_FORMAT = 'AASC-FORECAST-LEDGER-1'
+APPROVAL_ACTIONS = APPROVAL_STATES + ('withdrawn',)
+LEDGER_FORMAT = 'AASC-FORECAST-LEDGER-2'
+EVENT_KEYS = ('seq', 'action', 'scenario_id', 'driver_id', 'period_index', 'by', 'version',
+              'point_fingerprint', 'value', 'unit', 'recorded_at')
+CHANGE_KEYS = ('scenario_id', 'driver_id', 'period_index', 'value', 'commentary')
+
+
+def point_fingerprint(point, deal_id):
+    """Identity of a point's full content (what an approval is about)."""
+    return fingerprint(dict(deal_id=deal_id, point=point))
 
 
 class ForecastSnapshot:
@@ -79,7 +96,8 @@ class ForecastLedger:
             raise AascError('deal identifier is required')
         self.deal_id = deal_id.strip()
         self._versions = []
-        self._approvals = {}
+        self._events = []          # append-only approval events (canonical JSON text)
+        self._fp_cache = {}
 
     # ---- creation ---------------------------------------------------------------------
     def _append(self, kind, points, who, label, parent, recorded_at):
@@ -109,12 +127,26 @@ class ForecastLedger:
         new version holds the parent's values everywhere EXCEPT the imported points, which
         replace the same scenario / driver / period and keep their own source references. The
         parent and every earlier original are untouched."""
+        problems = validate_points(points, self.deal_id)       # raw input, BEFORE merging
+        if not points:
+            problems.append('a merge import needs at least one point')
+        if problems:
+            raise AascError(problems)
         base = self.snapshot(parent)
         pts = {point_key(p): p for p in base.points}
         for p in points:
             pts[point_key(p)] = p
         return self._append('import_merge', list(pts.values()), who, label, base.version,
                             recorded_at)
+
+    def merge_problems(self, points, parent=None):
+        """Problems that would refuse merging these points over a version (for previews)."""
+        if not self._versions:
+            return []
+        pts = {point_key(p): p for p in self.snapshot(parent).points}
+        for p in points:
+            pts[point_key(p)] = p
+        return validate_points(list(pts.values()), self.deal_id)
 
     def enter_manual(self, points, who, label='', recorded_at=None):
         """A forecast entered by hand (no import behind it)."""
@@ -125,6 +157,31 @@ class ForecastLedger:
         driver_id, period_index, value[, commentary]); value None records a missing value.
         An edited imported point keeps its original source and imported value."""
         base = self.snapshot(parent)
+        problems, seen = [], set()
+        if not isinstance(changes, (list, tuple)) or not changes:
+            problems.append('an edit needs a list of changes')
+            changes = []
+        for i, c in enumerate(changes, 1):
+            if not isinstance(c, dict):
+                problems.append(f'change {i}: not an object')
+                continue
+            extra = sorted(set(c) - set(CHANGE_KEYS))
+            need = [k for k in ('scenario_id', 'driver_id', 'period_index', 'value') if k not in c]
+            if extra or need:
+                problems.append(f'change {i}: unexpected fields {extra} / missing fields {need}')
+                continue
+            problems += [f'change {i}: {p}' for p in check_raw(c['scenario_id'], c['driver_id'],
+                                                               c['period_index'], c['value'])]
+            if 'commentary' in c and not isinstance(c['commentary'], str):
+                problems.append(f'change {i}: commentary must be text')
+            k = (c['scenario_id'], c['driver_id'], c['period_index'])
+            if k in seen:
+                problems.append(f'change {i}: {k} is changed twice in one edit')
+            seen.add(k)
+        if not isinstance(who, str) or not who.strip():
+            problems.append('the analyst name is required')
+        if problems:
+            raise AascError(problems)
         pts = {point_key(p): p for p in base.points}
         changed = 0
         for c in changes:
@@ -142,7 +199,7 @@ class ForecastLedger:
                 pts[k] = p
                 changed += 1
                 continue
-            new_value = None if value is None else float(value)
+            new_value = None if value is None else float(value)     # validated above
             if new_value == old['value'] and commentary == old['commentary']:
                 continue
             p = dict(old)
@@ -196,19 +253,76 @@ class ForecastLedger:
                 out.append(dict(scenario_id=k[0], driver_id=k[1], period_index=k[2], a=va, b=vb))
         return out
 
+    # ---- version lineage ----------------------------------------------------------------
+    def chain(self, version=None):
+        """The version and its ancestors through parent links, newest first."""
+        v = self.snapshot(version).version
+        out = []
+        while v is not None:
+            out.append(v)
+            v = self._versions[v - 1].content['parent_version']
+        return out
+
+    def _fps(self, version):
+        if version not in self._fp_cache:
+            self._fp_cache[version] = {point_key(p): point_fingerprint(p, self.deal_id)
+                                       for p in self.snapshot(version).points}
+        return self._fp_cache[version]
+
+    def carried_unchanged(self, key, from_version, to_version=None):
+        """True if ``to_version`` descends from ``from_version`` and the point ``key`` is
+        identical in every version on that path (the carry-forward rule)."""
+        ch = self.chain(to_version)
+        if from_version not in ch:
+            return False
+        fp = self._fps(from_version).get(key)
+        if fp is None:
+            return False
+        return all(self._fps(v).get(key) == fp for v in ch[:ch.index(from_version) + 1])
+
+    def version_of_point(self, point, version=None):
+        """The version number ``point`` is judged in; refuses a point that is not that
+        version's point (an approval is never judged out of context)."""
+        snap = self.snapshot(version)
+        k = point_key(point)
+        mine = snap.point(*k)
+        if mine is None or point_fingerprint(mine, self.deal_id) != point_fingerprint(
+                point, self.deal_id):
+            raise AascError(f'{"/".join(map(str, k))}: this point is not the point of forecast '
+                            f'version {snap.version}; name the version it belongs to')
+        return snap.version
+
     # ---- approvals --------------------------------------------------------------------
-    def approve(self, scenario, driver, period, who, status='approved', version=None):
-        p = self.snapshot(version).point(scenario, driver, period)
-        if p is None:
-            raise AascError(f'no such forecast point {scenario}/{driver}/{period}')
-        if p['status'] != 'present':
-            raise AascError('a missing value cannot be reviewed or approved')
+    def _event_list(self):
+        return [json.loads(t) for t in self._events]
+
+    def approve(self, scenario, driver, period, who, status='approved', version=None,
+                recorded_at=None):
+        """Record a review or approval of the CURRENT version's point (no back-dating)."""
+        if version is not None and (not self._versions or version != self.current.version):
+            raise AascError('approvals are recorded against the current forecast version only; '
+                            'earlier versions are read-only history')
         if status not in APPROVAL_STATES:
             raise AascError(f'approval status must be one of {list(APPROVAL_STATES)}')
+        self._record(status, scenario, driver, period, who, recorded_at)
+
+    def withdraw_approval(self, scenario, driver, period, who, recorded_at=None):
+        self._record('withdrawn', scenario, driver, period, who, recorded_at)
+
+    def _record(self, action, scenario, driver, period, who, recorded_at):
+        snap = self.snapshot()
+        p = snap.point(scenario, driver, period)
+        if p is None:
+            raise AascError(f'no such forecast point {scenario}/{driver}/{period}')
+        if action != 'withdrawn' and p['status'] != 'present':
+            raise AascError('a missing value cannot be reviewed or approved')
         if not isinstance(who, str) or not who.strip():
-            raise AascError('the analyst name is required to approve')
-        self._approvals[_vkey(scenario, driver, period)] = dict(
-            status=status, by=who.strip(), value=p['value'], unit=p['unit'])
+            raise AascError('the analyst name is required to approve or withdraw')
+        ev = dict(seq=len(self._events) + 1, action=action, scenario_id=scenario,
+                  driver_id=driver, period_index=period, by=who.strip(), version=snap.version,
+                  point_fingerprint=point_fingerprint(p, self.deal_id), value=p['value'],
+                  unit=p['unit'], recorded_at=recorded_at)
+        self._events.append(canonical_json(ev))
 
     def approve_all(self, who, status='approved', version=None):
         n = 0
@@ -219,28 +333,55 @@ class ForecastLedger:
                 n += 1
         return n
 
-    def withdraw_approval(self, scenario, driver, period):
-        self._approvals.pop(_vkey(scenario, driver, period), None)
+    def _effective(self, key, version):
+        ch = set(self.chain(version))
+        last = None
+        for ev in self._event_list():
+            if (ev['scenario_id'], ev['driver_id'], ev['period_index']) == key and \
+                    ev['version'] in ch:
+                last = ev
+        return last
 
-    def approval_status(self, point):
-        """'unreviewed' | 'reviewed' | 'approved' | 'stale' (the value changed after the
-        review or approval, so it no longer applies)."""
-        a = self._approvals.get(_vkey(point['scenario_id'], point['driver_id'],
-                                      point['period_index']))
-        if a is None or point['status'] != 'present':
+    def approval_state(self, scenario, driver, period, version=None):
+        """'absent' | 'missing' | 'unreviewed' | 'reviewed' | 'approved' | 'stale' for one
+        point of a version (default current), reconstructed from the event history."""
+        snap = self.snapshot(version)
+        key = (scenario, driver, period)
+        p = snap.point(*key)
+        if p is None:
+            return 'absent'
+        if p['status'] != 'present':
+            return 'missing'
+        ev = self._effective(key, snap.version)
+        if ev is None or ev['action'] == 'withdrawn':
             return 'unreviewed'
-        if a['value'] != point['value'] or a['unit'] != point['unit']:
+        if not self.carried_unchanged(key, ev['version'], snap.version):
             return 'stale'
-        return a['status']
+        return ev['action']
 
-    def approval_record(self, point):
-        return self._approvals.get(_vkey(point['scenario_id'], point['driver_id'],
-                                         point['period_index']))
+    def approval_status(self, point, version=None):
+        """Approval state of ``point`` in ``version`` (default current). The point must be that
+        version's point."""
+        v = self.version_of_point(point, version)
+        return self.approval_state(*point_key(point), version=v)
+
+    def approval_record(self, point, version=None):
+        """A COPY of the latest approval event that governs ``point`` in its version (None if
+        there is none); its 'version' says where it was made."""
+        v = self.version_of_point(point, version)
+        ev = self._effective(point_key(point), v)
+        return None if ev is None else dict(ev)
+
+    def approval_history(self):
+        """Every approval event, oldest first (copies)."""
+        return self._event_list()
 
     # ---- analyst table ----------------------------------------------------------------
     def table(self, version=None):
         """Rows for the primary forecast table: one per (driver, period) with bear / base /
-        bull values (None = missing), units, source labels and approval status."""
+        bull values (None = absent or missing), presence ('absent' | 'missing' | 'present'),
+        per-scenario approval state and an aggregate that is 'approved' only when all three
+        scenarios are present and approved ('incomplete' when any is absent or missing)."""
         snap = self.snapshot(version)
         rows = {}
         for p in snap.points:
@@ -248,19 +389,18 @@ class ForecastLedger:
                 driver_id=p['driver_id'], period_index=p['period_index'],
                 period_label=p['period_label'], horizon=p['horizon'], unit=p['unit'],
                 currency=p['currency'], classification=p['classification'], bear=None, base=None,
-                bull=None, source={}, approval={}, status={}))
+                bull=None, source={}, approval={}, status={}, presence={}))
             r[p['scenario_id']] = p['value']
             r['status'][p['scenario_id']] = p['status']
             r['source'][p['scenario_id']] = p['source'].get('type')
-            r['approval'][p['scenario_id']] = self.approval_status(p)
         out = []
         for k in sorted(rows, key=lambda k: (k[0], k[1])):
             r = rows[k]
-            ap = set(r['approval'].values())
-            r['approval_status'] = ('approved' if ap == {'approved'} else
-                                    'stale' if 'stale' in ap else
-                                    'reviewed' if ap <= {'reviewed', 'approved'} and 'reviewed' in ap
-                                    else 'unreviewed' if ap == {'unreviewed'} else 'partial')
+            for s in SCENARIOS:
+                st = self.approval_state(s, r['driver_id'], r['period_index'], snap.version)
+                r['approval'][s] = st
+                r['presence'][s] = st if st in ('absent', 'missing') else 'present'
+            r['approval_status'] = aggregate_approval(r['approval'].values())
             out.append(r)
         return out
 
@@ -269,23 +409,26 @@ class ForecastLedger:
         versions = [dict(content=s.content, fingerprint=s.fingerprint, meta=s.meta)
                     for s in self._versions]
         body = dict(format=LEDGER_FORMAT, deal_id=self.deal_id, versions=versions,
-                    approvals=dict(self._approvals))
+                    approval_events=self._event_list())
         return dict(body, fingerprint=fingerprint(body),
                     integrity_note='Self-consistent file; the fingerprint detects accidental or '
                                    'unrecorded changes but does not authenticate who wrote it.')
 
     @classmethod
     def from_document(cls, doc):
-        """Atomic restore: either every version, parent link and approval is valid or nothing
-        is returned."""
+        """Atomic restore: every version, parent link, period identity and approval event is
+        validated (events must be in order, unique, and bound to the exact point they name in
+        the version they name), or nothing is returned."""
         try:
             if not isinstance(doc, dict) or doc.get('format') != LEDGER_FORMAT:
-                raise AascError('not an AASC forecast ledger file')
-            body = {k: doc[k] for k in ('format', 'deal_id', 'versions', 'approvals')}
+                raise AascError(f'not an AASC forecast ledger file of format {LEDGER_FORMAT} '
+                                '(files of earlier formats are not accepted)')
+            body = {k: doc[k] for k in ('format', 'deal_id', 'versions', 'approval_events')}
             if fingerprint(body) != doc.get('fingerprint'):
                 raise AascError('the ledger fingerprint does not match its content')
             led = cls(doc['deal_id'])
-            if not isinstance(doc['versions'], list) or not isinstance(doc['approvals'], dict):
+            if not isinstance(doc['versions'], list) or not isinstance(doc['approval_events'],
+                                                                       list):
                 raise AascError('malformed ledger')
             for i, v in enumerate(doc['versions'], 1):
                 c = v['content']
@@ -297,7 +440,8 @@ class ForecastLedger:
                 parent = c.get('parent_version')
                 if (c['kind'] in ORIGINAL_KINDS or c['kind'] == 'manual_entry') != (parent is None):
                     raise AascError(f'version {i}: inconsistent parent link')
-                if parent is not None and not (isinstance(parent, int) and 1 <= parent < i):
+                if parent is not None and not (isinstance(parent, int) and
+                                               not isinstance(parent, bool) and 1 <= parent < i):
                     raise AascError(f'version {i}: invalid parent version')
                 problems = validate_points(c.get('points'), led.deal_id)
                 if problems:
@@ -306,18 +450,58 @@ class ForecastLedger:
                 if snap.fingerprint != v.get('fingerprint'):
                     raise AascError(f'version {i}: content does not match its fingerprint')
                 led._versions.append(snap)
-            for k, a in doc['approvals'].items():
-                parts = k.split('|')
-                if (len(parts) != 3 or parts[0] not in SCENARIOS or not isinstance(a, dict)
-                        or a.get('status') not in APPROVAL_STATES
-                        or not isinstance(a.get('by'), str) or not a['by'].strip()
-                        or isinstance(a.get('value'), bool)
-                        or not isinstance(a.get('value'), (int, float))):
-                    raise AascError(f'malformed approval record "{k}"')
-                led._approvals[k] = dict(status=a['status'], by=a['by'], value=a['value'],
-                                         unit=a.get('unit'))
+            last_version = 0
+            for n, ev in enumerate(doc['approval_events'], 1):
+                where = f'approval event {n}'
+                if not isinstance(ev, dict) or set(ev) != set(EVENT_KEYS):
+                    raise AascError(f'{where}: malformed record')
+                if ev['seq'] != n:
+                    raise AascError(f'{where}: sequence number {ev["seq"]!r} (events must be '
+                                    'numbered 1..N in order, without duplicates)')
+                if ev['action'] not in APPROVAL_ACTIONS:
+                    raise AascError(f'{where}: unknown action {ev["action"]!r}')
+                if not isinstance(ev['by'], str) or not ev['by'].strip():
+                    raise AascError(f'{where}: the analyst name is missing')
+                ver = ev['version']
+                if isinstance(ver, bool) or not isinstance(ver, int) or \
+                        not 1 <= ver <= len(led._versions):
+                    raise AascError(f'{where}: refers to unknown forecast version {ver!r}')
+                if ver < last_version:
+                    raise AascError(f'{where}: recorded against version {ver} after an event '
+                                    f'of version {last_version} (back-dated approvals are '
+                                    'refused)')
+                last_version = ver
+                key = (ev['scenario_id'], ev['driver_id'], ev['period_index'])
+                p = led._versions[ver - 1].point(*key) if all(
+                    isinstance(x, (str, int)) for x in key) else None
+                if p is None:
+                    raise AascError(f'{where}: version {ver} has no point {key} (orphaned)')
+                if ev['point_fingerprint'] != point_fingerprint(p, led.deal_id) or \
+                        ev['value'] != p['value'] or ev['unit'] != p['unit']:
+                    raise AascError(f'{where}: the recorded point does not match version {ver}')
+                if ev['action'] != 'withdrawn' and p['status'] != 'present':
+                    raise AascError(f'{where}: a missing value cannot be approved')
+                if ev['recorded_at'] is not None and not isinstance(ev['recorded_at'], str):
+                    raise AascError(f'{where}: recorded_at must be text or empty')
+                led._events.append(canonical_json(ev))
             return led
         except AascError:
             raise
         except (KeyError, TypeError, ValueError, AttributeError) as e:
             raise AascError(f'malformed ledger: {type(e).__name__}: {e}')
+
+
+def aggregate_approval(states):
+    """Row-level approval for the three scenarios of one driver-period."""
+    st = list(states)
+    if 'stale' in st:
+        return 'stale'
+    if 'absent' in st or 'missing' in st:
+        return 'incomplete'
+    if all(x == 'approved' for x in st):
+        return 'approved'
+    if all(x in ('reviewed', 'approved') for x in st):
+        return 'reviewed'
+    if all(x == 'unreviewed' for x in st):
+        return 'unreviewed'
+    return 'partial'

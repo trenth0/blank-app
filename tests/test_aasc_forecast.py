@@ -220,9 +220,9 @@ class TestApprovals(unittest.TestCase):
         led.edit([dict(scenario_id='base', driver_id='revenue_growth', period_index=1, value=0.12)],
                  'a', 'n')
         self.assertEqual(led.approval_status(led.current.point('base', 'revenue_growth', 1)), 'stale')
-        # approval belongs to the VALUE: the original 0.10 is still the approved number
-        self.assertEqual(led.approval_status(led.snapshot(1).point('base', 'revenue_growth', 1)),
-                         'approved')
+        # history: version 1 still shows the approval it had (the version must be named)
+        self.assertEqual(led.approval_status(led.snapshot(1).point('base', 'revenue_growth', 1),
+                                             version=1), 'approved')
         led.approve('base', 'revenue_growth', 1, 'Ana')
         self.assertEqual(led.approval_status(led.current.point('base', 'revenue_growth', 1)),
                          'approved')
@@ -264,11 +264,12 @@ class TestPersistence(unittest.TestCase):
         with self.assertRaises(AascError):
             ForecastLedger.from_document(t)
         t = copy.deepcopy(doc)
-        t['approvals']['bull|revenue_growth|1']['by'] = ''
+        t['approval_events'][0]['by'] = ''
         with self.assertRaises(AascError):
             ForecastLedger.from_document(t)                 # fingerprint also changes
         for mut in (lambda d: d.__setitem__('format', 'x'), lambda d: d.pop('versions'),
-                    lambda d: d.__setitem__('approvals', [])):
+                    lambda d: d.__setitem__('approval_events', {}),
+                    lambda d: d.__setitem__('format', 'AASC-FORECAST-LEDGER-1')):
             t = copy.deepcopy(doc)
             mut(t)
             with self.assertRaises(AascError):

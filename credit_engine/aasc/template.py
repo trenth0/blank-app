@@ -223,24 +223,29 @@ def to_xlsx(points, deal_id):
 def parse_xlsx(data, filename='forecast.xlsx', deal_id=None):
     from .workbook import Workbook
     wb = Workbook(data, filename)
-    if SHEET not in wb._f.sheetnames:
+    if SHEET not in wb.sheetnames:
         return dict(points=[], problems=[f'worksheet "{SHEET}" not found (template sheet)'],
                     warnings=[], status='blocked', rows=0, deal_id=None, flags=dict(wb.flags))
-    ws = wb._f[SHEET]
-    hdr = [str(c.value).strip() if c.value is not None else '' for c in ws[1]]
+    from .workbook import classify, index_to_col
+    try:
+        grid = wb.grid(SHEET, len(COLUMNS))
+    except AascError as e:
+        return dict(points=[], problems=e.problems, warnings=[], status='blocked', rows=0,
+                    deal_id=None, flags=dict(wb.flags))
+    hdr = [str(c[0]).strip() if c[0] is not None else '' for c in grid[0]] if grid else []
     if tuple(hdr[:len(COLUMNS)]) != COLUMNS:
         return dict(points=[], problems=[f'the "{SHEET}" header must be exactly {list(COLUMNS)}'],
                     warnings=[], status='blocked', rows=0, deal_id=None, flags=dict(wb.flags))
     recs, extra_problems, extra_warnings = [], [], []
     vcol = COLUMNS.index('value') + 1
-    from .workbook import index_to_col
-    for row in range(2, ws.max_row + 1):
-        raw = [ws.cell(row=row, column=c + 1).value for c in range(len(COLUMNS))]
+    for row, cells in enumerate(grid[1:], 2):
+        raw = [c[0] for c in cells]
         if all(v is None for v in raw):
             continue
         rec = {COLUMNS[i]: ('' if raw[i] is None else str(raw[i])) for i in range(len(COLUMNS))
                if COLUMNS[i] != 'value'}
-        value, status, info = wb.cell(SHEET, f'{index_to_col(vcol)}{row}')
+        ref = f'{index_to_col(vcol)}{row}'
+        value, status, info = classify(cells[vcol - 1], SHEET, ref, False)
         if status in ('error_value', 'text'):
             extra_problems.append(f'row {row}: value cell is {status.replace("_", " ")} '
                                   f'"{info.get("cached_repr")}" (never parsed or converted)')
@@ -250,8 +255,7 @@ def parse_xlsx(data, filename='forecast.xlsx', deal_id=None):
                                   'independently calculated')
         elif status == 'formula_no_cached_value':
             extra_warnings.append(f'row {row}: formula without a cached result: MISSING, not zero')
-        rec.update(row=row, value=value, formula_status=status,
-                   cell=f'{index_to_col(vcol)}{row}')
+        rec.update(row=row, value=value, formula_status=status, cell=ref)
         recs.append(rec)
 
     def src(r):

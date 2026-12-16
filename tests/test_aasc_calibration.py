@@ -209,13 +209,13 @@ class TestDriverRestrictions(unittest.TestCase):
         self.assertEqual(propose_percentiles('reference_rate'), dict(bear=.9, base=.5, bull=.1))
         self.assertIsNone(propose_percentiles('tax_da_pct'))            # analyst defined
         led, sn = snap()
-        a = AnchorLedger()
-        done = propose_for_snapshot(a, sn, 'synthetic')
+        a = AnchorLedger(led)
+        done = propose_for_snapshot(a, 'synthetic')
         self.assertTrue(done)
         self.assertTrue(all(r['status'] == 'proposed' for r in a.records()))
         self.assertIsNone(a.get('tax_da_pct', 1))
         self.assertIsNone(a.get('cash_tax_rate', 1))                    # identical values: no proposal
-        rows = calibration_table(sn, a)
+        rows = calibration_table(a)
         self.assertFalse(any(r['calibration'] == 'approved' for r in rows))
         self.assertTrue(any(r['calibration'] == 'incomplete' for r in rows))
         self.assertTrue(any(r['calibration'] == 'refused' for r in rows))
@@ -225,17 +225,17 @@ class TestDriverRestrictions(unittest.TestCase):
 class TestApprovalBinding(unittest.TestCase):
     def test_deterministic_scenarios_are_not_anchors_until_approved(self):
         led, sn = snap()
-        a = AnchorLedger()
-        row = next(r for r in calibration_table(sn, a) if r['driver_id'] == 'revenue_growth')
+        a = AnchorLedger(led)
+        row = next(r for r in calibration_table(a) if r['driver_id'] == 'revenue_growth')
         self.assertEqual((row['anchor_status'], row['calibration']), ('not_set', 'incomplete'))
         vals = {s: sn.point(s, 'revenue_growth', 1)['value'] for s in ('bear', 'base', 'bull')}
-        a.set('revenue_growth', 1, vals, P, 'Ana', status='proposed')
-        self.assertEqual(a.status('revenue_growth', 1, vals), 'proposed')
+        a.set('revenue_growth', 1, P, 'Ana', status='proposed')
+        self.assertEqual(a.status('revenue_growth', 1), 'proposed')
         with self.assertRaises(AascError):
-            a.set('revenue_growth', 1, vals, P, 'Ana', status='approved')       # rationale needed
-        a.set('revenue_growth', 1, vals, P, 'Ana', 'bear = severe but plausible', 'approved')
-        self.assertEqual(a.status('revenue_growth', 1, vals), 'approved')
-        row = next(r for r in calibration_table(sn, a)
+            a.set('revenue_growth', 1, P, 'Ana', status='approved')       # rationale needed
+        a.set('revenue_growth', 1, P, 'Ana', 'bear = severe but plausible', 'approved')
+        self.assertEqual(a.status('revenue_growth', 1), 'approved')
+        row = next(r for r in calibration_table(a)
                    if (r['driver_id'], r['period_index']) == ('revenue_growth', 1))
         self.assertEqual(row['calibration'], 'approved')
         pv = preview('revenue_growth', vals, a.get('revenue_growth', 1)['percentiles'],
@@ -245,36 +245,34 @@ class TestApprovalBinding(unittest.TestCase):
 
     def test_forecast_edit_makes_the_approval_stale_and_does_not_rewrite_it(self):
         led, sn = snap()
-        a = AnchorLedger()
-        vals = {s: sn.point(s, 'revenue_growth', 1)['value'] for s in ('bear', 'base', 'bull')}
-        a.set('revenue_growth', 1, vals, P, 'Ana', 'why', 'approved')
+        a = AnchorLedger(led)
+        a.set('revenue_growth', 1, P, 'Ana', 'why', 'approved')
         before = json.dumps(a.get('revenue_growth', 1), sort_keys=True)
         led.edit([dict(scenario_id='bull', driver_id='revenue_growth', period_index=1, value=0.2)],
                  'Ana', 'n')
-        sn2 = led.current
-        vals2 = {s: sn2.point(s, 'revenue_growth', 1)['value'] for s in ('bear', 'base', 'bull')}
-        self.assertEqual(a.status('revenue_growth', 1, vals2), 'stale')
+        self.assertEqual(a.status('revenue_growth', 1), 'stale')
         self.assertEqual(json.dumps(a.get('revenue_growth', 1), sort_keys=True), before)
-        row = next(r for r in calibration_table(sn2, a)
+        row = next(r for r in calibration_table(a)
                    if (r['driver_id'], r['period_index']) == ('revenue_growth', 1))
         self.assertEqual(row['calibration'], 'stale')
         # and a calibration change never rewrites the forecast
         fp = led.current.fingerprint
-        a.set('revenue_growth', 1, vals2, dict(bear=0.05, base=0.5, bull=0.95), 'Ana', 'r', 'approved')
+        a.set('revenue_growth', 1, dict(bear=0.05, base=0.5, bull=0.95), 'Ana', 'r', 'approved')
         self.assertEqual(led.current.fingerprint, fp)
 
     def test_anchor_ledger_round_trip_and_malformed(self):
-        a = AnchorLedger()
-        a.set('revenue_growth', 1, V, P, 'Ana', 'r', 'approved')
-        b = AnchorLedger.from_document(json.loads(json.dumps(a.to_document())))
+        led, sn = snap()
+        a = AnchorLedger(led)
+        a.set('revenue_growth', 1, P, 'Ana', 'r', 'approved')
+        b = AnchorLedger.from_document(json.loads(json.dumps(a.to_document())), led)
         self.assertEqual(a.fingerprint(), b.fingerprint())
-        for mut in (lambda d: d.__setitem__('format', 'x'), lambda d: d['records'][0].pop('by'),
-                    lambda d: d['records'][0]['percentiles'].__setitem__('bear', 0.6),
-                    lambda d: d.__setitem__('records', 'x')):
+        for mut in (lambda d: d.__setitem__('format', 'x'), lambda d: d['events'][0].pop('by'),
+                    lambda d: d['events'][0]['percentiles'].__setitem__('bear', 0.6),
+                    lambda d: d.__setitem__('events', 'x')):
             d = copy.deepcopy(a.to_document())
             mut(d)
             with self.assertRaises(AascError):
-                AnchorLedger.from_document(d)
+                AnchorLedger.from_document(d, led)
 
     def test_unsupported_scenario_treatments_are_documented_not_recordable(self):
         self.assertNotIn('probability_weighted', cal.SUPPORTED_TREATMENTS)
