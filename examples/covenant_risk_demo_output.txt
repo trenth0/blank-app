@@ -7,7 +7,7 @@ Model-implied frequencies on synthetic scenario paths; NOT calibrated probabilit
   path statuses {'performing': 904, 'defaulted': 96}; borrower-level expected loss (PV) 11.238084961668918
   comparison: structural invariance True; incremental EL (B minus A) 0.0
 
-== Package A (report 7343185c2599) ==
+== Package A (report 96e3f4990ca6) ==
 2. springing activation frequency (SPR ever active): 55.5%
 3-5. SPR: test failure 46.6%; contractual EoD 46.6%; uncured breach 46.6%
 3-5. ICR: test failure [62.9%, 100.0%] (371 unknown); contractual EoD [0.0%, 100.0%] (1000 unknown); uncured breach [0.0%, 100.0%] (1000 unknown)
@@ -26,7 +26,7 @@ Model-implied frequencies on synthetic scenario paths; NOT calibrated probabilit
 15. unknowns: ICR EoD unknown paths 1000 (no notice input; conditional-on-known shown separately: -)
 16. execution coverage: ICR executed, LIQ executed, SPR executed
 
-== Package B (report 93bd9cb9395b) ==
+== Package B (report 46cf2b8b0a82) ==
 2. springing activation frequency (SPR ever active): 65.0%
 3-5. SPR: test failure 58.9%; contractual EoD 58.9%; uncured breach 58.9%
 3-5. ICR: test failure [77.9%, 100.0%] (221 unknown); contractual EoD [0.0%, 100.0%] (1000 unknown); uncured breach [0.0%, 100.0%] (1000 unknown)
@@ -79,4 +79,4 @@ Refusals (shown deliberately)
   B with a 60-day reporting lag (a dated-contract term) vs A (45 days) refused: different financial outcome sets (economic paths, financing economics, horizon or financial methodology differ); different contract
   summary CSV rows for A: 16
 
-Runtime (s): engine 16.8; observe A+B 89.9; reports+comparison 14.2; attribution 641.6; total 1913.4 (workers=2).
+Runtime (s): engine 18.7; observe A+B 95.5; reports+comparison 16.1; attribution 700.4; total 2046.7 (workers=2).

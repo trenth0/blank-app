@@ -87,9 +87,10 @@ Coverage reached (counts over all paths and tests):
 ## 4. Demonstration
 
 `examples/covenant_risk_demo.py` — 1,000 paths by default. Re-run after the RISK-R01..R04
-corrections (2026-12-15, 2 workers, 2 CPUs): engine 16.8 s, observing A and B 89.9 s, reports
-and comparison 14.2 s, attribution (32 + 16 coalitions, now also re-derived and verified against
-the verified alternative observations) 641.6 s, total 1,913 s. The demonstration verifies the
+corrections (2026-12-15, 2 workers, 2 CPUs): engine 18.7 s, observing A and B 95.5 s, reports
+and comparison 16.1 s, attribution (32 + 16 coalitions, now also re-derived and verified against
+the verified alternative observations) 700.4 s, total 2,047 s (re-run again after the residual
+corrections; only report fingerprints and timings changed). The demonstration verifies the
 report, the comparison and the attribution by re-derivation. Output:
 `examples/covenant_risk_demo_output.txt` (from a single run; determinism is covered by the
 regression tests, not re-measured here).
