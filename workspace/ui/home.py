@@ -20,7 +20,7 @@ def _load_example(s):
     s.load_synthetic_example()
     st.session_state['ver'] = st.session_state.get('ver', 0) + 1
     st.session_state.pop('audit', None)
-    goto(progress.PAGES[4])
+    goto(progress.PAGE['run'])
 
 
 def _card(title, text, label, key, **kw):

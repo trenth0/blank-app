@@ -243,6 +243,11 @@ def _int(col, label, value, key):
 
 
 # ------------------------------------------------------------------ 3 financing
+def page_covenants(s):
+    from . import covenants_page
+    covenants_page.render(s)
+
+
 def page_financing(s):
     from . import financing_page
     financing_page.render(s)
@@ -580,8 +585,9 @@ def main():
     top = st.empty()                    # step indicator, filled after the page has run
     header(s)
     {PAGES[0]: page_home, PAGES[1]: page_documents, PAGES[2]: page_forecast,
-     PAGES[3]: page_financing, PAGES[4]: page_simulation, PAGES[5]: page_results,
-     PAGES[6]: page_attribution, PAGES[7]: page_audit, PAGES[8]: page_export}[page](s)
+     PAGES[3]: page_financing, PAGES[4]: page_covenants, PAGES[5]: page_simulation,
+     PAGES[6]: page_results, PAGES[7]: page_attribution, PAGES[8]: page_audit,
+     PAGES[9]: page_export}[page](s)
     if page != PAGES[0]:
         summary.footer(s, page)
     # The navigation is drawn AFTER the page so its completion marks always reflect the

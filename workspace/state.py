@@ -17,7 +17,7 @@ import copy
 
 from credit_engine.timing.identity import fingerprint
 
-from . import deals, forecast as fc, service, simulation as sim
+from . import covenants as cv, deals, forecast as fc, service, simulation as sim
 
 
 class DocumentError(ValueError):
@@ -69,7 +69,21 @@ class WorkspaceSession:
         self.run = None
         self.attribution = None
         self.input_mode = 'synthetic_example'
+        self.cov = cv.CovenantWorkspace()          # the financing example has no covenants
+        self.cov_excluded = False
         self.mark_loaded()
+
+    def load_covenant_example(self):
+        """Synthetic Covenant Comparison example: ONE financing structure shared by A and B
+        (identical economics, so the outcome sets coincide) with two different, fully stated
+        covenant packages. Labelled synthetic; the notice assumption is visibly synthetic."""
+        self.load_synthetic_example()
+        self.deal_b = deals.copy_deal(self.deal_a, 'deal_b', 'Deal B - alternative covenants')
+        self.deal_b['source'] = 'synthetic_example'
+        self.deal_a['name'] = 'Deal A - baseline covenants'
+        self.mark_loaded()
+        cv.load_synthetic_covenants(self.cov)
+        self.settings = sim.default_settings()
 
     def _reset_documents_keep_approvals(self):
         """Clear every document attribute but keep the approvals already set."""
@@ -101,6 +115,8 @@ class WorkspaceSession:
         self._reset_documents()
         self.paths = self.run = self.attribution = None
         self.input_mode = 'manual'
+        self.cov = cv.CovenantWorkspace()          # no synthetic covenant or notice carries over
+        self.cov_excluded = False
         self.mark_loaded()
 
     # ---------------------------------------------------------------- facility controls
@@ -152,6 +168,14 @@ class WorkspaceSession:
         self.acknowledgements.update(unexecuted_provisions=False, dependencies=False,
                                      unexecuted_covenants=False)
         self.input_mode = 'manual'
+        self.drop_synthetic_covenants()
+
+    def drop_synthetic_covenants(self):
+        """Leaving the synthetic example: its covenants and notice assumptions are removed.
+        A real or manual analysis never inherits synthetic assumptions (WS-CV2)."""
+        if self.cov.example or any(p['source'] == 'synthetic_example'
+                                   for p in self.cov.packages.values()):
+            self.cov = cv.CovenantWorkspace()
 
     def import_structured(self, which, new_deal):
         """Replace one deal by an imported structured deal. From a document analysis this
@@ -160,6 +184,7 @@ class WorkspaceSession:
             self.detach_documents()
         setattr(self, 'deal_a' if which == 'A' else 'deal_b', new_deal)
         self.input_mode = 'manual'
+        self.drop_synthetic_covenants()
         self.mark_loaded()
 
     # ---------------------------------------------------------------- approvals
@@ -262,6 +287,16 @@ class WorkspaceSession:
                 mapped_deal_digest=ap.get('mapped_deal_digest'),
                 overrides=self.overrides(side), rejected_ack=bool(self.rejected_ack.get(side)))
         return out
+
+    # ---------------------------------------------------------------- covenants
+    def covenant_check(self, side, prepared=None):
+        """Validation and readiness of one covenant package (bound to the dated contract when
+        the financing is prepared)."""
+        deal = self.deal_a if side == 'A' else self.deal_b
+        contract = None
+        if prepared is not None:
+            contract = prepared.dc_a if side == 'A' else prepared.dc_b
+        return cv.check(self.cov, side, deal, contract, self.input_mode)
 
     # ---------------------------------------------------------------- identities
     def economic_key(self):
@@ -397,6 +432,7 @@ class WorkspaceSession:
                 mapped_deal_digest=fingerprint(deals.identity_view(deal)))
             out[side] = report
         self.input_mode = 'document'
+        self.drop_synthetic_covenants()
         self.conventions = {}
         self.resolutions = {}
         self.timing_acceptance = {}

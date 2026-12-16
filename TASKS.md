@@ -415,3 +415,13 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Independent-review corrections RISK-R01..R04 (trust boundary, population and rights, timing/numerics, attribution identity); 1,074 tests (1,031 + 43 regression tests); no new financial methodology
 - [x] Residual corrections RISK-R02b/R03b/R04b (coverage vs outcome completeness, unknown-EoD precedence, PD/conditional-EAD definedness, Shapley overflow, estimator configuration); 18 regression tests; no new financial methodology
 - [ ] Independent re-review of the corrected PR; owner decision on merge and on CV11
+
+## V0.7 CV11 integrated covenant workspace (owner-authorized 2026-12-15; dev/v0.7-covenant-workspace, one PR)
+
+- [x] W1 covenant inputs and structured mapping (new "4. Covenants" step; workspace/covenants.py, workspace/ui/covenants_page.py; 38 new tests; 1,130 pass)
+- [ ] W2 verified orchestration, identity-bound caches, invalidation, benchmarks
+- [ ] W3 covenant risk results dashboard (incl. activation-completeness fix)
+- [ ] W4 eligible A/B comparison and actual-endpoint attribution
+- [ ] W5 integrated path inspection
+- [ ] W6 source-confirmed mapping, verified exports, saved analyses
+- [ ] W7 synthetic Covenant Comparison example, docs, interface smoke test, final validation
