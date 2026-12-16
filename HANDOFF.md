@@ -20,5 +20,4 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- CV11 W4: `workspace/cov_compare.py` + `workspace/ui/cov_compare_page.py`: labelled Financing / Covenant comparison modes on page 7, eligibility card with the backend's verdict and every refused output, paired B-A comparison with whole-horizon vs identical-date labels and migration tables, typed candidate changes derived from the confirmed packages, analyst grouping with rationale, pre-run endpoint check (the groups must reproduce the ACTUAL Package B), attribution run with the verified Package B as `alternative`, bar chart of exact Shapley contributions with `float_representable` handling. Identity-bound attribution cache. 18 new tests.
-- Next: W5 (integrated path inspection). Branch dev/v0.7-covenant-workspace, lock held by this execution.
+CV11 W5 integrated path inspection pushed; next W6 (document mapping, verified exports, save/restore)

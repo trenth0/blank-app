@@ -93,10 +93,13 @@ def audit(s):
         return
     r = s.run
     coverage_banner(s)
+    from . import cov_path_page
     cls = service.path_classes(r)
+    ccls = cov_path_page.covenant_classes(s)
     a, b = st.columns(2)
-    label = a.selectbox('Path class', [c for c in CLASSES if cls[CLASSES[c]]] or list(CLASSES))
-    ids = cls[CLASSES[label]]
+    label = a.selectbox('Path class', [c for c in CLASSES if cls[CLASSES[c]]] + list(ccls)
+                        or list(CLASSES))
+    ids = ccls[label] if label in ccls else cls[CLASSES[label]]
     if not ids:
         st.info('No path in this class.')
         return
@@ -107,6 +110,7 @@ def audit(s):
     if not au or au[0] not in r.os_a.path_ids:
         return
     pid, res = au
+    cov_path_page.render(s, pid)
     st.subheader(f'Path {pid}: factual differences')
     for line in audit_view.differences(res):
         st.markdown(f'- {line}')
