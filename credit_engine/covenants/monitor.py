@@ -9,13 +9,17 @@ only the snapshot of its own measurement date, released on or before its test da
 notice delivery is used only from its own date. Synthetic data only."""
 import datetime as _dt
 
-from credit_engine.covenants.metrics import evaluate, threshold_for
+from credit_engine.covenants.metrics import activation, evaluate, threshold_for
 from credit_engine.timing.calendar import add_months
 
 DAY = _dt.timedelta(days=1)
 STATUS = {'determined': None, 'not_testable': 'NOT_TESTABLE',
           'domain_undefined': 'DOMAIN_UNDEFINED', 'not_applicable': 'NOT_APPLICABLE'}
-UNKNOWN_TESTS = ('NOT_TESTABLE', 'DOMAIN_UNDEFINED')
+UNKNOWN_TESTS = ('NOT_TESTABLE', 'DOMAIN_UNDEFINED', 'ACTIVATION_UNDETERMINED')
+NON_FAILURES = ('PASS', 'INACTIVE', 'NO_FAILURE_ACTIVATION_UNDETERMINED', 'NOT_APPLICABLE')
+SHADOW_KEYS = ('outcome', 'status', 'domain_class', 'numerator', 'denominator', 'metric',
+               'compared_metric', 'headroom_abs', 'headroom_rel', 'knife_edge',
+               'ebitda_cushion', 'cure_required', 'metric_not_finite', 'liquidity')
 
 
 class NoticeInputError(ValueError):
@@ -177,6 +181,9 @@ def _rights(cov, ep, alive_end):
             rec['status'] = 'not_eligible_while_alive' if when is None else 'censored'
         elif closed and closed['date'] <= when and not (trig == 'on_failed_test'):
             rec['status'] = 'not_eligible (episode cured first)'
+        elif trig == 'on_grace_expiry' and ep.get('compliance_cure_undetermined') and \
+                _d(ep['compliance_cure_undetermined']) <= when:
+            rec['status'] = 'undetermined'          # a possible earlier cure may have prevented it
         else:
             rec.update(eligible_since=_iso(when), status='eligible',
                        exercisable=True if r['preconditions'] == 'none' else None)
@@ -229,12 +236,12 @@ def monitor_covenant(cov, package, ms, inputs=None):
     if basis is None:
         rec.update(status='not_executed', reason='contract-silent measurement basis without an '
                                                  'accepted analyst convention (T14, CD4)')
-        rec['outcomes'] = _not_run('not executed')
+        rec['outcomes'] = _not_run('not executed', cov)
         return rec
     rec['basis'] = basis
     cal, why = calendar(cov, ms)
     if cal is None:
-        rec.update(status='refused', reason=why, outcomes=_not_run(why))
+        rec.update(status='refused', reason=why, outcomes=_not_run(why, cov))
         return rec
     alive_end, end_reason = _alive_end(ms)
     horizon = _d(ms.binding['horizon_end'])
@@ -259,6 +266,8 @@ def monitor_covenant(cov, package, ms, inputs=None):
             ev = evaluate(cov, snap, basis, th)
             row.update(ev, snapshot_hash=snap.content_hash, stock_source_date=snap.stock(basis)[
                 'stock_source_date'], lifecycle=ev['outcome'] or STATUS[ev['status']])
+            if cov.get('activation') is not None:
+                _apply_activation(cov, snap, basis, row)
             row['open_episode'] = open_ep['seq'] if open_ep is not None else None
             rec['tests'].append(row)
             if open_ep is not None:
@@ -269,12 +278,12 @@ def monitor_covenant(cov, package, ms, inputs=None):
                     continue
             if row['lifecycle'] == 'FAIL' and open_ep is None:
                 open_ep = _episode(cov, len(rec['episodes']) + 1, t, inputs)
-                open_ep['cure_right'] = _cure_right(cov, open_ep, ev)
+                open_ep['cure_right'] = _cure_right(cov, open_ep, row)
         if open_ep is not None:
             rec['episodes'].append(open_ep)
     except NoticeInputError as e:
         rec.update(status='refused', reason=f'notice input: {e}', tests=[], episodes=[],
-                   outcomes=_not_run(str(e)))
+                   outcomes=_not_run(str(e), cov))
         return rec
     for ep in rec['episodes']:
         _finish_episode(cov, ep, alive_end)
@@ -283,33 +292,78 @@ def monitor_covenant(cov, package, ms, inputs=None):
     return rec
 
 
+def _apply_activation(cov, snap, basis, row):
+    """CV5: springing activation is separate from compliance. ACTIVE: the metric outcome
+    stands. INACTIVE: a determined non-compliance status (the metric is kept only as a
+    shadow diagnostic, never as an executed test). UNDETERMINED: a passing metric is a
+    known non-failure (whether active or not); otherwise the test is unknown."""
+    act = activation(cov, snap, basis)
+    row['activation'] = act
+    if act['state'] == 'ACTIVE':
+        return
+    row['shadow'] = {k: row.pop(k) for k in SHADOW_KEYS if k in row}
+    for k in ('outcome', 'headroom_abs', 'headroom_rel', 'metric', 'compared_metric',
+              'cure_required'):
+        row[k] = None
+    if act['state'] == 'INACTIVE':
+        row['lifecycle'] = 'INACTIVE'
+    elif row['shadow'].get('outcome') == 'PASS':
+        row['lifecycle'] = 'NO_FAILURE_ACTIVATION_UNDETERMINED'
+    else:
+        row['lifecycle'] = 'ACTIVATION_UNDETERMINED'
+
+
+def _cure_effect(cov, row):
+    """Whether a later test during an open episode cures it: 'cures', 'maybe' or 'no'.
+    Cure by compliance (CD8 analogue) and cure by deactivation apply only where stated;
+    unknown activation or an unknown test can only make the outcome undetermined."""
+    cbc = cov['breach']['cured_by_compliance']
+    act = cov.get('activation')
+    cod = act is not None and act['on_deactivation'] == 'cure_on_deactivation'
+    life = row['lifecycle']
+    if life == 'PASS':
+        return 'cures' if cbc else 'no'
+    if life == 'INACTIVE':
+        return 'cures' if cod else 'no'
+    if life == 'NO_FAILURE_ACTIVATION_UNDETERMINED':
+        return 'cures' if (cbc and cod) else ('maybe' if (cbc or cod) else 'no')
+    if life == 'ACTIVATION_UNDETERMINED':
+        shadow = (row.get('shadow') or {}).get('outcome')
+        return 'maybe' if cod or (cbc and shadow != 'FAIL') else 'no'
+    if life in ('NOT_TESTABLE', 'DOMAIN_UNDEFINED'):
+        return 'maybe' if (cbc or cod) else 'no'
+    return 'no'
+
+
 def _during_episode(cov, ep, t, row):
     """A later test while an episode is open never overwrites it. It closes the episode only
-    when the contract cures by subsequent compliance, before the determination date."""
+    by a contract-stated cure (subsequent compliance or deactivation) before the
+    determination date (or on it, under test_before_determination)."""
     if row['lifecycle'] == 'FAIL':
         ep['failures'].append(_iso(t['T']))
         return
-    if not cov['breach']['cured_by_compliance']:
+    effect = _cure_effect(cov, row)
+    if effect == 'no':
         return
     x, det = t['T'], ep['determination']
-    if row['lifecycle'] in UNKNOWN_TESTS:
-        # an undeterminable test that could have cured the breach before its determination
-        # leaves the episode's outcome undetermined (never silently a non-cure)
-        before = det is None or x < det or (
-            x == det and cov['breach']['same_day_order'] == 'test_before_determination')
+    before = det is None or x < det or (
+        x == det and cov['breach']['same_day_order'] == 'test_before_determination')
+    if effect == 'maybe':
+        # could have cured before its determination: the outcome is undetermined, never a
+        # silent non-cure
         if before and ep.get('compliance_cure_undetermined') is None:
             ep['compliance_cure_undetermined'] = _iso(x)
         return
-    if row['lifecycle'] != 'PASS':
-        return
+    reason = 'cured_by_deactivation' if row['lifecycle'] == 'INACTIVE' else \
+        'cured_by_subsequent_compliance'
     if det is None:                                   # clock undetermined
         if x < ep['determination_lower_bound']:
-            ep['closed'] = dict(date=x, reason='cured_by_subsequent_compliance')
+            ep['closed'] = dict(date=x, reason=reason)
         else:
             ep['compliance_cure_undetermined'] = _iso(x)
         return
-    if x < det or (x == det and cov['breach']['same_day_order'] == 'test_before_determination'):
-        ep['closed'] = dict(date=x, reason='cured_by_subsequent_compliance')
+    if before:
+        ep['closed'] = dict(date=x, reason=reason)
 
 
 def _finish_episode(cov, ep, alive_end):
@@ -359,9 +413,14 @@ def _plain_episode(ep):
                 rights=ep['rights'])
 
 
-def _not_run(reason):
-    return dict(test_failure=dict(cls='UNKNOWN', censored=None, reason=reason),
-                contractual_eod=dict(cls='UNKNOWN', censored=None, reason=reason))
+def _not_run(reason, cov=None):
+    u = dict(cls='UNKNOWN', censored=None, reason=reason)
+    out = dict(test_failure=dict(u), contractual_eod=dict(u), uncured_breach=dict(u))
+    if cov is not None:
+        if cov.get('activation') is not None:
+            out['activation'] = dict(u)
+        out['rights'] = {r['id']: dict(u, trigger=r['trigger']) for r in cov['rights']}
+    return out
 
 
 def _outcomes(cov, rec, alive_end, end_reason):
@@ -402,7 +461,63 @@ def _outcomes(cov, rec, alive_end, end_reason):
         late = [e for e in rec['episodes'] if e['eod_state'].startswith('censored')]
         eod = dict(cls='KNOWN_NO_EVENT', censored=censored or ('pending_determination'
                                                                if late else None), reason=None)
-    return dict(test_failure=tf, contractual_eod=eod)
+    unres = [e for e in rec['episodes'] if e['eod_state'] in ('CONTRACTUAL_EVENT_OF_DEFAULT',
+                                                               'UNRESOLVED_BREACH')]
+    late = [e for e in rec['episodes'] if e['eod_state'].startswith('censored')]
+    if not at_risk:
+        unc = dict(cls='NOT_AT_RISK', censored=censored, reason='no test while the path is alive')
+    elif unres:
+        unc = dict(cls='KNOWN_EVENT', censored=censored, reason=None)
+    elif unknown_eod or pending:
+        unc = dict(cls='UNKNOWN', censored=censored,
+                   reason=f'{len(unknown_eod)} undetermined test(s) that could open an episode, '
+                          f'{len(pending)} undetermined episode outcome(s)')
+    else:
+        unc = dict(cls='KNOWN_NO_EVENT', censored=censored or ('pending_determination'
+                                                               if late else None), reason=None)
+    out = dict(test_failure=tf, contractual_eod=eod, uncured_breach=unc)
+    if cov.get('activation') is not None:
+        states = [(t.get('activation') or {}).get('state') for t in at_risk]
+        if not at_risk:
+            out['activation'] = dict(cls='NOT_AT_RISK', censored=censored,
+                                     reason='no test while the path is alive')
+        elif 'ACTIVE' in states:
+            out['activation'] = dict(cls='KNOWN_EVENT', censored=censored, reason=None)
+        elif any(s in (None, 'UNDETERMINED') for s in states):
+            n = sum(s in (None, 'UNDETERMINED') for s in states)
+            out['activation'] = dict(cls='UNKNOWN', censored=censored,
+                                     reason=f'{n} at-risk test(s) with undetermined activation')
+        else:
+            out['activation'] = dict(cls='KNOWN_NO_EVENT', censored=censored, reason=None)
+    rights = {}
+    for r in cov['rights']:
+        eligible = any(x['id'] == r['id'] and x['status'] == 'eligible'
+                       for e in rec['episodes'] for x in e['rights'])
+        undetermined = any(x['id'] == r['id'] and x['status'] == 'undetermined'
+                           for e in rec['episodes'] for x in e['rights'])
+        if r['trigger'] == 'on_grace_expiry':
+            # right-specific relevance: a known failure elsewhere must not hide an earlier
+            # unknown test whose grace could have expired while the path was alive
+            g = cov['breach']['grace_days']
+            span = _dt.timedelta(days=g + 1) if g else _dt.timedelta(0)
+            could = [t for t in unknown if t.get('open_episode') is None
+                     and _d(t['T']) + span <= alive_end]
+            basis_cls = 'UNKNOWN' if could else 'KNOWN'
+        elif r['trigger'] == 'on_failed_test':
+            basis_cls = tf['cls']
+        else:
+            basis_cls = eod['cls']
+        if not at_risk:
+            cls = 'NOT_AT_RISK'
+        elif eligible:
+            cls = 'KNOWN_EVENT'
+        elif undetermined or basis_cls == 'UNKNOWN':
+            cls = 'UNKNOWN'
+        else:
+            cls = 'KNOWN_NO_EVENT'
+        rights[r['id']] = dict(cls=cls, censored=censored, trigger=r['trigger'])
+    out['rights'] = rights
+    return out
 
 
 def _min_determination_offset(cov):

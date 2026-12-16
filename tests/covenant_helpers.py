@@ -53,8 +53,20 @@ FLOW_ITEMS = ('interest_paid', 'interest_due', 'commitment_fee_paid', 'commitmen
               'maturity_principal_paid', 'taxes_paid')
 
 
+def rev(drawn, commitment=50.0, status='open', reconstruction='verified', fid='revolver'):
+    """One synthetic revolver stock entry (CV5 tests)."""
+    avail = None if commitment is None else (max(0.0, commitment - drawn) if status == 'open'
+                                             else 0.0)
+    return {fid: dict(funding_date='2027-01-01', maturity='2032-01-01', replaces=None,
+                      closed_on=None, drawn=drawn, reconstruction=reconstruction, reason=None
+                      if reconstruction == 'verified' else 'synthetic', status=status,
+                      commitment=commitment, effective_limit=commitment,
+                      eligible_available=avail, last_commitment_change='2027-01-01',
+                      last_principal_change=None)}
+
+
 def snap(debt=110.0, cash=12.0, ebitda=27.0, flows=None, m='2027-06-30', avail='2027-08-14',
-         complete=True, sod=None):
+         complete=True, sod=None, revolvers=None, sod_revolvers=None):
     """Synthetic MeasurementSnapshot (all debt and flows on first_lien_tl)."""
     from credit_engine.covenants.measurement import MeasurementSnapshot
 
@@ -69,13 +81,17 @@ def snap(debt=110.0, cash=12.0, ebitda=27.0, flows=None, m='2027-06-30', avail='
              reason=None if complete else 'window_starts_before_closing',
              sums=sums if complete else None)
     sd = sod or (debt, cash)
+    stocks = dict(end_of_day=stock(debt, cash, m), start_of_day=stock(sd[0], sd[1], 'prev'))
+    if revolvers is not None:
+        stocks['end_of_day']['revolvers'] = revolvers
+        stocks['start_of_day']['revolvers'] = sod_revolvers if sod_revolvers is not None \
+            else revolvers
     return MeasurementSnapshot(dict(
-        schema='V07-MEASUREMENT-2', measurement_date=m, availability_date=avail, lag_days=45,
+        schema='V07-MEASUREMENT-3' if revolvers is not None else 'V07-MEASUREMENT-2', measurement_date=m, availability_date=avail, lag_days=45,
         engine_snapshot=dict(debt=debt, cash=cash),
         ebitda_ttm=dict(value=ebitda, reason=None if ebitda is not None else 'insufficient_history',
                         source='test'),
-        stocks=dict(end_of_day=stock(debt, cash, m), start_of_day=stock(sd[0], sd[1], 'prev')),
-        flows={str(n): w for n in (3, 6, 9, 12)}))
+        stocks=stocks, flows={str(n): w for n in (3, 6, 9, 12)}))
 
 
 def mset(snaps, horizon='2029-01-01', path_end=None, lag=45):
@@ -116,3 +132,56 @@ def structure(grid, name, lag_days=None):
                                           requested_by='covenant validation'))
         v = r.after
     return DatedContract(v, shipped_timing(v, lag_days), grid, conv(*ALL))
+
+
+def with_refused(obs, indices, b, dc, reason='synthetic refusal for the test'):
+    """TEST HELPER: the verified observations `obs` re-built with the paths at `indices`
+    financially refused by the dated engine (a synthetic refused outcome, a None measurement
+    set and an independently built refused-path record), so refused-population handling can be
+    exercised on a stochastic batch. Uses the module-private construction token deliberately."""
+    from credit_engine.covenants.observe import _record
+    from credit_engine.covenants.verified import _TOKEN, VerifiedCovenantObservations
+    from credit_engine.timing.outcomes import _refused
+    from credit_engine.timing.risk import DatedOutcomeSet
+    outs = list(obs.outcome_set.outcomes)
+    recs, mss = list(obs.records), list(obs.measurements)
+    for i in indices:
+        outs[i] = _refused(outs[i].binding, reason)
+        mss[i] = None
+        recs[i] = _record(obs.package, None, outs[i], obs.inputs,
+                          'path refused by the dated engine', path_id=str(outs[i].path_id))
+    os_ = DatedOutcomeSet(outs, dc, b.grid, b.path_ids, deterministic_sample=b.deterministic_sample,
+                          seed=b.seed, label=None, runtime=dict(workers=1, seconds=0.0), batch=b)
+    return VerifiedCovenantObservations(_TOKEN, os_, obs.package, obs.inputs, recs, mss,
+                                        'derived')
+
+
+def with_undetermined_recovery(obs, b, dc):
+    """TEST HELPER: `obs` re-built so that every defaulted path is a known default whose recovery
+    is undetermined (the dated engine's `default_recovery_undetermined` status: counted in the
+    default frequency and the exposure, loss never imputed). Records are re-derived from the
+    kept measurement sets against the new outcomes. Uses the private construction token."""
+    import dataclasses
+    from credit_engine.covenants.observe import _record
+    from credit_engine.covenants.verified import _TOKEN, VerifiedCovenantObservations
+    from credit_engine.timing.outcomes import _finish
+    from credit_engine.timing.risk import DatedOutcomeSet
+    none_fields = dict(enterprise_value=None, distributable_value=None, residual_equity_value=None,
+                       recovery=None, claim_loss=None, principal_loss=None, lender_recovery=None,
+                       lender_claim_loss=None, lender_principal_loss=None, discount=None)
+    outs, recs = list(obs.outcome_set.outcomes), list(obs.records)
+    for i, o in enumerate(outs):
+        if o.status != 'defaulted':
+            continue
+        fac = tuple(dataclasses.replace(f, recovery=None, claim_loss=None, principal_loss=None,
+                                        lender_recovery=None, lender_claim_loss=None,
+                                        lender_principal_loss=None) for f in o.facilities)
+        outs[i] = _finish(dataclasses.replace(
+            o, status='default_recovery_undetermined', recovery_status='undetermined',
+            recovery_reason='insufficient_history: synthetic test fixture', facilities=fac,
+            **none_fields))
+        recs[i] = _record(obs.package, obs.measurements[i], outs[i], obs.inputs)
+    os_ = DatedOutcomeSet(outs, dc, b.grid, b.path_ids, deterministic_sample=b.deterministic_sample,
+                          seed=b.seed, label=None, runtime=dict(workers=1, seconds=0.0), batch=b)
+    return VerifiedCovenantObservations(_TOKEN, os_, obs.package, obs.inputs, recs,
+                                        obs.measurements, 'derived')
