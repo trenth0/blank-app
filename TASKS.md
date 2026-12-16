@@ -421,7 +421,7 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] W1 covenant inputs and structured mapping (new "4. Covenants" step; workspace/covenants.py, workspace/ui/covenants_page.py; 38 new tests; 1,130 pass)
 - [x] W2 verified orchestration, identity-bound caches, invalidation, measured benchmarks (workspace/cov_engine.py; docs/benchmarks/covenant_workspace_*.json)
 - [x] W3 covenant risk results dashboard (workspace/cov_views.py, workspace/ui/cov_results_page.py) and the springing NOT_TESTABLE activation-completeness fix
-- [ ] W4 eligible A/B comparison and actual-endpoint attribution
+- [x] W4 eligible A/B comparison and actual-endpoint attribution (workspace/cov_compare.py, workspace/ui/cov_compare_page.py)
 - [ ] W5 integrated path inspection
 - [ ] W6 source-confirmed mapping, verified exports, saved analyses
 - [ ] W7 synthetic Covenant Comparison example, docs, interface smoke test, final validation

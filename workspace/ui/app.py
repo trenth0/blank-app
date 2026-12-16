@@ -563,7 +563,24 @@ def charts(r):
 
 # ------------------------------------------------------------------ 6 attribution
 def page_attribution(s):
-    from . import analysis_pages
+    from . import analysis_pages, cov_compare_page
+    from .. import covenants as cv
+    has_cov = s.cov.has_covenants('A') or s.cov.has_covenants('B')
+    if s.run is not None and has_cov:
+        m = cv.comparison_mode(s.cov, s.run.prepared)
+        modes = ['Financing comparison', 'Covenant comparison']
+        st.header('Comparison and attribution')
+        mode = st.radio('Analysis mode', modes, horizontal=True, key='cmp_mode',
+                        index=1 if m['isolated_covenant_comparison'] else 0)
+        st.caption(m['explanation'])
+        if mode == 'Covenant comparison':
+            if not m['isolated_covenant_comparison']:
+                st.error('Covenant comparison is unavailable for these deals (see the '
+                         'explanation above). The financial comparison and the standalone '
+                         'covenant reports remain available.')
+            else:
+                cov_compare_page.render(s)
+                return
     analysis_pages.attribution(s)
 
 
