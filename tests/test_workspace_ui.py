@@ -64,7 +64,7 @@ class TestHomeAndNavigation(unittest.TestCase):
         self.assertIsNone(ws.forecast['company']['opening_revenue'])        # nothing pre-filled
         go(at, 'Home')
         at.button(key='home_example').click().run()
-        self.assertEqual((ws.input_mode, page(at)), ('synthetic_example', P[4]))
+        self.assertEqual((ws.input_mode, page(at)), ('synthetic_example', P[5]))
         self.assertEqual(ws.forecast['company']['opening_revenue'], 100.0)
         go(at, 'Home')
         at.button(key='home_upload').click().run()
@@ -76,14 +76,14 @@ class TestHomeAndNavigation(unittest.TestCase):
         ws.settings.update(path_count=20, bootstrap_resamples=200)
         go(at, 'Home')
         opts = at.sidebar.radio[0].options
-        self.assertTrue(any(o.startswith('○') and '4.' in o for o in opts))
+        self.assertTrue(any(o.startswith('○') and '5.' in o for o in opts))
         self.assertTrue(any(o.startswith('✔') and '3.' in o for o in opts))
         at.button(key='home_example').click().run()
         at.button(key='run').click().run()
-        self.assertTrue(any(o.startswith('✔') and '5.' in o for o in at.sidebar.radio[0].options))
+        self.assertTrue(any(o.startswith('✔') and '6.' in o for o in at.sidebar.radio[0].options))
         ws.deal_b['facilities'][0]['commitment'] = 31.0                   # stale it
         go(at, 'Home')
-        self.assertTrue(any(o.startswith('⚠') and '5.' in o for o in at.sidebar.radio[0].options))
+        self.assertTrue(any(o.startswith('⚠') and '6.' in o for o in at.sidebar.radio[0].options))
         self.assertTrue(any('Next step' in m.value for m in at.markdown))
 
     def test_open_saved_analysis_restores_through_the_upload_control(self):
@@ -176,7 +176,7 @@ class TestSimulationControls(unittest.TestCase):
     def test_presets_sliders_correlation_and_run(self):
         at = new_app()
         ws = at.session_state['ws']
-        go(at, P[4])
+        go(at, P[5])
         key = [r.key for r in at.radio if r.key.startswith('preset')][0]
         for name, n in (('Quick', 200), ('Standard', 1000), ('Detailed', 10000)):
             at.radio(key=key).set_value(name).run()
@@ -213,7 +213,7 @@ class TestSimulationControls(unittest.TestCase):
         ws = at.session_state['ws']
         ws.settings.update(path_count=20, bootstrap_resamples=200)
         ws.deal_b['facilities'][0]['commitment'] = None
-        go(at, P[4])
+        go(at, P[5])
         self.assertTrue(at.button(key='run').disabled)
         self.assertTrue(any('blocked' in str(x) for x in at.dataframe[0].value.values.tolist()))
 
@@ -268,17 +268,17 @@ class TestDocumentWorkflowThroughTheGui(unittest.TestCase):
         at.button(key='acctimeA').click().run()
         at.button(key='acctimeB').click().run()
         self.assertTrue(ws.timing_is_accepted('A') and ws.timing_is_accepted('B'))
-        go(at, P[4])
+        go(at, P[5])
         self.assertFalse(at.button(key='run').disabled)
         at.button(key='run').click().run()
         self.assertEqual(ws.result_status()[0], 'current')
-        go(at, P[5])
+        go(at, P[6])
         self.assertTrue(any('EXECUTED FINANCING PROVISIONS ONLY' in w.value for w in at.warning))
         # replacing a sheet through the GUI withdraws the old deal and result
         self.upload_and_extract(at, 'B', 'deal_sheet_A.pdf', 'application/pdf')
         self.assertEqual(ws.result_status()[0], 'stale')
         self.assertEqual(ws.deal_b['facilities'], [])
-        go(at, P[4])
+        go(at, P[5])
         self.assertTrue(at.button(key='run').disabled)
 
     def test_confirmation_checkbox_needs_a_name_and_can_be_withdrawn(self):
@@ -359,9 +359,9 @@ class TestReportAndSave(unittest.TestCase):
         at = new_app()
         ws = at.session_state['ws']
         ws.settings.update(path_count=20, bootstrap_resamples=200)
-        go(at, P[4])
+        go(at, P[5])
         at.button(key='run').click().run()
-        go(at, P[8])
+        go(at, P[9])
         dl = {d.key: d for d in at.get('download_button')}
         self.assertIn('download_report', dl)
         self.assertIn('save_analysis', dl)

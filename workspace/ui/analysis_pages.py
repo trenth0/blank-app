@@ -93,10 +93,13 @@ def audit(s):
         return
     r = s.run
     coverage_banner(s)
+    from . import cov_path_page
     cls = service.path_classes(r)
+    ccls = cov_path_page.covenant_classes(s)
     a, b = st.columns(2)
-    label = a.selectbox('Path class', [c for c in CLASSES if cls[CLASSES[c]]] or list(CLASSES))
-    ids = cls[CLASSES[label]]
+    label = a.selectbox('Path class', [c for c in CLASSES if cls[CLASSES[c]]] + list(ccls)
+                        or list(CLASSES))
+    ids = ccls[label] if label in ccls else cls[CLASSES[label]]
     if not ids:
         st.info('No path in this class.')
         return
@@ -107,6 +110,7 @@ def audit(s):
     if not au or au[0] not in r.os_a.path_ids:
         return
     pid, res = au
+    cov_path_page.render(s, pid)
     st.subheader(f'Path {pid}: factual differences')
     for line in audit_view.differences(res):
         st.markdown(f'- {line}')
@@ -194,6 +198,7 @@ def export_page(s):
                            file_name='summary_metrics.csv', mime='text/csv')
         c2.download_button('Per-path outcomes, both deals (CSV)', export.outcomes_csv(s),
                            file_name='path_outcomes.csv', mime='text/csv')
+    covenant_exports(s, incl)
     with st.expander('Advanced / technical details'):
         if s.run is not None:
             st.markdown('**Run identities**')
@@ -221,5 +226,72 @@ def open_saved_panel(s, key):
             st.session_state.pop('audit', None)
             st.success('Analysis restored (identity verified). Press Run Analysis to '
                        'reproduce the results.')
+            for n in (getattr(s, 'restore_notes', None) or {}).get('notes', []):
+                st.warning(n)
+            if not (getattr(s, 'restore_notes', None) or {}).get('restored', True):
+                st.info(s.restore_notes['reason'])
         except (ValueError, KeyError) as e:
             st.error(f'Not opened (nothing was changed): {e}')
+
+
+def covenant_exports(s, incl):
+    """Covenant downloads: every file is re-derived from the verified observations first."""
+    from .. import cov_export as CE
+    st.subheader('Covenant results (observational)')
+    status, why = s.cov_result_status()
+    if status == 'none':
+        st.caption('No covenant results (covenants are optional).')
+        return
+    if status == 'stale':
+        st.warning(f'The covenant results are STALE ({why}). They are not exported as current '
+                   'results: run the analysis again.')
+        return
+    v = CE.verification(s)
+    st.caption('Each file below is re-derived from this run\'s verified observations and must '
+               'equal the result on screen before it is offered. Verification is reused while '
+               'the run identity is unchanged. Exports carry the execution scope, identities, '
+               'denominators and the synthetic / model-implied disclosures; source wording is '
+               'redacted unless the option above is on.')
+    c1, c2 = st.columns(2)
+    if c1.button('Verify covenant results' if v is None else 'Covenant results verified',
+                 key='cov_verify', disabled=v is not None):
+        try:
+            CE.verify(s, s.engine)
+            st.rerun()
+        except CE.CovExportRefused as e:
+            st.error(str(e))
+    from .. import cov_compare
+    att = cov_compare.current_attribution(s)
+    if att and att.get('doc'):
+        done = CE.attribution_verified(s, v) is not None
+        if c2.button('Verify attribution (re-derives every coalition; about as slow as the '
+                     'attribution run)' if not done else 'Attribution verified',
+                     key='cov_verify_att', disabled=done):
+            try:
+                CE.verify_attribution_now(s, s.engine)
+                st.rerun()
+            except CE.CovExportRefused as e:
+                st.error(str(e))
+    if v is None:
+        st.info('Verify the covenant results to enable the covenant downloads.')
+        return
+    try:
+        files = CE.files(s, incl)
+    except CE.CovExportRefused as e:
+        st.error(str(e))
+        return
+    st.download_button('Download covenant bundle (JSON)', json.dumps(CE.bundle(s, incl),
+                                                                     indent=1),
+                       file_name='covenant_bundle.json', mime='application/json',
+                       key='dl_cov_bundle', type='primary')
+    cols = st.columns(3)
+    for i, (name, text) in enumerate(sorted(files.items())):
+        cols[i % 3].download_button(name, text, file_name=name,
+                                    mime='text/csv' if name.endswith('.csv') else
+                                    'application/json', key=f'dl_{name}')
+    if 'covenant_attribution.json' not in files and att and att.get('doc'):
+        st.caption('The attribution file is offered after the attribution is verified.')
+    r = CE.reproduction(s)
+    if r['status'] in ('reproduced', 'differs'):
+        (st.success if r['status'] == 'reproduced' else st.error)(
+            'Reproduction of the restored file: ' + r['detail'])

@@ -204,6 +204,17 @@ Source: docs/V07_COVENANT_ARCHITECTURE_PROPOSAL.md section 15, cases in docs/V07
 
 Validation corrections D1–D5 (2026-12-15) apply the approved decisions; they add no new methodology (docs/V07_OBSERVATIONAL_CORE_VALIDATION.md).
 
+## CV11 covenant workspace integration decisions (owner-approved WS-CV1..WS-CV6, 2026-12-15; implementation in PR for `dev/v0.7-covenant-workspace`)
+
+| ID | Topic | Implemented treatment |
+|---|---|---|
+| WS-CV1 | Execution scope | Confirmed, supported covenant provisions enter the observational `covenant_package_v2`; unconfirmed, ambiguous, unsupported and consequence-only provisions stay information-only. D-WS1 is kept for the legacy financing contract. Clause-level coverage states: executed observationally, confirmed but not executed, unconfirmed, ambiguous, refused, information-only, consequence not executed. Measuring a breach authorizes no acceleration, draw restriction, pricing step-up, equity cure, enforcement or waiver. |
+| WS-CV2 | Notice inputs | Explicit (`unknown`, labelled `assumed` within the window, or `dated`); never assumed timely; synthetic assumptions visibly labelled and refused outside the synthetic example. |
+| WS-CV3 | Comparison modes | Identical financing: paired covenant comparison and attribution on the shared verified outcomes; different financing: standalone reports, comparison refused (guard never bypassed). Two labelled modes; no combined attribution. |
+| WS-CV4 | Verification and caches | Verify at construction; verify saved results and exports against independently trusted state; identity-bound, bounded caches; stale results not exportable as current; 2,000-path covenant limit from measured memory. |
+| WS-CV5 | Attribution groups | Analyst-defined typed groups with templates; six-group maximum, 64-coalition budget, rationale for multi-change groups; actual verified Package B passed as `alternative`; non-reproducing groups refused with the reason. |
+| WS-CV6 | Statistical presentation | Unknowns as ranges with counts; never Unknown to zero, Inactive to compliant, Censored to survival, Refused to completed, Conditional to full population; separate status indicators; zero attribution only for defined metrics. |
+
 ## Decision record template
 
 - ID:

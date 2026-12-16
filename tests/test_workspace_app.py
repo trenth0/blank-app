@@ -41,27 +41,27 @@ class TestWorkspaceApp(unittest.TestCase):
         at = new_app()
         ws = at.session_state['ws']
         ws.settings.update(path_count=30, bootstrap_resamples=200)
-        self.assertEqual(len(at.sidebar.radio[0].options), 9)
+        self.assertEqual(len(at.sidebar.radio[0].options), 10)
         for p in P:
             go(at, p)
-            if p == P[4]:
+            if p == P[5]:
                 button(at, 'run').click().run()
                 self.assertFalse(at.exception)
                 self.assertIsNotNone(ws.run)
         self.assertEqual(ws.result_status()[0], 'current')       # editors do not drift
-        go(at, P[5])
+        go(at, P[6])
         self.assertTrue(any('Summary' in h.value for h in at.subheader))
         self.assertTrue(any('EXECUTED FINANCING PROVISIONS ONLY' in m.value for m in at.warning))
-        go(at, P[6])
+        go(at, P[7])
         self.assertTrue(any('EXECUTED FINANCING PROVISIONS ONLY' in m.value for m in at.warning))
         button(at, 'calc_attr').click().run()
         self.assertFalse(at.exception)
         self.assertEqual(ws.attribution['status'], 'exact_shapley')
-        go(at, P[7])
+        go(at, P[8])
         button(at, 'inspect_path').click().run()
         self.assertFalse(at.exception)
         self.assertTrue(any(m.value.startswith('- Deal A') for m in at.markdown))
-        go(at, P[8])
+        go(at, P[9])
         self.assertIn('download_report', {d.key for d in at.get('download_button')})
         self.assertIn('save_analysis', {d.key for d in at.get('download_button')})
 
@@ -71,9 +71,9 @@ class TestWorkspaceApp(unittest.TestCase):
         ws.settings.update(path_count=20, bootstrap_resamples=200)
         ws.execute()
         ws.deal_b['facilities'][0]['commitment'] = 33.0
-        go(at, P[5])
+        go(at, P[6])
         self.assertTrue(any('STALE' in m.value for m in at.markdown))
-        go(at, P[8])                                  # a stale run is not offered as a report
+        go(at, P[9])                                  # a stale run is not offered as a report
         self.assertNotIn('download_report', {d.key for d in at.get('download_button')})
         self.assertIn('save_analysis', {d.key for d in at.get('download_button')})
         self.assertTrue(any('STALE' in w.value for w in at.warning))

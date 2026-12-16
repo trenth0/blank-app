@@ -45,7 +45,7 @@ def md(at):
 
 def ran(at):
     at.session_state['ws'].settings.update(path_count=20, bootstrap_resamples=200)
-    go(at, P[4])
+    go(at, P[5])
     at.button(key='run').click().run()
     assert not at.exception
     return at
@@ -94,10 +94,10 @@ class TestStepNavigation(unittest.TestCase):
 
     def test_step_indicator_marks_exactly_the_active_section(self):
         at = app()
-        for i in (1, 4, 8):
+        for i in (1, 4, 9):
             go(at, P[i])
             html = md(at)
-            self.assertEqual(html.count('class="ws-step '), 8)
+            self.assertEqual(html.count('class="ws-step '), 9)
             self.assertEqual(html.count('ws-step done active') + html.count('ws-step todo active')
                              + html.count('ws-step attention active')
                              + html.count('ws-step optional active'), 1)
@@ -120,7 +120,7 @@ class TestStepNavigation(unittest.TestCase):
         self.assertEqual(seen, list(P))
         self.assertNotIn('nav_next', {b.key for b in at.button})          # last page
         at.button(key='nav_back').click().run()
-        self.assertEqual(at.sidebar.radio[0].value, P[7])
+        self.assertEqual(at.sidebar.radio[0].value, P[8])
 
     def test_next_button_names_its_destination(self):
         at = app()
@@ -133,7 +133,7 @@ class TestStepNavigation(unittest.TestCase):
 class TestPostRunSummary(unittest.TestCase):
     def test_before_a_run_the_page_says_where_results_will_appear(self):
         at = app()
-        go(at, P[4])
+        go(at, P[5])
         self.assertNotIn('Analysis complete', md(at))
         self.assertTrue(any('No results yet' in i.value for i in at.info))
         self.assertIn('Ready to run', md(at))
@@ -143,7 +143,7 @@ class TestPostRunSummary(unittest.TestCase):
     def test_not_ready_state_is_explained_and_run_is_disabled(self):
         at = app()
         at.session_state['ws'].deal_b['facilities'][0]['commitment'] = None
-        go(at, P[4])
+        go(at, P[5])
         self.assertIn('Not ready', md(at))
         self.assertTrue(at.button(key='run').disabled)
 
@@ -151,7 +151,7 @@ class TestPostRunSummary(unittest.TestCase):
         at = ran(app())
         text = md(at)
         self.assertIn('Analysis complete', text)
-        self.assertIn('5 Risk comparison', text)
+        self.assertIn('6 Risk comparison', text)
         labels = {m.label: m.value for m in at.metric}
         for lab in ('Deal A default frequency', 'Deal B default frequency',
                     'Deal A borrower-claim expected loss (USD m)',
@@ -173,7 +173,7 @@ class TestPostRunSummary(unittest.TestCase):
         self.assertIn(stmt, ' '.join(c.value for c in at.caption))
 
     def test_results_buttons_go_to_the_right_outputs(self):
-        for key, page in (('goto_results', P[5]), ('goto_attr', P[6]), ('goto_audit', P[7])):
+        for key, page in (('goto_results', P[6]), ('goto_attr', P[7]), ('goto_audit', P[8])):
             at = ran(app())
             self.assertIn(key, {b.key for b in at.button})
             at.button(key=key).click().run()
@@ -187,7 +187,7 @@ class TestPostRunSummary(unittest.TestCase):
     def test_stale_results_hide_the_summary_and_the_download(self):
         at = ran(app())
         at.session_state['ws'].deal_b['facilities'][0]['commitment'] = 31.0
-        go(at, P[4])
+        go(at, P[5])
         self.assertNotIn('Analysis complete', md(at))
         self.assertIn('STALE', md(at))
         self.assertNotIn('download_report_run', {d.key for d in at.get('download_button')})
@@ -197,7 +197,7 @@ class TestPostRunSummary(unittest.TestCase):
         at = app()
         ws = at.session_state['ws']
         ws.settings.update(path_count=20, bootstrap_resamples=200)
-        go(at, P[4])
+        go(at, P[5])
         orig = ws.execute
 
         def boom(*a, **k):
@@ -251,7 +251,7 @@ class TestIncompleteAndFailedStates(unittest.TestCase):
     def test_refused_paths_are_not_reported_as_a_complete_analysis(self):
         at = app()
         ws = refused_session(at)
-        go(at, P[4])
+        go(at, P[5])
         text = md(at)
         self.assertNotIn('Analysis complete', text)
         self.assertIn('risk results are INCOMPLETE', text)
@@ -270,7 +270,7 @@ class TestIncompleteAndFailedStates(unittest.TestCase):
     def test_incomplete_results_keep_diagnostic_navigation_and_a_labelled_export(self):
         at = app()
         ws = refused_session(at)
-        go(at, P[4])
+        go(at, P[5])
         self.assertTrue({'goto_results', 'goto_attr', 'goto_audit'} <= {b.key for b in at.button})
         dl = {d.key: d for d in at.get('download_button')}
         self.assertIn('download_report_run', dl)
@@ -282,14 +282,14 @@ class TestIncompleteAndFailedStates(unittest.TestCase):
         self.assertEqual([i['count'] for i in env['issues'] if i['kind'] == 'refused_paths'][0],
                          ws.run.risk_a['status_counts']['refused'])
         at.button(key='goto_results').click().run()
-        self.assertEqual(at.sidebar.radio[0].value, P[5])
+        self.assertEqual(at.sidebar.radio[0].value, P[6])
 
     def test_refused_comparison_with_complete_standalone_values_shows_no_key_difference(self):
         # Presentation fixture: complete standalone estimates, paired comparison refused.
         at = ran(app())
         ws = at.session_state['ws']
         ws.run.comparison_refusal = ['fixture: paired comparison refused']
-        go(at, P[4])
+        go(at, P[5])
         text = md(at)
         self.assertNotIn('Key difference (Deal B', text)
         self.assertIn('Key difference:** not available', text)
@@ -305,7 +305,7 @@ class TestIncompleteAndFailedStates(unittest.TestCase):
     def test_undetermined_recovery_keeps_pd_but_not_the_loss(self):
         at = app()
         ws = undetermined_session(at)
-        go(at, P[4])
+        go(at, P[5])
         text = md(at)
         self.assertNotIn('Analysis complete', text)
         self.assertIn('INCOMPLETE', text)
@@ -350,7 +350,7 @@ class TestIncompleteAndFailedStates(unittest.TestCase):
     def test_error_text_is_html_escaped(self):
         at = app()
         at.session_state['ws'].settings.update(path_count=20, bootstrap_resamples=200)
-        go(at, P[4])
+        go(at, P[5])
         self.fail_next_run(at, '<script>alert(1)</script> & <b>x</b>')
         text = md(at)
         self.assertNotIn('<script>', text)
@@ -360,13 +360,13 @@ class TestIncompleteAndFailedStates(unittest.TestCase):
         at = app()
         ws = at.session_state['ws']
         ws.settings.update(path_count=20, bootstrap_resamples=200)
-        go(at, P[4])
+        go(at, P[5])
         self.fail_next_run(at, 'boom')
         self.assertIn('latest run attempt failed', md(at))
         ws.deal_b['facilities'][0]['commitment'] = 31.0          # inputs changed: obsolete
         go(at, P[0])
         at.button(key='home_new').click().run()
-        go(at, P[4])
+        go(at, P[5])
         self.assertNotIn('latest run attempt failed', md(at))
         # reset: a new example session carries no error, also on Home
         go(at, P[0])

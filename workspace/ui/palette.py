@@ -65,5 +65,5 @@ div[data-testid="stVerticalBlockBorderWrapper"] {border-color: #2a3248 !importan
 </style>
 """
 
-PHASE = {1: 'Inputs', 2: 'Inputs', 3: 'Inputs', 4: 'Run', 5: 'Outputs', 6: 'Outputs',
-         7: 'Outputs', 8: 'Outputs'}
+PHASE = {1: 'Inputs', 2: 'Inputs', 3: 'Inputs', 4: 'Inputs', 5: 'Run', 6: 'Outputs',
+         7: 'Outputs', 8: 'Outputs', 9: 'Outputs'}

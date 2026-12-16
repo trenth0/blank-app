@@ -17,7 +17,7 @@ import copy
 
 from credit_engine.timing.identity import fingerprint
 
-from . import deals, forecast as fc, service, simulation as sim
+from . import cov_engine, covenants as cv, deals, forecast as fc, service, simulation as sim
 
 
 class DocumentError(ValueError):
@@ -69,7 +69,29 @@ class WorkspaceSession:
         self.run = None
         self.attribution = None
         self.input_mode = 'synthetic_example'
+        self.cov = cv.CovenantWorkspace()          # the financing example has no covenants
+        self.cov_excluded = False
+        self.engine = cov_engine.CovEngine()
+        self.reset_covenant_results()
         self.mark_loaded()
+
+    def reset_covenant_results(self):
+        self.cov_attribution = None
+        self.cov_verified = None
+        self.cov_run = None
+        self.cov_blocked = []
+        self.cov_error = None
+
+    def load_covenant_example(self):
+        """Synthetic Covenant Comparison example: ONE financing structure shared by A and B
+        (identical economics, so the outcome sets coincide) with two different, fully stated
+        covenant packages. Labelled synthetic; the notice assumption is visibly synthetic."""
+        self.load_synthetic_example()
+        self.deal_b = deals.copy_deal(self.deal_a)          # identical financing economics
+        self.deal_b['source'] = 'synthetic_example'
+        self.mark_loaded()
+        cv.load_synthetic_covenants(self.cov)
+        self.settings = sim.default_settings()
 
     def _reset_documents_keep_approvals(self):
         """Clear every document attribute but keep the approvals already set."""
@@ -101,6 +123,9 @@ class WorkspaceSession:
         self._reset_documents()
         self.paths = self.run = self.attribution = None
         self.input_mode = 'manual'
+        self.cov = cv.CovenantWorkspace()          # no synthetic covenant or notice carries over
+        self.cov_excluded = False
+        self.reset_covenant_results()
         self.mark_loaded()
 
     # ---------------------------------------------------------------- facility controls
@@ -152,6 +177,23 @@ class WorkspaceSession:
         self.acknowledgements.update(unexecuted_provisions=False, dependencies=False,
                                      unexecuted_covenants=False)
         self.input_mode = 'manual'
+        self._covenant_sources_changed()
+        self.drop_synthetic_covenants()
+
+    def _covenant_sources_changed(self):
+        """A document was replaced or detached: covenants citing a different source lose their
+        confirmation and their provenance is marked as no longer matching (CV11 W6)."""
+        from . import cov_doc
+        for side in cv.SIDES:
+            cov_doc.source_changed(self, side)
+
+    def drop_synthetic_covenants(self):
+        """Leaving the synthetic example: its covenants and notice assumptions are removed.
+        A real or manual analysis never inherits synthetic assumptions (WS-CV2)."""
+        if self.cov.example or any(p['source'] == 'synthetic_example'
+                                   for p in self.cov.packages.values()):
+            self.cov = cv.CovenantWorkspace()
+            self.reset_covenant_results()
 
     def import_structured(self, which, new_deal):
         """Replace one deal by an imported structured deal. From a document analysis this
@@ -160,6 +202,7 @@ class WorkspaceSession:
             self.detach_documents()
         setattr(self, 'deal_a' if which == 'A' else 'deal_b', new_deal)
         self.input_mode = 'manual'
+        self.drop_synthetic_covenants()
         self.mark_loaded()
 
     # ---------------------------------------------------------------- approvals
@@ -263,6 +306,16 @@ class WorkspaceSession:
                 overrides=self.overrides(side), rejected_ack=bool(self.rejected_ack.get(side)))
         return out
 
+    # ---------------------------------------------------------------- covenants
+    def covenant_check(self, side, prepared=None):
+        """Validation and readiness of one covenant package (bound to the dated contract when
+        the financing is prepared)."""
+        deal = self.deal_a if side == 'A' else self.deal_b
+        contract = None
+        if prepared is not None:
+            contract = prepared.dc_a if side == 'A' else prepared.dc_b
+        return cv.check(self.cov, side, deal, contract, self.input_mode)
+
     # ---------------------------------------------------------------- identities
     def economic_key(self):
         try:
@@ -294,7 +347,9 @@ class WorkspaceSession:
     def path_context(self, progress=None):
         """The verified path context; regenerated only when economic inputs change."""
         ek = sim.economic_key(self.forecast, self.settings)
+        self.engine.note('paths', self.paths is not None and self.paths.key == ek)
         if self.paths is None or self.paths.key != ek:
+            self.engine.calls['path_generation'] += 1
             if progress:
                 progress(0.02, 'Generating verified economic paths (annual + intra-year)')
             self.paths = sim.PathContext(self.forecast, self.settings)
@@ -345,6 +400,7 @@ class WorkspaceSession:
             rec['error'] = '; '.join(doc.messages) or 'no readable text'
         self.documents[side] = rec
         self.document_objects[side] = doc
+        self._covenant_sources_changed()
         self.applied.pop(side, None)
         self.rejected_ack.pop(side, None)
         self.timing_acceptance.pop(side, None)
@@ -397,6 +453,7 @@ class WorkspaceSession:
                 mapped_deal_digest=fingerprint(deals.identity_view(deal)))
             out[side] = report
         self.input_mode = 'document'
+        self.drop_synthetic_covenants()
         self.conventions = {}
         self.resolutions = {}
         self.timing_acceptance = {}
@@ -407,19 +464,97 @@ class WorkspaceSession:
         return out
 
     def execute(self, progress=None):
+        """Run the analysis (financial and, when packages exist, covenant stages). A second
+        run cannot start while one is executing (no duplicate execution)."""
+        if getattr(self, '_running', False):
+            raise RuntimeError('an analysis is already running in this session')
+        self._running = True
+        try:
+            return self._execute(progress)
+        finally:
+            self._running = False
+
+    def _execute(self, progress=None):
         sim.validate(self.settings)
         pc = self.path_context(progress)
         prepared = service.Prepared(self.forecast, self.deal_a, self.deal_b, self.conventions,
                                     self.resolutions, self.effective_acks(), pc, self.context())
         if not prepared.ready:
             return prepared, None
-        self.run = service.run_pair(prepared, pc, self.forecast, self.settings,
-                                    self.current_key(), progress, inputs=self.snapshot(),
-                                    binding=self.binding(),
-                                    documents=self.document_state())
-        self.attribution = None
+        key = self.current_key()
+        fin_current = self.run is not None and self.run.key == key
+        rs = service.recovery_settings(self.forecast, self.settings)
+        rs_fp = service.validate_recovery_settings(rs)['fingerprint']
+        cov_run, osets, self.cov_blocked, self.cov_error = None, {}, [], None
+        # the previous covenant run (and its measurement populations) is released before the new
+        # one is built, so a repeated-seed or two-contract change never holds old and new
+        # populations together beyond the bounded caches
+        self.cov_run = None
+        if not self.cov_excluded:
+            try:
+                cov_run, osets = cov_engine.run_covenants(
+                    self.engine, self, prepared, pc, rs, rs_fp, key, self.settings['workers'],
+                    progress=(lambda name, detail='': progress(
+                        cov_engine.PHASES.index(name) / (len(cov_engine.PHASES) - 1),
+                        f'{name} (step {cov_engine.PHASES.index(name) + 1} of '
+                        f'{len(cov_engine.PHASES)})' + (f' - {detail}' if detail else '')))
+                    if progress else None)
+            except cov_engine.EngineRefusal as e:
+                self.cov_blocked = e.reasons
+            except cov_engine.CovenantIntegrityError as e:
+                self.cov_error = str(e)
+        if not fin_current:
+            for side, dc in (('A', prepared.dc_a), ('B', prepared.dc_b)):
+                if side not in osets:        # financial-only side (or no covenants at all)
+                    osets[side] = self.engine.outcome_set(dc, pc, rs, rs_fp,
+                                                          self.settings['workers'],
+                                                          f'Deal {side}')
+            self.run = service.run_pair(prepared, pc, self.forecast, self.settings, key,
+                                        progress, inputs=self.snapshot(),
+                                        binding=self.binding(),
+                                        documents=self.document_state(),
+                                        outcome_sets=osets)
+            self.attribution = None
+        elif osets:                    # financial results reused: the outcomes must be identical
+            for side, os_ in osets.items():
+                have = self.run.os_a if side == 'A' else self.run.os_b
+                if have.fingerprint != os_.fingerprint:
+                    raise RuntimeError(f'the covenant stage and the financial run disagree on '
+                                       f'the outcome set of Deal {side}')
+        self.cov_run = cov_run
         self.run_error = None
         return prepared, self.run
+
+    def cov_result_status(self):
+        """'none' | 'current' | 'stale' for the covenant results (separate from the financial
+        results: a covenant-only edit leaves a current financial run current)."""
+        if self.cov_run is None:
+            return 'none', ''
+        if self.result_status()[0] != 'current':
+            return 'stale', 'the financial analysis they were observed on is no longer current'
+        if self.cov_excluded:
+            return 'stale', 'covenant analysis is excluded from the current settings'
+        sides = [x for x in cv.SIDES if self.cov.has_covenants(x)]
+        if sorted(sides) != sorted(self.cov_run.sides):
+            return 'stale', 'the set of covenant packages changed since this run'
+        from . import cov_doc
+        why = (cov_engine.approval_problems(self.cov, sides, self.input_mode)
+               + cov_doc.source_problems(self, sides))
+        if why:
+            return 'stale', '; '.join(why)
+        if self.cov_run.key != cov_engine.covenant_key(self.current_key(), self.cov, sides,
+                                                       self.input_mode):
+            return 'stale', ('covenant terms, notice inputs, conventions, approvals or source '
+                             'provenance changed since this run')
+        return 'current', ''
+
+    def coverage_report(self, side):
+        """(report content, stale) for clause-level execution coverage: the report of the
+        covenant run when there is one (stale when that result is no longer current)."""
+        r = self.cov_run
+        if r is None or side not in r.sides:
+            return None, False
+        return r.sides[side]['report'].content, self.cov_result_status()[0] != 'current'
 
     def document_state(self):
         """Reviewed document records and the applied mapping (no raw document bytes or

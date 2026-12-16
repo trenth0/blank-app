@@ -72,14 +72,14 @@ def run_summary(s):
     elif comp['status'] == 'complete':
         st.markdown(f'<div class="ws-banner-ok"><b>Analysis complete.</b> {n} paths per '
                     f'structure, run in {r.seconds:.1f} s. The detailed outputs are in '
-                    '<b>5 Risk comparison</b>, <b>6 Attribution</b>, <b>7 Path audit</b> and '
-                    '<b>8 Report and save</b>.</div>', unsafe_allow_html=True)
+                    '<b>6 Risk comparison</b>, <b>7 Attribution</b>, <b>8 Path audit</b> and '
+                    '<b>9 Report and save</b>.</div>', unsafe_allow_html=True)
     else:
         st.markdown(f'<div class="ws-banner-warn"><b>Evaluation finished, but the risk results '
                     f'are INCOMPLETE.</b> {n} paths per structure were evaluated in '
                     f'{r.seconds:.1f} s; the issues below mean not every headline metric exists. '
-                    'Diagnostics are in <b>5 Risk comparison</b>, <b>7 Path audit</b> and '
-                    '<b>8 Report and save</b>.</div>', unsafe_allow_html=True)
+                    'Diagnostics are in <b>6 Risk comparison</b>, <b>8 Path audit</b> and '
+                    '<b>9 Report and save</b>.</div>', unsafe_allow_html=True)
     for i in comp['issues']:
         if i['kind'] == 'comparison_refused':
             st.error(_issue_text(i))
@@ -100,7 +100,7 @@ def run_summary(s):
     c[2].metric('Deal A borrower-claim expected loss (USD m)',
                 _cell(el, 'deal_a') if el else 'Not available',
                 help='Borrower-claim expected loss, model-implied. Lender-level losses are in '
-                     '5 Risk comparison.')
+                     '6 Risk comparison.')
     c[3].metric('Deal B borrower-claim expected loss (USD m)',
                 _cell(el, 'deal_b') if el else 'Not available')
     c[4].metric('Paths per structure', n)
@@ -122,11 +122,11 @@ def run_summary(s):
     st.caption('Model-implied under stated assumptions; not a rating or a calibrated '
                'probability. ' + r.coverage['statement'])
     b = st.columns(4)
-    b[0].button('View Risk Comparison', key='goto_results', on_click=goto, args=(P[5],),
+    b[0].button('View Risk Comparison', key='goto_results', on_click=goto, args=(progress.PAGE['results'],),
                 type='primary', width='stretch')
-    b[1].button('View Attribution', key='goto_attr', on_click=goto, args=(P[6],),
+    b[1].button('View Attribution', key='goto_attr', on_click=goto, args=(progress.PAGE['attribution'],),
                 width='stretch')
-    b[2].button('View Path Audit', key='goto_audit', on_click=goto, args=(P[7],),
+    b[2].button('View Path Audit', key='goto_audit', on_click=goto, args=(progress.PAGE['audit'],),
                 width='stretch')
     b[3].download_button('Download Report' + (' (incomplete results)'
                                               if comp['status'] == 'incomplete' else ''),

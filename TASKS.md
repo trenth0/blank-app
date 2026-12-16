@@ -415,3 +415,15 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Independent-review corrections RISK-R01..R04 (trust boundary, population and rights, timing/numerics, attribution identity); 1,074 tests (1,031 + 43 regression tests); no new financial methodology
 - [x] Residual corrections RISK-R02b/R03b/R04b (coverage vs outcome completeness, unknown-EoD precedence, PD/conditional-EAD definedness, Shapley overflow, estimator configuration); 18 regression tests; no new financial methodology
 - [ ] Independent re-review of the corrected PR; owner decision on merge and on CV11
+
+## V0.7 CV11 integrated covenant workspace (owner-authorized 2026-12-15; dev/v0.7-covenant-workspace, one PR)
+
+- [x] W1 covenant inputs and structured mapping (new "4. Covenants" step; workspace/covenants.py, workspace/ui/covenants_page.py; 38 new tests; 1,130 pass)
+- [x] W2 verified orchestration, identity-bound caches, invalidation, measured benchmarks (workspace/cov_engine.py; docs/benchmarks/covenant_workspace_*.json)
+- [x] W3 covenant risk results dashboard (workspace/cov_views.py, workspace/ui/cov_results_page.py) and the springing NOT_TESTABLE activation-completeness fix
+- [x] W4 eligible A/B comparison and actual-endpoint attribution (workspace/cov_compare.py, workspace/ui/cov_compare_page.py)
+- [x] W5 integrated path inspection (workspace/cov_path.py, ui/cov_path_page.py; covenant path classes on the Path audit page, covenant context, liquidity components, chronological timeline, A vs B path rows)
+- [x] W6 source-confirmed covenant mapping, verified covenant exports, saved-analysis extension (workspace/cov_doc.py, workspace/cov_export.py, UI panels)
+- [x] W7 Load Example wiring, demonstration script and output, guide / validation / performance docs, real-interface smoke test, integrated validation tests, decisions and queue
+- [x] Targeted corrections WS-CV-R01..R04 (independent review of 36cc1ed): R01 approval-bound result currentness (cov_engine.approval_state / covenant_key; numerical caches unchanged); R02 verified immutable export snapshots and attribution bound to run, groups, rationales, budget and content; R03 accurate execution coverage, clause-identity provenance, explicit unit review, duplicate / contradictory adoption refused; R04 observation eviction with the measurement context, actual retained-population disclosure, atomic validated restore, reproduction over saved and current packages. 62 new tests (R01 12, R02 14, R03 17, R04 15, widget 4); real-browser verification of the ten-step flow (docs/V07_COVENANT_WORKSPACE_VALIDATION.md); retention benchmark (docs/V07_COVENANT_WORKSPACE_PERFORMANCE.md)
+- [ ] Independent re-review of the corrected PR #20; owner decision on merge

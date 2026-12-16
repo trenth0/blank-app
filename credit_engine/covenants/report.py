@@ -151,7 +151,7 @@ def _outputs(cov, rows):
     return out
 
 
-def _per_date(rows):
+def _per_date(rows, springing=False):
     """Per test sequence over the COMMON population N (every financial path): lifecycle counts
     of paths that have a test row, `ABSENT:<status>` counts of paths with none (financially
     refused, monitor-refused or not executed: their eligibility is unknown), and the
@@ -161,7 +161,11 @@ def _per_date(rows):
     `compliant` counts PASS only. Failure counts are bounds when anything is unknown. `population_complete` (all N paths have a
     test row), `failure_complete` (and no failure outcome is undetermined: the failed count is
     exact) and `activation_complete` (no undetermined activation) are separate; the legacy
-    `complete` equals `failure_complete`, never mere coverage."""
+    `complete` equals `failure_complete`, never mere coverage. For a springing covenant a
+    NOT_TESTABLE row (no usable balance snapshot) carries no activation determination at all, so
+    it is counted in `activation_undetermined_not_testable` and the date is not activation-
+    complete; for a covenant without an activation, activation is `not applicable`
+    (`activation_applicable` false) and `activation_complete` is vacuously true."""
     n = len(rows)
     calendar, by_path = {}, []
     for c, _ in rows:
@@ -195,6 +199,8 @@ def _per_date(rows):
         d['compliant'] = life.get('PASS', 0)
         d['inactive'] = life.get('INACTIVE', 0)
         d['activation_undetermined_no_failure'] = life.get('NO_FAILURE_ACTIVATION_UNDETERMINED', 0)
+        d['activation_applicable'] = bool(springing)
+        d['activation_undetermined_not_testable'] = life.get('NOT_TESTABLE', 0) if springing else 0
         d['absent'] = dict(sorted(absent.items()))
         d['failed_count_bounds'] = dict(lower=d['failed'], upper=d['failed'] + d['unknown'] + n_abs,
                                         of=n)
@@ -203,7 +209,8 @@ def _per_date(rows):
         d['population_complete'] = n_abs == 0
         d['failure_complete'] = n_abs == 0 and d['unknown'] == 0
         d['activation_complete'] = n_abs == 0 and not d['activation_undetermined_no_failure'] \
-            and not life.get('ACTIVATION_UNDETERMINED', 0)
+            and not life.get('ACTIVATION_UNDETERMINED', 0) \
+            and not d['activation_undetermined_not_testable']
         d['complete'] = d['failure_complete']      # legacy alias of failure_complete ONLY
         d['lifecycle'] = dict(sorted(life.items()))
         if sum(life.values()) != n or d['known_at_risk'] + d['censored'] + n_abs != n:
@@ -238,7 +245,7 @@ def build_content(obs, config=None):
             entry['note'] = NOT_EXECUTED_NOTE[scope['label']]
         else:
             entry['outputs'] = _outputs(cov, rows)
-            entry['per_date'] = _per_date(rows)
+            entry['per_date'] = _per_date(rows, cov.get('activation') is not None)
             for name, fn in SECTIONS:
                 entry[name] = fn(cov, rows, obs, cfg)
         covs[cov['id']] = entry

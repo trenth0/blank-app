@@ -243,6 +243,11 @@ def _int(col, label, value, key):
 
 
 # ------------------------------------------------------------------ 3 financing
+def page_covenants(s):
+    from . import covenants_page
+    covenants_page.render(s)
+
+
 def page_financing(s):
     from . import financing_page
     financing_page.render(s)
@@ -365,6 +370,8 @@ def page_simulation(s):
         st.markdown(f'<div class="ws-ready stop"><b>Not ready.</b> {len(blocked)} check(s) '
                     f'blocked: {", ".join(blocked[:4])}. Details in the checklist below.</div>',
                     unsafe_allow_html=True)
+    from . import covenants_page
+    covenants_page.run_status(s, prepared)
     if st.button('Run Analysis', type='primary', disabled=not prepared.ready, key='run'):
         bar = st.progress(0.0, text='Starting')
         try:
@@ -374,6 +381,7 @@ def page_simulation(s):
         except Exception as e:                       # backend refusals shown verbatim
             s.run_error = dict(message=str(e), key=s.current_key())
     summary.run_summary(s)
+    covenants_page.run_report(s)
     with st.expander('Readiness checklist', expanded=not prepared.ready):
         checklist(prepared)
     with st.expander('Advanced / technical details (identities)'):
@@ -462,6 +470,8 @@ def page_results(s):
     note('Borrower claim EL = default frequency x conditional EAD x exposure-weighted LGD, '
          'checked by the backend (holds = True).')
     charts(r)
+    from . import cov_results_page
+    cov_results_page.render(s)
 
 
 def _line(df, x, y, color, title, yfmt=None):
@@ -553,7 +563,24 @@ def charts(r):
 
 # ------------------------------------------------------------------ 6 attribution
 def page_attribution(s):
-    from . import analysis_pages
+    from . import analysis_pages, cov_compare_page
+    from .. import covenants as cv
+    has_cov = s.cov.has_covenants('A') or s.cov.has_covenants('B')
+    if s.run is not None and has_cov:
+        m = cv.comparison_mode(s.cov, s.run.prepared)
+        modes = ['Financing comparison', 'Covenant comparison']
+        st.header('Comparison and attribution')
+        mode = st.radio('Analysis mode', modes, horizontal=True, key='cmp_mode',
+                        index=1 if m['isolated_covenant_comparison'] else 0)
+        st.caption(m['explanation'])
+        if mode == 'Covenant comparison':
+            if not m['isolated_covenant_comparison']:
+                st.error('Covenant comparison is unavailable for these deals (see the '
+                         'explanation above). The financial comparison and the standalone '
+                         'covenant reports remain available.')
+            else:
+                cov_compare_page.render(s)
+                return
     analysis_pages.attribution(s)
 
 
@@ -580,8 +607,9 @@ def main():
     top = st.empty()                    # step indicator, filled after the page has run
     header(s)
     {PAGES[0]: page_home, PAGES[1]: page_documents, PAGES[2]: page_forecast,
-     PAGES[3]: page_financing, PAGES[4]: page_simulation, PAGES[5]: page_results,
-     PAGES[6]: page_attribution, PAGES[7]: page_audit, PAGES[8]: page_export}[page](s)
+     PAGES[3]: page_financing, PAGES[4]: page_covenants, PAGES[5]: page_simulation,
+     PAGES[6]: page_results, PAGES[7]: page_attribution, PAGES[8]: page_audit,
+     PAGES[9]: page_export}[page](s)
     if page != PAGES[0]:
         summary.footer(s, page)
     # The navigation is drawn AFTER the page so its completion marks always reflect the

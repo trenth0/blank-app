@@ -165,9 +165,15 @@ def analysis_bundle(session, include_excerpts=False):
              privacy=privacy_block(include_excerpts),
              inputs=redact_inputs(session.snapshot(), include_excerpts), documents=docs,
              integrity=dict(inputs_key=session.current_key()),
+             covenants=_covenant_section(session, include_excerpts),
              note='Inputs only. Results are not stored: restore, then run the analysis again '
                   '(deterministic: the same inputs reproduce the same identities).')
     return scrub(_jsonable(b))
+
+
+def _covenant_section(session, include):
+    from . import cov_export
+    return cov_export.saved_state(session, include)
 
 
 def run_bundle(session, attribution=None, audits=None, include_excerpts=False):
@@ -286,6 +292,8 @@ def restore_inputs(session, bundle):
             if rec.get('rejected_ack'):
                 new.rejected_ack[side] = rec['rejected_ack']
         stored = bundle['integrity']['inputs_key']
+        from . import cov_export
+        cov_note = cov_export.restore_state(new, bundle.get('covenants'))
     except (KeyError, TypeError, AttributeError, deals.DealError, sim.SimulationError) as e:
         raise ValueError(f'the file is incomplete or invalid: {type(e).__name__}: {e}') from None
     if new.current_key() != stored:
@@ -294,6 +302,7 @@ def restore_inputs(session, bundle):
                          'restored')
     session.__dict__.clear()
     session.__dict__.update(new.__dict__)
+    session.restore_notes = cov_note
     return session
 
 
