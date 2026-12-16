@@ -319,22 +319,60 @@ class RunRecord:
                     workspace_coverage=fingerprint(self.coverage))
 
 
+def _accept_outcome_sets(prepared, paths, outcome_sets):
+    """Verified outcome sets handed over by the covenant stage: each must belong to this
+    deal's dated contract and to this verified path set, and be internally verified."""
+    got = []
+    for side, dc in (('A', prepared.dc_a), ('B', prepared.dc_b)):
+        os_ = outcome_sets.get(side)
+        if os_ is None:
+            raise RuntimeError(f'no verified outcome set for Deal {side}')
+        os_.verify()
+        outs = os_.outcomes
+        if list(os_.path_ids) != [str(p) for p in paths.batch.path_ids]:
+            raise RuntimeError(f'outcome set of Deal {side} belongs to another path set')
+        if dict(outs[0].binding).get('dated_contract') != dc.fingerprint:
+            raise RuntimeError(f'outcome set of Deal {side} belongs to another dated contract')
+        label = f'Deal {side}'
+        if os_.label != label:
+            # presentation label only: it is not part of the outcome-set identity, so the copy
+            # has the SAME fingerprint (checked) and the same verified outcomes
+            from credit_engine.timing.risk import DatedOutcomeSet
+            fresh = DatedOutcomeSet(os_.outcomes, os_.contract, os_.grid, os_.path_ids,
+                                    deterministic_sample=os_.deterministic_sample,
+                                    seed=os_.seed, label=label, runtime=dict(os_.runtime),
+                                    batch=paths.batch)
+            if fresh.fingerprint != os_.fingerprint:
+                raise RuntimeError(f'relabelled outcome set of Deal {side} changed identity')
+            os_ = fresh
+        got.append(os_)
+    return got
+
+
 def run_pair(prepared, paths, forecast, settings, key, progress=None, inputs=None,
-             binding=None, documents=None):
-    """Execute both prepared contracts on the SAME verified batch and report."""
+             binding=None, documents=None, outcome_sets=None):
+    """Execute both prepared contracts on the SAME verified batch and report.
+
+    `outcome_sets` (optional, CV11): already verified dated outcome sets of Deal A and Deal B
+    on exactly these paths (produced by the covenant stage when it ran the engine). They are
+    accepted only if bound to this run's contracts and path set; the engine is then not run a
+    second time for the same contract."""
     if not prepared.ready:
         raise RuntimeError('pre-execution checklist has blocked items')
     rs = recovery_settings(forecast, settings)
     risk_settings = dict(bootstrap_resamples=settings['bootstrap_resamples'])
     t0 = time.perf_counter()
-    if progress:
-        progress(0.1, 'Executing Deal A on every path')
-    os_a = evaluate_contract(prepared.dc_a, paths.batch, rs, workers=settings['workers'],
-                             label='Deal A')
-    if progress:
-        progress(0.45, 'Executing Deal B on the same paths')
-    os_b = evaluate_contract(prepared.dc_b, paths.batch, rs, workers=settings['workers'],
-                             label='Deal B')
+    if outcome_sets:
+        os_a, os_b = _accept_outcome_sets(prepared, paths, outcome_sets)
+    else:
+        if progress:
+            progress(0.1, 'Executing Deal A on every path')
+        os_a = evaluate_contract(prepared.dc_a, paths.batch, rs, workers=settings['workers'],
+                                 label='Deal A')
+        if progress:
+            progress(0.45, 'Executing Deal B on the same paths')
+        os_b = evaluate_contract(prepared.dc_b, paths.batch, rs, workers=settings['workers'],
+                                 label='Deal B')
     if progress:
         progress(0.8, 'Risk reports and paired comparison')
     risk_a = dated_risk(os_a, risk_settings)

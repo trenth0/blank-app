@@ -1,0 +1,158 @@
+{
+ "paths": 1000,
+ "workers": 2,
+ "memory": {
+  "traced_current_mb": 652.1,
+  "traced_peak_mb": 927.1,
+  "max_rss_mb_after_timed_cold_run": 1153.0,
+  "retained_measurement_sets": 1000
+ },
+ "scenarios": [
+  {
+   "scenario": "financial only, cold (paths + engine + risk + comparison)",
+   "seconds": 10.98,
+   "calls": {
+    "path_generation": 1,
+    "dated_engine": 1
+   },
+   "hits": {
+    "outcome": 1
+   },
+   "misses": {
+    "paths": 1,
+    "outcome": 1
+   }
+  },
+  {
+   "scenario": "financial only, warm re-run (nothing changed)",
+   "seconds": 0.01,
+   "calls": {},
+   "hits": {
+    "paths": 1
+   },
+   "misses": {}
+  },
+  {
+   "scenario": "integrated, cold (paths + engine + measurements + 2 packages + reports + comparison)",
+   "seconds": 65.43,
+   "calls": {
+    "path_generation": 1,
+    "dated_engine": 1,
+    "measurement_derivation": 1,
+    "derived_observations": 1,
+    "report": 2,
+    "comparison": 1
+   },
+   "hits": {
+    "observation": 1
+   },
+   "misses": {
+    "paths": 1,
+    "measurement": 1,
+    "observation": 1,
+    "report": 2,
+    "comparison": 1
+   }
+  },
+  {
+   "scenario": "integrated, warm re-run (nothing changed)",
+   "seconds": 0.65,
+   "calls": {},
+   "hits": {
+    "paths": 1,
+    "measurement": 1,
+    "observation": 2,
+    "report": 2,
+    "comparison": 1
+   },
+   "misses": {}
+  },
+  {
+   "scenario": "covenant-only edit (Package B threshold)",
+   "seconds": 20.43,
+   "calls": {
+    "derived_observations": 1,
+    "report": 1,
+    "comparison": 1
+   },
+   "hits": {
+    "paths": 1,
+    "measurement": 1,
+    "observation": 1,
+    "report": 1
+   },
+   "misses": {
+    "observation": 1,
+    "report": 1,
+    "comparison": 1
+   }
+  },
+  {
+   "scenario": "notice-input edit (Package B)",
+   "seconds": 18.82,
+   "calls": {
+    "derived_observations": 1,
+    "report": 1,
+    "comparison": 1
+   },
+   "hits": {
+    "paths": 1,
+    "measurement": 1,
+    "observation": 1,
+    "report": 1
+   },
+   "misses": {
+    "observation": 1,
+    "report": 1,
+    "comparison": 1
+   }
+  },
+  {
+   "scenario": "stochastic change (new seed): everything recomputed",
+   "seconds": 68.47,
+   "calls": {
+    "path_generation": 1,
+    "dated_engine": 1,
+    "measurement_derivation": 1,
+    "derived_observations": 1,
+    "report": 2,
+    "comparison": 1
+   },
+   "hits": {
+    "observation": 1
+   },
+   "misses": {
+    "paths": 1,
+    "measurement": 1,
+    "observation": 1,
+    "report": 2,
+    "comparison": 1
+   }
+  },
+  {
+   "scenario": "financing change in B (paths preserved; both contracts differ)",
+   "seconds": 42.6,
+   "calls": {
+    "dated_engine": 1,
+    "measurement_derivation": 1,
+    "report": 1
+   },
+   "hits": {
+    "paths": 1,
+    "measurement": 1,
+    "observation": 2,
+    "report": 1
+   },
+   "misses": {
+    "measurement": 1,
+    "report": 1
+   }
+  }
+ ],
+ "environment": {
+  "python": "3.13.18",
+  "machine": "x86_64",
+  "cpus": 2
+ },
+ "note": "Wall-clock seconds on this machine; service-call counts are exact. Memory is measured in a separate traced pass (tracemalloc: current and peak traced Python allocations) plus the process max RSS of the timed run."
+}

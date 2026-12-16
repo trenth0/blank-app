@@ -370,6 +370,8 @@ def page_simulation(s):
         st.markdown(f'<div class="ws-ready stop"><b>Not ready.</b> {len(blocked)} check(s) '
                     f'blocked: {", ".join(blocked[:4])}. Details in the checklist below.</div>',
                     unsafe_allow_html=True)
+    from . import covenants_page
+    covenants_page.run_status(s, prepared)
     if st.button('Run Analysis', type='primary', disabled=not prepared.ready, key='run'):
         bar = st.progress(0.0, text='Starting')
         try:
@@ -379,6 +381,7 @@ def page_simulation(s):
         except Exception as e:                       # backend refusals shown verbatim
             s.run_error = dict(message=str(e), key=s.current_key())
     summary.run_summary(s)
+    covenants_page.run_report(s)
     with st.expander('Readiness checklist', expanded=not prepared.ready):
         checklist(prepared)
     with st.expander('Advanced / technical details (identities)'):
@@ -467,6 +470,8 @@ def page_results(s):
     note('Borrower claim EL = default frequency x conditional EAD x exposure-weighted LGD, '
          'checked by the backend (holds = True).')
     charts(r)
+    from . import cov_results_page
+    cov_results_page.render(s)
 
 
 def _line(df, x, y, color, title, yfmt=None):

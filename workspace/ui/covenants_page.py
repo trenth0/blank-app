@@ -640,3 +640,60 @@ def render(s):
         package_tab(s, 'B', prepared)
     with tc:
         compare_tab(s, prepared)
+
+
+# ------------------------------------------------------------------ run page integration
+def run_status(s, prepared):
+    """Covenant readiness on the Simulation page (before the run)."""
+    from .. import cov_engine
+    if not (s.cov.has_covenants('A') or s.cov.has_covenants('B')):
+        st.caption('Covenants: none defined (financial analysis only).')
+        return
+    sides, reasons = cov_engine.plan(s, prepared)
+    s.cov_excluded = st.checkbox('Run the financial analysis only (exclude the covenant '
+                                 'packages)', bool(s.cov_excluded), key='cov_excluded_box')
+    if s.cov_excluded:
+        st.info('Covenants are excluded from this run: only the financing is analysed.')
+        return
+    if reasons:
+        for r in reasons:
+            st.warning('Covenant analysis will NOT run: ' + r)
+        st.caption('The financial analysis still runs; covenant results stay unavailable until '
+                   'the packages on step 4 are complete, valid and confirmed.')
+    else:
+        who = ' and '.join(f'Package {x}' for x in sides)
+        same = prepared.dc_a.fingerprint == prepared.dc_b.fingerprint
+        st.success(f'Covenants ready: {who}. ' + (
+            'The financing economics of A and B are identical: the dated engine runs once and '
+            'both packages are observed on the same verified measurements.' if same and
+            len(sides) == 2 else 'Each deal runs on the shared verified paths.'))
+
+
+def run_report(s):
+    """Covenant stage outcome after a run (phases measured, reuse disclosed)."""
+    if s.cov_blocked:
+        for r in s.cov_blocked:
+            st.warning('Covenant analysis was not executed: ' + r)
+    if s.cov_error:
+        st.error('The covenant observation was refused: ' + s.cov_error)
+    r = s.cov_run
+    if r is None:
+        return
+    status, why = s.cov_result_status()
+    if status == 'stale':
+        st.markdown(f'<div class="ws-stale">Covenant results are STALE: {why}.</div>',
+                    unsafe_allow_html=True)
+    mode = {'same_financing': 'identical financing economics: one dated-engine run, both '
+                              'packages observed on the same verified measurements',
+            'different_financing': 'different financing: each deal observed on its own '
+                                   'verified financial outcomes',
+            'single': 'one covenant package observed'}[r.mode]
+    with st.expander(f'Covenant stage ({mode}; {r.seconds:.1f} s)', expanded=False):
+        st.dataframe(pd.DataFrame([dict(phase=k, seconds=v) for k, v in r.phases.items()]),
+                     hide_index=True)
+        c = s.engine.counters()
+        st.caption('Backend service calls so far this session: '
+                   + ', '.join(f'{k} {v}' for k, v in sorted(c['calls'].items())))
+        st.dataframe(pd.DataFrame([dict(layer=k, **v) for k, v in c['layers'].items()]),
+                     hide_index=True)
+        st.caption(s.engine.disclosure()['note'])

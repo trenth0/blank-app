@@ -256,17 +256,20 @@ def from_trusted_manifest(record_documents, outcome_set, package, inputs, manife
                                         'trusted_manifest')
 
 
-def derived_observations(base, package):
-    """Observations of another package on the SAME verified measurement sets, outcome set and
-    bound inputs (comparison and attribution coalitions; no engine re-run). Every record,
-    including those of financially refused paths, is generated here from the base's trusted
-    measurement sets and verified outcomes; nothing is accepted from the caller."""
+def derived_observations(base, package, inputs=None):
+    """Observations of another package on the SAME verified measurement sets and outcome set
+    (comparison, attribution coalitions and workspace covenant-only edits; no engine re-run).
+    The notice inputs are the base's unless `inputs` is given (a package of its own); either
+    way they are bound into every record and into the observation identity, so records of
+    different notice inputs never compare as equal. Every record, including those of
+    financially refused paths, is generated here from the base's trusted measurement sets and
+    verified outcomes; nothing is accepted from the caller."""
     if not isinstance(base, VerifiedCovenantObservations) or base.measurements is None:
         raise CovenantIntegrityError('coalition evaluation needs verified observations with '
                                      'their measurement sets')
     if package.contract_fingerprint != base.package.contract_fingerprint:
         raise CovenantIntegrityError('package prepared for another contract')
-    inputs = base.inputs
+    inputs = base.inputs if inputs is None else load(canonical(inputs))   # private copy
     recs = [_record(package, ms, o, inputs,
                     None if ms is not None else 'path refused by the dated engine',
                     path_id=str(o.path_id))

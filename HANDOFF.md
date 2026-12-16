@@ -3,7 +3,7 @@
 Updated: 2026-12-15 (UTC)
 Repository: trenth0/blank-app
 Last merged: V0.7 observational core PR #18 (main 2a7c56a; 960 backend tests + 140 workspace); V0.7 architecture PR #17 (d006da7); UI refinement PR #16 (5d829ed); analyst workspace V0.1 PR #15 (bd8031f); V065-TIME tranche III PR #14 (efccba3); earlier tranches II (#13), I (#12), V06-COMPARE (#10), V05-RISK (#9), V042 (#8), V041 (#7), V04-PATHS (#6), V0.3 (#4).
-Current task: V0.7 CV11 integrated covenant workspace (dev/v0.7-covenant-workspace; W1 complete, W2 next). Main 0f029ea (PR #19 merged).
+Current task: V0.7 CV5+CV7+CV8 covenant risk (PR #19, dev/v0.7-covenant-risk); independent-review corrections RISK-R01..R04 and residual R02b/R03b/R04b applied, Ready for Re-review. Main 2a7c56a (PR #18 merged).
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -20,5 +20,5 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-- CV11 W1 (covenant inputs and structured mapping): new workflow step "4. Covenants" (pages 5-9 renumbered; named lookups `progress.PAGE`), `workspace/covenants.py` (UI-independent covenant drafts, presets as editable starting points, missing-field detection, exact `covenant_package_v2` mapping, backend validation via the dated contract, readiness states, notice/convention labelling, confirmation digest, A/B difference and comparison-mode detection, clause-level execution coverage, synthetic Covenant Comparison packages), `workspace/ui/covenants_page.py`. 1,130 tests pass locally (1,092 baseline + 38 new). Covenants are observational only; nothing enters the financing contract.
-- Next: W2 (verified orchestration, identity-bound caches, invalidation, benchmarks). Branch dev/v0.7-covenant-workspace, lock held by this execution.
+- CV11 W2 + W3: `workspace/cov_engine.py` (bounded identity-bound cache layers, actual service-call counters, one dated-engine pass per distinct contract, identical financing observed on the same verified measurements via `derived_observations(base, package, inputs)`, 2,000-path memory limit), run orchestration in `WorkspaceSession.execute` with separate covenant result status (a covenant-only edit leaves the financial run current and reuses paths, outcomes and measurements), measured benchmarks (Quick and Standard) in docs/benchmarks/. W3: `workspace/cov_views.py`, `workspace/ui/cov_results_page.py` (executive summary, covenant summary with denominator classes, per-date population/failure/activation flags, headroom, timing, cure and rights, joint tables), and the backend fix for springing NOT_TESTABLE rows (`activation_undetermined_not_testable`, `activation_applicable`). 1,166 tests pass locally before W4 files.
+- Next: W4 (eligibility card, paired comparison, actual-endpoint attribution UI). Branch dev/v0.7-covenant-workspace, lock held by this execution.

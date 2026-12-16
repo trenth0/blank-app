@@ -419,8 +419,8 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 ## V0.7 CV11 integrated covenant workspace (owner-authorized 2026-12-15; dev/v0.7-covenant-workspace, one PR)
 
 - [x] W1 covenant inputs and structured mapping (new "4. Covenants" step; workspace/covenants.py, workspace/ui/covenants_page.py; 38 new tests; 1,130 pass)
-- [ ] W2 verified orchestration, identity-bound caches, invalidation, benchmarks
-- [ ] W3 covenant risk results dashboard (incl. activation-completeness fix)
+- [x] W2 verified orchestration, identity-bound caches, invalidation, measured benchmarks (workspace/cov_engine.py; docs/benchmarks/covenant_workspace_*.json)
+- [x] W3 covenant risk results dashboard (workspace/cov_views.py, workspace/ui/cov_results_page.py) and the springing NOT_TESTABLE activation-completeness fix
 - [ ] W4 eligible A/B comparison and actual-endpoint attribution
 - [ ] W5 integrated path inspection
 - [ ] W6 source-confirmed mapping, verified exports, saved analyses
