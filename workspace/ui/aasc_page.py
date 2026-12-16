@@ -37,6 +37,11 @@ def k(name):
     return f'aasc_{name}_{st.session_state.get("aasc_ver", 0)}'
 
 
+def ks(name):
+    """Stable key for selections: they must survive the refresh that follows a save."""
+    return f'aasc_s_{name}'
+
+
 def bump():
     st.session_state['aasc_ver'] = st.session_state.get('aasc_ver', 0) + 1
 
@@ -123,7 +128,7 @@ def forecast_tab(s, a):
                + ('' if latest else ' · an earlier version is read-only'))
     shown = st.selectbox('Driver', ['All drivers'] + sorted({p['driver_id'] for p in snap.points}),
                          format_func=lambda d: d if d == 'All drivers' else name_of(d),
-                         key=k('driver_filter'))
+                         key=ks('driver_filter'))
     table = [r for r in led.table(ver) if shown == 'All drivers' or r['driver_id'] == shown]
     df = pd.DataFrame([dict(
         Driver=name_of(r['driver_id']), Period=r['period_label'], Bear=r['bear'], Base=r['base'],
@@ -168,12 +173,12 @@ def single_edit(a, snap):
     led = a.ledger
     with st.expander('Edit one value (alternative to the table)'):
         drv = st.selectbox('Driver', sorted({p['driver_id'] for p in snap.points}),
-                           format_func=name_of, key=k('e_driver'))
+                           format_func=name_of, key=ks('e_driver'))
         periods = sorted({p['period_index'] for p in snap.points if p['driver_id'] == drv})
-        per = st.selectbox('Period', periods, key=k('e_period'),
+        per = st.selectbox('Period', periods, key=ks('e_period'),
                            format_func=lambda i: f'Y{i}' if i >= 1 else f'historical {i}')
         sc = st.selectbox('Scenario', list(SCENARIOS), format_func=SCEN_LABEL.get,
-                          key=k('e_scenario'))
+                          key=ks('e_scenario'))
         cur = snap.point(sc, drv, per)
         st.caption('Current value: ' + ('not present' if cur is None else
                                         'missing' if cur['value'] is None else repr(cur['value'])))
@@ -216,7 +221,7 @@ def scenario_checks(s, a, snap):
                    'does not change the production forecast, run a simulation or compute a '
                    'credit metric.')
         sc = st.radio('Scenario', list(SCENARIOS), format_func=SCEN_LABEL.get, horizontal=True,
-                      key=k('chk_sc'))
+                      key=ks('chk_sc'))
         c1, c2 = st.columns(2)
         if c1.button('Reconcile with the operating forecast (page 2)', key=k('recon')):
             rows = a.reconcile(s, sc, snap.version)
@@ -240,7 +245,7 @@ def scenario_checks(s, a, snap):
 def driver_inspector(snap):
     with st.expander('Driver definitions and classification'):
         drv = st.selectbox('Inspect a driver', list(DRIVERS), format_func=name_of,
-                           key=k('inspect'))
+                           key=ks('inspect'))
         d = DRIVERS[drv]
         st.markdown(f'**{d["name"]}** (`{drv}`): {d["definition"]}')
         st.write(dict(unit=UNITS[d['unit']], classification=d['classification'],
@@ -354,15 +359,29 @@ def show_preview(a):
     if len(pv['warnings']) > 40:
         st.caption(f'{len(pv["warnings"]) - 40} more warnings not shown')
     if pv.get('cells'):
+        counts = pd.Series([c['status'] for c in pv['cells']]).value_counts()
+        st.caption('Cells read: ' + ', '.join(f'{v} {k_.replace("_", " ")}'
+                                              for k_, v in counts.items()))
         st.dataframe(pd.DataFrame(pv['cells']), hide_index=True, width='stretch', height=240)
     if pv['points']:
         st.caption(f'{len(pv["points"])} values ready; originals are stored unchanged as an '
                    'immutable version with their source cell references.')
+        eff = a.import_effect()
+        mode = 'merge'
+        if eff:
+            st.caption(f'Effect on the working forecast: {eff["new"]} new value(s), '
+                       f'{eff["changed"]} changed, {eff["unchanged"]} unchanged, '
+                       f'{eff["untouched"]} not touched by this import.')
+            mode = st.radio('How to apply the import', ['merge', 'replace'], key=k('imode'),
+                            format_func={'merge': 'Merge: lay these values over the working '
+                                         'forecast (everything else stays)',
+                                         'replace': 'Replace: the working forecast becomes '
+                                         'only these values (new original)'}.get)
         ack = st.checkbox('I have read the warnings and confirm this import', key=k('ack'))
         if st.button('Confirm and import', key=k('confirm'), type='primary',
                      disabled=not (analyst() and ack and pv['status'] == 'ready')):
             try:
-                a.confirm_import(analyst(), ack)
+                a.confirm_import(analyst(), ack, mode=mode)
                 bump()
                 st.success('Imported as a new immutable original version.')
                 st.rerun()
@@ -394,10 +413,10 @@ def calibration_tab(s, a):
     snap = a.ledger.current
     drivers = sorted({p['driver_id'] for p in snap.points if p['period_index'] >= 1})
     c = st.columns(2)
-    drv = c[0].selectbox('Driver', drivers, format_func=name_of, key=k('c_driver'))
+    drv = c[0].selectbox('Driver', drivers, format_func=name_of, key=ks('c_driver'))
     periods = sorted({p['period_index'] for p in snap.points
                       if p['driver_id'] == drv and p['period_index'] >= 1})
-    per = c[1].selectbox('Period', periods, format_func=lambda i: f'Y{i}', key=k('c_period'))
+    per = c[1].selectbox('Period', periods, format_func=lambda i: f'Y{i}', key=ks('c_period'))
     d = DRIVERS[drv]
     vals = a.values_for(drv, per)
     rec = a.anchors.get(drv, per)
@@ -502,6 +521,8 @@ def provenance_tab(s, a):
         return
     led = a.ledger
     st.markdown('**Version history** (originals are immutable; edits create new versions).')
+    st.caption(f'{len(led.versions)} version(s): ' + ' → '.join(
+        f'v{v.version} {v.kind.replace("_", " ")}' for v in led.versions))
     st.dataframe(pd.DataFrame([dict(
         Version=v.version, Kind=v.kind.replace('_', ' '), Parent=v.content['parent_version'],
         By=v.content['created_by'], Label=v.content['label'], Points=len(v.points),
@@ -510,9 +531,9 @@ def provenance_tab(s, a):
     if len(led.versions) > 1:
         c = st.columns(2)
         va = c[0].selectbox('Compare version', [v.version for v in led.versions], index=0,
-                            key=k('diff_a'))
+                            key=ks('diff_a'))
         vb = c[1].selectbox('with version', [v.version for v in led.versions],
-                            index=len(led.versions) - 1, key=k('diff_b'))
+                            index=len(led.versions) - 1, key=ks('diff_b'))
         d = led.diff(va, vb)
         st.caption(f'{len(d)} changed value(s)')
         if d:
@@ -521,8 +542,8 @@ def provenance_tab(s, a):
     st.markdown('**Source inspector** (current version)')
     c = st.columns(3)
     drv = c[0].selectbox('Driver', sorted({p['driver_id'] for p in snap.points}),
-                         format_func=name_of, key=k('pv_driver'))
-    sc = c[1].selectbox('Scenario', list(SCENARIOS), format_func=SCEN_LABEL.get, key=k('pv_sc'))
+                         format_func=name_of, key=ks('pv_driver'))
+    sc = c[1].selectbox('Scenario', list(SCENARIOS), format_func=SCEN_LABEL.get, key=ks('pv_sc'))
     rows = []
     for p in snap.points:
         if p['driver_id'] == drv and p['scenario_id'] == sc:
@@ -534,6 +555,11 @@ def provenance_tab(s, a):
                 ImportedValue=src.get('imported_value'), Origin=p['provenance']['origin'],
                 Approval=led.approval_status(p), Commentary=p['commentary']))
     st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch')
+    srcs = sorted({(r['Source'], r['Workbook'], r['Sheet']) for r in rows})
+    cells = [r['Cell'] for r in rows if r['Cell']]
+    st.caption('Source(s) of this series: ' + '; '.join(
+        f'{t.replace("_", " ")}' + (f' — workbook {w}, sheet {sh}' if w else '')
+        for t, w, sh in srcs) + (f'; cells {cells[0]} to {cells[-1]}' if cells else ''))
     st.markdown('**Save or restore this AASC work** (versions, approvals and anchors).')
     doc = json.dumps(a.to_document(), indent=1)
     st.download_button('Download AASC package (JSON)', doc, f'aasc_{led.deal_id}.json',

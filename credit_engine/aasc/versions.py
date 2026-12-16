@@ -14,7 +14,7 @@ from .canonical import canonical_json, fingerprint
 from .schema import (SCENARIOS, SCHEMA_VERSION, AascError, new_point, point_key,
                      validate_points)
 
-KINDS = ('original_import', 'manual_entry', 'manual_edit', 'synthetic_example')
+KINDS = ('original_import', 'manual_entry', 'manual_edit', 'synthetic_example', 'import_merge')
 ORIGINAL_KINDS = ('original_import', 'synthetic_example')
 APPROVAL_STATES = ('reviewed', 'approved')
 LEDGER_FORMAT = 'AASC-FORECAST-LEDGER-1'
@@ -103,6 +103,18 @@ class ForecastLedger:
         if kind not in ORIGINAL_KINDS:
             raise AascError('an original snapshot must be an import or the synthetic example')
         return self._append(kind, points, who, label, None, recorded_at)
+
+    def import_merge(self, points, who, label='', parent=None, recorded_at=None):
+        """A partial import (for example a few mapped workbook ranges) laid over a version: the
+        new version holds the parent's values everywhere EXCEPT the imported points, which
+        replace the same scenario / driver / period and keep their own source references. The
+        parent and every earlier original are untouched."""
+        base = self.snapshot(parent)
+        pts = {point_key(p): p for p in base.points}
+        for p in points:
+            pts[point_key(p)] = p
+        return self._append('import_merge', list(pts.values()), who, label, base.version,
+                            recorded_at)
 
     def enter_manual(self, points, who, label='', recorded_at=None):
         """A forecast entered by hand (no import behind it)."""

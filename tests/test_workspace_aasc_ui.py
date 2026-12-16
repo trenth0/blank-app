@@ -90,6 +90,41 @@ class TestAascWorkspaceServices(unittest.TestCase):
                 c.restore(broken)
         self.assertIsNone(c.ledger)                                    # atomic: nothing restored
 
+    def test_partial_import_merges_without_dropping_other_values_and_keeps_originals(self):
+        from credit_engine.aasc.schema import new_point, point_key
+        a = loaded()
+        n0 = len(a.ledger.current.points)
+        orig_fp = a.ledger.snapshot(1).fingerprint
+        part = new_point('bear', 'revenue_growth', 1, 0.01, source=dict(
+            type='workbook_mapping', workbook='m.xlsx', sheet='Model', cell='B5',
+            formula_status='literal', unit='decimal', currency=None),
+            provenance=dict(origin='analyst_imported'))
+        a.import_preview = dict(points=[part], status='ready', warnings=[], problems=[],
+                                kind='mapping', filename='m.xlsx', deal_id=a.ledger.deal_id)
+        eff = a.import_effect()
+        self.assertEqual((eff['changed'], eff['new']), (1, 0))
+        self.assertEqual(eff['untouched'], n0 - 1)
+        snap = a.confirm_import('Ana', False)
+        self.assertEqual(snap.kind, 'import_merge')
+        self.assertEqual(len(snap.points), n0)                         # nothing dropped
+        self.assertEqual(snap.point('bear', 'revenue_growth', 1)['source']['cell'], 'B5')
+        self.assertEqual(snap.point('base', 'revenue_growth', 1)['value'], 0.10)
+        self.assertEqual(a.ledger.snapshot(1).fingerprint, orig_fp)    # original untouched
+        self.assertEqual(snap.content['parent_version'], 1)
+        a.import_preview = dict(a.import_preview or {}, points=[part], status='ready',
+                                warnings=[], problems=[], kind='mapping', filename='m.xlsx',
+                                deal_id=a.ledger.deal_id)
+        rep = a.confirm_import('Ana', False, mode='replace')
+        self.assertEqual((rep.kind, len(rep.points)), ('original_import', 1))
+        with self.assertRaises(AascError):
+            a.import_preview = dict(points=[part], status='ready', warnings=[], problems=[],
+                                    kind='mapping', filename='m.xlsx', deal_id=a.ledger.deal_id)
+            a.confirm_import('Ana', False, mode='bogus')
+        # a merged ledger round-trips through the package
+        b = AascWorkspace()
+        b.restore(json.loads(json.dumps(a.to_document())))
+        self.assertEqual(b.ledger.current.fingerprint, a.ledger.current.fingerprint)
+
     def test_template_import_through_the_workspace_requires_confirmation(self):
         a = AascWorkspace()
         data = template.to_csv(examples.synthetic_points(), examples.DEAL_ID)

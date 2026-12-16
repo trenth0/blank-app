@@ -83,21 +83,49 @@ class AascWorkspace:
                                    kind='mapping', filename=self.workbook.filename)
         return self.import_preview
 
-    def confirm_import(self, who, acknowledge_warnings, label=''):
+    def import_effect(self):
+        """What confirming the current preview would do to the working forecast."""
+        pv = self.import_preview
+        if not pv or not pv['points'] or self.ledger is None:
+            return None
+        from credit_engine.aasc.schema import point_key
+        cur = {point_key(p): p for p in self.ledger.current.points}
+        new = changed = same = 0
+        for p in pv['points']:
+            o = cur.get(point_key(p))
+            if o is None:
+                new += 1
+            elif o['value'] == p['value']:
+                same += 1
+            else:
+                changed += 1
+        return dict(new=new, changed=changed, unchanged=same,
+                    untouched=len(cur) - changed - same)
+
+    def confirm_import(self, who, acknowledge_warnings, label='', mode='merge'):
+        """mode 'merge': the imported values are laid over the working forecast (others stay);
+        'replace': the import becomes a new original and the working forecast is only the
+        imported values. With no forecast yet the import is always a new original."""
         pv = self.import_preview
         if not pv or pv['status'] != 'ready':
             raise AascError('there is no import preview that is ready to confirm')
         if pv['warnings'] and not acknowledge_warnings:
             raise AascError('the import has warnings that must be acknowledged explicitly')
         deal = pv.get('deal_id') or (self.ledger.deal_id if self.ledger else None)
-        if self.ledger is None:
+        if self.ledger is None:                # replace/merge are meaningless without a forecast
             if not deal:
                 raise AascError('a deal identifier is required')
             self.ledger = ForecastLedger(deal)
         if deal != self.ledger.deal_id:
             raise AascError(f'the import is for deal "{deal}" but the workspace deal is '
                             f'"{self.ledger.deal_id}"')
-        snap = self.ledger.import_original(pv['points'], who, label or f'import: {pv["filename"]}')
+        if mode not in ('merge', 'replace'):
+            raise AascError('import mode must be merge or replace')
+        lab = label or f'import: {pv["filename"]}'
+        if mode == 'merge' and self.ledger.versions:
+            snap = self.ledger.import_merge(pv['points'], who, lab)
+        else:
+            snap = self.ledger.import_original(pv['points'], who, lab)
         self.import_preview = None
         return snap
 

@@ -1,0 +1,15 @@
+1 AASC area opened from the Home card; preview-only banner shown = True; exception banners 0
+2 synthetic example loaded: label "SYNTHETIC EXAMPLE DATA" = True; primary-table caption present = True (grid cells are canvas-drawn; see screenshot); exception banners 0
+3 edit saved as a new version: "version 2 of 2" shown = True; exception banners 0
+4 provenance: version table shows original import and manual edit = True; diff section present = True; exception banners 0
+5 CSV preview shown = True; values ready = True; warnings listed = True
+5b CSV import confirmed: v3 import merge recorded = True; exception banners 0
+6 workbook opened safely: sheet list and SHA shown = True
+6b mapping preview: cell table with workbook cells shown = True; points ready = True; exception banners 0
+6c source inspector shows workbook/sheet/cell = True; exception banners 0
+7 defaults proposed (not approved): "recorded as PROPOSED" = True
+7b anchor approved with rationale; preview labelled as approved = True; metrics Median/Implied mean/P1/P99 shown = True; exception banners 0
+8 after the edit the anchor status shows stale = True; exception banners 0
+9 package downloaded: 791024 bytes
+9b package restored: notice shown = True; exception banners 0
+10 a production workflow page renders after AASC use; exception banners 0
