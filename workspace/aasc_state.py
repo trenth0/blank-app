@@ -305,7 +305,7 @@ class AascWorkspace:
                        spec=sp, thresholds=thresholds)
 
     def calibration_view(self, driver_id, period, draft_percentiles=None, draft_rationale=None,
-                         draft_spec=None, thresholds=()):
+                         draft_spec=None, thresholds=(), draft_errors=()):
         """What the calibration page shows (AASC-I-R03, extended to Tranche II
         specifications). The preview ALWAYS uses the percentiles and specification on screen; it
         is shown as the saved record (approved only if that record is approved and still
@@ -314,6 +314,17 @@ class AascWorkspace:
         from credit_engine.aasc import methods as M
         rec = self.anchors.get(driver_id, period)
         saved_status = self.anchors.status(driver_id, period)
+        if draft_errors:
+            # AASC-II-R04: an on-screen input that could not be parsed is an INVALID DRAFT; no
+            # preview is computed from a partially parsed specification and nothing is shown as
+            # approved
+            snap = self.require_ledger().current
+            pv = dict(driver_id=driver_id, method=None, status='invalid_draft',
+                      problems=list(draft_errors), production_effect='none',
+                      forecast_version=snap.version, forecast_fingerprint=snap.fingerprint)
+            return dict(saved=rec, saved_status=saved_status, draft_differs=True,
+                        mode='invalid_draft', preview=pv, draft_spec=draft_spec,
+                        draft_percentiles=draft_percentiles)
         spec = draft_spec if draft_spec is not None else (rec['spec'] if rec else
                                                           M.default_spec())
         det = spec.get('method') == 'deterministic' if isinstance(spec, dict) else False
@@ -367,7 +378,11 @@ class AascWorkspace:
             label='on-screen draft', role='unsaved draft (not approved)',
             percentiles=draft_percentiles, spec=draft_spec)
         if rec is not None:
-            ref = dict(label='saved record', role=f'saved, {st_}', percentiles=rec['percentiles'],
+            role = f'saved, {st_}'
+            if st_ == 'stale':
+                role = ('saved specification (stale) re-applied to the CURRENT forecast values: a '
+                        'counterfactual, not the approved historical result')
+            ref = dict(label='saved record', role=role, percentiles=rec['percentiles'],
                        spec=rec['spec'])
             if draft and (draft['percentiles'] != rec['percentiles'] or
                           draft['spec'] != rec['spec']):

@@ -289,7 +289,7 @@ class TestBounded(unittest.TestCase):
         self.assertAlmostEqual(d.mean, -1 + ey, delta=1e-10)
         self.assertAlmostEqual(d.variance, ey2 - ey * ey, delta=1e-10)
         self.assertLess(d.numerical_error['mean'], 1e-9)
-        self.assertEqual(M.summarize(d)['moment_status']['mean'][:9], 'numerical')
+        self.assertEqual(M.summarize(d)['moment_status']['mean'][:8], 'analytic')   # exact formulas
 
     def test_upper_bound_transform_matches_closed_form(self):
         vals, pct = dict(bear=0.20, base=0.30, bull=0.36), P
@@ -322,6 +322,7 @@ class TestBounded(unittest.TestCase):
         n = 400000
         mean = sum(q((i + 0.5) / n) for i in range(n)) / n
         self.assertAlmostEqual(d.mean, mean, delta=2e-7)
+        self.assertEqual(M.summarize(d)['moment_status']['mean'][:9], 'numerical')
         self.assertTrue(0 < d.ppf(1e-12) < d.ppf(1 - 1e-12) < 1)
         # mode: the test's own density on a fine grid (both sides of the median)
         def dens(x):

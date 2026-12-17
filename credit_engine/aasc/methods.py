@@ -25,7 +25,8 @@ THE METHODOLOGY SET (minimal; alternatives considered are documented in docs/AAS
 
 2. piecewise_student_t_quantile (v1)
    The same construction with z = T_nu^-1 (Student-t, nu an approved assumption in [1, 1000]).
-   Anchors are reproduced exactly for every nu; only the tails beyond the anchors change.
+   Anchors are reproduced exactly for every nu; nu changes the shape between and beyond them
+   (only the three anchors stay fixed).
    Mean b + (s_u - s_d) m1(nu) for nu > 1 (undefined for nu <= 1); variance
    (s_d^2 + s_u^2)/2 * nu/(nu - 2) - ((s_u - s_d) m1)^2 for nu > 2 (undefined otherwise).
    Polynomial tails: P(X beyond x) ~ C |x|^-nu.
@@ -90,8 +91,9 @@ METHODS = {
         moments='mean defined for nu > 1, variance for nu > 2 (closed form); otherwise '
                 'UNDEFINED and reported as such',
         tails='polynomial: tail probability decays like |x|^-nu (heavier for smaller nu)',
-        interpretation='same anchors as the normal version; nu only changes how fast '
-                       'probability decays beyond the anchors',
+        interpretation='same three anchors as the normal version; nu changes the shape of '
+                       'the whole distribution between and beyond the anchors (only the anchors '
+                       'stay fixed): smaller nu means heavier tails',
         refuse_when='as piecewise normal; nu missing, not a number, or outside [1, 1000]'),
     'bounded_piecewise_normal_quantile': dict(
         version=1, kernel='normal', bounded=True, needs_anchors=True,
@@ -194,7 +196,9 @@ def default_spec(method=DEFAULT_METHOD, nu=None, support=None, sources=None, str
 
 # ------------------------------------------------------------------------------ transforms
 class Transform:
-    """Strictly increasing map g from the open support to the real line."""
+    """Strictly increasing map g from the open support to the real line. No exponent is capped:
+    an overflow gives +-inf and a rounding onto a bound gives the bound itself; both are caught
+    by the numerical envelope check (calibrate), never returned as a valid quantile."""
 
     def __init__(self, kind, lower, upper):
         self.kind, self.lower, self.upper = kind, lower, upper
@@ -211,13 +215,12 @@ class Transform:
 
     def inv(self, y):
         if self.kind == 'lower':
-            return self.lower + math.exp(min(y, 700.0))
+            return self.lower + _exp(y)
         if self.kind == 'upper':
-            return self.upper - math.exp(min(-y, 700.0))
+            return self.upper - _exp(-y)
         if y >= 0:
-            e = math.exp(-y)
-            return self.lower + (self.upper - self.lower) / (1.0 + e)
-        e = math.exp(y)
+            return self.lower + (self.upper - self.lower) / (1.0 + _exp(-y))
+        e = _exp(y)
         return self.lower + (self.upper - self.lower) * e / (1.0 + e)
 
     def deriv(self, x):
@@ -228,7 +231,34 @@ class Transform:
         return (self.upper - self.lower) / ((x - self.lower) * (self.upper - x))
 
 
-# ------------------------------------------------------------------------------ distributions
+def _exp(y):
+    try:
+        return math.exp(y)
+    except OverflowError:
+        return math.inf
+
+
+def _phi_c(z):
+    """Phi(z), accurate in the lower tail."""
+    return 0.5 * math.erfc(-z / math.sqrt(2.0))
+
+
+def _phi_s(z):
+    """1 - Phi(z), accurate in the upper tail."""
+    return 0.5 * math.erfc(z / math.sqrt(2.0))
+
+
+def _ndiff(a, c):
+    """P(a < Z <= c) for a standard normal Z, without cancellation in either tail."""
+    if c <= a:
+        return 0.0
+    if a >= 0:
+        return _phi_s(a) - _phi_s(c)
+    if c <= 0:
+        return _phi_c(c) - _phi_c(a)
+    return 1.0 - _phi_c(a) - _phi_s(c)
+
+
 class TwoPiece:
     """Two-scale quantile distribution of a symmetric kernel, anchored at the median b."""
     moments_kind = 'analytic'
@@ -302,8 +332,21 @@ class TwoPiece:
 
 
 class Bounded:
-    """X = g^-1(Y), Y a two-piece NORMAL distribution in the transformed space."""
-    moments_kind = 'numerical'
+    """X = g^-1(Y), Y a two-piece NORMAL distribution in the transformed space (median b_y,
+    scales s_d below and s_u above). W = Y - b_y.
+
+    One-sided transforms (lower: X = L + e^Y, upper: X = U - e^-Y) have EXACT moments and partial
+    moments: on each half, E[e^{kW} 1{z1 < Z <= z2}] = e^{k^2 s^2 / 2} P(z1 - ks < Z <= z2 - ks)
+    (s the half's scale, W = sZ), evaluated with erfc so tails keep precision; a term whose
+    exponent exceeds double precision is NUMERICALLY UNAVAILABLE (the quantity exists but cannot
+    be represented), never capped.
+
+    The two-sided (logit) transform has no closed form: expectations are computed by
+    tail-conditioned quadrature, i.e. E[h(X) | Z beyond z0] with Z = z0 +- t and the weight
+    exp(-|z0| t - t^2/2) normalised on [0, t_max], t_max chosen so the omitted relative weight is
+    below 1e-18; as X is bounded the omitted contribution is below 2 max(|L|, |U|) 1e-18. This
+    works for any threshold (no fixed truncation of z). The error estimate is the Richardson
+    difference |S(n) - S(n/2)| / 15 of the normalised ratio plus that bound."""
 
     def __init__(self, transform, inner):
         self.t, self.inner = transform, inner
@@ -311,6 +354,8 @@ class Bounded:
         self.support = (-math.inf if transform.lower is None else transform.lower,
                         math.inf if transform.upper is None else transform.upper)
         self._moments = None
+        self._mode = None
+        self.moments_kind = 'analytic' if transform.kind in ('lower', 'upper') else 'numerical'
 
     def ppf(self, u):
         return self.t.inv(self.inner.ppf(u))
@@ -330,35 +375,97 @@ class Bounded:
             return 0.0
         return self.inner.pdf(self.t.fwd(x)) * self.t.deriv(x)
 
-    # -- deterministic quadrature in the kernel variable z (Y = b_y + s(z) z, s = s_d for z < 0,
-    #    s_u for z >= 0), composite Simpson with QUAD_N intervals per piece; the error estimate is
-    #    |S(n) - S(n/2)| / 15 (Richardson), reported with every numerical quantity.
-    def _integrate(self, f, zlo=-math.inf, zhi=math.inf):
-        b_y, sd, su = self.inner.base, self.inner.s_down, self.inner.s_up
-        total = err = 0.0
-        for a, b, s in ((max(zlo, -(12.0 + 2.5 * sd)), min(zhi, 0.0), sd),
-                        (max(zlo, 0.0), min(zhi, 12.0 + 2.5 * su), su)):
-            if b <= a:
+    # ---- exact one-sided expectations -----------------------------------------------------
+    def _ek(self, k, w1=-math.inf, w2=math.inf):
+        """E[e^{kW} 1{w1 < W <= w2}] (inf when not representable)."""
+        sd, su = self.inner.s_down, self.inner.s_up
+        tot = 0.0
+        for s, lo, hi in ((sd, w1, min(w2, 0.0)), (su, max(w1, 0.0), w2)):
+            if hi <= lo:
                 continue
+            g = 0.5 * k * k * s * s
+            if g > 700:
+                return math.inf
+            tot += math.exp(g) * _ndiff(lo / s - k * s, hi / s - k * s)
+        return tot
 
-            def simpson(n, a=a, b=b, s=s):
-                h = (b - a) / n
-                acc = 0.0
-                for i in range(n + 1):
-                    z = a + i * h
-                    w = 1 if i in (0, n) else (4 if i % 2 else 2)
-                    acc += w * f(self.t.inv(b_y + s * z)) * math.exp(-0.5 * z * z)
-                return acc * h / 3 / math.sqrt(2 * math.pi)
-            fine, coarse = simpson(QUAD_N), simpson(QUAD_N // 2)
-            total += fine
-            err += abs(fine - coarse) / 15
-        return total, err
+    def _am1(self, k):
+        """E[e^{kW}] - 1 without cancellation for small scales."""
+        sd, su = self.inner.s_down, self.inner.s_up
+        if 0.5 * k * k * max(sd, su) ** 2 > 700:
+            return math.inf
+        a, c = k * sd, k * su
+        first = _ndiff(a, c) if c >= a else -_ndiff(c, a)     # Phi(k su) - Phi(k sd)
+        return first + math.expm1(0.5 * a * a) * _phi_c(-a) + math.expm1(0.5 * c * c) * _phi_c(c)
 
+    def _sign(self):
+        return 1.0 if self.t.kind == 'lower' else -1.0
+
+    def _anchor(self):
+        return self.t.lower if self.t.kind == 'lower' else self.t.upper
+
+    def _scale_log(self):
+        return self.inner.base if self.t.kind == 'lower' else -self.inner.base
+
+    def _one_sided_part(self, w1, w2):
+        """E[X 1{w1 < W <= w2}] for the one-sided transforms (None if unavailable)."""
+        k = self._sign()
+        p = _ndiff_w(self.inner, w1, w2)
+        e = self._ek(k, w1, w2)
+        if math.isinf(e):
+            return None
+        lg = self._scale_log()
+        if lg > 700:
+            return None
+        return self._anchor() * p + k * math.exp(lg) * e
+
+    # ---- tail-conditioned quadrature for the logit transform -----------------------------
+    def _tail_avg(self, h, z0, side):
+        """(E[h(X) | Z beyond z0 on this side], error). side +1: Z > z0 (z0 >= 0) with the
+        upper scale; side -1: Z <= z0 (z0 <= 0) with the lower scale."""
+        s = self.inner.s_up if side > 0 else self.inner.s_down
+        a = abs(z0)
+        tmax = -a + math.sqrt(a * a + 2 * 41.5)
+        b_y = self.inner.base
+
+        def ratio(n):
+            hstep = tmax / n
+            num = den = 0.0
+            for i in range(n + 1):
+                t = i * hstep
+                w = (1 if i in (0, n) else (4 if i % 2 else 2)) * math.exp(-a * t - 0.5 * t * t)
+                num += w * h(self.t.inv(b_y + s * (z0 + side * t)))
+                den += w
+            return num / den
+        fine, coarse = ratio(QUAD_N), ratio(QUAD_N // 2)
+        bound = 2 * max(abs(self.t.lower), abs(self.t.upper)) * 1e-18
+        return fine, abs(fine - coarse) / 15 + bound
+
+    def _logit_moments(self):
+        m_d, e_d = self._tail_avg(lambda x: x, 0.0, -1)
+        m_u, e_u = self._tail_avg(lambda x: x, 0.0, 1)
+        m = 0.5 * (m_d + m_u)
+        v_d, f_d = self._tail_avg(lambda x: (x - m) ** 2, 0.0, -1)
+        v_u, f_u = self._tail_avg(lambda x: (x - m) ** 2, 0.0, 1)
+        return m, 0.5 * (e_d + e_u), 0.5 * (v_d + v_u), 0.5 * (f_d + f_u)
+
+    # ---- moments ----------------------------------------------------------------------------
     def _compute_moments(self):
         if self._moments is None:
-            m, em = self._integrate(lambda x: x)
-            v, ev = self._integrate(lambda x: (x - m) ** 2)
-            self._moments = (m, em, v, ev)
+            if self.t.kind == 'interval':
+                self._moments = self._logit_moments()
+            else:
+                lg = self._scale_log()
+                k = self._sign()
+                a1 = self._am1(k)
+                mean = None if (math.isinf(a1) or lg > 700) else \
+                    self._anchor() + self._sign() * math.exp(lg) * (1.0 + a1)
+                a2 = self._am1(2 * k)
+                var = None
+                if not (math.isinf(a1) or math.isinf(a2) or 2 * lg > 700):
+                    v = a2 - 2 * a1 - a1 * a1
+                    var = math.exp(2 * lg) * v if math.isfinite(v) else None
+                self._moments = (mean, 0.0, var, 0.0)
         return self._moments
 
     @property
@@ -376,20 +483,18 @@ class Bounded:
 
     @property
     def mode(self):
-        """Numerical mode: the transformation shifts the density peak away from g^-1(mode of
-        Y), so it is located by a grid search over each side of the median (where the density
-        may jump), including both one-sided limits at the median, then refined by golden
-        section on the winning side (each side is unimodal: log-concave density of Y times a
-        log-concave Jacobian for these transforms)."""
-        if getattr(self, '_mode', None) is not None:
+        """Numerical mode: the transformation shifts the density peak away from the median, so
+        it is located by a grid search over each side of the median (where the density may
+        jump), including both one-sided limits at the median, then refined by golden section."""
+        if self._mode is not None:
             return self._mode
         m = self.base
-        best_x, best_f = m, max(self.pdf(m), self.pdf(m - 1e-12 * max(1.0, abs(m))))
-        for a, b in ((self.ppf(1e-7), m), (m, self.ppf(1 - 1e-7))):
+        left = math.nextafter(m, -math.inf)
+        best_x, best_f = m, max(self.pdf(m), self.pdf(left))
+        for a, b in ((self.ppf(1e-7), left), (m, self.ppf(1 - 1e-7))):
             n = 2000
             xs = [a + (b - a) * i / n for i in range(n + 1)]
-            fs = [self.pdf(min(max(x, a), b - 1e-15 * max(1.0, abs(b))) if b == m else x)
-                  for x in xs]
+            fs = [self.pdf(x) for x in xs]
             i = max(range(len(fs)), key=fs.__getitem__)
             lo, hi = xs[max(i - 1, 0)], xs[min(i + 1, n)]
             g = (math.sqrt(5) - 1) / 2
@@ -406,20 +511,88 @@ class Bounded:
         self._mode = best_x
         return best_x
 
-    def _z(self, x):
-        y = self.t.fwd(x)
-        s = self.inner.s_down if y < self.inner.base else self.inner.s_up
-        return (y - self.inner.base) / s
+    # ---- partial moments and conditional means ---------------------------------------------
+    def _w(self, x):
+        return self.t.fwd(x) - self.inner.base
 
     def lower_partial(self, x):
+        """E[X 1{X <= x}] (None if numerically unavailable)."""
         if not self.t.inside(x):
             return 0.0 if (self.t.lower is not None and x <= self.t.lower) else self.mean
-        return self._integrate(lambda v: v, zhi=self._z(x))[0]
+        if self.t.kind != 'interval':
+            return self._one_sided_part(-math.inf, self._w(x))
+        return self.mean - self.upper_partial(x) if x >= self.base else \
+            self.cdf(x) * self.conditional(x, 'below')[0]
 
     def upper_partial(self, x):
+        """E[X 1{X > x}] (None if numerically unavailable)."""
         if not self.t.inside(x):
             return self.mean if (self.t.lower is not None and x <= self.t.lower) else 0.0
-        return self._integrate(lambda v: v, zlo=self._z(x))[0]
+        if self.t.kind != 'interval':
+            return self._one_sided_part(self._w(x), math.inf)
+        return self.mean - self.lower_partial(x) if x < self.base else \
+            self.sf(x) * self.conditional(x, 'above')[0]
+
+    def conditional(self, x, direction):
+        """(E[X | X <= x] or E[X | X > x], kind) computed WITHOUT dividing two underflowing
+        numbers: one-sided transforms use the exact ratio of erfc terms in logarithms; the logit
+        transform uses tail-conditioned quadrature. None when numerically unavailable."""
+        w = self._w(x)
+        sd, su = self.inner.s_down, self.inner.s_up
+        if self.t.kind == 'interval':
+            if direction == 'above' and w >= 0:
+                return self._tail_avg(lambda v: v, w / su, 1)[0], 'numerical'
+            if direction == 'below' and w <= 0:
+                return self._tail_avg(lambda v: v, w / sd, -1)[0], 'numerical'
+            part = self.lower_partial(x) if direction == 'below' else self.upper_partial(x)
+            p = self.cdf(x) if direction == 'below' else self.sf(x)
+            return part / p, 'numerical'
+        k = self._sign()
+        # one-sided: X = A + k e^{b} e^{kW}; E[e^{kW} | W in region] as a ratio of erfc terms
+        if (direction == 'above' and w >= 0) or (direction == 'below' and w <= 0):
+            s, z = (su, w / su) if direction == 'above' else (sd, w / sd)
+            g = 0.5 * s * s
+            if direction == 'above':
+                num, den = _log_phi_s(z - k * s), _log_phi_s(z)
+            else:
+                num, den = _log_phi_c(z - k * s), _log_phi_c(z)
+            if num is None or den is None:
+                return None, 'numerically unavailable: tail probability beyond double precision'
+            lr = g + num - den + self._scale_log()
+            if lr > 700:
+                return None, 'numerically unavailable: exceeds double precision'
+            return self._anchor() + k * math.exp(lr), 'analytic'
+        part = self.lower_partial(x) if direction == 'below' else self.upper_partial(x)
+        p = self.cdf(x) if direction == 'below' else self.sf(x)
+        if part is None:
+            return None, 'numerically unavailable: exceeds double precision'
+        return part / p, 'analytic'
+
+
+def _ndiff_w(inner, w1, w2):
+    """P(w1 < W <= w2) for the two-piece normal W = Y - b_y."""
+    sd, su = inner.s_down, inner.s_up
+    p = 0.0
+    if w1 < 0:
+        p += _ndiff(w1 / sd, min(w2, 0.0) / sd)
+    if w2 > 0:
+        p += _ndiff(max(w1, 0.0) / su, w2 / su)
+    return p
+
+
+def _log_phi_c(z):
+    """log Phi(z), stable deep in the lower tail (asymptotic expansion beyond erfc's range)."""
+    v = _phi_c(z)
+    if v > 0:
+        return math.log(v)
+    if z > -1e8:
+        return -0.5 * z * z - math.log(-z) - 0.5 * math.log(2 * math.pi) + \
+            math.log1p(-1 / (z * z) + 3 / z ** 4)
+    return None
+
+
+def _log_phi_s(z):
+    return _log_phi_c(-z)
 
 
 class Deterministic:
@@ -645,6 +818,9 @@ def calibrate(driver_id, values, percentiles, spec):
     lo, hi = (percentiles[lo_s], values[lo_s]), (percentiles[hi_s], values[hi_s])
     if not m['bounded']:
         dist = TwoPiece.from_anchors(kernel, values['base'], lo, hi)
+        env = envelope_problems(dist)
+        if env:
+            return dict(status='numerically_unsupported', problems=env)
         return dict(status='ok', dist=dist, derived=dict(
             downside_scale=dist.s_down, upside_scale=dist.s_up,
             source='derived exactly from the approved anchors'))
@@ -661,7 +837,11 @@ def calibrate(driver_id, values, percentiles, spec):
             'Nothing is clipped.'])
     y = {s: tr.fwd(values[s]) for s in SCENARIOS}
     inner = TwoPiece.from_anchors(NormalKernel(), y['base'], (lo[0], y[lo_s]), (hi[0], y[hi_s]))
-    return dict(status='ok', dist=Bounded(tr, inner), derived=dict(
+    dist = Bounded(tr, inner)
+    env = envelope_problems(dist)
+    if env:
+        return dict(status='numerically_unsupported', problems=env)
+    return dict(status='ok', dist=dist, derived=dict(
         downside_scale_transformed=inner.s_down, upside_scale_transformed=inner.s_up,
         transform=sup['kind'], source='derived exactly from the approved anchors in the '
                                       'transformed space'))
@@ -672,29 +852,114 @@ def spec_fingerprint(spec):
 
 
 # ------------------------------------------------------------------------------ tail measures
+CONVENTION = 'below: X <= x (inclusive); above: X > x (strict)'
+ENVELOPE_U = (1e-9, 1e-6, 1e-3, 0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 0.999, 1 - 1e-6, 1 - 1e-9)
+ENVELOPE_TOL = 1e-6
+
+
+def envelope_problems(dist):
+    """The SUPPORTED NUMERICAL ENVELOPE (AASC-II-R02): for every u in ENVELOPE_U the quantile
+    must be finite, strictly inside the support, strictly increasing in u, and the tail
+    probability recomputed from it must match min(u, 1 - u) to ENVELOPE_TOL relative. Outside it
+    the calibration is refused as numerically unsupported (it may exist mathematically; it
+    cannot be represented or inverted reliably in double precision)."""
+    lo, hi = dist.support
+    qs, out = [], []
+    for u in ENVELOPE_U:
+        try:
+            q = dist.ppf(u)
+        except (OverflowError, ValueError, ZeroDivisionError):
+            q = math.nan
+        if not math.isfinite(q) or not lo < q < hi:
+            out.append(f'the {u:.9g} quantile is {q!r}: not a finite value strictly inside the '
+                       f'support ({lo}, {hi})')
+            break
+        if qs and q <= qs[-1]:
+            out.append(f'quantiles are not strictly increasing at u = {u:.9g} (precision lost)')
+            break
+        tail = dist.cdf(q) if u < 0.5 else dist.sf(q)
+        target = min(u, 1 - u)
+        if abs(tail - target) > ENVELOPE_TOL * target:
+            out.append(f'the distribution cannot be inverted reliably at u = {u:.9g} '
+                       f'(recovered tail probability {tail:.6g} for {target:.6g})')
+            break
+        qs.append(q)
+    if out:
+        return ['outside the supported numerical envelope: ' + out[0] + '. The anchors imply a '
+                'transformed dispersion too large (or values too close to a bound) for double '
+                'precision; nothing is capped or clipped. Review the anchors or percentiles, or '
+                'choose another treatment.']
+    return []
+
+
 def beyond(dist, x, direction):
-    """P(X <= x) for direction 'below', P(X >= x) for 'above' (continuous: = P(X > x))."""
-    if direction == 'below':
-        return dist.cdf(x)
-    if isinstance(dist, Deterministic):
-        return 1.0 if dist.base >= x else 0.0
-    return dist.sf(x)
+    """P(X <= x) for 'below' (inclusive) and P(X > x) for 'above' (strict); one convention
+    for every distribution, including a point mass (CONVENTION)."""
+    return dist.cdf(x) if direction == 'below' else dist.sf(x)
+
+
+def probability_at(dist, x):
+    """P(X = x): 1 for a point mass at x, 0 for continuous distributions."""
+    return 1.0 if isinstance(dist, Deterministic) and dist.base == x else 0.0
 
 
 def conditional_mean(dist, x, direction):
-    """E[X | X <= x] ('below') or E[X | X > x] ('above'); None when undefined (zero
-    probability or infinite first moment). Returns (value, kind)."""
+    """E[X | X <= x] ('below') or E[X | X > x] ('above'); returns (value, kind). value is None
+    when the conditioning event has zero probability or the mean does not exist (UNDEFINED), or
+    when it exists but cannot be computed reliably (NUMERICALLY UNAVAILABLE). The result is
+    checked to lie inside the conditioning event."""
     p = beyond(dist, x, direction)
-    if p <= 0.0:
-        return None, 'undefined: zero probability beyond the threshold'
-    part = dist.lower_partial(x) if direction == 'below' else dist.upper_partial(x)
-    if part is None:
-        return None, 'undefined: the distribution has no finite mean (Student-t nu <= 1)'
-    return part / p, dist.moments_kind
+    if isinstance(dist, Bounded):
+        if not dist.t.inside(x):
+            if p <= 0.0:
+                return None, 'undefined: zero probability beyond the threshold'
+            m = dist.mean
+            return (m, dist.moments_kind) if m is not None else (
+                None, 'numerically unavailable: exceeds double precision')
+        val, kind = dist.conditional(x, direction)
+    else:
+        if p <= 0.0:
+            if isinstance(dist, TwoPiece):
+                return None, ('numerically unavailable: the tail probability is positive but '
+                              'below double precision')
+            return None, 'undefined: zero probability beyond the threshold'
+        part = dist.lower_partial(x) if direction == 'below' else dist.upper_partial(x)
+        if part is None:
+            return None, 'undefined: the distribution has no finite mean (Student-t nu <= 1)'
+        val, kind = part / p, dist.moments_kind
+    if val is None:
+        return None, kind
+    if (direction == 'below' and val > x) or (direction == 'above' and val <= x):
+        return None, ('numerically unavailable: the computed conditional mean fell outside the '
+                      'conditioning event')
+    return val, kind
+
+
+def domain_report(driver_id, spec):
+    """Hard economic domain, schema validation bounds and this specification's practical bounds,
+    reported separately (AASC-II-R05)."""
+    th = SUPPORT_REVIEW[driver_id]
+    d = DRIVERS[driver_id]
+    sup = spec.get('support') if isinstance(spec, dict) else None
+    practical = (dict(lower=sup['lower'], upper=sup['upper']) if isinstance(sup, dict) and
+                 sup.get('basis') == 'practical' else None)
+    hard = dict(lower=th['lower'], upper=th['upper'])
+    schema = dict(lower=d['lower_bound'], upper=d['upper_bound'])
+    note = th['note']
+    if hard != schema:
+        note += ('. The schema validation bounds differ from the hard economic domain; any change '
+                 'needs a coordinated change of the forecast schema, the canonical engine inputs '
+                 'and the documentation (not part of this correction cycle)')
+    return dict(hard=hard, schema=schema, practical=practical, note=note)
+
+
+def in_hard_domain(driver_id, x):
+    th = SUPPORT_REVIEW[driver_id]
+    return (th['lower'] is None or x >= th['lower']) and (th['upper'] is None or x <= th['upper'])
 
 
 def tail_report(dist, values, percentiles, driver_id, thresholds=(), stress=()):
-    """The extreme-tail measures of one calibrated distribution."""
+    """The extreme-tail measures of one calibrated distribution (CONVENTION throughout)."""
     d = DRIVERS[driver_id]
     rows = []
     for label, x in thresholds:
@@ -704,42 +969,59 @@ def tail_report(dist, values, percentiles, driver_id, thresholds=(), stress=()):
             cm, kind = conditional_mean(dist, x, direction)
             rows.append(dict(label=label, threshold=x, direction=direction, adverse=adverse,
                              probability=beyond(dist, x, direction), conditional_mean=cm,
-                             conditional_mean_kind=kind))
+                             conditional_mean_kind=kind,
+                             probability_at_threshold=probability_at(dist, x)))
     scen = []
     for s in SCENARIOS:
         v = (values or {}).get(s)
         if v is None:
             continue
-        scen.append(dict(scenario=s, value=v, probability_below=dist.cdf(v),
+        scen.append(dict(scenario=s, value=v, probability_below=beyond(dist, v, 'below'),
                          probability_above=beyond(dist, v, 'above'),
+                         probability_at=probability_at(dist, v),
                          assigned_percentile=None if percentiles is None else percentiles[s]))
-    st = [dict(label=s['label'], value=s['value'], probability_below=dist.cdf(s['value']),
-               probability_above=beyond(dist, s['value'], 'above'),
-               note='unweighted stress scenario: no probability is assigned to it; the '
-                    'numbers are the calibrated distribution\'s tail probabilities beyond it')
-          for s in stress]
-    return dict(thresholds=rows, scenarios=scen, stress=st)
+    st = []
+    for s in stress:
+        ok = in_hard_domain(driver_id, s['value'])
+        st.append(dict(label=s['label'], value=s['value'], feasible=ok,
+                       probability_below=beyond(dist, s['value'], 'below'),
+                       probability_above=beyond(dist, s['value'], 'above'),
+                       note=('unweighted stress scenario: no probability is assigned to it; the '
+                             'numbers are the calibrated distribution\'s tail probabilities '
+                             'beyond it') if ok else
+                       ('INFEASIBLE: the value lies outside the hard economic domain '
+                        f'{_fmt_support(SUPPORT_REVIEW[driver_id])}; it is not a financial '
+                        'scenario')))
+    return dict(thresholds=rows, scenarios=scen, stress=st, convention=CONVENTION)
 
 
 def summarize(dist):
-    """Quantiles, moments (with their status), mode and asymmetry."""
+    """Quantiles, moments with their status ('analytic', 'numerical ...', 'exact', 'UNDEFINED'
+    = does not exist, 'NUMERICALLY UNAVAILABLE' = exists but not representable here), mode and
+    asymmetry."""
     q = {name: dist.ppf(u) for u, name in QUANTILE_LEVELS}
     mean, var = dist.mean, dist.variance
     if isinstance(dist, Deterministic):
         ms = dict(mean='exact', variance='exact', mode='exact (the single value)')
+        mode = dist.base
     elif isinstance(dist, Bounded):
-        ms = dict(mean='numerical (Simpson quadrature, error estimate attached)',
-                  variance='numerical (Simpson quadrature, error estimate attached)',
+        unav = 'NUMERICALLY UNAVAILABLE (finite, but beyond double precision for these anchors)'
+        kind = ('analytic (exact one-sided log-transform formulas)' if dist.moments_kind ==
+                'analytic' else 'numerical (tail-conditioned Simpson quadrature, error estimate '
+                'attached)')
+        ms = dict(mean=kind if mean is not None else unav,
+                  variance=kind if var is not None else unav,
                   mode='numerical (grid search and golden-section refinement)')
+        mode = dist.mode
     else:
         ms = dict(mean='analytic' if mean is not None else
                   'UNDEFINED (Student-t nu <= 1: the mean does not exist)',
                   variance='analytic' if var is not None else
                   'UNDEFINED (Student-t nu <= 2: the variance is infinite or undefined)',
                   mode='exact: the median (the density is largest there; it may jump there)')
+        mode = dist.base
     out = dict(quantiles=q, median=dist.ppf(0.5) if not isinstance(dist, Deterministic)
-               else dist.base, mode=dist.mode if isinstance(dist, Bounded) else dist.base,
-               mean=mean, variance=var,
+               else dist.base, mode=mode, mean=mean, variance=var,
                sd=None if var is None else math.sqrt(max(var, 0.0)), moment_status=ms,
                downside_spread=q['P50'] - q['P10'], upside_spread=q['P90'] - q['P50'])
     out['asymmetry_ratio'] = (out['upside_spread'] / out['downside_spread']
@@ -751,43 +1033,69 @@ def summarize(dist):
 
 # ------------------------------------------------------------------------------ comparisons
 COMPARE_FIELDS = (('percentiles', 'percentile assignment'), ('method', 'distribution family'),
-                  ('nu', 'tail shape (nu)'), ('support', 'economic support'))
+                  ('method_version', 'method version'), ('kernel', 'kernel'),
+                  ('nu', 'tail shape (nu)'), ('support', 'economic support'),
+                  ('interpretation', 'base interpretation'),
+                  ('parameter_sources', 'parameter sources'), ('stress', 'stress scenarios'))
 
 
 def changed_fields(ref, alt):
-    """Which assumptions differ between two (percentiles, spec) pairs."""
+    """Every material assumption that differs between two (percentiles, spec) pairs."""
     out = []
     for key, label in COMPARE_FIELDS:
-        a = ref['percentiles'] if key == 'percentiles' else ref['spec'][key]
-        b = alt['percentiles'] if key == 'percentiles' else alt['spec'][key]
+        a = ref['percentiles'] if key == 'percentiles' else (ref['spec'] or {}).get(key)
+        b = alt['percentiles'] if key == 'percentiles' else (alt['spec'] or {}).get(key)
         if a != b:
             out.append(label)
     return out
 
 
+def direction_columns(driver_id, dist, values):
+    """Probabilities beyond the original scenarios, in the driver's ECONOMIC direction, plus
+    the unambiguous numerical inequalities (CONVENTION)."""
+    adv = DRIVERS[driver_id]['adverse_direction']
+    bear, bull = values.get('bear'), values.get('bull')
+    num = dict(p_le_bear=None if bear is None else beyond(dist, bear, 'below'),
+               p_gt_bear=None if bear is None else beyond(dist, bear, 'above'),
+               p_le_bull=None if bull is None else beyond(dist, bull, 'below'),
+               p_gt_bull=None if bull is None else beyond(dist, bull, 'above'))
+    if adv == 'lower':
+        return dict(num, adverse_beyond_bear=num['p_le_bear'],
+                    favourable_beyond_bull=num['p_gt_bull'],
+                    adverse_definition='lower is adverse: P(X <= bear) and P(X > bull)')
+    if adv == 'higher':
+        return dict(num, adverse_beyond_bear=num['p_gt_bear'],
+                    favourable_beyond_bull=num['p_le_bull'],
+                    adverse_definition='higher is adverse: P(X > bear) and P(X <= bull)')
+    return dict(num, adverse_beyond_bear=None, favourable_beyond_bull=None,
+                adverse_definition='adverse direction is analyst defined: see the numerical '
+                                   'inequalities')
+
+
 def compare(driver_id, values, reference, alternatives):
     """Side-by-side calibration sensitivity holding the analyst's forecast values FIXED.
-    ``reference`` and each alternative are dict(label, role, percentiles, spec). Alternatives
-    are previews only: nothing is recorded, nothing overwrites the reference, and no probability
-    weight is given to any specification. The spread across rows is UNCERTAINTY ABOUT THE
-    STATISTICAL ASSUMPTIONS; the spread within each distribution is the randomness that the
-    selected distribution generates."""
+    ``reference`` and each alternative are dict(label, role, percentiles, spec). Nothing is
+    recorded, nothing overwrites the reference, and no specification receives a probability
+    weight. Rows that change several assumptions are flagged: their differences cannot be
+    attributed to one assumption. The spread across rows is UNCERTAINTY ABOUT THE STATISTICAL
+    ASSUMPTIONS; the spread within each distribution is the randomness that it generates."""
     rows = []
     for item in [reference] + list(alternatives):
         res = calibrate(driver_id, values, item['percentiles'], item['spec'])
+        changed = [] if item is reference else changed_fields(reference, item)
         row = dict(label=item['label'], role=item['role'], status=res['status'],
-                   problems=res.get('problems', []),
-                   changed=[] if item is reference else changed_fields(reference, item),
-                   method=item['spec']['method'], nu=item['spec']['nu'],
-                   support=item['spec']['support'], percentiles=item['percentiles'])
+                   problems=res.get('problems', []), changed=changed,
+                   multiple_changes=len(changed) > 1,
+                   attribution_note=('several assumptions changed together: the differences '
+                                     'cannot be attributed to any one of them')
+                   if len(changed) > 1 else '',
+                   method=(item['spec'] or {}).get('method'), nu=(item['spec'] or {}).get('nu'),
+                   support=(item['spec'] or {}).get('support'), percentiles=item['percentiles'])
         if res['status'] == 'ok':
             sm = summarize(res['dist'])
             row.update(quantiles=sm['quantiles'], mean=sm['mean'], sd=sm['sd'],
                        moment_status=sm['moment_status'],
-                       below_bear=res['dist'].cdf(values['bear']) if values.get('bear')
-                       is not None else None,
-                       above_bull=beyond(res['dist'], values['bull'], 'above')
-                       if values.get('bull') is not None else None)
+                       **direction_columns(driver_id, res['dist'], values))
         rows.append(row)
     return dict(values_fixed=dict(values), rows=rows,
                 fixed=['the analyst forecast values (bear / base / bull)'] + [
@@ -798,12 +1106,64 @@ def compare(driver_id, values, reference, alternatives):
 
 
 def tail_shape_alternatives(spec, nus=(30.0, 10.0, 5.0, 3.0)):
-    """Illustrative alternatives that keep the anchors and change ONLY the tail shape. They are
-    explicit analyst-requested sensitivities, never defaults, and need a source to be approved."""
+    """Alternatives that keep the anchors AND the support of ``spec`` and change the tail shape
+    (Student-t nu). Returns (alternatives, reason). Note that nu changes the whole shape between
+    and beyond the anchors (only the three anchors stay fixed), not literally the tails only.
+    No same-support alternative exists for the bounded or deterministic methods (bounded
+    heavy-tail families are not authorized), so none is offered there."""
+    if not isinstance(spec, dict) or spec.get('method') not in (
+            'piecewise_normal_quantile', 'piecewise_student_t_quantile'):
+        return [], ('no tail-shape alternative with the same support exists for this method '
+                    '(bounded heavy-tail families are not authorized; deterministic has no '
+                    'tails)')
     out = []
     for nu in nus:
-        alt = default_spec('piecewise_student_t_quantile', nu=nu,
-                           sources=dict(nu='sensitivity only: not an approved assumption'),
-                           stress=spec.get('stress', []))
-        out.append(alt)
-    return out
+        out.append(default_spec('piecewise_student_t_quantile', nu=nu, support=dict(
+            spec['support']), sources=dict(nu='sensitivity only: not an approved assumption'),
+            stress=spec.get('stress', [])))
+    return out, None
+
+
+def eligibility(driver_id, values, percentiles, spec, approval, legacy=False):
+    """Separate approval from ECONOMIC and NUMERICAL eligibility for any future joint or
+    production simulation (AASC-II-R05). Nothing in Tranche II samples these distributions;
+    this is the gate a future sampler must apply (AnchorLedger.require_eligible)."""
+    res = calibrate(driver_id, values, percentiles, spec) if isinstance(spec, dict) else \
+        dict(status='invalid', problems=['no specification'])
+    econ, numer = [], []
+    if res['status'] != 'ok':
+        numer += [f'the specification cannot be calibrated ({res["status"]}): '] + \
+            res.get('problems', [])
+    else:
+        dist = res['dist']
+        th = SUPPORT_REVIEW[driver_id]
+        if isinstance(dist, Deterministic):
+            if not in_hard_domain(driver_id, dist.base):
+                econ.append(f'the deterministic value {dist.base} lies outside the hard economic '
+                            f'domain {_fmt_support(th)}')
+        else:
+            out = (dist.cdf(th['lower']) if th['lower'] is not None else 0.0) + \
+                (dist.sf(th['upper']) if th['upper'] is not None else 0.0)
+            # an unbounded method on a bounded quantity is ineligible by construction, even when
+            # the outside probability underflows to 0 in double precision
+            if out > 0.0 or (isinstance(dist, TwoPiece) and th['kind'] != 'unbounded'):
+                econ.append(f'probability {out:.3g} lies outside the hard economic domain '
+                            f'{_fmt_support(th)} (an unbounded method on a bounded quantity); '
+                            'use an economically coherent support treatment')
+            sm = summarize(dist)
+            if sm['mean'] is None:
+                numer.append('no finite mean: ' + sm['moment_status']['mean'])
+            if sm['variance'] is None:
+                numer.append('no finite variance: ' + sm['moment_status']['variance'])
+    reasons = []
+    if approval != 'approved':
+        reasons.append(f'not an approved, current calibration (status: {approval}); previews '
+                       'are illustrative and cannot be used as executable calibrations')
+    if legacy:
+        reasons.append('Tranche I approval (historical evidence, recorded before eligibility '
+                       'existed): a fresh calibration approval is required')
+    reasons += econ + numer
+    return dict(approval=approval, legacy=legacy,
+                economic=dict(eligible=not econ, reasons=econ),
+                numerical=dict(eligible=not numer, reasons=numer),
+                joint_simulation_eligible=not reasons, reasons=reasons)

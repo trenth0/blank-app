@@ -122,8 +122,11 @@ class TestMaterialChanges(unittest.TestCase):
         self.assertEqual(w.anchors.get('revenue_growth', 1)['spec'], M.default_spec())
         rows = {r['label']: r for r in cmp_['rows']}
         self.assertEqual(rows['saved record']['role'], 'saved, approved')
-        self.assertEqual(rows['heavier']['changed'], ['distribution family', 'tail shape (nu)'])
+        self.assertEqual(rows['heavier']['changed'], ['distribution family', 'kernel',
+                                                      'tail shape (nu)', 'parameter sources'])
+        self.assertTrue(rows['heavier']['multiple_changes'])
         self.assertEqual(rows['wider bear']['changed'], ['percentile assignment'])
+        self.assertFalse(rows['wider bear']['multiple_changes'])
         self.assertIn('economic support', cmp_['fixed'])
         self.assertIn('no specification is weighted', cmp_['note'])
         for r in cmp_['rows']:                                    # same forecast values held fixed

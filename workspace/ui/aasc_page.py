@@ -512,9 +512,14 @@ def calibration_tab(s, a):
     rec = a.anchors.get(drv, per)
     prop = cal.propose_percentiles(drv)
     saved_spec = rec['spec'] if rec else M.default_spec()
-    st.caption(f'{d["name"]}: {ADVERSE[d["adverse_direction"]]}. Economic support: '
-               f'{M.SUPPORT_REVIEW[drv]["note"]}.')
+    st.caption(f'{d["name"]}: {ADVERSE[d["adverse_direction"]]}.')
     spec, spec_errors = spec_controls(drv, per, saved_spec)
+    dom = M.domain_report(drv, spec)
+    fmt_b = lambda b: '(' + ('-inf' if b['lower'] is None else f'{b["lower"]:g}') + ', ' + (
+        '+inf' if b['upper'] is None else f'{b["upper"]:g}') + ')'
+    st.caption(f'Hard economic domain: {fmt_b(dom["hard"])} · schema validation bounds: '
+               f'{fmt_b(dom["schema"])} · practical bounds of this specification: '
+               + (fmt_b(dom['practical']) if dom['practical'] else 'none') + f'. {dom["note"]}.')
     det = spec['method'] == 'deterministic'
     pc = st.columns(3)
     pct = {}
@@ -541,7 +546,8 @@ def calibration_tab(s, a):
                           'average beyond it', value=None, format='%.6f',
                           key=ks(f'thr_{drv}_{per}'))
     view = a.calibration_view(drv, per, pct, why, spec,
-                              thresholds=[('analyst threshold', thr)] if thr is not None else ())
+                              thresholds=[('analyst threshold', thr)] if thr is not None else (),
+                              draft_errors=spec_errors)
     status = view['saved_status']
     if rec:
         st.markdown(f'Saved calibration: **{status.replace("_", " ")}** · recorded as '
@@ -551,6 +557,7 @@ def calibration_tab(s, a):
                     + f' · calibration fingerprint `{rec["calibration_fingerprint"][:12]}`')
     else:
         st.markdown('Saved calibration: **not set**')
+    eligibility_panel(a, drv, per, rec, spec, pct, vals, view)
     if status == 'stale':
         st.warning('The saved calibration is STALE: a bear, base or bull point of this driver and '
                    'period changed (value, source, label or commentary) since it was recorded. '
@@ -558,6 +565,10 @@ def calibration_tab(s, a):
     if view['draft_differs'] and rec is None:
         st.warning('UNSAVED DRAFT: no calibration is saved for this driver and period. The '
                    'preview below uses the assumptions on screen and is NOT approved.')
+    elif view['mode'] == 'invalid_draft':
+        st.warning('INVALID DRAFT: some inputs on screen cannot be read (listed below). No '
+                   'preview is computed from a partially read specification, nothing on screen '
+                   'is approved, and the saved record is unchanged.')
     elif view['draft_differs']:
         st.warning('UNSAVED DRAFT: the assumptions or rationale on screen differ from the saved '
                    'record. The preview below uses the values on screen and is NOT approved; the '
@@ -580,6 +591,23 @@ def calibration_tab(s, a):
         st.rerun()
     show_distribution(view['preview'])
     comparison_panel(a, drv, per, pct, spec, spec_errors)
+
+
+def eligibility_panel(a, drv, per, rec, spec, pct, vals, view):
+    """AASC-II-R05: approval and eligibility for any FUTURE joint or production simulation are
+    shown separately. Nothing in Tranche II samples these distributions."""
+    if rec is not None and not view['draft_differs']:
+        e = a.anchors.eligibility(drv, per)
+        who = 'The saved calibration'
+    else:
+        e = M.eligibility(drv, vals, pct, spec, 'unsaved draft')
+        who = 'The on-screen draft'
+    if e['joint_simulation_eligible']:
+        st.info(f'{who} is ELIGIBLE for future joint simulation (approved, inside the hard '
+                'economic domain, finite moments). No simulation uses it in Tranche II.')
+    else:
+        st.error(f'{who} is NOT ELIGIBLE for future joint or production simulation: '
+                 + '; '.join(e['reasons']) + '. It remains an illustrative preview.')
 
 
 def parse_stress(text):
@@ -689,15 +717,19 @@ def comparison_panel(a, drv, per, pct, spec, spec_errors):
                 a.add_sensitivity(drv, per, lab, pct, spec)
             except AascError as e:
                 problems(e)
-        if c[2].button('Add tail-shape alternatives (nu 30, 10, 5, 3)', key=k('alt_tails'),
-                       disabled=pct is None):
-            for alt_spec in M.tail_shape_alternatives(spec):
+        tail_alts, tail_why = M.tail_shape_alternatives(spec)
+        if c[2].button('Add tail-shape alternatives (nu 30, 10, 5, 3; same support)',
+                       key=k('alt_tails'), disabled=pct is None or not tail_alts or
+                       bool(spec_errors)):
+            for alt_spec in tail_alts:
                 try:
                     a.add_sensitivity(drv, per, f'Student-t nu {alt_spec["nu"]:g}', pct, alt_spec)
                 except AascError:
                     pass                      # already present
         if c[3].button('Clear', key=k('alt_clear')):
             a.clear_sensitivities(drv, per)
+        if tail_why:
+            c[2].caption(tail_why)
         cmp_ = a.comparison(drv, per, pct, spec)
         if not cmp_:
             st.caption('Nothing to compare yet.')
@@ -708,13 +740,22 @@ def comparison_panel(a, drv, per, pct, spec, spec_errors):
             q = r.get('quantiles') or {}
             rows.append({'Label': r['label'], 'Role': r['role'],
                          'Changed vs reference': ', '.join(r['changed']) or '-',
-                         'Method': M.METHODS[r['method']]['name'], 'nu': r['nu'],
+                         'Several changes': 'yes' if r['multiple_changes'] else '',
+                         'Method': M.METHODS[r['method']]['name'] if r['method'] in M.METHODS
+                         else r['method'], 'nu': r['nu'],
                          'Status': r['status'], 'P1': q.get('P1'), 'P5': q.get('P5'),
                          'P50': q.get('P50'), 'P95': q.get('P95'), 'P99': q.get('P99'),
                          'P99.9': q.get('P99.9'), 'Mean': r.get('mean'), 'SD': r.get('sd'),
-                         'P(below bear)': r.get('below_bear'),
-                         'P(above bull)': r.get('above_bull')})
+                         'P(more adverse than bear)': r.get('adverse_beyond_bear'),
+                         'P(more favourable than bull)': r.get('favourable_beyond_bull'),
+                         'P(X <= bear)': r.get('p_le_bear'), 'P(X > bear)': r.get('p_gt_bear'),
+                         'P(X <= bull)': r.get('p_le_bull'), 'P(X > bull)': r.get('p_gt_bull')})
         st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch')
+        defs = {r.get('adverse_definition') for r in cmp_['rows'] if r.get('adverse_definition')}
+        st.caption('Direction: ' + '; '.join(sorted(defs)) + '. ' + ' '.join(
+            f'"{r["label"]}": {r["attribution_note"]}.' for r in cmp_['rows']
+            if r['multiple_changes']) + ' Roles: ' + '; '.join(
+            f'"{r["label"]}" = {r["role"]}' for r in cmp_['rows']))
         pts = [dict(label=r['label'], level=float(u), value=r['quantiles'][name])
                for r in cmp_['rows'] if r.get('quantiles')
                for u, name in M.QUANTILE_LEVELS]
@@ -726,7 +767,7 @@ def comparison_panel(a, drv, per, pct, spec, spec_errors):
 
 
 def show_distribution(pv):
-    st.markdown(f'#### Preview: {pv["method"]}')
+    st.markdown(f'#### Preview: {pv["method"] or "not available"}')
     st.caption(f'Forecast version {pv["forecast_version"]} · fingerprint '
                f'`{(pv["forecast_fingerprint"] or "")[:12]}` · production effect: '
                f'**{pv["production_effect"]}** · not a probability of default')
@@ -800,8 +841,10 @@ def show_distribution(pv):
     t = pv['tail']
     if t['scenarios']:
         st.caption('Original scenarios under this calibration: ' + '; '.join(
-            f'{SCEN_LABEL[r["scenario"]]} {r["value"]:.6g}: P(below) {r["probability_below"]:.3%},'
-            f' P(above) {r["probability_above"]:.3%}' for r in t['scenarios']))
+            f'{SCEN_LABEL[r["scenario"]]} {r["value"]:.6g}: P(X <= value) '
+            f'{r["probability_below"]:.3%}, P(X > value) {r["probability_above"]:.3%}'
+            + (f', P(X = value) {r["probability_at"]:.0%}' if r['probability_at'] else '')
+            for r in t['scenarios']))
     if t['thresholds']:
         st.dataframe(pd.DataFrame([{
             'Threshold': r['threshold'], 'Side': r['direction'],
@@ -810,16 +853,17 @@ def show_distribution(pv):
             'Average beyond (conditional)': r['conditional_mean'],
             'Computed': r['conditional_mean_kind']} for r in t['thresholds']]),
             hide_index=True, width='stretch')
-        st.caption('Beyond the threshold: ' + '; '.join(
-            f'{r["direction"]} {r["threshold"]:.6g}'
+        st.caption(f'Convention: {t["convention"]}. Beyond the threshold: ' + '; '.join(
+            ('X <= ' if r['direction'] == 'below' else 'X > ') + f'{r["threshold"]:.6g}'
             f'{" (adverse side)" if r["adverse"] else ""}: probability {r["probability"]:.3%}, '
             'average beyond ' + ('undefined' if r['conditional_mean'] is None else
                                  f'{r["conditional_mean"]:.5g}') + f' ({r["conditional_mean_kind"]})'
             for r in t['thresholds']))
     if t['stress']:
         st.caption('Unweighted stress scenarios (no probability is assigned to them): ' + '; '.join(
-            f'{r["label"]} {r["value"]:.6g}: calibrated P(below) {r["probability_below"]:.3%}'
-            for r in t['stress']))
+            (f'{r["label"]} {r["value"]:.6g}: calibrated P(X <= value) '
+             f'{r["probability_below"]:.3%}' if r['feasible'] else
+             f'{r["label"]} {r["value"]:.6g}: {r["note"]}') for r in t['stress']))
         st.dataframe(pd.DataFrame([{'Stress scenario': r['label'], 'Value': r['value'],
                                     'Calibrated P(below)': r['probability_below'],
                                     'Calibrated P(above)': r['probability_above']}

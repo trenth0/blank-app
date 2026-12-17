@@ -59,7 +59,8 @@ ANCHOR_EVENT_KEYS_V2 = ('seq', 'action', 'driver_id', 'period_index', 'interpret
                         'percentiles', 'bound_values', 'point_fingerprints', 'version', 'by',
                         'rationale', 'recorded_at')
 ANCHOR_EVENT_KEYS = ANCHOR_EVENT_KEYS_V2 + ('spec', 'forecast_fingerprint',
-                                            'calibration_fingerprint')
+                                            'calibration_fingerprint', 'origin')
+ORIGINS = ('recorded', 'upgraded_from_format_2')
 V2_UPGRADE_SOURCE = ('Tranche I record (format 2): the piecewise-normal method was the only '
                      'method, so the specification is exactly piecewise_normal_quantile v1, '
                      'unbounded')
@@ -306,9 +307,35 @@ class AnchorLedger:
                   period_index=period_index, interpretation=interpretation, percentiles=pct,
                   bound_values=bound, point_fingerprints=fps, version=snap.version,
                   by=who.strip(), rationale=rationale, recorded_at=recorded_at,
-                  spec=json.loads(canonical_json(spec)), forecast_fingerprint=snap.fingerprint)
+                  spec=json.loads(canonical_json(spec)), forecast_fingerprint=snap.fingerprint,
+                  origin='recorded')
         ev['calibration_fingerprint'] = calibration_fingerprint(self.forecast.deal_id, ev)
         self._events.append(canonical_json(ev))
+
+    def eligibility(self, driver_id, period_index, version=None):
+        """Approval status and, SEPARATELY, economic and numerical eligibility of the
+        governing record for any future joint or production simulation (AASC-II-R05)."""
+        from . import methods as M
+        rec = self.get(driver_id, period_index, version)
+        status = self.status(driver_id, period_index, version)
+        if rec is None:
+            return dict(approval=status, legacy=False, economic=dict(eligible=False, reasons=[]),
+                        numerical=dict(eligible=False, reasons=[]),
+                        joint_simulation_eligible=False,
+                        reasons=['no calibration is recorded for this driver and period'])
+        snap = self.forecast.snapshot(version)
+        vals = {s: (lambda p: None if p is None or p['status'] != 'present' else p['value'])(
+            snap.point(s, driver_id, period_index)) for s in SCENARIOS}
+        return M.eligibility(driver_id, vals, rec['percentiles'], rec['spec'], status,
+                             legacy=rec['origin'] == 'upgraded_from_format_2')
+
+    def require_eligible(self, driver_id, period_index, version=None):
+        """The gate any future sampler (Tranche III / IV) must call: raises unless the
+        calibration is approved, current, economically coherent and numerically supported."""
+        e = self.eligibility(driver_id, period_index, version)
+        if not e['joint_simulation_eligible']:
+            raise AascError(['not eligible for joint or production simulation:'] + e['reasons'])
+        return e
 
     def _rationale_problem(self, events, driver_id, period_index, percentiles, rationale,
                            version, spec=None):
@@ -357,7 +384,7 @@ class AnchorLedger:
         snap, _, fps = self._point_context(driver_id, period_index, None)
         ev = dict(prev, seq=len(self._events) + 1, action='removed', version=snap.version,
                   point_fingerprints=fps, by=who.strip(), rationale='', recorded_at=recorded_at,
-                  forecast_fingerprint=snap.fingerprint)
+                  forecast_fingerprint=snap.fingerprint, origin='recorded')
         ev['calibration_fingerprint'] = calibration_fingerprint(self.forecast.deal_id, ev)
         self._events.append(canonical_json(ev))
 
@@ -395,7 +422,11 @@ class AnchorLedger:
 
     @classmethod
     def upgrade_v2(cls, doc, forecast):
-        """EXPLICIT, lossless upgrade of a Tranche I (format 2) anchor history: every event is
+        """EXPLICIT, lossless upgrade (AASC-II-R03 policy: every Tranche I event, including
+        approvals of combinations that the Tranche II methods cannot calibrate, such as anchors on
+        a bounded or derived driver, is kept as HISTORICAL EVIDENCE with origin
+        'upgraded_from_format_2'; such approvals keep their status in the history but are never
+        eligible and never authorize a new method, so a fresh approval is required) of a Tranche I (format 2) anchor history: every event is
         kept in order with its action, analyst, rationale, version and bindings, and receives
         the specification it actually had (piecewise_normal_quantile v1, unbounded), the
         forecast fingerprint of its version and a calibration fingerprint. The caller must
@@ -411,8 +442,9 @@ class AnchorLedger:
             v = ev['version']
             if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= len(forecast.versions):
                 raise AascError(f'anchor event {n}: refers to unknown forecast version {v!r}')
-            new = dict(ev, spec=M.default_spec(sources=dict(method=V2_UPGRADE_SOURCE)),
-                       forecast_fingerprint=forecast.snapshot(v).fingerprint)
+            new = dict(ev, spec=legacy_spec(),
+                       forecast_fingerprint=forecast.snapshot(v).fingerprint,
+                       origin='upgraded_from_format_2')
             new['calibration_fingerprint'] = calibration_fingerprint(forecast.deal_id, new)
             events.append(new)
         return dict(format=ANCHOR_FORMAT, deal_id=doc.get('deal_id'), events=events)
@@ -470,8 +502,14 @@ class AnchorLedger:
                     raise AascError(f'{w}: the bound points do not match forecast version {v}')
                 if ev['calibration_fingerprint'] != calibration_fingerprint(forecast.deal_id, ev):
                     raise AascError(f'{w}: calibration fingerprint does not match the record')
+                if ev['origin'] not in ORIGINS:
+                    raise AascError(f'{w}: unknown origin {ev["origin"]!r}')
+                legacy = ev['origin'] == 'upgraded_from_format_2'
+                if legacy and ev['spec'] != legacy_spec():
+                    raise AascError(f'{w}: an upgraded Tranche I record must carry exactly the '
+                                    'Tranche I specification')
                 probs = [p for p in M.spec_problems(ev['driver_id'], ev['spec'])
-                         if not (ev['action'] != 'approved' and M.is_refusal(p))]
+                         if not ((ev['action'] != 'approved' or legacy) and M.is_refusal(p))]
                 if probs:
                     raise AascError([f'{w}: {p}' for p in probs])
                 if ev['action'] == 'removed':
@@ -492,7 +530,10 @@ class AnchorLedger:
                         raise AascError([f'{w}: {p}' for p in probs])
                 if ev['action'] == 'approved':
                     probs = [] if ev['rationale'].strip() else ['an approval needs a rationale']
-                    res = M.calibrate(ev['driver_id'], vals, ev['percentiles'], ev['spec'])
+                    # an upgraded Tranche I approval is historical evidence: it is kept even when
+                    # the combination cannot be calibrated now (it is then never eligible)
+                    res = dict(status='ok') if legacy else \
+                        M.calibrate(ev['driver_id'], vals, ev['percentiles'], ev['spec'])
                     if res['status'] != 'ok':
                         probs += ['an approved specification must be calibratable'] + \
                             res['problems']
@@ -514,13 +555,19 @@ class AnchorLedger:
             raise AascError(f'malformed anchor ledger: {type(e).__name__}: {e}')
 
 
+def legacy_spec():
+    """The specification a Tranche I (format 2) record actually had."""
+    from . import methods as M
+    return M.default_spec(sources=dict(method=V2_UPGRADE_SOURCE))
+
+
 def calibration_fingerprint(deal_id, ev):
     """Identity of one calibration record: deal, forecast version and fingerprint, driver,
     period, bound points and values, percentiles, interpretation, full specification, action,
     analyst and rationale."""
     keys = ('action', 'driver_id', 'period_index', 'interpretation', 'percentiles',
             'bound_values', 'point_fingerprints', 'version', 'forecast_fingerprint', 'spec', 'by',
-            'rationale')
+            'rationale', 'origin')
     return fingerprint(dict(deal_id=deal_id, **{k: ev[k] for k in keys}))
 
 
@@ -704,8 +751,9 @@ def preview(driver_id, values, percentiles, status='proposed', approved_by=None,
     segs = []
     for a, b in ((grid_lo, values['base']), (values['base'], grid_hi)):
         xs = [a + (b - a) * i / 60 for i in range(61)]
-        if xs:
-            xs[-1] = b - 1e-12 * max(1.0, abs(b)) if b == values['base'] else xs[-1]
+        if b == values['base']:
+            # the left segment ends at the largest float BELOW the median (its left limit)
+            xs = [x for x in xs[:-1] if x < b] + [math.nextafter(b, -math.inf)]
         segs.append(dict(x=xs, pdf=[dist.pdf(x) for x in xs], cdf=[dist.cdf(x) for x in xs]))
     out['segments'] = segs
     out['curve'] = dict(x=segs[0]['x'] + segs[1]['x'], pdf=segs[0]['pdf'] + segs[1]['pdf'],
