@@ -1049,4 +1049,9 @@ equal scenarios never receive invented volatility). Extreme-tail measures (P0.1 
 conditional averages, unweighted stress scenarios) are analytic or deterministic quadrature, never sampling. Alternative specifications are
 compared with the forecast held fixed and are never recorded, weighted or approved. Calibration specifications extend the Tranche I approval
 ledger (format 3; Tranche I files upgraded explicitly and disclosed); any specification change needs a new rationale. Not a calibrated credit
-rating and not a probability of default; marginal only (dependence is Tranche III; production paths Tranche IV).
+rating and not a probability of default; marginal only (dependence is Tranche III; production paths Tranche IV). Review corrections:
+tail events use one convention (below X <= x, above X > x) including point masses; one-sided bounded moments and tail expectations are
+exact and two-sided ones use tail-conditioned quadrature with an omitted-tail bound; a numerical envelope refuses calibrations that cannot
+be represented or inverted reliably (nothing capped); 'undefined' and 'numerically unavailable' are distinguished; Tranche I approvals are
+kept as historical evidence but are never eligible; approval is separate from economic and numerical eligibility for any future joint
+simulation (unbounded methods on bounded quantities are ineligible).

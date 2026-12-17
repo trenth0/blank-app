@@ -450,4 +450,5 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Calibration workspace: method, tail, support, stress and threshold controls; segmented charts; comparisons.
 - [x] Tests against independent references (tests/test_aasc_t2_*.py, tests/test_workspace_aasc_t2.py); browser check examples/aasc_t2_browser_check.py.
 - [x] Docs: docs/AASC_TRANCHE_II.md, METHODOLOGY section 24, DECISIONS, DEVELOPMENT_QUEUE, HANDOFF.
-- [ ] Independent review; owner decides on merge. Tranche III NOT started.
+- [x] PR #22 independent review (CHANGES_REQUESTED on 2c4d11c): AASC-II-R01..R05 corrected with reproduction tests (tests/test_aasc_t2_review_r1.py, tests/test_workspace_aasc_t2_review_r1.py), predecessor-produced Tranche I fixtures and browser checks.
+- [ ] Independent re-review; owner decides on merge. Tranche III NOT started.

@@ -1,6 +1,6 @@
 # AASC Tranche II — statistical calibration and extreme-tail methodology (AASC-04b, AASC-05)
 
-Status: **Ready for Review** on branch `dev/aasc-tranche-2` (owner authorization of 2026-12-16; Tranche I merged as PR #21,
+Status: **Ready for Re-review** after the PR #22 independent review corrections (AASC-II-R01..R05) on branch `dev/aasc-tranche-2` (owner authorization of 2026-12-16; Tranche I merged as PR #21,
 main `3023a84`). Preview only: nothing in this tranche feeds a production simulation, PD, LGD, EAD, expected loss, lender IRR,
 debt mechanics, recovery waterfall, covenant monitoring, paired comparison or Shapley attribution. Synthetic data only. No
 empirical validation, production readiness or third-party workbook security is claimed. Tranche III (dependence) is not started.
@@ -50,7 +50,8 @@ upper anchors (the adverse scenario is the lower anchor for drivers where lower 
 ### 2.2 `piecewise_student_t_quantile` v1
 
 - **Definition**: as 2.1 with z replaced by the Student-t quantile t_ν⁻¹(u); ν ∈ [1, 1000] is an approved assumption with a stated source.
-- **Anchors are reproduced exactly for every ν**; ν changes only how fast probability decays beyond them.
+- **Anchors are reproduced exactly for every ν**; ν changes the shape of the whole distribution between and beyond them (only the
+  three anchors stay fixed; e.g. P25 and P75 move with ν), with the largest effect in the tails.
 - **CDF/SF**: ½ I_{ν/(ν+t²)}(ν/2, ½) (regularized incomplete beta, modified Lentz continued fraction, relative tolerance 1e-15).
   **Inverse**: bracketed Newton/bisection on the survival function (step ≤ 1e-14 relative).
 - **PDF**: Γ((ν+1)/2)/(√(νπ)Γ(ν/2)) (1 + t²/ν)^−(ν+1)/2 / s on each side; discontinuous at b like 2.1.
@@ -68,10 +69,22 @@ upper anchors (the adverse scenario is the lower anchor for drivers where lower 
 - **Anchors and the median are preserved exactly** (quantiles are equivariant under increasing maps); no probability lies outside the
   support and **nothing is clipped**.
 - **CDF**: F_Y(g(x)) inside the support, 0 / 1 outside. **PDF**: f_Y(g(x)) g′(x) (discontinuous at the median when the transformed scales differ).
-- **Moments** (always finite) and conditional tail expectations: deterministic composite Simpson quadrature in the kernel variable
-  (2,000 intervals per half, range ±(12 + 2.5 s)), labelled *numerical* with the Richardson error estimate |S(n) − S(n/2)|/15 shown.
-  **Mode**: numerical (grid search on each side of the median including both one-sided limits, golden-section refinement) — the Jacobian
-  moves the mode away from the median.
+- **Moments and tail expectations (AASC-II-R02).** One-sided transforms are exact: with W = Y − b_y = sZ on each half,
+  E[e^{kW} 1{z1 < Z ≤ z2}] = e^{k²s²/2} P(z1 − ks < Z ≤ z2 − ks), evaluated with erfc so far tails keep precision; the variance
+  uses an expm1 form that avoids cancellation for small scales; conditional tail means use the ratio of erfc terms in logarithms
+  (with the asymptotic expansion beyond erfc's range), so E[X | X > x] is right even when P(X > x) is 1e-39. The two-sided (logit)
+  transform uses tail-conditioned quadrature: E[h(X) | Z beyond z0] with Z = z0 ± t and weight exp(−|z0|t − t²/2) normalised on
+  [0, t_max], t_max chosen so the omitted relative weight is below 1e-18; X is bounded, so the omitted contribution is below
+  2·max(|L|, |U|)·1e-18; the error reported is the Richardson difference plus that bound. There is no fixed truncation of z.
+  Exponents are never capped: a term beyond double precision is reported **NUMERICALLY UNAVAILABLE** (it exists but cannot be
+  represented here), which is distinct from **UNDEFINED** (it does not exist, Student-t ν ≤ 1 or ≤ 2).
+- **Supported numerical envelope (AASC-II-R02).** Every calibration (all methods) must satisfy, for u ∈ {1e-9, 1e-6, 1e-3, 0.01,
+  0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 0.999, 1 − 1e-6, 1 − 1e-9}: the quantile is finite, strictly inside the support and strictly
+  increasing, and the tail probability recomputed from it matches min(u, 1 − u) to 1e-6 relative. Otherwise it is refused as
+  `numerically_unsupported` (for example anchors 1e-300 / 1 / 1e300, percentiles 0.4999999 / 0.5000001, or values so close to a
+  bound that quantiles round onto it). Nothing is capped or clipped.
+- **Mode**: numerical (grid search on each side of the median including both one-sided limits, golden-section refinement) — the
+  Jacobian moves the mode away from the median.
 - **Tails**: towards a bound the distribution approaches it without reaching it; an open side is log-normal-like.
 - **Boundary anchors**: an anchor ON a bound cannot be a quantile of a continuous distribution on the open interval: **refused**, with the
   alternatives stated (deterministic treatment; practical bounds strictly enclosing the anchors; a boundary probability mass, which is
@@ -94,8 +107,8 @@ upper anchors (the adverse scenario is the lower anchor for drivers where lower 
 | Johnson SU / sinh-arcsinh | Four parameters from three anchors: the fourth would be an unapproved tail assumption chosen silently |
 | Metalog (3 terms) | Smooth, but not guaranteed monotone (feasibility must be checked per case) and tail behaviour is implicit |
 | Generalised lambda, Pearson system | Feasibility regions and moment existence are hard to explain to a credit analyst |
-| Student-t inside the bounded transform | Combines two assumptions (tail shape and bound) whose interaction is not yet reviewed; open question 3 |
-| Boundary probability mass | Needs an explicit economic meaning (e.g. tax rate exactly 0 in loss years) and an approval workflow; open question 4 |
+| Student-t inside the bounded transform | Owner direction: deferred pending separate authorization. A logit-transformed t on a genuinely two-sided support is a candidate; an exponentiated t on a ONE-sided support is excluded because E[e^{kT}] diverges for every finite ν (no finite moments) |
+| Boundary probability mass | Owner direction: deferred (only the deterministic point mass exists); needs an explicit mixture / atom method with an economic meaning, approved probabilities and quantile feasibility |
 | Tail parameters estimated from data | No data source is approved; three anchors cannot identify a tail |
 
 ## 3. Forecast anchoring
@@ -107,6 +120,12 @@ direction (registry `adverse_direction`; for borrowing cost, working capital and
 scenario is assigned the higher percentile).
 
 ## 4. Extreme-tail measures
+
+**Event convention (AASC-II-R01)**: *below* means X ≤ x (inclusive) and *above* means X > x (strict), for probabilities, partial
+moments, conditional means, scenario and stress tables and comparisons alike. For continuous distributions the two conventions
+coincide; for the deterministic point mass at b, P(X ≤ b) = 1, P(X > b) = 0 (so a strict tail at its own value has no probability
+and its conditional mean is undefined), and P(X = x) is reported. Every conditional mean is checked to lie inside its conditioning
+event (E[X | X ≤ x] ≤ x, E[X | X > x] > x); a violation would be reported as numerically unavailable, never shown.
 
 For each calibrated driver-period the workspace shows P0.1, P1, P5, P10, P25, P50, P75, P90, P95, P99 and P99.9; the probability below and
 above each original scenario; for an analyst-entered severe threshold, the probability beyond it on each side (marked adverse or not) and
@@ -152,15 +171,39 @@ with a source).
 | Pricing change | > −100% | |
 
 Unbounded methods are refused for interval drivers and non-negative amounts (the Tranche I behaviour, now with the bounded method as the
-documented alternative). The registry validation bounds of Tranche I are unchanged (changing them would alter existing input validation);
-the capex discrepancy is recorded for owner decision (open question 5).
+documented alternative). The workspace shows the **hard economic domain**, the **schema validation bounds** and the specification's
+**practical bounds** separately (`methods.domain_report`). Capex above 100% of revenue is economically possible: the Tranche I schema
+bound of 1.0 is preserved in this cycle (owner direction) and documented as a practical bound; relaxing it needs a coordinated change of
+the forecast schema, the canonical engine inputs and the documentation in a later, separately authorized change.
+
+## 5a. Approval versus eligibility (AASC-II-R05)
+
+Approval records the analyst's decision; **eligibility** says whether a calibration could ever be used as a marginal in a future joint or
+production simulation. They are separate (`AnchorLedger.eligibility`, `methods.eligibility`):
+
+- *approval*: approved and current (not proposed, stale, removed or an unsaved draft);
+- *economic*: no probability outside the hard economic domain — an unbounded method on a bounded quantity (growth > −100%, margin < 100%,
+  pricing change > −100%) is ineligible even when the outside probability underflows, and even when approved; a deterministic value must lie
+  in the domain;
+- *numerical*: calibratable inside the numerical envelope with finite mean and variance (Student-t ν ≤ 2 is ineligible);
+- *legacy*: an upgraded Tranche I approval is historical evidence and never eligible (a fresh approval is required).
+
+`AnchorLedger.require_eligible` is the gate any future sampler (Tranche III / IV) must call; nothing in Tranche II samples. Illustrative
+previews (including approved but ineligible ones) stay available and are labelled NOT ELIGIBLE with the reasons. Stress values outside the
+hard domain are labelled INFEASIBLE rather than treated as financial scenarios.
 
 ## 6. Calibration uncertainty
 
 The comparison panel holds the analyst's forecast values fixed and lists, side by side: the saved record (approved, proposed or stale), the
 on-screen draft when it differs, and any alternatives the analyst adds (percentile assignments, family, dispersion through the anchors, tail
-shape via "Add tail-shape alternatives ν 30, 10, 5, 3", and support). Each row states which assumptions changed and the panel states which
-remained fixed. Alternatives live only in the session: they are never recorded, never approved, never overwrite the saved record and are
+shape via "Add tail-shape alternatives ν 30, 10, 5, 3", and support). Each row states every assumption that changed (percentiles, family, method version, kernel, ν, support, base interpretation, parameter
+sources, stress scenarios); rows that change several assumptions are flagged because their differences cannot be attributed to one
+assumption; the panel states which remained fixed. A stale saved specification re-applied to the current forecast values is labelled a
+counterfactual, not the approved historical result. Tail-shape alternatives keep the reference's support and are offered only where such an
+alternative exists (not for the bounded or deterministic methods). Scenario columns follow the driver's economic direction (P(more adverse
+than bear), P(more favourable than bull)) and the unambiguous numerical inequalities are shown as well. An on-screen input that cannot be
+read (e.g. a malformed stress line) makes the screen an INVALID DRAFT: no preview is computed from a partially read specification and nothing
+is shown as approved (AASC-II-R04). Alternatives live only in the session: they are never recorded, never approved, never overwrite the saved record and are
 never given probability weights. The panel separates **uncertainty about the statistical parameters** (differences between rows) from the
 **randomness generated by a chosen distribution** (spread within a row).
 
@@ -177,9 +220,14 @@ analyst, rationale, status and a **calibration fingerprint** over all of these.
 - The accepted unchanged-point carry-forward for linear revisions and the no-resurrection rules of Tranche I apply unchanged.
 - Proposed, approved, stale and unsaved (draft) specifications stay distinct in the ledger and on screen.
 - Restore validates every event (sequence, versions, point and forecast fingerprints, specification, anchors, calibration fingerprint,
-  rationale rule) atomically. **Tranche I files** (anchor format 2, package format 2) are **upgraded explicitly**: every event is kept with
-  its action, analyst, rationale and bindings and receives the specification it actually had (piecewise normal v1, unbounded) with that
-  source recorded; the workspace shows an "UPGRADED" notice. The anchor ledger itself refuses format 2 unless the upgrade is requested.
+  rationale rule) atomically. **Tranche I files** (anchor format 2, package format 2) are **upgraded explicitly** (AASC-II-R03): every
+  event is kept, with its action, analyst, rationale and bindings, as historical evidence with `origin = upgraded_from_format_2` and the
+  specification it actually had (piecewise normal v1, unbounded, source recorded). Tranche I allowed approved anchors on bounded and derived
+  drivers whose previews were refused; such approvals are now restored (previously they made the restore fail) and keep their recorded
+  status in the history, but no upgraded approval is eligible or authorizes any method: a fresh approval is required (and a changed
+  specification needs a new rationale). Upgraded records are validated with the Tranche I rules; recorded Tranche II events with the full
+  rules. The workspace shows an "UPGRADED" notice; the anchor ledger itself refuses format 2 unless the upgrade is requested. Fixtures
+  produced by the predecessor code (main 3023a84; generator `tests/fixtures/make_aasc_v2_fixtures.py`) are tested.
 
 ## 8. Analyst workspace
 
@@ -205,25 +253,40 @@ drivers, invalid and incomplete anchors and specifications, sensitivity isolatio
 restore integrity (tampering, forged fingerprints, explicit upgrade), reproducibility and production isolation (every non-AASC engine
 module imported in a fresh interpreter without loading AASC).
 
-Browser check `examples/aasc_t2_browser_check.py` (Chrome via Playwright; log and screenshots in `docs/screenshots/aasc_t2/`): Student-t
-needs ν and a source; approval; unsaved ν change shown as draft; tail-shape comparison; bounded driver refused then calibrated with the bounded
-method; deterministic point mass; stress scenario and severe threshold; package download and restore keep the approved specification; a
-production page renders afterwards.
+Review corrections (PR #22): `tests/test_aasc_t2_review_r1.py` and `tests/test_workspace_aasc_t2_review_r1.py` reproduce every finding
+(24 of 25 initial tests failed on head 2c4d11c) and add a seeded sweep of 400 extreme but legal anchor sets across the methods (no crash;
+monotone quantiles inside the support; conditional means inside their events; explicit refusals). References: closed forms for the
+log-normal tail expectation E[e^Y | Y > 1.3] at z = 13 and for one-sided moments and partial moments, and the test's own Simpson integration
+for the logit tail at z = 14 (SciPy quad agreed with the implementation to 2.4e-14).
 
-## 10. Limitations and open methodology questions
+Browser check `examples/aasc_t2_browser_check.py` (Chrome via Playwright; log and screenshots in `docs/screenshots/aasc_t2/`): Student-t
+needs ν and a source; approval; approved but NOT ELIGIBLE (outside the hard domain), with hard / schema / practical bounds; unsaved ν change
+shown as draft; tail-shape comparison with several changes flagged; bounded driver refused then calibrated with the bounded method and
+ELIGIBLE, with tail-shape alternatives unavailable; deterministic point mass with a threshold exactly at its value; stress scenario and severe
+threshold; an unreadable stress line with an approved record shown as INVALID DRAFT; an infeasible stress value; a higher-is-adverse driver
+with the direction stated; package download and restore keep the approved specification; a production page renders afterwards.
+
+## 10. Limitations and owner directions
+
+Owner directions recorded with the review corrections (2026-12-17): median anchoring remains primary; percentile presets remain proposals
+requiring explicit approval; no silent clipping; approval and economic / numerical eligibility are separate; no distribution with probability
+outside a hard economic domain may qualify for joint or production simulation; capex above 100% of revenue is economically possible but the
+schema restriction is preserved in this cycle (coordinated change later); boundary masses deferred (except the deterministic treatment);
+bounded heavy-tail families deferred pending separate authorization; no exponential transformation of Student-t variables on one-sided
+support.
 
 1. **Marginal only**: no cross-driver or temporal dependence (Tranche III); a coherent multi-driver bear scenario has no joint probability here.
-2. **Assumed tails**: ν is an analyst assumption; no data is used. Tail probabilities beyond the anchors are consequences of that choice.
-3. **Heavy tails with bounds**: the bounded method uses the normal kernel only; whether and how to combine Student-t tails with economic
-   bounds is open.
-4. **Boundary masses** (e.g. tax rate exactly 0, retention exactly 100%) are refused; an approved economic meaning and workflow are needed.
-5. **Capex registry bound**: theoretical support ≥ 0 versus the Tranche I validation bound 1.0; owner to decide whether to relax validation.
-6. **Default percentile proposals** (10 / 50 / 90) remain proposals; presets for other conventions are open.
-7. **Density discontinuity** at the median for asymmetric anchors is a property of the two-piece construction; smooth alternatives were
-   reviewed (§2.5) and not adopted.
-8. **Integration with production paths** (Tranche IV) must decide median versus mean anchoring of the existing path engine.
-9. Numerical quadrature for the bounded method assumes moderate transformed scales (error estimate reported; very large scales would need
-   adaptive integration).
+2. **Assumed tails**: ν is an analyst assumption; no data is used.
+3. **Heavy tails with bounds** are not available (bounded method uses the normal kernel); heavy-tailed unbounded previews on bounded quantities
+   are illustrative and ineligible.
+4. **Boundary masses** (tax rate exactly 0, retention exactly 100%) are refused; deferred.
+5. **Capex schema bound** 1.0 vs theoretical ≥ 0: preserved; coordinated change needed later.
+6. **Default percentile proposals** (10 / 50 / 90) remain proposals.
+7. **Density discontinuity** at the median for asymmetric anchors is a property of the two-piece construction.
+8. **Integration with production paths** (Tranche IV) must decide median versus mean anchoring of the existing path engine and must call
+   `require_eligible`.
+9. **Numerical envelope**: calibrations outside it are refused, not approximated; deep-tail quantities beyond double precision are reported
+   numerically unavailable.
 
 ## 11. Proposed Tranche III scope (not started)
 

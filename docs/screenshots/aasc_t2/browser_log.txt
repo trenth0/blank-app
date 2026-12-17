@@ -1,16 +1,24 @@
 T1 Student-t selected without nu: refused with "nu must be stated" and no default = True; exception banners 0
 T2 approved Student-t nu 5: "Approved calibration" = True; saved record names nu 5 = True; quantile table P0.1..P99.9 shown = True; exception banners 0
 T2c density and cumulative charts rendered = True
+R05a approved unbounded Student-t growth is shown NOT ELIGIBLE for future joint simulation (probability outside the hard domain), separately from approval = True; hard / schema / practical bounds shown = True
 T3 nu changed to 3 without saving: "UNSAVED DRAFT" = True; no "Approved calibration" label = True; saved record still approved = True
 T3b nu back to the saved 5: approved label back = True
 T4 tail-shape alternatives (nu 30, 10, 5, 3) compared with the saved record, nothing saved: "Held fixed" shown = True; "no specification is weighted" = True; exception banners 0
+R04a several changed assumptions flagged in the comparison = True; economic direction stated = True
 T4c quantile-function comparison chart rendered = True
 T5 customer retention with the default unbounded method: refused, pointing to the bounded method = True
 T6 bounded method approved on theoretical support (0, 1): approved = True; numerical moments labelled with error estimate = True; exception banners 0
 T6c bounded density chart rendered = True
+R05b bounded retention approved and ELIGIBLE = True
+R04b tail-shape alternatives unavailable for the bounded method (button disabled, reason shown) = True / True
 T7 deterministic cash tax rate: point mass shown, no density = True
 T7b deterministic treatment approved = True
+R01a threshold exactly at the deterministic value 0.21: P(X <= 0.21) = 100% and P(X > 0.21) = 0 with the conditional average undefined = True
 T8 stress scenario listed without a probability and severe threshold with conditional average = True; changing the stress list makes the screen a draft = True
-T9 package downloaded (157069 bytes), format 3 = True
+R04c an unreadable stress line while an approved record exists: "INVALID DRAFT" shown = True; no "Approved calibration" label = True; approve disabled = True
+R05c a stress value below -100% growth is labelled INFEASIBLE = True
+R04d reference rate (higher is adverse) approved; comparison states the economic direction = True; exception banners 0
+T9 package downloaded (158399 bytes), format 3 = True
 T9b after restore, revenue growth still shows the approved Student-t nu 5 = True; exception banners 0
 T10 a production workflow page renders afterwards; exception banners 0

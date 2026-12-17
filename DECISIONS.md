@@ -292,3 +292,14 @@ Owner authorization: 2026-12-16 ("AASC Tranche II — Statistical Calibration an
 | AASC-T2-D11 | Charts | Density drawn as two segments around the median (jump visible); point masses shown as such; support bounds marked |
 
 Open for the owner: combining heavy tails with bounds; boundary probability masses; the capex registry validation bound (1.0) versus the theoretical support (>= 0); percentile presets; median versus mean anchoring when integrating with production paths (Tranche IV).
+
+### AASC Tranche II — review corrections (PR #22, AASC-II-R01..R05) and owner directions of 2026-12-17
+
+| ID | Topic | Decision |
+|---|---|---|
+| AASC-T2-D12 | Tail events | below = X <= x (inclusive), above = X > x (strict) for every quantity and distribution; P(X = x) reported; conditional means checked inside their event |
+| AASC-T2-D13 | Bounded numerics | No exponent capping; exact one-sided (log) moments and partial moments; tail-conditioned quadrature with omitted-tail bound for logit; numerical envelope refusal; UNDEFINED vs NUMERICALLY UNAVAILABLE |
+| AASC-T2-D14 | Tranche I histories | Kept losslessly as historical evidence (origin upgraded_from_format_2), validated with Tranche I rules; never eligible; fresh approval required; a new method is never authorized by an old approval |
+| AASC-T2-D15 | Anti-black-box | Invalid on-screen drafts never previewed or labelled approved; all material spec differences disclosed; several changes flagged; stale references labelled counterfactual; same-support tail alternatives only; economic-direction columns |
+| AASC-T2-D16 | Eligibility | Approval separate from economic and numerical eligibility; unbounded methods on bounded quantities and infinite-variance specifications ineligible; require_eligible is the gate for any future sampler |
+| AASC-T2-D17 | Owner directions | Median primary; presets proposals only; no silent clipping; capex schema bound preserved now (coordinated change later); boundary masses and bounded heavy-tail families deferred; no exponentiated t on one-sided support |

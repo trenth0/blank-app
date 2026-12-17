@@ -74,7 +74,8 @@ def main(outdir='/tmp/aasc_t2_browser', chrome='/usr/bin/google-chrome'):
 
             def text():
                 idle()
-                return pg.inner_text('body')
+                # Streamlit renders '<=' / '>=' as typographic symbols; normalise for the checks
+                return pg.inner_text('body').replace('\u2264', '<=').replace('\u2265', '>=')
 
             def open_edit_expander():
                 d = pg.locator('details').filter(has_text='Edit one value')
@@ -159,6 +160,12 @@ def main(outdir='/tmp/aasc_t2_browser', chrome='/usr/bin/google-chrome'):
                 f'shown = {"P0.1" in t and "P99.9" in t}; exception banners {exceptions()}')
             shot('T2_student_t_approved')
             say(f'T2c density and cumulative charts rendered = {chart_shot("T2c_student_t_charts")}')
+            t = text()
+            say('R05a approved unbounded Student-t growth is shown NOT ELIGIBLE for future joint '
+                'simulation (probability outside the hard domain), separately from approval = '
+                f'{"NOT ELIGIBLE for future joint or production simulation" in t and "outside the hard economic domain" in t and "Approved calibration" in t}'
+                f'; hard / schema / practical bounds shown = {"Hard economic domain" in t and "schema validation bounds" in t}')
+            shot('R05a_ineligible_but_approved')
             fill('aasc_nu_', '3')
             t = text()
             say(f'T3 nu changed to 3 without saving: "UNSAVED DRAFT" = {"UNSAVED DRAFT" in t}; '
@@ -175,6 +182,9 @@ def main(outdir='/tmp/aasc_t2_browser', chrome='/usr/bin/google-chrome'):
                 f'nothing saved: "Held fixed" shown = {"Held fixed" in t}; "no specification is '
                 f'weighted" = {"no specification is weighted" in t}; exception banners {exceptions()}')
             shot('T4_tail_comparison')
+            say('R04a several changed assumptions flagged in the comparison = '
+                f'{"several assumptions changed together" in t}; economic direction stated = '
+                f'{"lower is adverse" in t}')
             say(f'T4c quantile-function comparison chart rendered = '
                 f'{chart_shot("T4c_tail_comparison_chart", 0, "Calibration sensitivity")}')
             pick('aasc_s_c_driver', 'Customer')
@@ -191,6 +201,15 @@ def main(outdir='/tmp/aasc_t2_browser', chrome='/usr/bin/google-chrome'):
                 f'{"Numerical error estimate" in t}; exception banners {exceptions()}')
             shot('T6_bounded_approved')
             say(f'T6c bounded density chart rendered = {chart_shot("T6c_bounded_charts")}')
+            t = text()
+            say(f'R05b bounded retention approved and ELIGIBLE = '
+                f'{"is ELIGIBLE for future joint simulation" in t}')
+            open_expander('Calibration sensitivity')
+            dis = key('aasc_alt_tails_').locator('button').first.is_disabled()
+            t = text()
+            say(f'R04b tail-shape alternatives unavailable for the bounded method (button disabled, '
+                f'reason shown) = {dis} / {"no tail-shape alternative with the same support" in t}')
+            shot('R04b_no_same_support_tail_alternative')
             pick('aasc_s_c_driver', 'Cash tax')
             pick('aasc_meth_', 'Deterministic')
             t = text()
@@ -199,6 +218,12 @@ def main(outdir='/tmp/aasc_t2_browser', chrome='/usr/bin/google-chrome'):
             click('aasc_save_approved', 3000)
             t = text()
             say(f'T7b deterministic treatment approved = {"Saved calibration: approved" in t}')
+            fill('aasc_s_thr_cash_tax_rate_1', '0.21')
+            t = text()
+            say('R01a threshold exactly at the deterministic value 0.21: P(X <= 0.21) = 100% and '
+                'P(X > 0.21) = 0 with the conditional average undefined = '
+                f'{"X <= 0.21: probability 100.000%" in t and "X > 0.21 (adverse side): probability 0.000%" in t and "average beyond undefined" in t}')
+            shot('R01a_point_mass_threshold')
             shot('T7_deterministic')
             pick('aasc_s_c_driver', 'Revenue growth')
             fill('aasc_stress_', 'pandemic shock: -0.35', True)
@@ -208,6 +233,28 @@ def main(outdir='/tmp/aasc_t2_browser', chrome='/usr/bin/google-chrome'):
                 f'conditional average = {"pandemic shock -0.35" in t and "(adverse side): probability" in t and "average beyond" in t}'
                 f'; changing the stress list makes the screen a draft = {"UNSAVED DRAFT" in t}')
             shot('T8_stress_and_threshold')
+            fill('aasc_stress_', 'pandemic shock: -0.35\nnot a valid line', True)
+            t = text()
+            say('R04c an unreadable stress line while an approved record exists: "INVALID DRAFT" '
+                f'shown = {"INVALID DRAFT" in t}; no "Approved calibration" label = '
+                f'{"Approved calibration" not in t}; approve disabled = '
+                f'{key("aasc_save_approved").locator("button").first.is_disabled()}')
+            shot('R04c_invalid_draft')
+            fill('aasc_stress_', 'impossible: -1.5', True)
+            t = text()
+            say(f'R05c a stress value below -100% growth is labelled INFEASIBLE = '
+                f'{"INFEASIBLE" in t}')
+            fill('aasc_stress_', '', True)
+            pick('aasc_s_c_driver', 'Reference')
+            fill('aasc_why_', 'higher rates are adverse', True)
+            click('aasc_save_approved', 3000)
+            open_expander('Calibration sensitivity')
+            t = text()
+            say('R04d reference rate (higher is adverse) approved; comparison states the economic '
+                f'direction = {"higher is adverse: P(X > bear) and P(X <= bull)" in t}; exception '
+                f'banners {exceptions()}')
+            shot('R04d_higher_is_adverse')
+            pick('aasc_s_c_driver', 'Revenue growth')
             tab('Provenance and versions')
             with pg.expect_download() as dl:
                 key('aasc_dl_pkg_').locator('button').first.click()
