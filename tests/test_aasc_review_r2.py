@@ -67,7 +67,12 @@ class TestR07RationaleThroughProposals(unittest.TestCase):
         doc = json.loads(json.dumps(a.to_document()))
         self.assertEqual(AnchorLedger.from_document(doc, led).history(), a.history())
         doc['events'][2]['rationale'] = 'one in ten'                       # forged bypass
-        with self.assertRaises(AascError) as e:
+        with self.assertRaises(AascError):                                  # fingerprint catches it
+            AnchorLedger.from_document(doc, led)
+        from credit_engine.aasc.calibration import calibration_fingerprint
+        doc['events'][2]['calibration_fingerprint'] = calibration_fingerprint(led.deal_id,
+                                                                              doc['events'][2])
+        with self.assertRaises(AascError) as e:                             # and so does the rule
             AnchorLedger.from_document(doc, led)
         self.assertIn('new rationale', ' '.join(e.exception.problems))
 
