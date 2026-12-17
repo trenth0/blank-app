@@ -766,6 +766,17 @@ def comparison_panel(a, drv, per, pct, spec, spec_errors):
                                                               'specification'), width='stretch')
 
 
+def numerical_error_text(ne):
+    """Quadrature disclosure (AASC-II-R07): the Richardson ESTIMATE, the rigorous omitted-tail
+    BOUND and the propagated mean term are shown separately, never summed into one 'bound'."""
+    m, v = ne['mean'], ne['variance']
+    return (f' Quadrature error ESTIMATE (Richardson, not a rigorous bound): mean '
+            f'{m["estimate"]:.1e}, variance {v["estimate"]:.1e}. Rigorous omitted-tail bound: '
+            f'mean {m["omitted_tail_bound"]:.1e}, variance {v["omitted_tail_bound"]:.1e} '
+            f'(units of X^2). Mean-error term carried into the variance: '
+            f'{v["propagated_mean_term"]:.1e}.')
+
+
 def show_distribution(pv):
     st.markdown(f'#### Preview: {pv["method"] or "not available"}')
     st.caption(f'Forecast version {pv["forecast_version"]} · fingerprint '
@@ -791,8 +802,8 @@ def show_distribution(pv):
     m[3].metric('Mode', f(pv['mode']))
     ms = pv['moment_status']
     st.caption(f'Mean: {ms["mean"]}. Variance: {ms["variance"]}. Mode: {ms["mode"]}.'
-               + (f' Numerical error estimate: mean {pv["numerical_error"]["mean"]:.1e}, variance '
-                  f'{pv["numerical_error"]["variance"]:.1e}.' if pv.get('numerical_error') else ''))
+               + (numerical_error_text(pv['numerical_error']) if pv.get('numerical_error')
+                  else ''))
     if not det:
         m = st.columns(4)
         m[0].metric('Downside scale' + (' (transformed)' if pv.get('scales_note') else ''),

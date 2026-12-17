@@ -198,7 +198,7 @@ def main(outdir='/tmp/aasc_t2_browser', chrome='/usr/bin/google-chrome'):
             t = text()
             say('T6 bounded method approved on theoretical support (0, 1): approved = '
                 f'{"Approved calibration" in t}; numerical moments labelled with error estimate = '
-                f'{"Numerical error estimate" in t}; exception banners {exceptions()}')
+                f'{"Quadrature error ESTIMATE" in t and "Rigorous omitted-tail bound" in t}; exception banners {exceptions()}')
             shot('T6_bounded_approved')
             say(f'T6c bounded density chart rendered = {chart_shot("T6c_bounded_charts")}')
             t = text()

@@ -1054,4 +1054,11 @@ tail events use one convention (below X <= x, above X > x) including point masse
 exact and two-sided ones use tail-conditioned quadrature with an omitted-tail bound; a numerical envelope refuses calibrations that cannot
 be represented or inverted reliably (nothing capped); 'undefined' and 'numerically unavailable' are distinguished; Tranche I approvals are
 kept as historical evidence but are never eligible; approval is separate from economic and numerical eligibility for any future joint
-simulation (unbounded methods on bounded quantities are ineligible).
+simulation (unbounded methods on bounded quantities are ineligible). Re-review corrections (R06 / R07): the numerical gate requires a
+finite mean and a finite, non-negative variance tested on the values themselves (never clamped); two-piece variances use a scaled,
+overflow-safe form and moments beyond double precision are 'numerically unavailable'; the bounded mode uses analytic one-sided candidates
+(stationary point versus the one-sided limits at the median) and the logit stationarity equation, or is reported unavailable; quadrature
+disclosure separates the Richardson estimate (not a rigorous bound), the integrand-dependent rigorous omitted-tail bound and the
+propagated mean term; the numerical envelope is a finite 13-point validation grid, not a proof of invertibility everywhere, so any future
+sampler must check every draw for finiteness and support and fail explicitly, never clipping, dropping or resampling, and never silently
+truncating tails (`methods.validate_draws`).

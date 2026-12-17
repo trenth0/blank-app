@@ -451,4 +451,5 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Tests against independent references (tests/test_aasc_t2_*.py, tests/test_workspace_aasc_t2.py); browser check examples/aasc_t2_browser_check.py.
 - [x] Docs: docs/AASC_TRANCHE_II.md, METHODOLOGY section 24, DECISIONS, DEVELOPMENT_QUEUE, HANDOFF.
 - [x] PR #22 independent review (CHANGES_REQUESTED on 2c4d11c): AASC-II-R01..R05 corrected with reproduction tests (tests/test_aasc_t2_review_r1.py, tests/test_workspace_aasc_t2_review_r1.py), predecessor-produced Tranche I fixtures and browser checks.
+- [x] PR #22 independent re-review (a19575c; R01, R03, R04 closed): AASC-II-R06 finite-moment gate, overflow-safe moments, finite-grid and per-draw documentation; AASC-II-R07 analytic bounded mode and separated quadrature error disclosure. Reproduction tests tests/test_aasc_t2_review_r2.py (14), tests/test_workspace_aasc_t2_review_r2.py (3); DECISIONS AASC-T2-D18..D20.
 - [ ] Independent re-review; owner decides on merge. Tranche III NOT started.

@@ -296,15 +296,37 @@ class TwoPiece:
 
     @property
     def mean(self):
+        """None when it does not exist (nu <= 1) or cannot be represented (overflow)."""
         m1 = self.k.m1
-        return None if m1 is None else self.base + (self.s_up - self.s_down) * m1
+        if m1 is None:
+            return None
+        v = self.base + (self.s_up - self.s_down) * m1
+        return v if math.isfinite(v) else None
 
     @property
     def variance(self):
+        """Scaled evaluation c^2 [ (a^2 + b^2)/2 m2 - ((b - a) m1)^2 ] with c = max scale,
+        a = s_d / c, b = s_u / c: the bracket is O(1), so no intermediate square overflows. None
+        when the variance does not exist (nu <= 2) or when the result is not a finite,
+        non-negative double (never clamped to 0 or capped)."""
         m1, m2 = self.k.m1, self.k.m2
         if m1 is None or m2 is None:
             return None
-        return 0.5 * (self.s_down ** 2 + self.s_up ** 2) * m2 - ((self.s_up - self.s_down) * m1) ** 2
+        c = max(self.s_down, self.s_up)
+        a, b = self.s_down / c, self.s_up / c
+        inner = 0.5 * (a * a + b * b) * m2 - ((b - a) * m1) ** 2
+        if not math.isfinite(inner) or inner < 0:
+            return None
+        r = c * math.sqrt(inner)
+        v = r * r
+        return v if math.isfinite(v) else None
+
+    def moment_flags(self):
+        """'ok' | 'undefined' (does not exist) | 'unavailable' (exists, not representable)."""
+        return dict(mean='undefined' if self.k.m1 is None else
+                    ('ok' if self.mean is not None else 'unavailable'),
+                    variance='undefined' if (self.k.m1 is None or self.k.m2 is None) else
+                    ('ok' if self.variance is not None else 'unavailable'))
 
     def lower_partial(self, x):
         """E[X 1{X <= x}] (None if E|X| is infinite)."""
@@ -420,9 +442,14 @@ class Bounded:
         return self._anchor() * p + k * math.exp(lg) * e
 
     # ---- tail-conditioned quadrature for the logit transform -----------------------------
-    def _tail_avg(self, h, z0, side):
-        """(E[h(X) | Z beyond z0 on this side], error). side +1: Z > z0 (z0 >= 0) with the
-        upper scale; side -1: Z <= z0 (z0 <= 0) with the lower scale."""
+    def _tail_avg(self, h, z0, side, hsup=None):
+        """(average, estimate, eps): E[h(X) | Z beyond z0 on this side] by Simpson on the
+        normalised weight exp(-|z0| t - t^2/2), t in [0, t_max]; ``estimate`` is the Richardson
+        difference |S(n) - S(n/2)| / 15 (an ESTIMATE of the discretisation error, not a
+        rigorous bound); ``eps`` is a rigorous upper bound on omitted / retained weight:
+        omitted <= w(t_max) / (a + t_max) and total >= 2 / (a + sqrt(a^2 + 4)) (Birnbaum's
+        Mills-ratio bound). With |h| <= hsup the omitted tail moves the average by at most
+        2 hsup eps."""
         s = self.inner.s_up if side > 0 else self.inner.s_down
         a = abs(z0)
         tmax = -a + math.sqrt(a * a + 2 * 41.5)
@@ -438,34 +465,65 @@ class Bounded:
                 den += w
             return num / den
         fine, coarse = ratio(QUAD_N), ratio(QUAD_N // 2)
-        bound = 2 * max(abs(self.t.lower), abs(self.t.upper)) * 1e-18
-        return fine, abs(fine - coarse) / 15 + bound
+        omitted = math.exp(-a * tmax - 0.5 * tmax * tmax) / (a + tmax)
+        total = 2.0 / (a + math.sqrt(a * a + 4.0))
+        eps = omitted / (total - omitted)
+        return fine, abs(fine - coarse) / 15, eps
 
     def _logit_moments(self):
-        m_d, e_d = self._tail_avg(lambda x: x, 0.0, -1)
-        m_u, e_u = self._tail_avg(lambda x: x, 0.0, 1)
+        lo, hi = self.t.lower, self.t.upper
+        h1 = max(abs(lo), abs(hi))
+        m_d, e_d, p_d = self._tail_avg(lambda x: x, 0.0, -1)
+        m_u, e_u, p_u = self._tail_avg(lambda x: x, 0.0, 1)
         m = 0.5 * (m_d + m_u)
-        v_d, f_d = self._tail_avg(lambda x: (x - m) ** 2, 0.0, -1)
-        v_u, f_u = self._tail_avg(lambda x: (x - m) ** 2, 0.0, 1)
-        return m, 0.5 * (e_d + e_u), 0.5 * (v_d + v_u), 0.5 * (f_d + f_u)
+        mean_est = 0.5 * (e_d + e_u)
+        mean_bound = h1 * (p_d + p_u)                 # 0.5 * (2 h1 eps_d + 2 h1 eps_u)
+        h2 = max((lo - m) ** 2, (hi - m) ** 2)
+        v_d, f_d, q_d = self._tail_avg(lambda x: (x - m) ** 2, 0.0, -1)
+        v_u, f_u, q_u = self._tail_avg(lambda x: (x - m) ** 2, 0.0, 1)
+        v = 0.5 * (v_d + v_u)
+        err = dict(
+            mean=dict(estimate=mean_est, omitted_tail_bound=mean_bound,
+                      estimate_kind='Richardson difference |S(n) - S(n/2)| / 15: an estimate, '
+                                    'not a rigorous bound',
+                      bound_kind='rigorous bound on the effect of the omitted tail weight '
+                                 '(|h| <= max(|L|, |U|))'),
+            variance=dict(estimate=0.5 * (f_d + f_u), omitted_tail_bound=h2 * (q_d + q_u),
+                          propagated_mean_term=(mean_est + mean_bound) ** 2,
+                          estimate_kind='Richardson difference |S(n) - S(n/2)| / 15: an '
+                                        'estimate, not a rigorous bound',
+                          bound_kind='rigorous bound on the effect of the omitted tail weight '
+                                     '(|h| <= max((L - m)^2, (U - m)^2), units of X^2)',
+                          propagated_kind='the variance is computed about the computed mean; '
+                                          'it exceeds the variance about the exact mean by '
+                                          '(mean error)^2, shown with the mean estimate plus '
+                                          'bound (itself partly an estimate)'))
+        mean = m if math.isfinite(m) else None
+        var = v if (math.isfinite(v) and v >= 0) else None
+        return mean, err, var
 
     # ---- moments ----------------------------------------------------------------------------
     def _compute_moments(self):
         if self._moments is None:
             if self.t.kind == 'interval':
-                self._moments = self._logit_moments()
+                mean, err, var = self._logit_moments()
+                self._moments = (mean, err, var)
             else:
                 lg = self._scale_log()
                 k = self._sign()
                 a1 = self._am1(k)
-                mean = None if (math.isinf(a1) or lg > 700) else \
-                    self._anchor() + self._sign() * math.exp(lg) * (1.0 + a1)
+                mean = None
+                if not (math.isinf(a1) or lg > 700):
+                    mv = self._anchor() + k * math.exp(lg) * (1.0 + a1)
+                    mean = mv if math.isfinite(mv) else None
                 a2 = self._am1(2 * k)
                 var = None
                 if not (math.isinf(a1) or math.isinf(a2) or 2 * lg > 700):
                     v = a2 - 2 * a1 - a1 * a1
-                    var = math.exp(2 * lg) * v if math.isfinite(v) else None
-                self._moments = (mean, 0.0, var, 0.0)
+                    if math.isfinite(v) and v >= 0:          # never clamp a negative result
+                        vv = math.exp(2 * lg) * v
+                        var = vv if math.isfinite(vv) else None
+                self._moments = (mean, None, var)
         return self._moments
 
     @property
@@ -478,40 +536,77 @@ class Bounded:
 
     @property
     def numerical_error(self):
-        m, em, v, ev = self._compute_moments()
-        return dict(mean=em, variance=ev)
+        """None for the exact one-sided formulas; for the logit transform the estimate, the
+        rigorous omitted-tail bounds and the propagated mean term, kept separate."""
+        return self._compute_moments()[1]
+
+    def moment_flags(self):
+        """Bounded distributions always have finite moments: missing = 'unavailable'."""
+        return dict(mean='ok' if self.mean is not None else 'unavailable',
+                    variance='ok' if self.variance is not None else 'unavailable')
 
     @property
     def mode(self):
-        """Numerical mode: the transformation shifts the density peak away from the median, so
-        it is located by a grid search over each side of the median (where the density may
-        jump), including both one-sided limits at the median, then refined by golden section."""
+        """Mode (AASC-II-R07). One-sided transforms: ANALYTIC candidates. For X = L + e^Y the
+        lower-side log-density -(y - b)^2 / (2 s_d^2) - log s_d - y is maximal at
+        y = b - s_d^2 (always below the median); the upper side is decreasing, so its supremum is
+        the right limit at the median; the larger of the two (in logarithms) is the mode. For
+        X = U - e^-Y the mirror image (y = b + s_u^2, left limit at the median). Logit transform:
+        every stationary point solves tanh(y/2) = (y - b)/s^2 and lies in [b - s^2, b + s^2];
+        roots are bracketed on each side and refined by bisection, then compared with the
+        one-sided limits at the median. None (NUMERICALLY UNAVAILABLE) when the mode rounds onto
+        a bound or is not finite."""
         if self._mode is not None:
-            return self._mode
-        m = self.base
-        left = math.nextafter(m, -math.inf)
-        best_x, best_f = m, max(self.pdf(m), self.pdf(left))
-        for a, b in ((self.ppf(1e-7), left), (m, self.ppf(1 - 1e-7))):
-            n = 2000
-            xs = [a + (b - a) * i / n for i in range(n + 1)]
-            fs = [self.pdf(x) for x in xs]
-            i = max(range(len(fs)), key=fs.__getitem__)
-            lo, hi = xs[max(i - 1, 0)], xs[min(i + 1, n)]
-            g = (math.sqrt(5) - 1) / 2
-            for _ in range(80):
-                c, d = hi - g * (hi - lo), lo + g * (hi - lo)
-                if self.pdf(c) >= self.pdf(d):
-                    hi = d
-                else:
-                    lo = c
-            x = 0.5 * (lo + hi)
-            fx = self.pdf(x)
-            if fx > best_f:
-                best_x, best_f = x, fx
-        self._mode = best_x
-        return best_x
+            return self._mode if self._mode != 'unavailable' else None
+        b, sd, su = self.inner.base, self.inner.s_down, self.inner.s_up
+        if self.t.kind == 'lower':
+            cand, lim = 0.5 * sd * sd - math.log(sd), -math.log(su)
+            y = b - sd * sd if cand > lim else None
+        elif self.t.kind == 'upper':
+            cand, lim = 0.5 * su * su - math.log(su), -math.log(sd)
+            y = b + su * su if cand > lim else None
+        else:
+            y = self._logit_mode_y()
+        x = self.base if y is None else self.t.inv(y)
+        if not math.isfinite(x) or not self.t.inside(x):
+            self._mode = 'unavailable'
+            return None
+        self._mode = x
+        return x
 
-    # ---- partial moments and conditional means ---------------------------------------------
+    def _logit_logf(self, y, s):
+        b = self.inner.base
+        sp = y + math.log1p(math.exp(-y)) if y > 0 else math.log1p(math.exp(y))
+        return -0.5 * ((y - b) / s) ** 2 - math.log(s) + (2 * sp - y)
+
+    def _logit_mode_y(self):
+        """y of the mode for the logit transform, or None when the mode is the median limit."""
+        b, sd, su = self.inner.base, self.inner.s_down, self.inner.s_up
+        best_y, best = None, max(self._logit_logf(b, sd), self._logit_logf(b, su))
+        for side, s, lo, hi in ((-1, sd, b - sd * sd, b), (1, su, b, b + su * su)):
+            h = lambda y, s=s: math.tanh(y / 2) - (y - b) / (s * s)
+            n = 4000
+            ys = [lo + (hi - lo) * i / n for i in range(n + 1)]
+            c0, c1 = max(lo, -60.0), min(hi, 60.0)        # tanh bends only near y = 0
+            if c0 < c1:
+                ys = sorted(set(ys + [c0 + (c1 - c0) * i / 12000 for i in range(12001)]))
+            hs = [h(y) for y in ys]
+            for i in range(len(ys) - 1):
+                if hs[i] == 0 or hs[i] * hs[i + 1] < 0:
+                    a_, c_ = ys[i], ys[i + 1]
+                    for _ in range(200):
+                        mid = 0.5 * (a_ + c_)
+                        if h(a_) * h(mid) <= 0:
+                            c_ = mid
+                        else:
+                            a_ = mid
+                    yr = 0.5 * (a_ + c_)
+                    if (side < 0 and yr < b) or (side > 0 and yr >= b):
+                        val = self._logit_logf(yr, s)
+                        if val > best:
+                            best_y, best = yr, val
+        return best_y
+
     def _w(self, x):
         return self.t.fwd(x) - self.inner.base
 
@@ -817,7 +912,12 @@ def calibrate(driver_id, values, percentiles, spec):
     lo_s, hi_s = by_p[0], by_p[2]
     lo, hi = (percentiles[lo_s], values[lo_s]), (percentiles[hi_s], values[hi_s])
     if not m['bounded']:
-        dist = TwoPiece.from_anchors(kernel, values['base'], lo, hi)
+        try:
+            dist = TwoPiece.from_anchors(kernel, values['base'], lo, hi)
+        except (AascError, OverflowError, ValueError, ZeroDivisionError) as e:
+            return dict(status='numerically_unsupported', problems=[
+                'outside the supported numerical envelope: the scales implied by the anchors '
+                f'cannot be represented ({getattr(e, "problems", [e])[0]}); nothing is capped'])
         env = envelope_problems(dist)
         if env:
             return dict(status='numerically_unsupported', problems=env)
@@ -835,9 +935,15 @@ def calibrate(driver_id, values, percentiles, spec):
             'strictly enclose all anchors; or a probability mass at the bound, which is NOT '
             'supported in Tranche II (it would need an explicit economic meaning and approval). '
             'Nothing is clipped.'])
-    y = {s: tr.fwd(values[s]) for s in SCENARIOS}
-    inner = TwoPiece.from_anchors(NormalKernel(), y['base'], (lo[0], y[lo_s]), (hi[0], y[hi_s]))
-    dist = Bounded(tr, inner)
+    try:
+        y = {s: tr.fwd(values[s]) for s in SCENARIOS}
+        inner = TwoPiece.from_anchors(NormalKernel(), y['base'], (lo[0], y[lo_s]),
+                                      (hi[0], y[hi_s]))
+        dist = Bounded(tr, inner)
+    except (AascError, OverflowError, ValueError, ZeroDivisionError) as e:
+        return dict(status='numerically_unsupported', problems=[
+            'outside the supported numerical envelope: the transformed anchors cannot be '
+            f'represented ({getattr(e, "problems", [e])[0]}); nothing is capped or clipped'])
     env = envelope_problems(dist)
     if env:
         return dict(status='numerically_unsupported', problems=env)
@@ -862,7 +968,13 @@ def envelope_problems(dist):
     must be finite, strictly inside the support, strictly increasing in u, and the tail
     probability recomputed from it must match min(u, 1 - u) to ENVELOPE_TOL relative. Outside it
     the calibration is refused as numerically unsupported (it may exist mathematically; it
-    cannot be represented or inverted reliably in double precision)."""
+    cannot be represented or inverted reliably in double precision).
+
+    ENVELOPE_U is a finite validation grid (13 probabilities), not a proof of invertibility at
+    every probability: between and beyond the grid points the quantile and tail functions are
+    trusted only through their construction. Hence any sampler (Tranche III) must still check
+    each realised draw (validate_draws): finite, inside the support, explicit failure, never
+    clipping, dropping or resampling, and no silent truncation of the distribution's tails."""
     lo, hi = dist.support
     qs, out = [], []
     for u in ENVELOPE_U:
@@ -1005,24 +1117,37 @@ def summarize(dist):
         ms = dict(mean='exact', variance='exact', mode='exact (the single value)')
         mode = dist.base
     elif isinstance(dist, Bounded):
-        unav = 'NUMERICALLY UNAVAILABLE (finite, but beyond double precision for these anchors)'
+        unav = ('NUMERICALLY UNAVAILABLE (finite, but not representable as a finite, '
+                'non-negative double for these anchors)')
         kind = ('analytic (exact one-sided log-transform formulas)' if dist.moments_kind ==
-                'analytic' else 'numerical (tail-conditioned Simpson quadrature, error estimate '
-                'attached)')
+                'analytic' else 'numerical (tail-conditioned Simpson quadrature; Richardson '
+                'error ESTIMATE and rigorous omitted-tail bound attached)')
+        mode = dist.mode
+        mkind = ('analytic (stationary point of the one-sided log-density, compared with the '
+                 'one-sided limits at the median)' if dist.t.kind != 'interval' else
+                 'numerical (bracketed roots of the stationarity equation tanh(y/2) = '
+                 '(y - b)/s^2, compared with the one-sided limits at the median)')
         ms = dict(mean=kind if mean is not None else unav,
                   variance=kind if var is not None else unav,
-                  mode='numerical (grid search and golden-section refinement)')
-        mode = dist.mode
+                  mode=mkind if mode is not None else
+                  'NUMERICALLY UNAVAILABLE (the mode rounds onto the bound or is not finite)')
     else:
-        ms = dict(mean='analytic' if mean is not None else
-                  'UNDEFINED (Student-t nu <= 1: the mean does not exist)',
-                  variance='analytic' if var is not None else
-                  'UNDEFINED (Student-t nu <= 2: the variance is infinite or undefined)',
+        flags = dist.moment_flags()
+        unav = ('NUMERICALLY UNAVAILABLE (exists, but overflows double precision for these '
+                'anchors)')
+        ms = dict(mean=dict(ok='analytic', unavailable=unav,
+                            undefined='UNDEFINED (Student-t nu <= 1: the mean does not exist)'
+                            )[flags['mean']],
+                  variance=dict(ok='analytic', unavailable=unav,
+                                undefined='UNDEFINED (Student-t nu <= 2: the variance is '
+                                          'infinite or undefined)')[flags['variance']],
                   mode='exact: the median (the density is largest there; it may jump there)')
         mode = dist.base
+    sd = None
+    if var is not None and math.isfinite(var) and var >= 0:     # never max(var, 0)
+        sd = math.sqrt(var)
     out = dict(quantiles=q, median=dist.ppf(0.5) if not isinstance(dist, Deterministic)
-               else dist.base, mode=mode, mean=mean, variance=var,
-               sd=None if var is None else math.sqrt(max(var, 0.0)), moment_status=ms,
+               else dist.base, mode=mode, mean=mean, variance=var, sd=sd, moment_status=ms,
                downside_spread=q['P50'] - q['P10'], upside_spread=q['P90'] - q['P50'])
     out['asymmetry_ratio'] = (out['upside_spread'] / out['downside_spread']
                               if out['downside_spread'] > 0 else None)
@@ -1124,6 +1249,47 @@ def tail_shape_alternatives(spec, nus=(30.0, 10.0, 5.0, 3.0)):
     return out, None
 
 
+def moment_problems(dist):
+    """AASC-II-R06: the numerical gate's moment test, applied to the VALUES themselves: a
+    finite mean and a finite, non-negative variance are required. None (undefined or
+    unavailable), inf, nan and negative values all fail; nothing is clamped or capped."""
+    out = []
+    try:
+        m, v = dist.mean, dist.variance
+    except (OverflowError, ValueError, ZeroDivisionError) as e:
+        return [f'no finite mean or variance: the moment calculation failed ({e})']
+    if m is None or not isinstance(m, (int, float)) or not math.isfinite(m):
+        out.append(f'no finite mean (value: {m})')
+    if v is None or not isinstance(v, (int, float)) or not math.isfinite(v):
+        out.append(f'no finite variance (value: {v})')
+    elif v < 0:
+        out.append(f'negative variance {v:.6g}: numerically unavailable (never clamped to 0)')
+    return out
+
+
+def validate_draws(dist, draws):
+    """AASC-II-R06, contract for any future sampler (Tranche III): every realised draw must be
+    finite and inside the support (strictly inside an open bound). Any violation fails the run
+    EXPLICITLY with AascError; draws are never clipped, dropped or resampled."""
+    lo, hi = dist.support
+    bad = []
+    for i, x in enumerate(draws):
+        if not isinstance(x, (int, float)) or not math.isfinite(x):
+            bad.append(f'draw {i} is not finite ({x})')
+        elif lo is not None and lo == hi:
+            if x != lo:
+                bad.append(f'draw {i} = {x!r} differs from the deterministic value {lo!r}')
+        elif (lo is not None and x <= lo) or (hi is not None and x >= hi):
+            bad.append(f'draw {i} = {x!r} is outside the open support '
+                       f'({lo}, {hi})')
+        if len(bad) >= 5:
+            break
+    if bad:
+        raise AascError([b + '; the run fails: invalid draws are never clipped, dropped or '
+                         'resampled' for b in bad])
+    return True
+
+
 def eligibility(driver_id, values, percentiles, spec, approval, legacy=False):
     """Separate approval from ECONOMIC and NUMERICAL eligibility for any future joint or
     production simulation (AASC-II-R05). Nothing in Tranche II samples these distributions;
@@ -1150,11 +1316,14 @@ def eligibility(driver_id, values, percentiles, spec, approval, legacy=False):
                 econ.append(f'probability {out:.3g} lies outside the hard economic domain '
                             f'{_fmt_support(th)} (an unbounded method on a bounded quantity); '
                             'use an economically coherent support treatment')
-            sm = summarize(dist)
-            if sm['mean'] is None:
-                numer.append('no finite mean: ' + sm['moment_status']['mean'])
-            if sm['variance'] is None:
-                numer.append('no finite variance: ' + sm['moment_status']['variance'])
+            try:
+                sm = summarize(dist)
+                status = sm['moment_status']
+            except (OverflowError, ValueError, ZeroDivisionError) as e:
+                status = dict(mean=f'summary failed ({e})', variance=f'summary failed ({e})')
+            for p_ in moment_problems(dist):
+                key = 'variance' if 'variance' in p_ else 'mean'
+                numer.append(f'{p_}: {status.get(key, "")}')
     reasons = []
     if approval != 'approved':
         reasons.append(f'not an approved, current calibration (status: {approval}); previews '

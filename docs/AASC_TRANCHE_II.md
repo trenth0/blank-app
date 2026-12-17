@@ -74,17 +74,38 @@ upper anchors (the adverse scenario is the lower anchor for drivers where lower 
   uses an expm1 form that avoids cancellation for small scales; conditional tail means use the ratio of erfc terms in logarithms
   (with the asymptotic expansion beyond erfc's range), so E[X | X > x] is right even when P(X > x) is 1e-39. The two-sided (logit)
   transform uses tail-conditioned quadrature: E[h(X) | Z beyond z0] with Z = z0 ± t and weight exp(−|z0|t − t²/2) normalised on
-  [0, t_max], t_max chosen so the omitted relative weight is below 1e-18; X is bounded, so the omitted contribution is below
-  2·max(|L|, |U|)·1e-18; the error reported is the Richardson difference plus that bound. There is no fixed truncation of z.
-  Exponents are never capped: a term beyond double precision is reported **NUMERICALLY UNAVAILABLE** (it exists but cannot be
-  represented here), which is distinct from **UNDEFINED** (it does not exist, Student-t ν ≤ 1 or ≤ 2).
+  [0, t_max], t_max = −|z0| + √(z0² + 83). There is no fixed truncation of z. **Error disclosure (AASC-II-R07)** — three separate
+  quantities, never summed into one "bound": (i) the **quadrature error ESTIMATE**, the Richardson difference |S(n) − S(n/2)| / 15
+  (an estimate of the discretisation error, *not* a rigorous bound); (ii) a **rigorous omitted-tail bound** that depends on the
+  integrand: the omitted weight is at most w(t_max)/(|z0| + t_max) and the retained weight at least 2/(|z0| + √(z0² + 4)) (Birnbaum's
+  Mills-ratio bound), so with ε = omitted / (retained − omitted) the conditional average moves by at most 2·sup|h|·ε, with
+  sup|h| = max(|L|, |U|) for the mean and max((L − m)², (U − m)²) for the variance integrand (x − m)², in units of X²; (iii) the
+  **propagated mean term**: the variance is taken about the computed mean m, which exceeds the variance about the exact mean by
+  (m − E X)², shown as (mean estimate + mean bound)², itself partly an estimate. The one-sided closed forms are exact and claim no
+  numerical error. Exponents are never capped: a term beyond double precision is reported **NUMERICALLY UNAVAILABLE** (it exists but
+  cannot be represented here), which is distinct from **UNDEFINED** (it does not exist, Student-t ν ≤ 1 or ≤ 2).
+- **Overflow-safe moments (AASC-II-R06).** The two-piece variance is evaluated in scaled form c²·[½(a² + b²)m₂ − ((b − a)m₁)²] with
+  c = max(s_d, s_u), a = s_d/c, b = s_u/c, so no intermediate square overflows: symmetric scales of exactly 1e154 give the true
+  variance 1e308 (the naive ½(s_d² + s_u²) is ∞); scales of 7.8e154 (anchors ±1e155 at 10 / 50 / 90) have a true variance beyond the
+  double range and it is reported NUMERICALLY UNAVAILABLE. A mean, variance or standard deviation is reported only as a finite double;
+  a negative computed variance is NUMERICALLY UNAVAILABLE, never clamped to 0; construction overflow is refused as
+  `numerically_unsupported`.
 - **Supported numerical envelope (AASC-II-R02).** Every calibration (all methods) must satisfy, for u ∈ {1e-9, 1e-6, 1e-3, 0.01,
   0.1, 0.25, 0.5, 0.75, 0.9, 0.99, 0.999, 1 − 1e-6, 1 − 1e-9}: the quantile is finite, strictly inside the support and strictly
   increasing, and the tail probability recomputed from it matches min(u, 1 − u) to 1e-6 relative. Otherwise it is refused as
   `numerically_unsupported` (for example anchors 1e-300 / 1 / 1e300, percentiles 0.4999999 / 0.5000001, or values so close to a
-  bound that quantiles round onto it). Nothing is capped or clipped.
-- **Mode**: numerical (grid search on each side of the median including both one-sided limits, golden-section refinement) — the
-  Jacobian moves the mode away from the median.
+  bound that quantiles round onto it). Nothing is capped or clipped. **This is a finite validation grid, not a proof of
+  invertibility at every probability** (AASC-II-R06): between and beyond the 13 grid points the quantile and tail functions are
+  trusted only through their construction, which is why any sampler must still check every realised draw (section 11).
+- **Mode (AASC-II-R07)** — the Jacobian moves it away from the median, possibly far beyond any probability-range search. One-sided
+  transforms use **analytic candidates**: for X = L + e^Y the lower-side log-density −(y − b)²/(2s_d²) − ln s_d − y is maximal at
+  y = b − s_d² (always below the median) and the upper side is decreasing, so its supremum is the one-sided limit at the median; the
+  mode is the larger of the two, compared in logarithms (½s_d² − ln s_d versus −ln s_u). For X = U − e^{−Y} the mirror image
+  (y = b + s_u², left limit at the median). Example: L = 0, b = 0, s_d = 10, s_u = 0.1 has mode e^{−100} = 3.72e-44, while the old
+  search started at the 1e-7 quantile 2.6e-23. The logit transform: every stationary point solves tanh(y/2) = (y − b)/s² and lies in
+  [b − s², b + s²]; roots are bracketed on each side (with a dense grid where tanh bends) and refined by bisection, then compared with
+  the one-sided limits at the median. A mode that underflows or rounds onto a bound (e.g. L = 0, s_d = 28: e^{−784}) is reported
+  **NUMERICALLY UNAVAILABLE**, never as the bound. The mode is a diagnostic, not an eligibility criterion.
 - **Tails**: towards a bound the distribution approaches it without reaching it; an open side is log-normal-like.
 - **Boundary anchors**: an anchor ON a bound cannot be a quantile of a continuous distribution on the open interval: **refused**, with the
   alternatives stated (deterministic treatment; practical bounds strictly enclosing the anchors; a boundary probability mass, which is
@@ -185,7 +206,9 @@ production simulation. They are separate (`AnchorLedger.eligibility`, `methods.e
 - *economic*: no probability outside the hard economic domain — an unbounded method on a bounded quantity (growth > −100%, margin < 100%,
   pricing change > −100%) is ineligible even when the outside probability underflows, and even when approved; a deterministic value must lie
   in the domain;
-- *numerical*: calibratable inside the numerical envelope with finite mean and variance (Student-t ν ≤ 2 is ineligible);
+- *numerical*: calibratable inside the numerical envelope with a **finite mean and a finite, non-negative variance**, tested on the
+  values themselves (`methods.moment_problems`: None, ∞, NaN or a negative variance all fail; nothing is clamped) — Student-t ν ≤ 2
+  (undefined) and moments beyond double precision (numerically unavailable) are both ineligible, with the distinction stated;
 - *legacy*: an upgraded Tranche I approval is historical evidence and never eligible (a fresh approval is required).
 
 `AnchorLedger.require_eligible` is the gate any future sampler (Tranche III / IV) must call; nothing in Tranche II samples. Illustrative
@@ -266,6 +289,13 @@ ELIGIBLE, with tail-shape alternatives unavailable; deterministic point mass wit
 threshold; an unreadable stress line with an approved record shown as INVALID DRAFT; an infeasible stress value; a higher-is-adverse driver
 with the direction stated; package download and restore keep the approved specification; a production page renders afterwards.
 
+Re-review corrections (PR #22, AASC-II-R06 / R07): `tests/test_aasc_t2_review_r2.py` and `tests/test_workspace_aasc_t2_review_r2.py`
+reproduce the reviewer's examples (11 of 14 engine tests failed on head a19575c: OverflowError from summarize and eligibility at
+anchors ±1e155; an infinite variance accepted as eligible at scales 1e154; bounded mode 4.8e-21 instead of e^{−100}): extreme finite
+anchors and widths through calibration, preview, eligibility, approval, package restore and the page; the gate tested with ∞ / NaN /
+negative variances; analytic one-sided modes (both sides, both median-limit cases) and the logit stationarity equation against the
+test's own 400,001-point density grid; integrand-dependent omitted-tail bounds; the per-draw validity contract.
+
 ## 10. Limitations and owner directions
 
 Owner directions recorded with the review corrections (2026-12-17): median anchoring remains primary; percentile presets remain proposals
@@ -286,7 +316,9 @@ support.
 8. **Integration with production paths** (Tranche IV) must decide median versus mean anchoring of the existing path engine and must call
    `require_eligible`.
 9. **Numerical envelope**: calibrations outside it are refused, not approximated; deep-tail quantities beyond double precision are reported
-   numerically unavailable.
+   numerically unavailable. The envelope is a finite grid of 13 probabilities, not a proof of invertibility everywhere.
+10. **Representable moments are not bounded in size**: a finite variance near the double limit (e.g. 1e308) is eligible; any later
+   aggregation of such moments (Tranche III / IV) must itself check finiteness rather than assume it.
 
 ## 11. Proposed Tranche III scope (not started)
 
@@ -296,3 +328,9 @@ silently repaired (a refusal may show the nearest valid matrix for explicit appr
 scenarios; derived drivers through their primitives; and (b) temporal shock dependence across forecast periods (persistence of shocks,
 cumulative effects), with the same approval, provenance and sensitivity framework, still preview-only. Integration with the production
 stochastic paths is Tranche IV (authorization numbering); the Tranche I roadmap table is superseded on this point.
+
+**Mandatory per-draw validity (AASC-II-R06), for any future sampler:** every realised draw must be checked for finiteness and support
+(strictly inside an open bound; equal to the value for a deterministic driver) — `methods.validate_draws` is the contract, raising an
+explicit error that fails the run. Invalid draws are **never clipped, dropped or resampled**; sampling uses the approved quantile
+functions over the whole of (0, 1) or an approved numerical method with a stated supported sampling envelope, and never silently
+truncates a distribution's tails. Eligibility (`require_eligible`) is checked before sampling; per-draw validity during it.

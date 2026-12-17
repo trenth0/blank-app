@@ -79,7 +79,9 @@ class TestCalibrationPage(unittest.TestCase):
         rec = a.anchors.get(drv, 1)
         self.assertEqual((rec['status'], rec['spec']['support']['basis']),
                          ('approved', 'theoretical'))
-        self.assertIn('Numerical error estimate', self.texts(at))
+        self.assertIn('Quadrature error ESTIMATE (Richardson, not a rigorous bound)',
+                      self.texts(at))
+        self.assertIn('Rigorous omitted-tail bound', self.texts(at))
 
     def test_deterministic_treatment_shows_a_point_mass(self):
         at = self.app('cash_tax_rate', 1)

@@ -224,7 +224,7 @@ Not authorized: Tranche II (production marginals, bounded drivers, calibration u
 
 ## AASC — Tranche II: statistical calibration and extreme-tail methodology (AASC-04b, AASC-05)
 
-Status: review corrections AASC-II-R01..R05 complete, awaiting independent re-review (PR #22) — authorized by the owner on 2026-12-16 after Tranche I (PR #21) was cleared READY_FOR_OWNER_REVIEW at e074070 and merged by the owner (main 3023a84).
+Status: review corrections AASC-II-R01..R05 and re-review corrections R06..R07 complete, awaiting independent re-review (PR #22) — authorized by the owner on 2026-12-16 after Tranche I (PR #21) was cleared READY_FOR_OWNER_REVIEW at e074070 and merged by the owner (main 3023a84).
 Canonical branch: dev/aasc-tranche-2. Documentation: docs/AASC_TRANCHE_II.md, METHODOLOGY section 24, DECISIONS (AASC Tranche II).
 Scope: methodology registry (piecewise normal, piecewise Student-t, bounded log / logit, deterministic), extreme-tail measures, economic support review, calibration sensitivity, specification provenance in the approval ledger, calibration workspace; **preview only**.
 Not authorized: Tranche III (cross-driver correlation and temporal shock dependence), Tranche IV (integration with production stochastic paths).

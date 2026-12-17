@@ -288,7 +288,7 @@ class TestBounded(unittest.TestCase):
                                   math.exp(2 * su * su) * N.cdf(2 * su))
         self.assertAlmostEqual(d.mean, -1 + ey, delta=1e-10)
         self.assertAlmostEqual(d.variance, ey2 - ey * ey, delta=1e-10)
-        self.assertLess(d.numerical_error['mean'], 1e-9)
+        self.assertIsNone(d.numerical_error)      # exact formulas: no quadrature error claimed
         self.assertEqual(M.summarize(d)['moment_status']['mean'][:8], 'analytic')   # exact formulas
 
     def test_upper_bound_transform_matches_closed_form(self):
