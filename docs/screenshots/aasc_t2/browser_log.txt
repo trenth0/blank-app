@@ -19,6 +19,6 @@ T8 stress scenario listed without a probability and severe threshold with condit
 R04c an unreadable stress line while an approved record exists: "INVALID DRAFT" shown = True; no "Approved calibration" label = True; approve disabled = True
 R05c a stress value below -100% growth is labelled INFEASIBLE = True
 R04d reference rate (higher is adverse) approved; comparison states the economic direction = True; exception banners 0
-T9 package downloaded (158399 bytes), format 3 = True
+T9 package downloaded (158494 bytes), current format 4 = True
 T9b after restore, revenue growth still shows the approved Student-t nu 5 = True; exception banners 0
 T10 a production workflow page renders afterwards; exception banners 0

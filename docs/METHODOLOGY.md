@@ -1062,3 +1062,23 @@ disclosure separates the Richardson estimate (not a rigorous bound), the integra
 propagated mean term; the numerical envelope is a finite 13-point validation grid, not a proof of invertibility everywhere, so any future
 sampler must check every draw for finiteness and support and fail explicitly, never clipping, dropping or resampling, and never silently
 truncating tails (`methods.validate_draws`).
+
+## 25. Analyst-anchored calibration, Tranche III: cross-driver dependence and temporal persistence (AASC-06, AASC-07; preview only)
+
+Full specification: [docs/AASC_TRANCHE_III.md](AASC_TRANCHE_III.md). A joint operating-driver PREVIEW built on the approved Tranche II
+marginals: a Gaussian copula (`Z ~ N(0, R)`, `X_(i,t) = Q_(i,t)(Phi(Z_(i,t)))`) with a common stationary vector AR(1) for the latent shocks
+(`Z_t = phi Z_(t-1) + sqrt(1 - phi^2) C e_t`, `C C' = R`), so every marginal stays exactly as approved (the base remains the median), the
+contemporaneous latent correlation is R in every period and `corr(Z_(i,t), Z_(j,s)) = R_ij phi^|t-s|`. Every driver-period must pass the
+Tranche II eligibility gate (no substitution); approved deterministic drivers are fixed values without a stochastic dimension; derived
+outputs and alternative representations of the same economic driver (revenue growth versus retention / bookings / pricing) are refused.
+The latent matrix is validated (exact symmetry and unit diagonal, entries in [-1, 1], eigenvalues >= -1e-10, pivoted-Cholesky
+reconstruction within 1e-10) and never repaired; singular matrices are supported with disclosure and explicit acknowledgement. phi in
+[0, 1) has no default. Random numbers come from a private seeded generator whose uniforms never reach 0, 1/2 or 1; tail quantiles are
+formed from tail probabilities; every draw passes the per-draw validity contract or the run fails. Latent, realised latent, realised rank
+and realised Pearson correlations are reported separately; joint events (all / any / at least k / k consecutive periods) report
+frequencies with binomial standard errors and Wilson intervals, exact independence references, Gaussian-copula bivariate references and
+paired common-random-number comparisons. Dependence specifications carry per-pair source, rationale and confidence designation, bind the
+exact marginal calibration fingerprints, are approved only as displayed, become stale when a named marginal changes and are stored in
+workspace package format 4 with every run record (seed, generator, specification, digest). Student-t copulas, driver-specific
+persistence, regime switching and production integration are candidate extensions. No PD, LGD, EAD, expected loss, IRR or other credit
+result is calculated or changed.

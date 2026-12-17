@@ -260,8 +260,8 @@ def main(outdir='/tmp/aasc_t2_browser', chrome='/usr/bin/google-chrome'):
                 key('aasc_dl_pkg_').locator('button').first.click()
             pkg = f'{outdir}/aasc_t2_package.json'
             dl.value.save_as(pkg)
-            fmt3 = 'AASC-WORKSPACE-PACKAGE-3' in open(pkg).read()
-            say(f'T9 package downloaded ({os.path.getsize(pkg)} bytes), format 3 = {fmt3}')
+            fmt = 'AASC-WORKSPACE-PACKAGE-4' in open(pkg).read()
+            say(f'T9 package downloaded ({os.path.getsize(pkg)} bytes), current format 4 = {fmt}')
             pg.locator('input[type="file"]').last.set_input_files(pkg)
             idle()
             click('aasc_pkg_restore_', 3000)

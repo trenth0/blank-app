@@ -416,7 +416,7 @@ def trajectory_panel(run):
 
 
 EVENT_PRESETS = {
-    'Two drivers at or below their bear values in the first period': 'two_bear',
+    'Two drivers beyond their bear values (adverse side) in the first period': 'two_bear',
     'Any period: first driver beyond its bear value (adverse side)': 'any_year',
     'First driver beyond its bear value in 2+ consecutive periods': 'consecutive',
 }

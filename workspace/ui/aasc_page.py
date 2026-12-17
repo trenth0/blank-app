@@ -973,12 +973,15 @@ def provenance_tab(s, a):
     st.download_button('Download AASC package (JSON)', doc, f'aasc_{led.deal_id}.json',
                        'application/json', key=k('dl_pkg'))
     up = st.file_uploader('Restore an AASC package', type=['json'], key=k('pkg_up'))
+    for n in st.session_state.pop('aasc_restore_notes', []):
+        st.info(n)
     if up is not None and st.button('Restore package', key=k('pkg_restore')):
         try:
             a.restore(json.loads(up.getvalue().decode('utf-8')))
             bump()
-            for n in a.restore_notes:
-                st.info(n)
+            # rerun so that every tab (drawn earlier in this run) shows the restored state
+            st.session_state['aasc_restore_notes'] = list(a.restore_notes)
+            st.rerun()
         except (AascError, ValueError) as e:
             problems(e)
     with st.expander('What is implemented (Tranches I-III) and what is not'):
