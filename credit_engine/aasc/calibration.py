@@ -543,8 +543,13 @@ def limitations_for(spec):
         out.append('Strictly bounded drivers are refused for this unbounded method; use the '
                    'bounded method.')
     if m == 'piecewise_student_t_quantile':
-        out.append(f'Student-t tails with nu = {spec["nu"]:g} are an ANALYST ASSUMPTION (source: '
-                   f'{spec["parameter_sources"].get("nu", "")}); three anchors cannot identify nu.')
+        nu = spec.get('nu')
+        nu_txt = format(nu, 'g') if isinstance(nu, (int, float)) and not isinstance(nu, bool) \
+            else repr(nu)
+        srcs = spec.get('parameter_sources')
+        src = srcs.get('nu', '') if isinstance(srcs, dict) else ''
+        out.append(f'Student-t tails with nu = {nu_txt} are an ANALYST ASSUMPTION (source: '
+                   f'{src}); three anchors cannot identify nu.')
     if m == 'bounded_piecewise_normal_quantile':
         out.append('Bounded by an explicit transformation: no probability outside the chosen '
                    'support and nothing is clipped; mean, variance and tail expectations are '
@@ -567,6 +572,14 @@ def preview(driver_id, values, percentiles, status='proposed', approved_by=None,
     always 'none'. status 'draft' labels an unsaved on-screen specification."""
     from . import methods as M
     spec = spec if spec is not None else M.default_spec()
+    if not isinstance(spec, dict) or set(spec) != set(M.SPEC_KEYS) or \
+            spec['method'] not in M.METHODS:
+        return dict(driver_id=driver_id, method_id=None, method=None, spec=spec,
+                    spec_fingerprint=None, production_effect=PRODUCTION_EFFECT,
+                    limitations=list(LIMITATIONS), forecast_version=forecast_version,
+                    forecast_fingerprint=forecast_fingerprint, status='invalid',
+                    problems=M.spec_problems(driver_id, spec) if isinstance(spec, dict) else
+                    ['the calibration specification must be an object'])
     d = DRIVERS.get(driver_id)
     meth = M.METHODS.get(spec.get('method')) if isinstance(spec, dict) else None
     base_out = dict(driver_id=driver_id,

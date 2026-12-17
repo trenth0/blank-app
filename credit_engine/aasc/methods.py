@@ -439,6 +439,8 @@ def spec_problems(driver_id, spec):
     m = METHODS.get(spec['method'])
     if m is None:
         return [f'unknown method {spec["method"]!r}; supported: {list(METHODS)}']
+    if not isinstance(spec['parameter_sources'], dict):
+        return ['parameter sources must map text to text']
     if spec['method_version'] != m['version']:
         out.append(f'{spec["method"]} version {spec["method_version"]!r} is not supported '
                    f'(current version {m["version"]}); records are never silently migrated')
