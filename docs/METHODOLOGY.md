@@ -1037,3 +1037,28 @@ Approvals and probability anchors are append-only events bound to the full conte
 version lineage; they carry forward only while the points are unchanged, never on numerical equality alone. A preview whose on-screen
 percentiles differ from the saved anchors is an unsaved draft and is never shown as approved. Forecast revisions are linear
 (always from the current version), and only displayed values equal to the saved values can be approved.
+
+## 24. Analyst-anchored calibration, Tranche II (AASC-04b, AASC-05; preview only, no production effect)
+
+Full specification: [docs/AASC_TRANCHE_II.md](AASC_TRANCHE_II.md). A versioned methodology registry maps approved bear / base / bull
+anchors (base = median) to a full distribution: piecewise normal (Tranche I), piecewise Student-t with an explicit, sourced tail assumption
+nu (anchors reproduced exactly for every nu; mean undefined for nu <= 1, variance for nu <= 2, reported as undefined), a bounded
+log / logit-transformed piecewise normal for drivers with economic bounds (anchors and median preserved exactly, no clipping, boundary
+anchors refused with the alternatives stated; numerical moments with error estimates), and an explicit deterministic treatment (point mass;
+equal scenarios never receive invented volatility). Extreme-tail measures (P0.1 to P99.9, probability beyond scenarios and thresholds,
+conditional averages, unweighted stress scenarios) are analytic or deterministic quadrature, never sampling. Alternative specifications are
+compared with the forecast held fixed and are never recorded, weighted or approved. Calibration specifications extend the Tranche I approval
+ledger (format 3; Tranche I files upgraded explicitly and disclosed); any specification change needs a new rationale. Not a calibrated credit
+rating and not a probability of default; marginal only (dependence is Tranche III; production paths Tranche IV). Review corrections:
+tail events use one convention (below X <= x, above X > x) including point masses; one-sided bounded moments and tail expectations are
+exact and two-sided ones use tail-conditioned quadrature with an omitted-tail bound; a numerical envelope refuses calibrations that cannot
+be represented or inverted reliably (nothing capped); 'undefined' and 'numerically unavailable' are distinguished; Tranche I approvals are
+kept as historical evidence but are never eligible; approval is separate from economic and numerical eligibility for any future joint
+simulation (unbounded methods on bounded quantities are ineligible). Re-review corrections (R06 / R07): the numerical gate requires a
+finite mean and a finite, non-negative variance tested on the values themselves (never clamped); two-piece variances use a scaled,
+overflow-safe form and moments beyond double precision are 'numerically unavailable'; the bounded mode uses analytic one-sided candidates
+(stationary point versus the one-sided limits at the median) and the logit stationarity equation, or is reported unavailable; quadrature
+disclosure separates the Richardson estimate (not a rigorous bound), the integrand-dependent rigorous omitted-tail bound and the
+propagated mean term; the numerical envelope is a finite 13-point validation grid, not a proof of invertibility everywhere, so any future
+sampler must check every draw for finiteness and support and fail explicitly, never clipping, dropping or resampling, and never silently
+truncating tails (`methods.validate_draws`).

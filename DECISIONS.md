@@ -272,3 +272,37 @@ Owner authorization: 2026-12-16 ("Analyst-Anchored Stochastic Calibration — Ar
 | AASC-D10 | Navigation | AASC area is opened through a flag from Home or the sidebar; the ten workflow pages and their tests are unchanged |
 
 Open for the owner: (1) median vs mean in production simulation; (2) default percentile presets; (3) marginal family, tails and bounded transforms; (4) calibration uncertainty; (5) correlation specification and invalid-matrix policy; (6) temporal dependence; (7) quarterly / monthly forecasts; (8) promotion of extension drivers to production drivers.
+
+## AASC Tranche II — statistical calibration and extreme-tail methodology (AASC-04b, AASC-05)
+
+Owner authorization: 2026-12-16 ("AASC Tranche II — Statistical Calibration and Extreme-Tail Methodology"). Details: docs/AASC_TRANCHE_II.md.
+
+| ID | Topic | Decision (agent, for owner review) |
+|---|---|---|
+| AASC-T2-D1 | Methodology set | Minimal: piecewise normal v1, piecewise Student-t v1, bounded (log / logit) piecewise normal v1, deterministic v1; skew-normal, Johnson SU, metalog, generalised lambda, boundary masses and data-fitted tails considered and not adopted |
+| AASC-T2-D2 | Tail shape | Student-t nu is an explicit analyst assumption in [1, 1000] with a required source; no default, never inferred from anchors |
+| AASC-T2-D3 | Undefined moments | Reported as UNDEFINED (no number) for nu <= 1 (mean) and nu <= 2 (variance); conditional averages likewise |
+| AASC-T2-D4 | Economic support | Reviewed per driver (theoretical vs registry validation vs practical); unbounded methods refused for interval drivers and non-negative amounts; practical bounds inside the theoretical support with a source |
+| AASC-T2-D5 | Boundary anchors | Refused for the bounded method with the alternatives explained; boundary probability masses not supported in Tranche II |
+| AASC-T2-D6 | Deterministic treatment | Explicit method (point mass at base); equal scenarios are refused by two-piece methods rather than given volatility |
+| AASC-T2-D7 | Numerical moments | Bounded method: deterministic Simpson quadrature with Richardson error estimate, labelled numerical; mode numerical; no Monte-Carlo |
+| AASC-T2-D8 | Sensitivity | Session-only alternatives, never recorded, approved or weighted; forecast values held fixed; changed and fixed assumptions listed |
+| AASC-T2-D9 | Provenance | Specification, forecast fingerprint and calibration fingerprint in every anchor event (format 3); any specification change needs a new rationale; uncalibratable specifications can be proposed but not approved |
+| AASC-T2-D10 | Tranche I files | Explicit, disclosed, lossless upgrade of format-2 anchor histories and packages; direct format-2 restore of the anchor ledger refused |
+| AASC-T2-D11 | Charts | Density drawn as two segments around the median (jump visible); point masses shown as such; support bounds marked |
+
+Open for the owner: combining heavy tails with bounds; boundary probability masses; the capex registry validation bound (1.0) versus the theoretical support (>= 0); percentile presets; median versus mean anchoring when integrating with production paths (Tranche IV).
+
+### AASC Tranche II — review corrections (PR #22, AASC-II-R01..R05) and owner directions of 2026-12-17
+
+| ID | Topic | Decision |
+|---|---|---|
+| AASC-T2-D12 | Tail events | below = X <= x (inclusive), above = X > x (strict) for every quantity and distribution; P(X = x) reported; conditional means checked inside their event |
+| AASC-T2-D13 | Bounded numerics | No exponent capping; exact one-sided (log) moments and partial moments; tail-conditioned quadrature with omitted-tail bound for logit; numerical envelope refusal; UNDEFINED vs NUMERICALLY UNAVAILABLE |
+| AASC-T2-D14 | Tranche I histories | Kept losslessly as historical evidence (origin upgraded_from_format_2), validated with Tranche I rules; never eligible; fresh approval required; a new method is never authorized by an old approval |
+| AASC-T2-D15 | Anti-black-box | Invalid on-screen drafts never previewed or labelled approved; all material spec differences disclosed; several changes flagged; stale references labelled counterfactual; same-support tail alternatives only; economic-direction columns |
+| AASC-T2-D16 | Eligibility | Approval separate from economic and numerical eligibility; unbounded methods on bounded quantities and infinite-variance specifications ineligible; require_eligible is the gate for any future sampler |
+| AASC-T2-D17 | Owner directions | Median primary; presets proposals only; no silent clipping; capex schema bound preserved now (coordinated change later); boundary masses and bounded heavy-tail families deferred; no exponentiated t on one-sided support |
+| AASC-T2-D18 | Finite-moment gate and overflow (AASC-II-R06) | Numerical eligibility requires a finite mean and a finite, non-negative variance, tested on the values (`moment_problems`); two-piece variance in scaled form c²[½(a²+b²)m₂ − ((b−a)m₁)²]; a variance that is not a finite non-negative double is NUMERICALLY UNAVAILABLE (never clamped or capped); construction overflow refused as numerically unsupported. A finite but huge variance (1e308) is reported and eligible; later aggregation must recheck |
+| AASC-T2-D19 | Bounded mode and quadrature disclosure (AASC-II-R07) | One-sided transforms: analytic mode (stationary point b ∓ s² versus the one-sided median limits, compared in logs); logit: bracketed roots of tanh(y/2) = (y − b)/s²; unavailable when it rounds onto a bound. Quadrature reports the Richardson estimate (not a bound), a rigorous integrand-dependent omitted-tail bound (sup\|h\| × Mills-ratio weight bound; X² units for the variance) and the propagated mean term separately. No new method families |
+| AASC-T2-D20 | Finite validation grid and per-draw contract (AASC-II-R06) | The 13-probability envelope is a validation grid, not a proof of invertibility everywhere. Any future sampler checks every draw for finiteness and support (`validate_draws`) and fails explicitly; never clips, drops or resamples; no silent tail truncation |

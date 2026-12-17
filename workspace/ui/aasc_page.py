@@ -15,6 +15,7 @@ import streamlit as st
 
 from credit_engine.aasc import AascError, calibration, examples
 from credit_engine.aasc import calibration as cal
+from credit_engine.aasc import methods as M
 from credit_engine.aasc import template
 from credit_engine.aasc.drivers import DRIVERS, UNITS, driver_ids
 from credit_engine.aasc.schema import SCENARIOS
@@ -510,111 +511,389 @@ def calibration_tab(s, a):
     vals = a.values_for(drv, per)
     rec = a.anchors.get(drv, per)
     prop = cal.propose_percentiles(drv)
-    default = rec['percentiles'] if rec else (prop or dict(bear=0.1, base=0.5, bull=0.9))
-    st.caption(f'{d["name"]}: {ADVERSE[d["adverse_direction"]]}. '
-               + ('Proposal: ' + ', '.join(f'{SCEN_LABEL[x]} {prop[x]:.0%}' for x in SCENARIOS)
-                  if prop else 'No default proposal: choose the percentiles yourself.'))
+    saved_spec = rec['spec'] if rec else M.default_spec()
+    st.caption(f'{d["name"]}: {ADVERSE[d["adverse_direction"]]}.')
+    spec, spec_errors = spec_controls(drv, per, saved_spec)
+    dom = M.domain_report(drv, spec)
+    fmt_b = lambda b: '(' + ('-inf' if b['lower'] is None else f'{b["lower"]:g}') + ', ' + (
+        '+inf' if b['upper'] is None else f'{b["upper"]:g}') + ')'
+    st.caption(f'Hard economic domain: {fmt_b(dom["hard"])} · schema validation bounds: '
+               f'{fmt_b(dom["schema"])} · practical bounds of this specification: '
+               + (fmt_b(dom['practical']) if dom['practical'] else 'none') + f'. {dom["note"]}.')
+    det = spec['method'] == 'deterministic'
     pc = st.columns(3)
     pct = {}
+    default = (rec['percentiles'] if rec and rec['percentiles'] else
+               (prop or dict(bear=0.1, base=0.5, bull=0.9)))
     for i, sc in enumerate(SCENARIOS):
         v = vals[sc]
         pc[i].metric(f'{SCEN_LABEL[sc]} value', 'missing' if v is None else f'{v:.6g}')
         pct[sc] = pc[i].number_input(f'{SCEN_LABEL[sc]} percentile', 0.001, 0.999,
                                      float(default[sc]), 0.01, format='%.3f',
-                                     key=k(f'pct_{sc}_{drv}_{per}'), disabled=sc == 'base')
+                                     key=k(f'pct_{sc}_{drv}_{per}'),
+                                     disabled=sc == 'base' or det)
     pct['base'] = 0.5
-    why = st.text_area('Rationale for these percentiles (required to approve)',
+    if det:
+        pct = None
+        st.caption('Deterministic treatment: no percentiles; bear and bull stay deterministic, '
+                   'unweighted scenarios.')
+    elif not rec:
+        st.caption('Proposal: ' + ', '.join(f'{SCEN_LABEL[x]} {prop[x]:.0%}' for x in SCENARIOS)
+                   if prop else 'No default proposal: choose the percentiles yourself.')
+    why = st.text_area('Rationale for these assumptions (required to approve)',
                        value=rec['rationale'] if rec else '', key=k(f'why_{drv}_{per}'))
-    view = a.calibration_view(drv, per, pct, why)
+    thr = st.number_input('Severe outcome threshold (optional): probability and conditional '
+                          'average beyond it', value=None, format='%.6f',
+                          key=ks(f'thr_{drv}_{per}'))
+    view = a.calibration_view(drv, per, pct, why, spec,
+                              thresholds=[('analyst threshold', thr)] if thr is not None else (),
+                              draft_errors=spec_errors)
     status = view['saved_status']
     if rec:
-        st.markdown(f'Saved anchors: **{status.replace("_", " ")}** · recorded as '
+        st.markdown(f'Saved calibration: **{status.replace("_", " ")}** · recorded as '
                     f'{rec["status"]} by {rec["by"]} at forecast version {rec["version"]} · '
-                    + ', '.join(f'{SCEN_LABEL[x]} {rec["percentiles"][x]:.3f}' for x in SCENARIOS)
-                    + (f' · rationale: "{rec["rationale"]}"' if rec['rationale'] else ''))
+                    f'{spec_summary(rec["spec"], rec["percentiles"])}'
+                    + (f' · rationale: "{rec["rationale"]}"' if rec['rationale'] else '')
+                    + f' · calibration fingerprint `{rec["calibration_fingerprint"][:12]}`')
     else:
-        st.markdown('Saved anchors: **not set**')
+        st.markdown('Saved calibration: **not set**')
+    eligibility_panel(a, drv, per, rec, spec, pct, vals, view)
     if status == 'stale':
-        st.warning('The saved anchors are STALE: a bear, base or bull point of this driver and '
-                   'period changed (value, source, label or commentary) since they were recorded. '
-                   'They are not applied; review and approve again.')
+        st.warning('The saved calibration is STALE: a bear, base or bull point of this driver and '
+                   'period changed (value, source, label or commentary) since it was recorded. '
+                   'It is not applied; review and approve again.')
     if view['draft_differs'] and rec is None:
-        st.warning('UNSAVED DRAFT: no anchors are saved for this driver and period. The preview '
-                   'below uses the percentiles on screen and is NOT approved.')
+        st.warning('UNSAVED DRAFT: no calibration is saved for this driver and period. The '
+                   'preview below uses the assumptions on screen and is NOT approved.')
+    elif view['mode'] == 'invalid_draft':
+        st.warning('INVALID DRAFT: some inputs on screen cannot be read (listed below). No '
+                   'preview is computed from a partially read specification, nothing on screen '
+                   'is approved, and the saved record is unchanged.')
     elif view['draft_differs']:
-        st.warning('UNSAVED DRAFT: the percentiles or rationale on screen differ from the saved '
+        st.warning('UNSAVED DRAFT: the assumptions or rationale on screen differ from the saved '
                    'record. The preview below uses the values on screen and is NOT approved; the '
                    'saved record is unchanged until you save or approve.')
+    for e in spec_errors:
+        st.error(e)
     b = st.columns(3)
-    for col, label, stt in ((b[0], 'Save as proposed', 'proposed'), (b[1], 'Approve anchors',
-                                                                     'approved')):
-        if col.button(label, key=k(f'save_{stt}'), disabled=not analyst()):
+    for col, label, stt in ((b[0], 'Save as proposed', 'proposed'),
+                            (b[1], 'Approve calibration', 'approved')):
+        if col.button(label, key=k(f'save_{stt}'), disabled=not analyst() or bool(spec_errors)):
             try:
-                a.anchors.set(drv, per, pct, analyst(), why, stt)
+                a.anchors.set(drv, per, pct, analyst(), why, stt, spec=spec)
                 bump()
                 st.rerun()
             except AascError as e:
                 problems(e)
-    if b[2].button('Remove anchors', key=k('remove'), disabled=rec is None or not analyst()):
+    if b[2].button('Remove calibration', key=k('remove'), disabled=rec is None or not analyst()):
         a.anchors.remove(drv, per, analyst())
         bump()
         st.rerun()
     show_distribution(view['preview'])
+    comparison_panel(a, drv, per, pct, spec, spec_errors)
+
+
+def eligibility_panel(a, drv, per, rec, spec, pct, vals, view):
+    """AASC-II-R05: approval and eligibility for any FUTURE joint or production simulation are
+    shown separately. Nothing in Tranche II samples these distributions."""
+    if rec is not None and not view['draft_differs']:
+        e = a.anchors.eligibility(drv, per)
+        who = 'The saved calibration'
+    else:
+        e = M.eligibility(drv, vals, pct, spec, 'unsaved draft')
+        who = 'The on-screen draft'
+    if e['joint_simulation_eligible']:
+        st.info(f'{who} is ELIGIBLE for future joint simulation (approved, inside the hard '
+                'economic domain, finite moments). No simulation uses it in Tranche II.')
+    else:
+        st.error(f'{who} is NOT ELIGIBLE for future joint or production simulation: '
+                 + '; '.join(e['reasons']) + '. It remains an illustrative preview.')
+
+
+def parse_stress(text):
+    out, errs = [], []
+    for n, line in enumerate((text or '').splitlines(), 1):
+        if not line.strip():
+            continue
+        lab, sep, val = line.rpartition(':')
+        try:
+            if not sep or not lab.strip():
+                raise ValueError
+            out.append(dict(label=lab.strip(), value=float(val)))
+        except ValueError:
+            errs.append(f'stress line {n} "{line.strip()}" is not "label: number" (not used; '
+                        'fix it before saving)')
+    return out, errs
+
+
+def spec_controls(drv, per, saved):
+    """The analyst's statistical assumptions for this driver-period."""
+    methods = list(M.METHODS)
+    c = st.columns([3, 2])
+    meth = c[0].selectbox('Distribution methodology', methods,
+                          index=methods.index(saved['method']),
+                          format_func=lambda m: M.METHODS[m]['name'], key=k(f'meth_{drv}_{per}'))
+    info = M.METHODS[meth]
+    c[1].caption(f'Tails: {info["tails"]}. Moments: {info["moments"]}.')
+    sources, nu, support = {}, None, None
+    if info['kernel'] == 'student_t':
+        cc = st.columns([1, 3])
+        nu = cc[0].number_input('Tail shape nu (degrees of freedom)', min_value=1.0,
+                                max_value=1000.0, value=saved['nu'] if saved['method'] == meth
+                                else None, step=1.0, format='%.2f', key=k(f'nu_{drv}_{per}'))
+        src = cc[1].text_input('Source or evidence for nu (required)',
+                               value=saved['parameter_sources'].get('nu', '')
+                               if saved['method'] == meth else '', key=k(f'nusrc_{drv}_{per}'))
+        if src.strip():
+            sources['nu'] = src.strip()
+        st.caption('nu is an ASSUMPTION: three anchors cannot identify it, so there is no default. '
+                   'Smaller nu = heavier tails; the anchors are reproduced exactly for every nu.')
+    if info['bounded']:
+        th = M.SUPPORT_REVIEW[drv]
+        opts = (['theoretical'] if th['kind'] != 'unbounded' else []) + ['practical']
+        prev = saved['support'] if saved['method'] == meth else None
+        cc = st.columns(4)
+        basis = cc[0].radio('Bounds', opts, index=opts.index(prev['basis'])
+                            if prev and prev['basis'] in opts else 0,
+                            key=k(f'basis_{drv}_{per}'),
+                            format_func={'theoretical': f'theoretical {M._fmt_support(th)}',
+                                         'practical': 'practical (analyst-imposed)'}.get)
+        if basis == 'theoretical':
+            support = dict(kind=th['kind'], lower=th['lower'], upper=th['upper'],
+                           basis='theoretical')
+        else:
+            kinds = ['lower', 'upper', 'interval']
+            kind = cc[1].selectbox('Bounded side', kinds, index=kinds.index(prev['kind'])
+                                   if prev and prev['kind'] in kinds else 2,
+                                   key=k(f'skind_{drv}_{per}'))
+            lo = cc[2].number_input('Lower bound', value=prev['lower'] if prev else th['lower'],
+                                    format='%.6f', key=k(f'slo_{drv}_{per}'),
+                                    disabled=kind == 'upper')
+            hi = cc[3].number_input('Upper bound', value=prev['upper'] if prev else th['upper'],
+                                    format='%.6f', key=k(f'shi_{drv}_{per}'),
+                                    disabled=kind == 'lower')
+            support = dict(kind=kind, lower=None if kind == 'upper' else lo,
+                           upper=None if kind == 'lower' else hi, basis='practical')
+            src = st.text_input('Reason or source for the practical bounds (required)',
+                                value=saved['parameter_sources'].get('support', '')
+                                if prev else '', key=k(f'ssrc_{drv}_{per}'))
+            if src.strip():
+                sources['support'] = src.strip()
+    stress_txt = st.text_area('Unweighted stress scenarios (optional, one per line as '
+                              '"label: value"; no probability is assigned to them)',
+                              value='\n'.join(f'{x["label"]}: {x["value"]}'
+                                              for x in saved['stress']),
+                              key=k(f'stress_{drv}_{per}'), height=68)
+    stress, errs = parse_stress(stress_txt)
+    if 'method' in saved['parameter_sources'] and saved['method'] == meth:
+        sources['method'] = saved['parameter_sources']['method']
+    spec = M.default_spec(meth, nu=nu, support=support, sources=sources, stress=stress)
+    return spec, errs
+
+
+def spec_summary(spec, pct):
+    parts = [M.METHODS[spec['method']]['name']]
+    if spec['nu'] is not None:
+        parts.append(f'nu {spec["nu"]:g}')
+    if spec['support']['kind'] != 'unbounded':
+        parts.append(f'{spec["support"]["basis"]} support '
+                     f'{M._fmt_support(spec["support"])}')
+    if pct:
+        parts.append(', '.join(f'{SCEN_LABEL[x]} {pct[x]:.3f}' for x in SCENARIOS))
+    return ' · '.join(parts)
+
+
+def comparison_panel(a, drv, per, pct, spec, spec_errors):
+    with st.expander('Calibration sensitivity: compare alternative assumptions (nothing is saved '
+                     'or approved here)'):
+        st.caption('The forecast values stay fixed. Differences BETWEEN rows are uncertainty about '
+                   'the statistical assumptions; the spread WITHIN a row is the randomness the '
+                   'chosen distribution generates. No row is given a probability weight.')
+        c = st.columns([2, 2, 2, 1])
+        lab = c[0].text_input('Label for the on-screen assumptions', key=k(f'altlab_{drv}_{per}'))
+        if c[1].button('Add on-screen assumptions as an alternative', key=k('alt_add'),
+                       disabled=not lab.strip() or bool(spec_errors)):
+            try:
+                a.add_sensitivity(drv, per, lab, pct, spec)
+            except AascError as e:
+                problems(e)
+        tail_alts, tail_why = M.tail_shape_alternatives(spec)
+        if c[2].button('Add tail-shape alternatives (nu 30, 10, 5, 3; same support)',
+                       key=k('alt_tails'), disabled=pct is None or not tail_alts or
+                       bool(spec_errors)):
+            for alt_spec in tail_alts:
+                try:
+                    a.add_sensitivity(drv, per, f'Student-t nu {alt_spec["nu"]:g}', pct, alt_spec)
+                except AascError:
+                    pass                      # already present
+        if c[3].button('Clear', key=k('alt_clear')):
+            a.clear_sensitivities(drv, per)
+        if tail_why:
+            c[2].caption(tail_why)
+        cmp_ = a.comparison(drv, per, pct, spec)
+        if not cmp_:
+            st.caption('Nothing to compare yet.')
+            return
+        st.caption('Held fixed: ' + '; '.join(cmp_['fixed']) + '. ' + cmp_['note'])
+        rows = []
+        for r in cmp_['rows']:
+            q = r.get('quantiles') or {}
+            rows.append({'Label': r['label'], 'Role': r['role'],
+                         'Changed vs reference': ', '.join(r['changed']) or '-',
+                         'Several changes': 'yes' if r['multiple_changes'] else '',
+                         'Method': M.METHODS[r['method']]['name'] if r['method'] in M.METHODS
+                         else r['method'], 'nu': r['nu'],
+                         'Status': r['status'], 'P1': q.get('P1'), 'P5': q.get('P5'),
+                         'P50': q.get('P50'), 'P95': q.get('P95'), 'P99': q.get('P99'),
+                         'P99.9': q.get('P99.9'), 'Mean': r.get('mean'), 'SD': r.get('sd'),
+                         'P(more adverse than bear)': r.get('adverse_beyond_bear'),
+                         'P(more favourable than bull)': r.get('favourable_beyond_bull'),
+                         'P(X <= bear)': r.get('p_le_bear'), 'P(X > bear)': r.get('p_gt_bear'),
+                         'P(X <= bull)': r.get('p_le_bull'), 'P(X > bull)': r.get('p_gt_bull')})
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch')
+        defs = {r.get('adverse_definition') for r in cmp_['rows'] if r.get('adverse_definition')}
+        st.caption('Direction: ' + '; '.join(sorted(defs)) + '. ' + ' '.join(
+            f'"{r["label"]}": {r["attribution_note"]}.' for r in cmp_['rows']
+            if r['multiple_changes']) + ' Roles: ' + '; '.join(
+            f'"{r["label"]}" = {r["role"]}' for r in cmp_['rows']))
+        pts = [dict(label=r['label'], level=float(u), value=r['quantiles'][name])
+               for r in cmp_['rows'] if r.get('quantiles')
+               for u, name in M.QUANTILE_LEVELS]
+        if pts:
+            st.altair_chart(alt.Chart(pd.DataFrame(pts)).mark_line(point=True).encode(
+                x=alt.X('level:Q', title='percentile level'), y=alt.Y('value:Q', title='value'),
+                color='label:N').properties(height=240, title='Quantile function per '
+                                                              'specification'), width='stretch')
+
+
+def numerical_error_text(ne):
+    """Quadrature disclosure (AASC-II-R07): the Richardson ESTIMATE, the rigorous omitted-tail
+    BOUND and the propagated mean term are shown separately, never summed into one 'bound'."""
+    m, v = ne['mean'], ne['variance']
+    return (f' Quadrature error ESTIMATE (Richardson, not a rigorous bound): mean '
+            f'{m["estimate"]:.1e}, variance {v["estimate"]:.1e}. Rigorous omitted-tail bound: '
+            f'mean {m["omitted_tail_bound"]:.1e}, variance {v["omitted_tail_bound"]:.1e} '
+            f'(units of X^2). Mean-error term carried into the variance: '
+            f'{v["propagated_mean_term"]:.1e}.')
 
 
 def show_distribution(pv):
-    st.markdown(f'#### Preview: {pv["method"]}')
+    st.markdown(f'#### Preview: {pv["method"] or "not available"}')
     st.caption(f'Forecast version {pv["forecast_version"]} · fingerprint '
                f'`{(pv["forecast_fingerprint"] or "")[:12]}` · production effect: '
-               f'**{pv["production_effect"]}**')
-    if pv['status'] in ('incomplete', 'invalid', 'refused_bounded', 'refused_derived'):
-        {'incomplete': st.warning, 'invalid': st.error}.get(pv['status'], st.error)(
+               f'**{pv["production_effect"]}** · not a probability of default')
+    if pv['status'] != 'ok':
+        (st.warning if pv['status'] == 'incomplete' else st.error)(
             pv['status'].replace('_', ' ').upper() + ': ' + ' '.join(pv['problems']))
         if pv['status'] == 'incomplete':
             st.caption('This driver-period is calibration-INCOMPLETE and remains deterministic '
                        'only.')
         return
     (st.success if pv['calibration'] == 'approved' else st.warning)(pv['label'])
+    det = bool(pv['point_masses'])
+
+    def f(x):
+        return 'undefined' if x is None else f'{x:.5g}'
     m = st.columns(4)
-    m[0].metric('Median (= base)', f'{pv["median"]:.5g}')
-    m[1].metric('Implied mean', f'{pv["mean"]:.5g}',
-                f'{pv["mean_minus_base"]:+.3g} vs base')
-    m[2].metric('Downside scale', f'{pv["downside_scale"]:.5g}')
-    m[3].metric('Upside scale', f'{pv["upside_scale"]:.5g}',
-                f'ratio {pv["asymmetry_ratio"]:.3g}')
-    m = st.columns(4)
-    m[0].metric('P1', f'{pv["p01"]:.5g}')
-    m[1].metric('P99', f'{pv["p99"]:.5g}')
-    m[2].metric('Probability beyond low anchor', f'{pv["probability_beyond_low_anchor"]:.2%}')
-    m[3].metric('Probability beyond high anchor', f'{pv["probability_beyond_high_anchor"]:.2%}')
-    cv = pd.DataFrame(dict(value=pv['curve']['x'], density=pv['curve']['pdf'],
-                           cumulative=pv['curve']['cdf']))
-    marks = pd.DataFrame([dict(label=SCEN_LABEL[x['scenario']], value=x['value'])
-                          for x in pv['anchors']])
-    base = alt.Chart(cv).encode(x=alt.X('value:Q', title='driver value'))
-    rules = alt.Chart(marks).mark_rule(strokeDash=[4, 3]).encode(x='value:Q',
-                                                                 color=alt.Color('label:N'))
-    c = st.columns(2)
-    c[0].altair_chart((base.mark_line().encode(y=alt.Y('density:Q', title='density')) + rules)
-                      .properties(height=220, title='Density (discontinuous at the median)'),
-                      width='stretch')
-    c[1].altair_chart((base.mark_line().encode(y=alt.Y('cumulative:Q', title='cumulative '
-                                                       'probability')) + rules)
-                      .properties(height=220, title='Cumulative distribution'), width='stretch')
-    st.dataframe(pd.DataFrame([dict(Percentile=f'{float(u):.1%}', Value=v)
-                               for u, v in pv['percentiles'].items()]), hide_index=True,
+    m[0].metric('Median (= base)', f(pv['median']))
+    m[1].metric('Implied mean', f(pv['mean']), None if pv['mean_minus_base'] is None
+                else f'{pv["mean_minus_base"]:+.3g} vs base')
+    m[2].metric('Standard deviation', f(pv['sd']))
+    m[3].metric('Mode', f(pv['mode']))
+    ms = pv['moment_status']
+    st.caption(f'Mean: {ms["mean"]}. Variance: {ms["variance"]}. Mode: {ms["mode"]}.'
+               + (numerical_error_text(pv['numerical_error']) if pv.get('numerical_error')
+                  else ''))
+    if not det:
+        m = st.columns(4)
+        m[0].metric('Downside scale' + (' (transformed)' if pv.get('scales_note') else ''),
+                    f(pv['downside_scale']))
+        m[1].metric('Upside scale' + (' (transformed)' if pv.get('scales_note') else ''),
+                    f(pv['upside_scale']), f'ratio {pv["asymmetry_ratio"]:.3g}'
+                    if pv['asymmetry_ratio'] else None)
+        m[2].metric('Probability beyond low anchor', f'{pv["probability_beyond_low_anchor"]:.2%}')
+        m[3].metric('Probability beyond high anchor',
+                    f'{pv["probability_beyond_high_anchor"]:.2%}')
+    if det:
+        mass = pv['point_masses'][0]
+        st.info(f'Point mass: probability {mass["mass"]:.0%} at {mass["value"]:.6g}. There is no '
+                'density to draw.')
+    else:
+        rows = []
+        for n_, seg in enumerate(pv['segments']):
+            rows += [dict(value=x, density=y, cumulative=c_, segment=f'{"below" if n_ == 0 else "above"} median')
+                     for x, y, c_ in zip(seg['x'], seg['pdf'], seg['cdf'])]
+        cv = pd.DataFrame(rows)
+        marks = pd.DataFrame([dict(label=SCEN_LABEL[x['scenario']], value=x['value'])
+                              for x in pv['anchors']])
+        base = alt.Chart(cv).encode(x=alt.X('value:Q', title='driver value'),
+                                    detail='segment:N')
+        rules = alt.Chart(marks).mark_rule(strokeDash=[4, 3]).encode(
+            x='value:Q', color=alt.Color('label:N'))
+        bnd = [dict(label='support bound', value=v) for v in
+               (pv['support']['lower'], pv['support']['upper']) if v is not None and
+               abs(v) != float('inf')]
+        layers_d = base.mark_line().encode(y=alt.Y('density:Q', title='density')) + rules
+        layers_c = base.mark_line().encode(y=alt.Y('cumulative:Q', title='cumulative '
+                                                   'probability')) + rules
+        if bnd:
+            br = alt.Chart(pd.DataFrame(bnd)).mark_rule(color='gray').encode(x='value:Q')
+            layers_d, layers_c = layers_d + br, layers_c + br
+        c = st.columns(2)
+        c[0].altair_chart(layers_d.properties(height=220, title='Density (two segments: any '
+                                              'jump at the median is shown, not smoothed)'),
+                          width='stretch')
+        c[1].altair_chart(layers_c.properties(height=220, title='Cumulative distribution'),
+                          width='stretch')
+    st.dataframe(pd.DataFrame([dict(Quantile=k_, Value=v)
+                               for k_, v in pv['quantile_table'].items()]).set_index('Quantile').T,
                  width='stretch')
+    st.caption('Quantiles: ' + ', '.join(f'{k_} {v:.5g}' for k_, v in pv['quantile_table'].items()))
+    t = pv['tail']
+    if t['scenarios']:
+        st.caption('Original scenarios under this calibration: ' + '; '.join(
+            f'{SCEN_LABEL[r["scenario"]]} {r["value"]:.6g}: P(X <= value) '
+            f'{r["probability_below"]:.3%}, P(X > value) {r["probability_above"]:.3%}'
+            + (f', P(X = value) {r["probability_at"]:.0%}' if r['probability_at'] else '')
+            for r in t['scenarios']))
+    if t['thresholds']:
+        st.dataframe(pd.DataFrame([{
+            'Threshold': r['threshold'], 'Side': r['direction'],
+            'Adverse side': {True: 'yes', False: 'no', None: 'analyst defined'}[r['adverse']],
+            'Probability': r['probability'],
+            'Average beyond (conditional)': r['conditional_mean'],
+            'Computed': r['conditional_mean_kind']} for r in t['thresholds']]),
+            hide_index=True, width='stretch')
+        st.caption(f'Convention: {t["convention"]}. Beyond the threshold: ' + '; '.join(
+            ('X <= ' if r['direction'] == 'below' else 'X > ') + f'{r["threshold"]:.6g}'
+            f'{" (adverse side)" if r["adverse"] else ""}: probability {r["probability"]:.3%}, '
+            'average beyond ' + ('undefined' if r['conditional_mean'] is None else
+                                 f'{r["conditional_mean"]:.5g}') + f' ({r["conditional_mean_kind"]})'
+            for r in t['thresholds']))
+    if t['stress']:
+        st.caption('Unweighted stress scenarios (no probability is assigned to them): ' + '; '.join(
+            (f'{r["label"]} {r["value"]:.6g}: calibrated P(X <= value) '
+             f'{r["probability_below"]:.3%}' if r['feasible'] else
+             f'{r["label"]} {r["value"]:.6g}: {r["note"]}') for r in t['stress']))
+        st.dataframe(pd.DataFrame([{'Stress scenario': r['label'], 'Value': r['value'],
+                                    'Calibrated P(below)': r['probability_below'],
+                                    'Calibrated P(above)': r['probability_above']}
+                                   for r in t['stress']]), hide_index=True, width='stretch')
     b = pv['probability_outside_theoretical_bounds']
-    if b['lower_bound'] is not None or b['upper_bound'] is not None:
-        st.caption(f'Probability the construction puts beyond the driver\'s theoretical bounds '
-                   f'[{b["lower_bound"]}, {b["upper_bound"]}]: below {b["below"]:.3g}, above '
-                   f'{b["above"]:.3g} (reported, never clipped).')
-    with st.expander('Further excursions beyond the original anchors'):
-        st.dataframe(pd.DataFrame(pv['excursions']), hide_index=True, width='stretch')
-    with st.expander('Methodology, assumptions and limitations'):
-        st.markdown('Piecewise-normal quantile transformation, base = median: Q(u) = base + '
-                    'scale x inverse-normal(u), with the downside and upside scales computed '
-                    'independently from the lower and upper anchors. See docs/AASC_TRANCHE_I.md.')
+    if not det and (b['lower_bound'] is not None or b['upper_bound'] is not None):
+        st.caption(f'Probability beyond the registry bounds [{b["lower_bound"]}, '
+                   f'{b["upper_bound"]}]: below {b["below"]:.3g}, above {b["above"]:.3g} '
+                   '(reported, never clipped).')
+    with st.expander('Parameters, methodology and limitations'):
+        st.markdown('**Derived from the approved anchors:** ' + ', '.join(
+            f'{k_} = {v:.6g}' if isinstance(v, float) else f'{k_}: {v}'
+            for k_, v in pv['derived_parameters'].items()) if pv['derived_parameters'] else
+            '**Derived from the anchors:** none')
+        st.markdown(f'**Additional assumptions:** nu = {pv["assumptions"]["nu"]}, support = '
+                    f'{pv["assumptions"]["support"]}, sources = {pv["assumptions"]["sources"]}')
+        meth = M.METHODS[pv['spec']['method']]
+        st.markdown(f'**Definition:** {meth["definition"]} **Support:** {meth["support"]}. '
+                    f'**Refused when:** {meth["refuse_when"]}. See docs/AASC_TRANCHE_II.md.')
         for x in pv['limitations']:
             st.markdown(f'- {x}')
 
@@ -679,9 +958,11 @@ def provenance_tab(s, a):
         if ah:
             st.dataframe(pd.DataFrame([dict(
                 seq=e['seq'], action=e['action'], driver=e['driver_id'], period=e['period_index'],
-                bear=e['percentiles']['bear'], bull=e['percentiles']['bull'], by=e['by'],
-                version=e['version'], rationale=e['rationale']) for e in ah]), hide_index=True,
-                width='stretch')
+                method=e.get('spec', {}).get('method'), nu=e.get('spec', {}).get('nu'),
+                bear=(e['percentiles'] or {}).get('bear'), bull=(e['percentiles'] or {}).get('bull'),
+                by=e['by'], version=e['version'], rationale=e['rationale'],
+                calibration_fingerprint=(e.get('calibration_fingerprint') or '')[:12])
+                for e in ah]), hide_index=True, width='stretch')
     st.markdown('**Save or restore this AASC work** (versions, approvals and anchors).')
     doc = json.dumps(a.to_document(), indent=1)
     st.download_button('Download AASC package (JSON)', doc, f'aasc_{led.deal_id}.json',

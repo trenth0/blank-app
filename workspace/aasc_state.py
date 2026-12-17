@@ -18,7 +18,8 @@ from credit_engine.aasc.drivers import DRIVERS
 from . import deals
 from . import forecast as fc
 
-PACKAGE_FORMAT = 'AASC-WORKSPACE-PACKAGE-2'
+PACKAGE_FORMAT = 'AASC-WORKSPACE-PACKAGE-3'
+PACKAGE_FORMAT_V2 = 'AASC-WORKSPACE-PACKAGE-2'
 BINDING_KEYS = ('kind', 'filename', 'file_sha256', 'mapping', 'deal_id', 'target_version',
                 'target_fingerprint', 'target_deal', 'points', 'problems', 'warnings', 'status',
                 'merge_problems', 'deal_problems')
@@ -36,6 +37,7 @@ class AascWorkspace:
         self.mapping_rows = []
         self.workbook = None                  # transient: safely opened workbook
         self.import_deal = None               # the deal identifier currently entered (first import)
+        self.sensitivities = {}               # (driver, period) -> unsaved alternative specs
         self.restore_notes = []
 
     def _set_ledger(self, led):
@@ -280,47 +282,117 @@ class AascWorkspace:
             vals[s] = None if p is None or p['status'] != 'present' else p['value']
         return vals
 
-    def preview_for(self, driver_id, period, version=None, percentiles=None):
-        """Preview of a version's forecast values (default current) with the SAVED anchors, or
-        with the percentiles given (then labelled as an unsaved draft)."""
+    def preview_for(self, driver_id, period, version=None, percentiles=None, spec=None,
+                    thresholds=(), draft=None):
+        """Preview of a version's forecast values (default current) with the SAVED
+        specification, or with the percentiles / specification given (then labelled as an
+        unsaved draft)."""
         snap = self.require_ledger().snapshot(version)
         vals = self.values_for(driver_id, period, snap.version)
         rec = self.anchors.get(driver_id, period, snap.version)
         status = self.anchors.status(driver_id, period, snap.version)
-        if percentiles is not None:
-            pct, use = percentiles, 'draft'
+        if draft is None:
+            draft = percentiles is not None or spec is not None
+        if draft:
+            pct, sp, use = percentiles, spec, 'draft'
         else:
             pct = rec['percentiles'] if rec else None
+            sp = rec['spec'] if rec else None
             use = 'approved' if status == 'approved' else 'proposed'
-        full = all(v is not None for v in vals.values())
-        return preview(driver_id, vals if full else None, pct, status=use,
+        return preview(driver_id, vals, pct, status=use,
                        approved_by=rec['by'] if rec and use == 'approved' else None,
-                       forecast_version=snap.version, forecast_fingerprint=snap.fingerprint)
+                       forecast_version=snap.version, forecast_fingerprint=snap.fingerprint,
+                       spec=sp, thresholds=thresholds)
 
-    def calibration_view(self, driver_id, period, draft_percentiles=None, draft_rationale=None):
-        """AASC-I-R03: what the calibration page shows. The preview ALWAYS uses the percentiles
-        on screen. It is shown as the saved record (and as approved only if the saved record is
-        approved and still applies) only when the screen equals the saved record exactly;
-        otherwise it is an UNSAVED DRAFT and the saved record is reported separately."""
+    def calibration_view(self, driver_id, period, draft_percentiles=None, draft_rationale=None,
+                         draft_spec=None, thresholds=(), draft_errors=()):
+        """What the calibration page shows (AASC-I-R03, extended to Tranche II
+        specifications). The preview ALWAYS uses the percentiles and specification on screen; it
+        is shown as the saved record (approved only if that record is approved and still
+        applies) only when the screen equals the saved record exactly, otherwise as an UNSAVED
+        DRAFT, with the saved record reported separately and unchanged."""
+        from credit_engine.aasc import methods as M
         rec = self.anchors.get(driver_id, period)
         saved_status = self.anchors.status(driver_id, period)
-        draft = None if draft_percentiles is None else {
+        if draft_errors:
+            # AASC-II-R04: an on-screen input that could not be parsed is an INVALID DRAFT; no
+            # preview is computed from a partially parsed specification and nothing is shown as
+            # approved
+            snap = self.require_ledger().current
+            pv = dict(driver_id=driver_id, method=None, status='invalid_draft',
+                      problems=list(draft_errors), production_effect='none',
+                      forecast_version=snap.version, forecast_fingerprint=snap.fingerprint)
+            return dict(saved=rec, saved_status=saved_status, draft_differs=True,
+                        mode='invalid_draft', preview=pv, draft_spec=draft_spec,
+                        draft_percentiles=draft_percentiles)
+        spec = draft_spec if draft_spec is not None else (rec['spec'] if rec else
+                                                          M.default_spec())
+        det = spec.get('method') == 'deterministic' if isinstance(spec, dict) else False
+        draft = None if (draft_percentiles is None or det) else {
             k: float(v) for k, v in draft_percentiles.items()}
-        same_pct = rec is not None and (draft is None or draft == rec['percentiles'])
+        same_pct = rec is not None and (draft_percentiles is None and not det or
+                                        draft == rec['percentiles'])
+        same_spec = rec is not None and spec == rec['spec']
         same_why = rec is not None and (draft_rationale is None or
                                         draft_rationale.strip() == rec['rationale'].strip())
-        differs = not (same_pct and same_why)
+        differs = not (same_pct and same_spec and same_why)
         if not differs:
             mode = f'saved_{saved_status}'
-            pv = self.preview_for(driver_id, period)
-        elif draft is not None:
+            pv = self.preview_for(driver_id, period, thresholds=thresholds)
+        elif draft is not None or det or draft_spec is not None:
             mode = 'draft'
-            pv = self.preview_for(driver_id, period, percentiles=draft)
+            pv = self.preview_for(driver_id, period, percentiles=draft, spec=spec,
+                                  thresholds=thresholds, draft=True)
         else:
             mode = 'none'
-            pv = self.preview_for(driver_id, period)
-        return dict(saved=rec, saved_status=saved_status, draft_differs=differs and
-                    draft is not None, mode=mode, preview=pv)
+            pv = self.preview_for(driver_id, period, thresholds=thresholds)
+        return dict(saved=rec, saved_status=saved_status, draft_differs=differs and mode ==
+                    'draft', mode=mode, preview=pv, draft_spec=spec, draft_percentiles=draft)
+
+    # ---- calibration sensitivity (Tranche II; never recorded, never approved) ---------
+    def add_sensitivity(self, driver_id, period, label, percentiles, spec):
+        from credit_engine.aasc import methods as M
+        probs = [p for p in M.spec_problems(driver_id, spec) if not M.is_refusal(p)]
+        if probs:
+            raise AascError(probs)
+        items = self.sensitivities.setdefault((driver_id, period), [])
+        if not isinstance(label, str) or not label.strip() or label in {x['label'] for x in items}:
+            raise AascError('each alternative needs a new, non-empty label')
+        items.append(dict(label=label.strip(), role='alternative (unsaved, not approved)',
+                          percentiles=None if percentiles is None else dict(percentiles),
+                          spec=copy.deepcopy(spec)))
+
+    def clear_sensitivities(self, driver_id, period):
+        self.sensitivities.pop((driver_id, period), None)
+
+    def comparison(self, driver_id, period, draft_percentiles=None, draft_spec=None):
+        """Calibration sensitivity holding the forecast values fixed: the saved record (or the
+        draft when nothing is saved) as reference, then the on-screen draft if it differs, then
+        the analyst's alternatives. Nothing is recorded, weighted or approved."""
+        from credit_engine.aasc import methods as M
+        vals = self.values_for(driver_id, period)
+        rec = self.anchors.get(driver_id, period)
+        st_ = self.anchors.status(driver_id, period)
+        alts = []
+        draft = None if draft_spec is None else dict(
+            label='on-screen draft', role='unsaved draft (not approved)',
+            percentiles=draft_percentiles, spec=draft_spec)
+        if rec is not None:
+            role = f'saved, {st_}'
+            if st_ == 'stale':
+                role = ('saved specification (stale) re-applied to the CURRENT forecast values: a '
+                        'counterfactual, not the approved historical result')
+            ref = dict(label='saved record', role=role, percentiles=rec['percentiles'],
+                       spec=rec['spec'])
+            if draft and (draft['percentiles'] != rec['percentiles'] or
+                          draft['spec'] != rec['spec']):
+                alts.append(draft)
+        elif draft is not None:
+            ref = draft
+        else:
+            return None
+        alts += self.sensitivities.get((driver_id, period), [])
+        return M.compare(driver_id, vals, ref, alts)
 
     def propose_defaults(self, who, drivers=None):
         self.require_ledger()
@@ -366,14 +438,23 @@ class AascWorkspace:
 
     def restore(self, doc):
         """Atomic: nothing changes unless the whole package is valid."""
+        notes = []
         try:
-            if not isinstance(doc, dict) or doc.get('format') != PACKAGE_FORMAT:
+            if not isinstance(doc, dict) or doc.get('format') not in (PACKAGE_FORMAT,
+                                                                      PACKAGE_FORMAT_V2):
                 raise AascError('not an AASC workspace package')
             body = {k: doc[k] for k in ('format', 'ledger', 'anchors')}
             if fingerprint(body) != doc.get('fingerprint'):
                 raise AascError('the package fingerprint does not match its content')
             led = ForecastLedger.from_document(doc['ledger'])
-            anc = AnchorLedger.from_document(doc['anchors'], led)
+            anchors = doc['anchors']
+            if doc['format'] == PACKAGE_FORMAT_V2:
+                anchors = AnchorLedger.upgrade_v2(anchors, led)
+                notes.append(f'UPGRADED: this Tranche I package (format 2) was upgraded '
+                             f'explicitly: {len(anchors["events"])} anchor event(s) kept in order '
+                             'with their approvals and rationales and given the specification '
+                             'they had (piecewise normal v1, unbounded). Saving writes format 3.')
+            anc = AnchorLedger.from_document(anchors, led)
         except AascError:
             raise
         except (KeyError, TypeError, ValueError) as e:
@@ -381,5 +462,7 @@ class AascWorkspace:
         self.ledger, self.anchors = led, anc
         self.discard_preview()
         self.workbook, self.mapping_rows = None, []
-        self.restore_notes = ['Restored: the file is self-consistent, not independently '
-                              'authenticated. Anchors whose forecast values changed show as stale.']
+        self.sensitivities = {}
+        self.restore_notes = notes + ['Restored: the file is self-consistent, not independently '
+                                      'authenticated. Anchors whose forecast values changed show '
+                                      'as stale.']

@@ -1,0 +1,5866 @@
+{
+ "anchors": {
+  "deal_id": "SYNTH-SOFTWARE-01",
+  "events": [
+   {
+    "action": "approved",
+    "bound_values": {
+     "base": 0.1,
+     "bear": -0.05,
+     "bull": 0.18
+    },
+    "by": "Ana",
+    "driver_id": "revenue_growth",
+    "interpretation": "median",
+    "percentiles": {
+     "base": 0.5,
+     "bear": 0.1,
+     "bull": 0.9
+    },
+    "period_index": 1,
+    "point_fingerprints": {
+     "base": "35732aa7077db7110b26fb7a675b70b351551032c6f409849d2903783ec13576",
+     "bear": "593a668adb458d8dabeeb7eb9a81538cd98b5b00bb4fdee6f8b4052d0bf99180",
+     "bull": "06e1176b620534aa5ab8f016662eb4488f6f251e55259afd36911612c23f4e7d"
+    },
+    "rationale": "one in ten",
+    "recorded_at": null,
+    "seq": 1,
+    "version": 1
+   },
+   {
+    "action": "approved",
+    "bound_values": {
+     "base": 0.92,
+     "bear": 0.86,
+     "bull": 0.95
+    },
+    "by": "Ana",
+    "driver_id": "customer_retention",
+    "interpretation": "median",
+    "percentiles": {
+     "base": 0.5,
+     "bear": 0.1,
+     "bull": 0.9
+    },
+    "period_index": 1,
+    "point_fingerprints": {
+     "base": "926766bf6aefe19d5d0726beca2a354567f8e9e7dc8564f788b85bbfc4df1635",
+     "bear": "a230a5d69bfbb80d2b9570e312ed5f37e409a7cb9325d7f9722813a669efbb9c",
+     "bull": "b70a1978699e93929cfd5f2b12b479216f60fe995c73bcc238b3baea230faf67"
+    },
+    "rationale": "retention view",
+    "recorded_at": null,
+    "seq": 2,
+    "version": 1
+   },
+   {
+    "action": "approved",
+    "bound_values": {
+     "base": 2.0,
+     "bear": 2.5,
+     "bull": 1.9
+    },
+    "by": "Ben",
+    "driver_id": "other_operating_cash_costs",
+    "interpretation": "median",
+    "percentiles": {
+     "base": 0.5,
+     "bear": 0.9,
+     "bull": 0.1
+    },
+    "period_index": 2,
+    "point_fingerprints": {
+     "base": "148d12fc8ca324f93cdce6946faec1978aed746494654e37cd71e6ae1993ab85",
+     "bear": "7ac9df443750fdee4fbec9010cd56cdbb696bf05f4144ba3041af54a59dae338",
+     "bull": "346220dcdcdf184765dde3ae76ddaf6a1c914f0f7731670ee3a79f84792ba348"
+    },
+    "rationale": "costs higher is adverse",
+    "recorded_at": null,
+    "seq": 3,
+    "version": 1
+   },
+   {
+    "action": "proposed",
+    "bound_values": {
+     "base": 0.26,
+     "bear": 0.2,
+     "bull": 0.29
+    },
+    "by": "Ana",
+    "driver_id": "ebitda_margin",
+    "interpretation": "median",
+    "percentiles": {
+     "base": 0.5,
+     "bear": 0.1,
+     "bull": 0.9
+    },
+    "period_index": 1,
+    "point_fingerprints": {
+     "base": "e3986365c7618dc0f737cdb0dc0ce819a3a2ae838be8a51bdddbb87b1bf0ed8d",
+     "bear": "f7e93c8705a70e87b3d980a979e0a86743c8ebc652cd78642a874b5171c1691b",
+     "bull": "a2a083c63941c799f8c0b6c6590a0817bde1a14f5ab178595344c58061ce3bc6"
+    },
+    "rationale": "",
+    "recorded_at": null,
+    "seq": 4,
+    "version": 1
+   }
+  ],
+  "format": "AASC-ANCHOR-LEDGER-2"
+ },
+ "fingerprint": "56308ba379c135e3c2ca1d2dca49f926d686d2cd58b84653713844f326f5ab6b",
+ "format": "AASC-WORKSPACE-PACKAGE-2",
+ "ledger": {
+  "approval_events": [],
+  "deal_id": "SYNTH-SOFTWARE-01",
+  "fingerprint": "6f9475a6381dc7e67b0ae8b4c7d5b9e0b5f14bf2aae3b3904ec04395bc34f94d",
+  "format": "AASC-FORECAST-LEDGER-2",
+  "integrity_note": "Self-consistent file; the fingerprint detects accidental or unrecorded changes but does not authenticate who wrote it.",
+  "versions": [
+   {
+    "content": {
+     "created_by": "Ana",
+     "deal_id": "SYNTH-SOFTWARE-01",
+     "kind": "synthetic_example",
+     "label": "SYNTHETIC software-company example (invented numbers)",
+     "parent_version": null,
+     "points": [
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.92
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.92
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.92
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.92
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.92
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 28.6
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 32.967
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 37.6068
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 42.455391
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 45.851822
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic historical actual.",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "historical",
+       "period_index": -1,
+       "period_label": "H1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.22
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic historical actual.",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "historical",
+       "period_index": 0,
+       "period_label": "H0",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.24
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.26
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.27
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.28
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.29
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.29
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.04
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.04
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.035
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 18.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 20.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 21.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 22.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 23.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 2.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 2.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 2.1
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 2.1
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 2.2
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.045
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.04
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0375
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.035
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.035
+      },
+      {
+       "classification": "derived",
+       "commentary": "Derived: opening revenue 100.0 compounded by revenue growth.",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 110.0
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 122.1
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 134.31
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 146.3979
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 158.109732
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic historical actual.",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "historical",
+       "period_index": -1,
+       "period_label": "H1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.15
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic historical actual.",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "historical",
+       "period_index": 0,
+       "period_label": "H0",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.12
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.1
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.11
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.1
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.09
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.08
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic base case (analyst central forecast).",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.1
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.1
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.1
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.1
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "base",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.1
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.86
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.86
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.86
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.86
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.86
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 19.0
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 19.0
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 20.5485
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 22.38808
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 23.283603
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.2
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.2
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.22
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.22
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.04
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.04
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.035
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.035
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.035
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.035
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.035
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.035
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 12.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 13.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 14.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 15.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 15.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 2.4
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 2.5
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 2.6
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 2.7
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 2.8
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": -0.01
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": -0.01
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": -0.01
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": -0.01
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": -0.01
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.055
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0525
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0475
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.045
+      },
+      {
+       "classification": "derived",
+       "commentary": "Derived: opening revenue 100.0 compounded by revenue growth.",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 95.0
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 95.0
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 97.85
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 101.764
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 105.83456
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": -0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.04
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.04
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic coherent bear: slower growth, margin compression, weaker retention, higher rates.",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.15
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.15
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.15
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.15
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bear",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.15
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "cash_tax_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.21
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.95
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.95
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.95
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.95
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "customer_retention",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.95
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 34.22
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 42.7986
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 52.39377
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 60.99905
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "ebitda",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 69.700385
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.29
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.31
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.33
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.34
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "ebitda_margin",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.35
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.045
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.045
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.04
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.035
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.035
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "growth_capex_reduction_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.028
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.028
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.028
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.028
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "maintenance_capex_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.028
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 22.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 25.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 27.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 29.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "new_bookings",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 30.0
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 1.9
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 1.9
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 1.9
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 1.9
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "other_operating_cash_costs",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 1.9
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "pricing_change",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.04
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0325
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.03
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0275
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "reference_rate",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.0275
+      },
+      {
+       "classification": "derived",
+       "commentary": "Derived: opening revenue 100.0 compounded by revenue growth.",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 118.0
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 138.06
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 158.769
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 179.40897
+      },
+      {
+       "classification": "derived",
+       "commentary": "",
+       "currency": "USD",
+       "driver_id": "revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "usd_m",
+       "value": 199.143957
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.18
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.17
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.15
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.13
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "revenue_growth",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.11
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "tax_da_pct",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.05
+      },
+      {
+       "classification": "primitive",
+       "commentary": "Synthetic bull: faster growth, operating leverage, lower rates.",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 1,
+       "period_label": "Y1",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.08
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 2,
+       "period_label": "Y2",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.08
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 3,
+       "period_label": "Y3",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.08
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 4,
+       "period_label": "Y4",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.08
+      },
+      {
+       "classification": "primitive",
+       "commentary": "",
+       "currency": null,
+       "driver_id": "working_capital_pct_incremental_revenue",
+       "frequency": "annual",
+       "horizon": "projected",
+       "period_index": 5,
+       "period_label": "Y5",
+       "provenance": {
+        "note": "invented illustrative data",
+        "origin": "synthetic_example"
+       },
+       "scenario_id": "bull",
+       "source": {
+        "cell": null,
+        "formula_status": null,
+        "sheet": null,
+        "type": "synthetic_example",
+        "workbook": null
+       },
+       "status": "present",
+       "unit": "decimal",
+       "value": 0.08
+      }
+     ],
+     "schema": "AASC-FORECAST-1",
+     "version": 1
+    },
+    "fingerprint": "b5d18b3ee4a7bf67cd5475b0619f08d05c76aa8f1bc682bcab8e00b950983965",
+    "meta": {
+     "recorded_at": null
+    }
+   }
+  ]
+ },
+ "note": "Forecast versions, approvals and probability anchors (no workbook contents beyond cell references and values). Self-consistent file: the fingerprint detects accidental changes but does not authenticate the author."
+}

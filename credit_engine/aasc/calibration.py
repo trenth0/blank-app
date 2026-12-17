@@ -53,10 +53,17 @@ SCENARIO_TREATMENTS = ('deterministic_underwriting', 'quantile_anchor', 'unweigh
 SUPPORTED_TREATMENTS = ('deterministic_underwriting', 'quantile_anchor', 'unweighted_stress')
 ANCHOR_STATUSES = ('proposed', 'approved')
 ANCHOR_ACTIONS = ANCHOR_STATUSES + ('removed',)
-ANCHOR_FORMAT = 'AASC-ANCHOR-LEDGER-2'
-ANCHOR_EVENT_KEYS = ('seq', 'action', 'driver_id', 'period_index', 'interpretation',
-                     'percentiles', 'bound_values', 'point_fingerprints', 'version', 'by',
-                     'rationale', 'recorded_at')
+ANCHOR_FORMAT = 'AASC-ANCHOR-LEDGER-3'
+ANCHOR_FORMAT_V2 = 'AASC-ANCHOR-LEDGER-2'
+ANCHOR_EVENT_KEYS_V2 = ('seq', 'action', 'driver_id', 'period_index', 'interpretation',
+                        'percentiles', 'bound_values', 'point_fingerprints', 'version', 'by',
+                        'rationale', 'recorded_at')
+ANCHOR_EVENT_KEYS = ANCHOR_EVENT_KEYS_V2 + ('spec', 'forecast_fingerprint',
+                                            'calibration_fingerprint', 'origin')
+ORIGINS = ('recorded', 'upgraded_from_format_2')
+V2_UPGRADE_SOURCE = ('Tranche I record (format 2): the piecewise-normal method was the only '
+                     'method, so the specification is exactly piecewise_normal_quantile v1, '
+                     'unbounded')
 BASE_INTERPRETATIONS = ('median',)
 JOINT_DISCLOSURE = ('The percentile assigned to a scenario applies to THIS driver and period '
                     'only. A coherent multi-driver bear or bull scenario does not have the '
@@ -240,26 +247,40 @@ class AnchorLedger:
         return last
 
     def set(self, driver_id, period_index, percentiles, who, rationale='', status='proposed',
-            interpretation='median', recorded_at=None):
-        """Record an anchor set for the CURRENT forecast version. A record means: for THIS
-        driver and period the three analyst scenarios are treated as statistical quantile
-        anchors at these percentiles. Scenario treatments other than quantile anchor
-        (unweighted stress, probability weighted) are planned for Tranche II."""
+            interpretation='median', recorded_at=None, spec=None):
+        """Record a calibration specification for the CURRENT forecast version: the
+        percentiles (None for a deterministic treatment) and the full spec (method, version,
+        tail parameter, support, parameter sources, stress scenarios; default: Tranche I
+        piecewise normal). An approval needs a rationale and a specification that can be
+        calibrated; changing an approved specification needs a new rationale."""
+        from . import methods as M
+        spec = M.default_spec() if spec is None else spec
         problems = []
         if isinstance(period_index, bool) or not isinstance(period_index, int):
             raise AascError('period index must be a whole number')
         snap, pts, fps = self._point_context(driver_id, period_index, None)
         values = {s: (None if p is None or p['status'] != 'present' else p['value'])
                   for s, p in pts.items()}
-        if any(v is None for v in values.values()):
-            problems.append('all three scenario values must be present in the current forecast '
-                            'version to set anchors (absent or missing values cannot anchor)')
-        if not isinstance(percentiles, dict) or set(percentiles) != set(SCENARIOS) or any(
-                isinstance(x, bool) or not isinstance(x, (int, float))
-                for x in percentiles.values()):
-            problems.append(f'percentiles must be numbers for exactly {list(SCENARIOS)}')
-        if not problems:
-            problems += validate_anchor(driver_id, values, percentiles, interpretation)
+        problems += [p for p in M.spec_problems(driver_id, spec) if not (
+            status == 'proposed' and M.is_refusal(p))] if isinstance(spec, dict) else \
+            ['the specification must be an object']
+        deterministic = isinstance(spec, dict) and spec.get('method') == 'deterministic'
+        if deterministic:
+            if percentiles is not None:
+                problems.append('a deterministic treatment has no percentiles')
+            if values['base'] is None:
+                problems.append('the base value must be present for a deterministic treatment')
+        else:
+            if any(v is None for v in values.values()):
+                problems.append('all three scenario values must be present in the current '
+                                'forecast version to set anchors (absent or missing values '
+                                'cannot anchor)')
+            if not isinstance(percentiles, dict) or set(percentiles) != set(SCENARIOS) or any(
+                    isinstance(x, bool) or not isinstance(x, (int, float))
+                    for x in percentiles.values()):
+                problems.append(f'percentiles must be numbers for exactly {list(SCENARIOS)}')
+            if not problems:
+                problems += validate_anchor(driver_id, values, percentiles, interpretation)
         if status not in ANCHOR_STATUSES:
             problems.append(f'status must be one of {list(ANCHOR_STATUSES)}')
         if not isinstance(who, str) or not who.strip():
@@ -267,41 +288,92 @@ class AnchorLedger:
         if not isinstance(rationale, str):
             problems.append('the rationale must be text')
         elif status == 'approved' and not rationale.strip():
-            problems.append('an approval needs a rationale (why these percentiles)')
+            problems.append('an approval needs a rationale (why these assumptions)')
         if not problems and status == 'approved':
-            msg = self._rationale_problem(self._list(), driver_id, period_index, percentiles,
-                                          rationale, snap.version)
-            if msg:
-                problems.append(msg)
+            res = M.calibrate(driver_id, values, percentiles, spec)
+            if res['status'] != 'ok':
+                problems += ['a specification that cannot be calibrated cannot be approved:'] \
+                    + res['problems']
+            else:
+                msg = self._rationale_problem(self._list(), driver_id, period_index,
+                                              percentiles, rationale, snap.version, spec)
+                if msg:
+                    problems.append(msg)
         if problems:
             raise AascError(problems)
-        self._events.append(canonical_json(dict(
-            seq=len(self._events) + 1, action=status, driver_id=driver_id,
-            period_index=period_index, interpretation=interpretation,
-            percentiles={s: float(percentiles[s]) for s in SCENARIOS},
-            bound_values={s: float(values[s]) for s in SCENARIOS}, point_fingerprints=fps,
-            version=snap.version, by=who.strip(), rationale=rationale, recorded_at=recorded_at)))
+        pct = None if deterministic else {s: float(percentiles[s]) for s in SCENARIOS}
+        bound = {s: (None if values[s] is None else float(values[s])) for s in SCENARIOS}
+        ev = dict(seq=len(self._events) + 1, action=status, driver_id=driver_id,
+                  period_index=period_index, interpretation=interpretation, percentiles=pct,
+                  bound_values=bound, point_fingerprints=fps, version=snap.version,
+                  by=who.strip(), rationale=rationale, recorded_at=recorded_at,
+                  spec=json.loads(canonical_json(spec)), forecast_fingerprint=snap.fingerprint,
+                  origin='recorded')
+        ev['calibration_fingerprint'] = calibration_fingerprint(self.forecast.deal_id, ev)
+        self._events.append(canonical_json(ev))
+
+    def eligibility(self, driver_id, period_index, version=None):
+        """Approval status and, SEPARATELY, economic and numerical eligibility of the
+        governing record for any future joint or production simulation (AASC-II-R05)."""
+        from . import methods as M
+        rec = self.get(driver_id, period_index, version)
+        status = self.status(driver_id, period_index, version)
+        if rec is None:
+            return dict(approval=status, legacy=False, economic=dict(eligible=False, reasons=[]),
+                        numerical=dict(eligible=False, reasons=[]),
+                        joint_simulation_eligible=False,
+                        reasons=['no calibration is recorded for this driver and period'])
+        snap = self.forecast.snapshot(version)
+        vals = {s: (lambda p: None if p is None or p['status'] != 'present' else p['value'])(
+            snap.point(s, driver_id, period_index)) for s in SCENARIOS}
+        return M.eligibility(driver_id, vals, rec['percentiles'], rec['spec'], status,
+                             legacy=rec['origin'] == 'upgraded_from_format_2')
+
+    def require_eligible(self, driver_id, period_index, version=None):
+        """The gate any future sampler (Tranche III / IV) must call: raises unless the
+        calibration is approved, current, economically coherent and numerically supported."""
+        e = self.eligibility(driver_id, period_index, version)
+        if not e['joint_simulation_eligible']:
+            raise AascError(['not eligible for joint or production simulation:'] + e['reasons'])
+        return e
 
     def _rationale_problem(self, events, driver_id, period_index, percentiles, rationale,
-                           version):
-        """AASC-I-R07: approving percentiles that differ from the LAST APPROVED record that still
-        applies at ``version`` needs a different rationale, whatever proposals or removals were
-        recorded in between (they cannot reset the rule)."""
+                           version, spec=None):
+        """AASC-I-R07 extended to Tranche II: approving a specification (percentiles AND
+        method, tail parameter, support, sources, stress) that differs from the LAST APPROVED
+        record still applying at ``version`` needs a different rationale, whatever proposals or
+        removals were recorded in between."""
+        from . import methods as M
+        spec = M.default_spec() if spec is None else spec
         ch = set(self.forecast.chain(version))
         last = None
         for ev in events:
             if (ev['driver_id'], ev['period_index']) == (driver_id, period_index) and \
                     ev['action'] == 'approved' and ev['version'] in ch:
                 last = ev
-        if last is None or not all(self.forecast.carried_unchanged(
-                (s, driver_id, period_index), last['version'], version) for s in SCENARIOS):
+        if last is None or not self._unchanged(last, version):
             return None
-        new = {s: float(percentiles[s]) for s in SCENARIOS}
-        if new != last['percentiles'] and rationale.strip() == last['rationale'].strip():
-            return (f'these percentiles change the APPROVED assumption (approved by '
+        new = None if percentiles is None else {s: float(percentiles[s]) for s in SCENARIOS}
+        changed = new != last['percentiles'] or json.loads(canonical_json(spec)) != \
+            last.get('spec', M.default_spec())
+        if changed and rationale.strip() == last['rationale'].strip():
+            return (f'this specification changes the APPROVED assumption (approved by '
                     f'{last["by"]} at version {last["version"]}): give a new rationale for the '
                     'change (intermediate proposals or removals do not reset this rule)')
         return None
+
+    def _unchanged(self, ev, version=None):
+        """Every point the event was bound to is unchanged on the version path; a scenario that
+        was absent when the event was recorded must still be absent."""
+        snap = self.forecast.snapshot(version)
+        for s in SCENARIOS:
+            key = (s, ev['driver_id'], ev['period_index'])
+            if ev['point_fingerprints'][s] is None:
+                if snap.point(*key) is not None:
+                    return False
+            elif not self.forecast.carried_unchanged(key, ev['version'], version):
+                return False
+        return True
 
     def remove(self, driver_id, period_index, who, recorded_at=None):
         if not isinstance(who, str) or not who.strip():
@@ -310,9 +382,11 @@ class AnchorLedger:
         if prev is None or prev['action'] == 'removed':
             raise AascError('there is no anchor record to remove')
         snap, _, fps = self._point_context(driver_id, period_index, None)
-        self._events.append(canonical_json(dict(
-            prev, seq=len(self._events) + 1, action='removed', version=snap.version,
-            point_fingerprints=fps, by=who.strip(), rationale='', recorded_at=recorded_at)))
+        ev = dict(prev, seq=len(self._events) + 1, action='removed', version=snap.version,
+                  point_fingerprints=fps, by=who.strip(), rationale='', recorded_at=recorded_at,
+                  forecast_fingerprint=snap.fingerprint, origin='recorded')
+        ev['calibration_fingerprint'] = calibration_fingerprint(self.forecast.deal_id, ev)
+        self._events.append(canonical_json(ev))
 
     def get(self, driver_id, period_index, version=None):
         """A COPY of the record governing this driver-period in ``version`` (default current);
@@ -328,8 +402,7 @@ class AnchorLedger:
         ev = self._effective(driver_id, period_index, version)
         if ev is None or ev['action'] == 'removed':
             return 'not_set'
-        if not all(self.forecast.carried_unchanged((s, driver_id, period_index), ev['version'],
-                                                   version) for s in SCENARIOS):
+        if not self._unchanged(ev, version):
             return 'stale'
         return ev['action']
 
@@ -348,14 +421,50 @@ class AnchorLedger:
         return dict(format=ANCHOR_FORMAT, deal_id=self.forecast.deal_id, events=self._list())
 
     @classmethod
+    def upgrade_v2(cls, doc, forecast):
+        """EXPLICIT, lossless upgrade (AASC-II-R03 policy: every Tranche I event, including
+        approvals of combinations that the Tranche II methods cannot calibrate, such as anchors on
+        a bounded or derived driver, is kept as HISTORICAL EVIDENCE with origin
+        'upgraded_from_format_2'; such approvals keep their status in the history but are never
+        eligible and never authorize a new method, so a fresh approval is required) of a Tranche I (format 2) anchor history: every event is
+        kept in order with its action, analyst, rationale, version and bindings, and receives
+        the specification it actually had (piecewise_normal_quantile v1, unbounded), the
+        forecast fingerprint of its version and a calibration fingerprint. The caller must
+        disclose the upgrade (AascWorkspace.restore does)."""
+        from . import methods as M
+        if not isinstance(doc, dict) or doc.get('format') != ANCHOR_FORMAT_V2 or \
+                not isinstance(doc.get('events'), list):
+            raise AascError(f'not an AASC anchor ledger of format {ANCHOR_FORMAT_V2}')
+        events = []
+        for n, ev in enumerate(doc['events'], 1):
+            if not isinstance(ev, dict) or set(ev) != set(ANCHOR_EVENT_KEYS_V2):
+                raise AascError(f'anchor event {n}: malformed format-2 record')
+            v = ev['version']
+            if isinstance(v, bool) or not isinstance(v, int) or not 1 <= v <= len(forecast.versions):
+                raise AascError(f'anchor event {n}: refers to unknown forecast version {v!r}')
+            new = dict(ev, spec=legacy_spec(),
+                       forecast_fingerprint=forecast.snapshot(v).fingerprint,
+                       origin='upgraded_from_format_2')
+            new['calibration_fingerprint'] = calibration_fingerprint(forecast.deal_id, new)
+            events.append(new)
+        return dict(format=ANCHOR_FORMAT, deal_id=doc.get('deal_id'), events=events)
+
+    @classmethod
     def from_document(cls, doc, forecast):
         """Atomic, validated restore against the (already restored) forecast ledger: events
         numbered 1..N without duplicates, not back-dated, bound to existing versions and to the
-        exact points of those versions, with valid percentiles and a rationale for approvals.
-        Anything else is refused; nothing is silently dropped or repaired."""
+        exact points of those versions, with a valid specification, valid anchors, a matching
+        calibration fingerprint, a rationale for approvals and the new-rationale rule replayed.
+        Format 2 (Tranche I) must be upgraded explicitly with upgrade_v2 first; nothing is
+        migrated silently, dropped or repaired."""
+        from . import methods as M
         from .versions import point_fingerprint
         led = cls(forecast)
         try:
+            if isinstance(doc, dict) and doc.get('format') == ANCHOR_FORMAT_V2:
+                raise AascError('this is a Tranche I (format 2) anchor history: it must be '
+                                'upgraded explicitly (AnchorLedger.upgrade_v2) and the upgrade '
+                                'disclosed')
             if not isinstance(doc, dict) or doc.get('format') != ANCHOR_FORMAT \
                     or not isinstance(doc.get('events'), list):
                 raise AascError(f'not an AASC anchor ledger of format {ANCHOR_FORMAT}')
@@ -382,6 +491,8 @@ class AnchorLedger:
                         not isinstance(ev['rationale'], str):
                     raise AascError(f'{w}: analyst name or rationale malformed')
                 snap = forecast.snapshot(v)
+                if ev['forecast_fingerprint'] != snap.fingerprint:
+                    raise AascError(f'{w}: forecast fingerprint does not match version {v}')
                 pts = {s: snap.point(s, ev['driver_id'], ev['period_index'])
                        if isinstance(ev['driver_id'], str) and isinstance(ev['period_index'], int)
                        else None for s in SCENARIOS}
@@ -389,23 +500,51 @@ class AnchorLedger:
                        for s, p in pts.items()}
                 if ev['point_fingerprints'] != fps:
                     raise AascError(f'{w}: the bound points do not match forecast version {v}')
-                if ev['action'] == 'removed':
-                    continue
-                if any(p is None or p['status'] != 'present' for p in pts.values()) or \
-                        ev['bound_values'] != {s: pts[s]['value'] for s in SCENARIOS}:
-                    raise AascError(f'{w}: the bound values do not match forecast version {v}')
-                probs = validate_anchor(ev['driver_id'], ev['bound_values'], ev['percentiles'],
-                                        ev['interpretation'])
-                if ev['action'] == 'approved' and not ev['rationale'].strip():
-                    probs.append('an approval needs a rationale')
-                if ev['action'] == 'approved' and not probs:
-                    msg = led._rationale_problem(doc['events'][:n - 1], ev['driver_id'],
-                                                 ev['period_index'], ev['percentiles'],
-                                                 ev['rationale'], v)
-                    if msg:
-                        probs.append(msg)
+                if ev['calibration_fingerprint'] != calibration_fingerprint(forecast.deal_id, ev):
+                    raise AascError(f'{w}: calibration fingerprint does not match the record')
+                if ev['origin'] not in ORIGINS:
+                    raise AascError(f'{w}: unknown origin {ev["origin"]!r}')
+                legacy = ev['origin'] == 'upgraded_from_format_2'
+                if legacy and ev['spec'] != legacy_spec():
+                    raise AascError(f'{w}: an upgraded Tranche I record must carry exactly the '
+                                    'Tranche I specification')
+                probs = [p for p in M.spec_problems(ev['driver_id'], ev['spec'])
+                         if not ((ev['action'] != 'approved' or legacy) and M.is_refusal(p))]
                 if probs:
                     raise AascError([f'{w}: {p}' for p in probs])
+                if ev['action'] == 'removed':
+                    continue
+                vals = {s: (None if p is None or p['status'] != 'present' else p['value'])
+                        for s, p in pts.items()}
+                if ev['bound_values'] != vals:
+                    raise AascError(f'{w}: the bound values do not match forecast version {v}')
+                if ev['spec']['method'] == 'deterministic':
+                    if ev['percentiles'] is not None or vals['base'] is None:
+                        raise AascError(f'{w}: invalid deterministic record')
+                else:
+                    if any(x is None for x in vals.values()):
+                        raise AascError(f'{w}: the bound values are incomplete')
+                    probs = validate_anchor(ev['driver_id'], ev['bound_values'],
+                                            ev['percentiles'], ev['interpretation'])
+                    if probs:
+                        raise AascError([f'{w}: {p}' for p in probs])
+                if ev['action'] == 'approved':
+                    probs = [] if ev['rationale'].strip() else ['an approval needs a rationale']
+                    # an upgraded Tranche I approval is historical evidence: it is kept even when
+                    # the combination cannot be calibrated now (it is then never eligible)
+                    res = dict(status='ok') if legacy else \
+                        M.calibrate(ev['driver_id'], vals, ev['percentiles'], ev['spec'])
+                    if res['status'] != 'ok':
+                        probs += ['an approved specification must be calibratable'] + \
+                            res['problems']
+                    if not probs:
+                        msg = led._rationale_problem(doc['events'][:n - 1], ev['driver_id'],
+                                                     ev['period_index'], ev['percentiles'],
+                                                     ev['rationale'], v, ev['spec'])
+                        if msg:
+                            probs.append(msg)
+                    if probs:
+                        raise AascError([f'{w}: {p}' for p in probs])
                 if ev['recorded_at'] is not None and not isinstance(ev['recorded_at'], str):
                     raise AascError(f'{w}: recorded_at must be text or empty')
             led._events = [canonical_json(ev) for ev in doc['events']]
@@ -416,18 +555,89 @@ class AnchorLedger:
             raise AascError(f'malformed anchor ledger: {type(e).__name__}: {e}')
 
 
-def preview(driver_id, values, percentiles, status='proposed', approved_by=None,
-            interpretation='median', forecast_version=None, forecast_fingerprint=None):
-    """The illustrative calibration preview for one driver and period.
+def legacy_spec():
+    """The specification a Tranche I (format 2) record actually had."""
+    from . import methods as M
+    return M.default_spec(sources=dict(method=V2_UPGRADE_SOURCE))
 
-    Returns dict(status=...) where status is 'ok', 'incomplete' (missing values or
-    percentiles), 'invalid' (problems listed), 'refused_bounded' or 'refused_derived'.
-    The 'ok' result carries every quantity of the specification; 'production_effect' is
-    always 'none'."""
+
+def calibration_fingerprint(deal_id, ev):
+    """Identity of one calibration record: deal, forecast version and fingerprint, driver,
+    period, bound points and values, percentiles, interpretation, full specification, action,
+    analyst and rationale."""
+    keys = ('action', 'driver_id', 'period_index', 'interpretation', 'percentiles',
+            'bound_values', 'point_fingerprints', 'version', 'forecast_fingerprint', 'spec', 'by',
+            'rationale', 'origin')
+    return fingerprint(dict(deal_id=deal_id, **{k: ev[k] for k in keys}))
+
+
+def limitations_for(spec):
+    m = spec['method']
+    out = ['Illustrative preview only: not an empirical calibration, not a rating, not a '
+           'production distribution, and not a probability of default.',
+           'The base case is treated as the median; the implied mean is reported separately and '
+           'differs from it whenever the distribution is asymmetric.']
+    if m == 'deterministic':
+        out.append('Deterministic treatment: no dispersion is modelled; bear and bull remain '
+                   'deterministic, unweighted scenarios.')
+    else:
+        out.append('The density is discontinuous at the median when the downside and upside '
+                   'scales differ (shown as two separate curve segments, not smoothed).')
+    if m == 'piecewise_normal_quantile':
+        out.append('Each side has Gaussian (thin) tails: probability beyond the analyst anchors is '
+                   'a consequence of that choice, not an estimate. Heavier tails need the '
+                   'Student-t method with an approved nu.')
+        out.append('Strictly bounded drivers are refused for this unbounded method; use the '
+                   'bounded method.')
+    if m == 'piecewise_student_t_quantile':
+        nu = spec.get('nu')
+        nu_txt = format(nu, 'g') if isinstance(nu, (int, float)) and not isinstance(nu, bool) \
+            else repr(nu)
+        srcs = spec.get('parameter_sources')
+        src = srcs.get('nu', '') if isinstance(srcs, dict) else ''
+        out.append(f'Student-t tails with nu = {nu_txt} are an ANALYST ASSUMPTION (source: '
+                   f'{src}); three anchors cannot identify nu.')
+    if m == 'bounded_piecewise_normal_quantile':
+        out.append('Bounded by an explicit transformation: no probability outside the chosen '
+                   'support and nothing is clipped; mean, variance and tail expectations are '
+                   'numerical (quadrature) with the error estimate shown.')
+    out += [JOINT_DISCLOSURE,
+            'Increasing the number of simulated paths in later tranches does not reduce '
+            'uncertainty about these assumptions.']
+    return out
+
+
+def preview(driver_id, values, percentiles, status='proposed', approved_by=None,
+            interpretation='median', forecast_version=None, forecast_fingerprint=None,
+            spec=None, thresholds=()):
+    """The illustrative calibration preview for one driver and period and one calibration
+    specification (default: the Tranche I piecewise-normal method).
+
+    Returns dict(status=...): 'ok', 'incomplete' (missing values or percentiles), 'invalid'
+    (problems listed), 'refused_bounded' (an unbounded method on a bounded driver),
+    'refused_derived' or 'refused' (e.g. anchors on a support bound). 'production_effect' is
+    always 'none'. status 'draft' labels an unsaved on-screen specification."""
+    from . import methods as M
+    spec = spec if spec is not None else M.default_spec()
+    if not isinstance(spec, dict) or set(spec) != set(M.SPEC_KEYS) or \
+            spec['method'] not in M.METHODS:
+        return dict(driver_id=driver_id, method_id=None, method=None, spec=spec,
+                    spec_fingerprint=None, production_effect=PRODUCTION_EFFECT,
+                    limitations=list(LIMITATIONS), forecast_version=forecast_version,
+                    forecast_fingerprint=forecast_fingerprint, status='invalid',
+                    problems=M.spec_problems(driver_id, spec) if isinstance(spec, dict) else
+                    ['the calibration specification must be an object'])
     d = DRIVERS.get(driver_id)
-    base_out = dict(driver_id=driver_id, method_id=METHOD_ID, method=METHOD_NAME,
-                    production_effect=PRODUCTION_EFFECT, limitations=list(LIMITATIONS),
+    meth = M.METHODS.get(spec.get('method')) if isinstance(spec, dict) else None
+    base_out = dict(driver_id=driver_id,
+                    method_id=(f'{spec["method"]}_v{spec["method_version"]}' if meth else None),
+                    method=(meth['name'] if meth else str(spec)),
+                    spec=spec, spec_fingerprint=fingerprint(spec) if isinstance(spec, dict) else None,
+                    production_effect=PRODUCTION_EFFECT,
+                    limitations=limitations_for(spec) if meth else list(LIMITATIONS),
                     forecast_version=forecast_version, forecast_fingerprint=forecast_fingerprint)
+    if meth and spec['method'] == 'piecewise_normal_quantile':
+        base_out['method'] = METHOD_NAME
     if d is None:
         return dict(base_out, status='invalid', problems=[f'unknown driver "{driver_id}"'])
     if d['classification'] == 'derived':
@@ -435,72 +645,120 @@ def preview(driver_id, values, percentiles, status='proposed', approved_by=None,
             f'{d["name"]} is a derived variable: it is not calibrated independently of its '
             f'primitives ({", ".join(d["derived_from"])}); doing so would double-count '
             'uncertainty'])
-    if values is None or percentiles is None or any(
-            (values or {}).get(s) is None for s in SCENARIOS) or any(
-            (percentiles or {}).get(s) is None for s in SCENARIOS):
-        return dict(base_out, status='incomplete', calibration='incomplete', problems=[
-            'probability anchors or forecast values are incomplete; the driver remains '
-            'deterministic-only until the analyst assigns and approves percentiles'])
-    problems = validate_anchor(driver_id, values, percentiles, interpretation)
-    if problems:
-        return dict(base_out, status='invalid', problems=problems)
-    by_p = sorted(SCENARIOS, key=lambda s: percentiles[s])
-    low_s, high_s = by_p[0], by_p[2]
-    p_lo, v_lo = percentiles[low_s], values[low_s]
-    p_hi, v_hi = percentiles[high_s], values[high_s]
-    dist = PiecewiseNormal.from_anchors(values['base'], (p_lo, v_lo), (p_hi, v_hi))
-    below, above = _tail_mass(dist, d)
-    if d['preview_class'] == 'bounded':
-        return dict(base_out, status='refused_bounded', problems=[
-            f'{d["name"]} has a strict economic domain [{d["lower_bound"]}, '
-            f'{d["upper_bound"]}]; the unbounded piecewise-normal preview would put probability '
-            f'{below + above:.4%} outside it. Refused until an explicit bounded treatment '
-            'exists (planned AASC-05); nothing is clipped.'],
-            probability_outside_domain=dict(below=below, above=above))
     if status not in ('proposed', 'approved', 'draft'):
         return dict(base_out, status='invalid', problems=[f'unknown preview status {status!r}'])
+    if interpretation != 'median':
+        return dict(base_out, status='invalid', problems=[
+            f'base interpretation "{interpretation}" is not supported (supported: median); the '
+            'base case is never silently treated as the mean'])
+    res = M.calibrate(driver_id, values, percentiles, spec)
+    if res['status'] != 'ok':
+        if res['status'] == 'refused' and meth and not meth['bounded'] and \
+                spec['method'] != 'deterministic' and not M.unbounded_allowed(driver_id):
+            out = dict(base_out, status='refused_bounded', problems=res['problems'])
+            if values and percentiles and not M.anchor_problems(values, percentiles):
+                kern = M.StudentTKernel(spec['nu']) if meth['kernel'] == 'student_t' \
+                    else M.NormalKernel()
+                by_p = sorted(SCENARIOS, key=lambda s: percentiles[s])
+                dist = M.TwoPiece.from_anchors(kern, values['base'],
+                                               (percentiles[by_p[0]], values[by_p[0]]),
+                                               (percentiles[by_p[2]], values[by_p[2]]))
+                below, above = _tail_mass(dist, d)
+                out['problems'] = [
+                    f'{d["name"]} has a strict economic domain [{d["lower_bound"]}, '
+                    f'{d["upper_bound"]}]; the unbounded {meth["name"].lower()} would put '
+                    f'probability {below + above:.4%} outside it. Refused: use the bounded method '
+                    'or a deterministic treatment; nothing is clipped.']
+                out['probability_outside_domain'] = dict(below=below, above=above)
+            return out
+        return dict(base_out, status=res['status'], problems=res['problems'],
+                    calibration='incomplete' if res['status'] == 'incomplete' else None)
+    dist = res['dist']
+    sm = M.summarize(dist)
     ap = status == 'approved'
-    grid_lo, grid_hi = dist.ppf(0.001), dist.ppf(0.999)
-    n = 121
-    xs = [grid_lo + (grid_hi - grid_lo) * i / (n - 1) for i in range(n)]
-    # exceedance beyond the analyst anchors: by construction P(X<low anchor)=p_lo and
-    # P(X>high anchor)=1-p_hi; the table shows further excursions beyond the anchors
+    calib = 'approved' if ap else 'draft' if status == 'draft' else 'illustrative'
+    label = (f'Approved calibration (analyst {approved_by})' if ap and approved_by else
+             'Approved calibration' if ap else
+             'ILLUSTRATIVE: UNSAVED DRAFT specification (not saved, not approved)'
+             if status == 'draft' else 'ILLUSTRATIVE: calibration not approved')
+    if spec['method'] == 'piecewise_normal_quantile':
+        label = label.replace('calibration (analyst', 'anchors (analyst').replace(
+            'Approved calibration', 'Approved anchors').replace(
+            'calibration not approved', 'anchors not approved').replace(
+            'UNSAVED DRAFT specification', 'UNSAVED DRAFT percentiles')
+    out = dict(base_out, status='ok', calibration=calib, label=label,
+               approved_by=approved_by if ap else None, base_interpretation='median',
+               median=sm['median'], mode=sm['mode'], mean=sm['mean'], sd=sm['sd'],
+               variance=sm['variance'], moment_status=sm['moment_status'],
+               numerical_error=sm.get('numerical_error'),
+               mean_minus_base=None if sm['mean'] is None else sm['mean'] - values['base'],
+               quantile_table=sm['quantiles'],
+               percentiles={str(u): q for u, q in (
+                   (u, dist.ppf(u)) for u in (0.001, 0.01, 0.05, 0.10, 0.25, 0.5, 0.75, 0.90,
+                                              0.95, 0.99, 0.999))},
+               p01=dist.ppf(0.01), p99=dist.ppf(0.99),
+               downside_spread=sm['downside_spread'], upside_spread=sm['upside_spread'],
+               support=dict(lower=dist.support[0], upper=dist.support[1]),
+               derived_parameters=res['derived'],
+               assumptions=dict(nu=spec['nu'], support=spec['support'],
+                                sources=spec['parameter_sources']),
+               joint_probability_disclosure=JOINT_DISCLOSURE,
+               adverse_scenario_note=('adverse is numerically lower' if d['adverse_direction'] ==
+                                      'lower' else 'adverse is numerically higher' if
+                                      d['adverse_direction'] == 'higher' else
+                                      'adverse direction is analyst defined'))
+    out['tail'] = M.tail_report(dist, values, percentiles, driver_id, thresholds, spec['stress'])
+    if spec['method'] == 'deterministic':
+        out.update(point_masses=[dict(value=dist.base, mass=1.0)], segments=[],
+                   curve=dict(x=[], pdf=[], cdf=[]), anchors=[],
+                   probability_outside_theoretical_bounds=dict(
+                       below=0.0, above=0.0, lower_bound=d['lower_bound'],
+                       upper_bound=d['upper_bound']))
+        return out
+    by_p = sorted(SCENARIOS, key=lambda s: percentiles[s])
+    low_s, high_s = by_p[0], by_p[2]
+    p_lo, v_lo, p_hi, v_hi = (percentiles[low_s], values[low_s], percentiles[high_s],
+                              values[high_s])
+    out.update(
+        anchors=[dict(scenario=s, value=values[s], percentile=percentiles[s],
+                      treatment='quantile_anchor') for s in SCENARIOS],
+        low_anchor_scenario=low_s, high_anchor_scenario=high_s,
+        probability_beyond_low_anchor=p_lo, probability_beyond_high_anchor=1 - p_hi,
+        point_masses=[])
+    if isinstance(dist, M.TwoPiece):
+        out.update(downside_scale=dist.s_down, upside_scale=dist.s_up,
+                   asymmetry_ratio=dist.s_up / dist.s_down,
+                   density_jump_ratio_at_median=dist.s_down / dist.s_up)
+        below, above = _tail_mass(dist, d)
+    else:
+        out.update(downside_scale=res['derived']['downside_scale_transformed'],
+                   upside_scale=res['derived']['upside_scale_transformed'],
+                   asymmetry_ratio=sm['asymmetry_ratio'],
+                   density_jump_ratio_at_median=(dist.inner.s_down / dist.inner.s_up),
+                   scales_note='scales are in the transformed (log / logit) space')
+        below, above = 0.0, 0.0
+    out['probability_outside_theoretical_bounds'] = dict(
+        below=below, above=above, lower_bound=d['lower_bound'], upper_bound=d['upper_bound'])
     excursions = []
     for k in (1.25, 1.5, 2.0):
         x_lo = values['base'] - k * (values['base'] - v_lo)
         x_hi = values['base'] + k * (v_hi - values['base'])
         excursions.append(dict(multiple=k, lower_value=x_lo, upper_value=x_hi,
                                prob_below_lower=dist.cdf(x_lo), prob_above_upper=dist.sf(x_hi)))
-    adverse_low = d['adverse_direction'] == 'lower'
-    return dict(
-        base_out, status='ok',
-        calibration='approved' if ap else 'draft' if status == 'draft' else 'illustrative',
-        label=(f'Approved anchors (analyst {approved_by})' if ap and approved_by else
-               'Approved anchors' if ap else
-               'ILLUSTRATIVE: UNSAVED DRAFT percentiles (not saved, not approved)'
-               if status == 'draft' else 'ILLUSTRATIVE: anchors not approved'),
-        approved_by=approved_by if ap else None, base_interpretation=interpretation,
-        anchors=[dict(scenario=s, value=values[s], percentile=percentiles[s],
-                      treatment='quantile_anchor') for s in SCENARIOS],
-        low_anchor_scenario=low_s, high_anchor_scenario=high_s,
-        downside_scale=dist.s_down, upside_scale=dist.s_up,
-        asymmetry_ratio=dist.s_up / dist.s_down,
-        density_jump_ratio_at_median=dist.s_down / dist.s_up,   # density just above / just below
-        median=dist.ppf(0.5), mean=dist.mean, mean_minus_base=dist.mean - values['base'],
-        sd=dist.sd,
-        percentiles={str(u): dist.ppf(u) for u in (0.001, 0.01, 0.05, 0.10, 0.25, 0.5, 0.75,
-                                                  0.90, 0.95, 0.99, 0.999)},
-        p01=dist.ppf(0.01), p99=dist.ppf(0.99),
-        probability_beyond_low_anchor=p_lo, probability_beyond_high_anchor=1 - p_hi,
-        excursions=excursions,
-        probability_outside_theoretical_bounds=dict(below=below, above=above,
-                                                    lower_bound=d['lower_bound'],
-                                                    upper_bound=d['upper_bound']),
-        adverse_scenario_note=('adverse is numerically lower' if adverse_low else
-                               'adverse is numerically higher' if d['adverse_direction'] ==
-                               'higher' else 'adverse direction is analyst defined'),
-        joint_probability_disclosure=JOINT_DISCLOSURE,
-        curve=dict(x=xs, pdf=[dist.pdf(x) for x in xs], cdf=[dist.cdf(x) for x in xs]))
+    out['excursions'] = excursions
+    # curve: two segments either side of the median so the jump is never smoothed over
+    grid_lo, grid_hi = dist.ppf(0.001), dist.ppf(0.999)
+    segs = []
+    for a, b in ((grid_lo, values['base']), (values['base'], grid_hi)):
+        xs = [a + (b - a) * i / 60 for i in range(61)]
+        if b == values['base']:
+            # the left segment ends at the largest float BELOW the median (its left limit)
+            xs = [x for x in xs[:-1] if x < b] + [math.nextafter(b, -math.inf)]
+        segs.append(dict(x=xs, pdf=[dist.pdf(x) for x in xs], cdf=[dist.cdf(x) for x in xs]))
+    out['segments'] = segs
+    out['curve'] = dict(x=segs[0]['x'] + segs[1]['x'], pdf=segs[0]['pdf'] + segs[1]['pdf'],
+                        cdf=segs[0]['cdf'] + segs[1]['cdf'])
+    return out
 
 
 def propose_for_snapshot(anchors, who, drivers=None, periods=None):
@@ -543,10 +801,12 @@ def calibration_table(anchors, version=None):
         full = {s: vals.get(s) for s in SCENARIOS}
         st = anchors.status(drv, pidx, snapshot.version)
         rec = anchors.get(drv, pidx, snapshot.version)
-        pv = preview(drv, full if all(v is not None for v in full.values()) else None,
-                     rec['percentiles'], status='approved' if st == 'approved' else 'proposed') \
-            if rec else None
+        pv = preview(drv, full if (all(v is not None for v in full.values()) or
+                                   rec and rec['spec']['method'] == 'deterministic') else None,
+                     rec['percentiles'], status='approved' if st == 'approved' else 'proposed',
+                     spec=rec['spec']) if rec else None
         rows.append(dict(driver_id=drv, period_index=pidx, values=full, anchor_status=st,
+                         method=rec['spec']['method'] if rec else None,
                          preview_status=None if pv is None else pv['status'],
                          calibration=('approved' if st == 'approved' and pv and pv['status'] == 'ok'
                                       else 'refused' if pv and pv['status'].startswith('refused')
