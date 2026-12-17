@@ -1,8 +1,9 @@
 """Analyst forecast workspace and calibration preview (AASC Tranche I).
 
-Four areas: Forecast (bear / base / bull table and editor), Import (template and explicit
+Five areas: Forecast (bear / base / bull table and editor), Import (template and explicit
 workbook mapping), Calibration preview (probability anchors and the illustrative
-piecewise-normal preview) and Provenance and versions. The UI collects inputs and displays
+piecewise-normal preview), Joint dependence preview (Tranche III, aasc_dependence_page) and
+Provenance and versions. The UI collects inputs and displays
 results of `credit_engine.aasc`; no calculation happens here. Preview only: nothing on this page
 feeds the production simulation or any credit metric.
 """
@@ -21,6 +22,7 @@ from credit_engine.aasc.drivers import DRIVERS, UNITS, driver_ids
 from credit_engine.aasc.schema import SCENARIOS
 
 from ..aasc_state import PREVIEW_ONLY, AascWorkspace
+from .aasc_dependence_page import dependence_tab
 
 TITLE = 'Analyst forecast and calibration preview (AASC, Tranche I)'
 SCEN_LABEL = dict(bear='Bear', base='Base', bull='Bull')
@@ -77,7 +79,8 @@ def render(s):
     if not analyst():
         st.info('Enter your name in the sidebar: every import, edit, review and approval is '
                 'recorded with it.')
-    tabs = st.tabs(['Forecast', 'Import', 'Calibration preview', 'Provenance and versions'])
+    tabs = st.tabs(['Forecast', 'Import', 'Calibration preview', 'Joint dependence preview',
+                    'Provenance and versions'])
     with tabs[0]:
         forecast_tab(s, a)
     with tabs[1]:
@@ -85,6 +88,8 @@ def render(s):
     with tabs[2]:
         calibration_tab(s, a)
     with tabs[3]:
+        dependence_tab(s, a)
+    with tabs[4]:
         provenance_tab(s, a)
 
 
@@ -976,12 +981,14 @@ def provenance_tab(s, a):
                 st.info(n)
         except (AascError, ValueError) as e:
             problems(e)
-    with st.expander('What is implemented in Tranche I and what is not'):
+    with st.expander('What is implemented (Tranches I-III) and what is not'):
         st.markdown(
             '- Implemented: versioned multi-period forecast, template and explicit-mapping '
-            'import with source cells, manual editing, approval, probability-anchor approval '
-            'and an illustrative piecewise-normal preview.\n'
-            '- Not implemented (later tranches): validated asymmetric production marginals, '
-            'tail and bound treatments, correlation and temporal dependence, simulation, credit '
-            'outcomes, forecast overlays, attribution and calibration uncertainty.\n'
+            'import with source cells, manual editing, approval, probability-anchor approval, '
+            'the Tranche II marginal methods (asymmetric, heavy-tailed and bounded) with '
+            'eligibility, and the Tranche III joint operating-driver PREVIEW (Gaussian copula, '
+            'common AR(1) persistence, joint events).\n'
+            '- Not implemented (later tranches): production integration of joint paths, '
+            'financial statements and credit outcomes from them, Student-t copulas, regime '
+            'switching, boundary masses, forecast overlays and attribution.\n'
             '- Preview results never alter production simulations or credit metrics.')

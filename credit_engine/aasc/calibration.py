@@ -68,7 +68,8 @@ BASE_INTERPRETATIONS = ('median',)
 JOINT_DISCLOSURE = ('The percentile assigned to a scenario applies to THIS driver and period '
                     'only. A coherent multi-driver bear or bull scenario does not have the '
                     'probability of its individual marginal percentiles; joint probabilities '
-                    'require the dependence layer (planned Tranche III).')
+                    'require an approved dependence specification (Joint dependence preview, '
+                    'Tranche III).')
 LIMITATIONS = (
     'Illustrative preview only: not an empirical calibration, not a rating, not a production '
     'distribution.',

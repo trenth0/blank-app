@@ -450,6 +450,7 @@ def simulate(anchors, spec, seed, n_paths, kind='approved', ledger=None, run_lab
         label=run_label, deal_id=anchors.forecast.deal_id, forecast_version=snap.version,
         forecast_fingerprint=snap.fingerprint,
         marginal_calibrations=spec['marginals'], dependence_spec_fingerprint=spec_fingerprint(spec),
+        dependence_spec=json.loads(canonical_json(spec)),
         approved_record_fingerprint=(ledger.current()['record_fingerprint']
                                      if kind == 'approved' else None),
         driver_order=list(drivers), fixed_drivers=list(spec['fixed_drivers']),
@@ -470,19 +471,17 @@ def simulate(anchors, spec, seed, n_paths, kind='approved', ledger=None, run_lab
     return JointRun(record, lat, val, g['cells'], spec)
 
 
-def verify_run(anchors, record, ledger=None, spec=None):
-    """Regenerate a recorded run and compare its digest (reproducibility check)."""
-    spec = spec if spec is not None else _spec_from_record(record, ledger)
+def verify_run(anchors, record, ledger=None):
+    """Regenerate a recorded run from its own specification, seed and path count and compare the
+    path digest (reproducibility check). The marginals must still be the recorded ones (the gate
+    and identity checks apply again); an approved run needs that specification to be the current
+    approved one."""
+    spec = record['dependence_spec']
+    if spec_fingerprint(spec) != record['dependence_spec_fingerprint']:
+        raise AascError('the run record\'s specification does not match its fingerprint')
     run = simulate(anchors, spec, record['seed'], record['n_paths'], record['kind'], ledger,
                    record.get('label', ''))
     return run.record['path_digest'] == record['path_digest'], run
-
-
-def _spec_from_record(record, ledger):
-    for ev in reversed(ledger.history()):
-        if ev['spec_fingerprint'] == record['dependence_spec_fingerprint']:
-            return ev['spec'] if record['kind'] != 'independence' else independence_spec(ev['spec'])
-    raise AascError('the specification of this run is not in the dependence history')
 
 
 # ---- diagnostics --------------------------------------------------------------------------

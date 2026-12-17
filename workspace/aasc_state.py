@@ -8,9 +8,12 @@ operating projection of one scenario, both labelled).
 """
 import copy
 import hashlib
+import json
 
 from credit_engine.aasc import (AascError, AnchorLedger, ForecastLedger, calibration_table,
                                 examples, fingerprint, preview, propose_for_snapshot)
+from credit_engine.aasc import dependence as D
+from credit_engine.aasc import joint as J
 from credit_engine.aasc import scenarios, template, workbook
 from credit_engine.aasc.schema import period_labels, point_key
 from credit_engine.aasc.drivers import DRIVERS
@@ -18,8 +21,10 @@ from credit_engine.aasc.drivers import DRIVERS
 from . import deals
 from . import forecast as fc
 
-PACKAGE_FORMAT = 'AASC-WORKSPACE-PACKAGE-3'
+PACKAGE_FORMAT = 'AASC-WORKSPACE-PACKAGE-4'
+PACKAGE_FORMAT_V3 = 'AASC-WORKSPACE-PACKAGE-3'
 PACKAGE_FORMAT_V2 = 'AASC-WORKSPACE-PACKAGE-2'
+MAX_KEPT_RUNS = 4             # joint runs kept in memory (paths are regenerable from records)
 BINDING_KEYS = ('kind', 'filename', 'file_sha256', 'mapping', 'deal_id', 'target_version',
                 'target_fingerprint', 'target_deal', 'points', 'problems', 'warnings', 'status',
                 'merge_problems', 'deal_problems')
@@ -39,9 +44,15 @@ class AascWorkspace:
         self.import_deal = None               # the deal identifier currently entered (first import)
         self.sensitivities = {}               # (driver, period) -> unsaved alternative specs
         self.restore_notes = []
+        self.dependence = None                # DependenceLedger bound to self.anchors
+        self.dep_draft = None                 # UNSAVED dependence working specification
+        self.runs = []                        # JointRun objects in memory (most recent last)
+        self.run_records = []                 # recorded run metadata (persisted, no paths)
 
     def _set_ledger(self, led):
         self.ledger, self.anchors = led, AnchorLedger(led)
+        self.dependence = J.DependenceLedger(self.anchors)
+        self.dep_draft, self.runs, self.run_records = None, [], []
         self.discard_preview()
 
     # ---- creation ---------------------------------------------------------------------
@@ -425,11 +436,75 @@ class AascWorkspace:
         except (fc.ForecastError, deals.DealError, ValueError) as e:
             return dict(status='refused', problems=list(getattr(e, 'problems', [str(e)])))
 
+    # ---- joint dependence preview (Tranche III) ----------------------------------------
+    def dependence_candidates(self, periods):
+        """Every primitive driver with its role and, per selected period, its eligibility
+        (so excluded and ineligible drivers can be inspected)."""
+        self.require_ledger()
+        rows = []
+        for d, info in DRIVERS.items():
+            role = D.driver_role(d)
+            row = dict(driver_id=d, name=info['name'], role=role, eligible_periods=[],
+                       reasons=[], deterministic_periods=[])
+            if role == 'derived_output':
+                row['reasons'].append(D.ROLE_TEXT['derived_output'])
+            else:
+                for p in periods:
+                    e = self.anchors.eligibility(d, p)
+                    if e['joint_simulation_eligible']:
+                        row['eligible_periods'].append(p)
+                        rec = self.anchors.get(d, p)
+                        if rec['spec']['method'] == 'deterministic':
+                            row['deterministic_periods'].append(p)
+                    else:
+                        row['reasons'].append(f'period {p}: ' + '; '.join(
+                            e['reasons'] or [f'approval status {e["approval"]}']))
+            row['eligible'] = row['eligible_periods'] == list(periods) and bool(periods)
+            rows.append(row)
+        return rows
+
+    def dependence_draft(self, drivers, periods):
+        """Start (or restart) the UNSAVED working specification for a selection: the current
+        approved / proposed specification's values when it covers the same selection, else an
+        identity draft whose independence still needs a rationale."""
+        cur = self.dependence.current() if self.dependence else None
+        spec = J.build_spec(self.anchors, drivers, periods)
+        if cur and cur['spec']['drivers'] == spec['drivers'] and \
+                cur['spec']['periods'] == spec['periods'] and \
+                cur['spec']['fixed_drivers'] == spec['fixed_drivers']:
+            for key in ('matrix', 'relationships', 'independence_rationale', 'persistence'):
+                spec[key] = json.loads(json.dumps(cur['spec'][key]))
+        self.dep_draft = spec
+        return spec
+
+    def dependence_status(self):
+        return self.dependence.status()
+
+    def record_dependence(self, spec, who, rationale, status, displayed_fingerprint,
+                          acknowledge_singular=False):
+        ev = self.dependence.record(spec, who, rationale, status, displayed_fingerprint,
+                                    acknowledge_singular=acknowledge_singular)
+        self.dep_draft = json.loads(json.dumps(spec))
+        return ev
+
+    def joint_run(self, spec, seed, n_paths, kind, label=''):
+        if kind == 'independence':
+            spec = J.independence_spec(spec)
+        run = J.simulate(self.anchors, spec, seed, n_paths, kind, self.dependence, label)
+        self.runs = (self.runs + [run])[-MAX_KEPT_RUNS:]
+        self.run_records.append(run.record)
+        return run
+
+    def verify_recorded_run(self, record):
+        return J.verify_run(self.anchors, record, self.dependence)
+
     # ---- persistence ------------------------------------------------------------------
     def to_document(self):
         led = self.require_ledger()
         body = dict(format=PACKAGE_FORMAT, ledger=led.to_document(),
-                    anchors=self.anchors.to_document())
+                    anchors=self.anchors.to_document(),
+                    dependence=self.dependence.to_document(),
+                    joint_runs=[json.loads(json.dumps(r)) for r in self.run_records])
         return dict(body, fingerprint=fingerprint(body),
                     note='Forecast versions, approvals and probability anchors (no workbook '
                          'contents beyond cell references and values). Self-consistent file: '
@@ -440,10 +515,12 @@ class AascWorkspace:
         """Atomic: nothing changes unless the whole package is valid."""
         notes = []
         try:
-            if not isinstance(doc, dict) or doc.get('format') not in (PACKAGE_FORMAT,
-                                                                      PACKAGE_FORMAT_V2):
+            if not isinstance(doc, dict) or doc.get('format') not in (
+                    PACKAGE_FORMAT, PACKAGE_FORMAT_V3, PACKAGE_FORMAT_V2):
                 raise AascError('not an AASC workspace package')
-            body = {k: doc[k] for k in ('format', 'ledger', 'anchors')}
+            keys = ('format', 'ledger', 'anchors') + (
+                ('dependence', 'joint_runs') if doc['format'] == PACKAGE_FORMAT else ())
+            body = {k: doc[k] for k in keys}
             if fingerprint(body) != doc.get('fingerprint'):
                 raise AascError('the package fingerprint does not match its content')
             led = ForecastLedger.from_document(doc['ledger'])
@@ -453,16 +530,44 @@ class AascWorkspace:
                 notes.append(f'UPGRADED: this Tranche I package (format 2) was upgraded '
                              f'explicitly: {len(anchors["events"])} anchor event(s) kept in order '
                              'with their approvals and rationales and given the specification '
-                             'they had (piecewise normal v1, unbounded). Saving writes format 3.')
+                             'they had (piecewise normal v1, unbounded). Saving writes format 4.')
             anc = AnchorLedger.from_document(anchors, led)
+            if doc['format'] == PACKAGE_FORMAT:
+                dep = J.DependenceLedger.from_document(doc['dependence'], anc)
+                runs = [validate_run_record(r, dep) for r in doc['joint_runs']]
+            else:
+                dep, runs = J.DependenceLedger(anc), []
+                notes.append(f'UPGRADED: a format {doc["format"][-1]} package has no dependence '
+                             'specification or joint runs; an empty dependence history was '
+                             'created (nothing was inferred). Saving writes format 4.')
         except AascError:
             raise
         except (KeyError, TypeError, ValueError) as e:
             raise AascError(f'malformed package: {type(e).__name__}: {e}')
         self.ledger, self.anchors = led, anc
+        self.dependence, self.run_records, self.runs, self.dep_draft = dep, runs, [], None
         self.discard_preview()
         self.workbook, self.mapping_rows = None, []
         self.sensitivities = {}
         self.restore_notes = notes + ['Restored: the file is self-consistent, not independently '
                                       'authenticated. Anchors whose forecast values changed show '
                                       'as stale.']
+
+
+def validate_run_record(rec, dep):
+    """A recorded joint run restored from a package: its run identifier is recomputed and its
+    dependence specification must be in the restored dependence history. The paths themselves are
+    not stored; verify_recorded_run regenerates them and compares the digest."""
+    if not isinstance(rec, dict) or rec.get('format') != J.RUN_FORMAT or \
+            rec.get('preview_only') is not True:
+        raise AascError('malformed joint run record')
+    body = {k: v for k, v in rec.items() if k != 'run_id'}
+    if fingerprint(body) != rec.get('run_id'):
+        raise AascError('joint run record: run identifier does not match its content')
+    if J.spec_fingerprint(rec.get('dependence_spec')) != rec['dependence_spec_fingerprint']:
+        raise AascError('joint run record: its specification does not match its fingerprint')
+    if rec['kind'] == 'approved' and rec['dependence_spec_fingerprint'] not in {
+            e['spec_fingerprint'] for e in dep.history() if e['action'] == 'approved'}:
+        raise AascError('joint run record: an approved run whose specification is not an '
+                        'approved record of the restored dependence history')
+    return rec
