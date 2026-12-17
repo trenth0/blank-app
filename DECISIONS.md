@@ -267,6 +267,8 @@ Owner authorization: 2026-12-16 ("Analyst-Anchored Stochastic Calibration — Ar
 | AASC-D12 | Draft calibration | Preview always uses on-screen percentiles; labelled approved only when identical to a saved, still-applicable approved record; changing an approved anchor needs a new rationale (AASC-I-R03) |
 | AASC-D13 | Import binding | Preview id from file hash, mapping, deal, working version and shown content; stale previews refused at service level (AASC-I-R04) |
 | AASC-D14 | Workbook resource policy | 50 MB expanded, compression ratio 100:1, full XML scan, streaming read-only loads, 250k cells per read, 20k template rows; not a guarantee against malicious files (AASC-I-R05) |
+| AASC-D15 | Linear revisions and displayed-value approval | Edits and merges only from the current version (no branching; restored files linear); review/approval of the grid blocked while unsaved edits are displayed and refused by the service if displayed values differ from saved ones; new-rationale rule compared with the last applicable approved anchor through proposals or removals (AASC-I-R06, R07) |
+| AASC-D16 | First-import deal binding | The entered deal identifier is part of the import binding; confirmation must name it; opening another workbook clears mappings (AASC-I-R08) |
 | AASC-D10 | Navigation | AASC area is opened through a flag from Home or the sidebar; the ten workflow pages and their tests are unchanged |
 
 Open for the owner: (1) median vs mean in production simulation; (2) default percentile presets; (3) marginal family, tails and bounded transforms; (4) calibration uncertainty; (5) correlation specification and invalid-matrix policy; (6) temporal dependence; (7) quarterly / monthly forecasts; (8) promotion of extension drivers to production drivers.

@@ -35,6 +35,7 @@ class AascWorkspace:
         self.preview_note = None              # why the last preview was discarded
         self.mapping_rows = []
         self.workbook = None                  # transient: safely opened workbook
+        self.import_deal = None               # the deal identifier currently entered (first import)
         self.restore_notes = []
 
     def _set_ledger(self, led):
@@ -117,12 +118,21 @@ class AascWorkspace:
         refused file never leaves an earlier one available for confirmation."""
         self.workbook = None
         self.discard_preview('a new workbook was opened', kind='mapping')
+        self.mapping_rows = []      # mappings never carry over to another workbook (R08)
         self.workbook = workbook.Workbook(data, name)        # raises AascImportError if refused
         return self.workbook
 
     def close_workbook(self, reason='the workbook was closed'):
         self.workbook = None
         self.discard_preview(reason, kind='mapping')
+
+    def set_import_deal(self, deal_id):
+        """The deal identifier currently entered for a first import. A mapping preview made for
+        another deal is discarded (AASC-I-R08)."""
+        self.import_deal = (deal_id or '').strip()
+        pv = self.import_preview
+        if pv and pv['kind'] == 'mapping' and pv.get('deal_id') != self.import_deal:
+            self.discard_preview('the deal identifier changed after the preview', kind='mapping')
 
     def add_mapping(self, row):
         self.mapping_rows.append(copy.deepcopy(row))
@@ -185,15 +195,24 @@ class AascWorkspace:
         return dict(new=new, changed=changed, unchanged=same,
                     untouched=len(cur) - changed - same, version=self.ledger.current.version)
 
-    def confirm_import(self, who, preview_id, acknowledge_warnings=False, label='', mode='merge'):
+    def confirm_import(self, who, preview_id, acknowledge_warnings=False, label='', mode='merge',
+                       expected_deal=None):
         """Confirm EXACTLY the preview identified by ``preview_id``. mode 'merge': a NEW
         VERSION of the working forecast with the imported points laid over it (everything else
         unchanged); 'replace': a new ORIGINAL holding only the imported values. With no
-        forecast yet the import is always a new original. A stale preview is refused."""
+        forecast yet the import is always a new original. A stale preview is refused.
+        ``expected_deal`` is the deal identifier shown to the analyst; it is required for a
+        first import (no forecast yet) and must equal the previewed deal (AASC-I-R08)."""
         problems = self.preview_problems(preview_id)
         if problems:
             raise AascError(problems)
         pv = self.import_preview
+        target = pv.get('deal_id') or (self.ledger.deal_id if self.ledger else None)
+        if self.ledger is None and expected_deal is None:
+            raise AascError('a first import must state the deal identifier being confirmed')
+        if expected_deal is not None and (expected_deal or '').strip() != target:
+            raise AascError(f'the preview is for deal "{target}" but the confirmation names '
+                            f'deal "{expected_deal}"; preview again')
         if pv['status'] != 'ready':
             raise AascError(['the import has blocking problems'] + list(pv['problems']))
         if pv['warnings'] and acknowledge_warnings is not True:
@@ -221,6 +240,36 @@ class AascWorkspace:
             snap = self.ledger.import_original(pv['points'], who, lab)
         self.discard_preview()
         return snap
+
+    # ---- forecast review of displayed values (AASC-I-R06) -------------------------------------
+    def approve_displayed(self, rows, who, status='approved', version=None):
+        """Review or approve the values DISPLAYED in the forecast table. ``rows`` are table rows
+        as shown (bear / base / bull as displayed, including unsaved grid edits) and ``version``
+        the version displayed. Refused, with nothing recorded, unless the version is the current
+        one and every displayed value equals the saved value: an analyst can never approve a
+        number other than the one on screen."""
+        led = self.require_ledger()
+        cur = led.current
+        problems = [] if isinstance(who, str) and who.strip() else ['the analyst name is required']
+        if version != cur.version:
+            problems.append(f'version {version} is displayed but the current version is '
+                            f'{cur.version}; only the current version can be reviewed')
+        todo = []
+        for r in rows:
+            for sc in ('bear', 'base', 'bull'):
+                p = cur.point(sc, r['driver_id'], r['period_index'])
+                saved = None if p is None else p['value']
+                if r.get(sc) != saved:
+                    problems.append(f'{sc}/{r["driver_id"]}/period {r["period_index"]}: the '
+                                    f'displayed value {r.get(sc)!r} is an unsaved edit (saved '
+                                    f'{saved!r}); save or discard it before review or approval')
+                elif p is not None and p['status'] == 'present':
+                    todo.append((sc, r['driver_id'], r['period_index']))
+        if problems:
+            raise AascError(problems)
+        for k_ in todo:
+            led.approve(*k_, who, status, version=cur.version)
+        return len(todo)
 
     # ---- calibration ------------------------------------------------------------------
     def values_for(self, driver_id, period, version=None):

@@ -128,8 +128,12 @@ class TestAascWorkspaceServices(unittest.TestCase):
         self.assertIsNone(a.ledger)
         self.assertTrue(pv['warnings'])
         with self.assertRaises(AascError):
-            a.confirm_import('Ana', pv['preview_id'], acknowledge_warnings=False)
-        a.confirm_import('Ana', pv['preview_id'], acknowledge_warnings=True)
+            a.confirm_import('Ana', pv['preview_id'], acknowledge_warnings=False,
+                             expected_deal=examples.DEAL_ID)
+        with self.assertRaises(AascError):                     # first import: deal must be named
+            a.confirm_import('Ana', pv['preview_id'], acknowledge_warnings=True)
+        a.confirm_import('Ana', pv['preview_id'], acknowledge_warnings=True,
+                         expected_deal=examples.DEAL_ID)
         self.assertEqual(a.ledger.deal_id, examples.DEAL_ID)
         self.assertEqual(a.ledger.current.kind, 'original_import')
         self.assertEqual(a.preview_template('x.txt', b'')['status'], 'blocked')

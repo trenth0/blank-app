@@ -150,14 +150,11 @@ def forecast_tab(s, a):
     counts = pd.Series([r['approval_status'] for r in table]).value_counts()
     st.caption(f'Approval of the {len(table)} row(s) shown (version {ver}): '
                + ', '.join(f'{v} {k_}' for k_, v in counts.items()))
-    changes = []
-    for i, r in enumerate(table):
-        for sc, col in (('bear', 'Bear'), ('base', 'Base'), ('bull', 'Bull')):
-            new = edited.iloc[i][col]
-            new = None if pd.isna(new) else float(new)
-            if new != r[sc]:
-                changes.append(dict(scenario_id=sc, driver_id=r['driver_id'],
-                                    period_index=r['period_index'], value=new))
+    changes = grid_changes(table, edited)
+    if changes:
+        st.warning(f'{len(changes)} UNSAVED grid edit(s): the table shows values that are not '
+                   'saved. Review and approval are blocked until you save them as a new version '
+                   'or discard them.')
     if latest:
         note = st.text_input('Reason for the edit (recorded with the new version)',
                              key=k('edit_note'))
@@ -169,8 +166,11 @@ def forecast_tab(s, a):
                 st.rerun()
             except AascError as e:
                 problems(e)
+        if st.button('Discard unsaved grid edits', key=k('discard_edits'), disabled=not changes):
+            bump()
+            st.rerun()
         single_edit(a, snap)
-        approval_controls(a, table)
+        approval_controls(a, table, edited, changes, latest, ver)
     scenario_checks(s, a, snap)
     driver_inspector(snap)
 
@@ -202,19 +202,53 @@ def single_edit(a, snap):
                 problems(e)
 
 
-def approval_controls(a, table):
-    led = a.ledger
-    st.markdown('**Review and approval** of the values shown (bound to each exact value: a later '
-                'edit makes the approval stale).')
+def grid_changes(table, edited):
+    """Displayed values that differ from the saved table (unsaved grid edits)."""
+    out = []
+    for i, r in enumerate(table):
+        for sc, col in (('bear', 'Bear'), ('base', 'Base'), ('bull', 'Bull')):
+            new = edited.iloc[i][col]
+            new = None if pd.isna(new) else float(new)
+            if new != r[sc]:
+                out.append(dict(scenario_id=sc, driver_id=r['driver_id'],
+                                period_index=r['period_index'], value=new))
+    return out
+
+
+def displayed_rows(table, edited):
+    """The table rows with the values as DISPLAYED (including unsaved edits)."""
+    out = []
+    for i, r in enumerate(table):
+        d = dict(r)
+        for sc, col in (('bear', 'Bear'), ('base', 'Base'), ('bull', 'Bull')):
+            v = edited.iloc[i][col]
+            d[sc] = None if pd.isna(v) else float(v)
+        out.append(d)
+    return out
+
+
+def review_gate(changes, latest):
+    """(allowed, reason): review / approval only of the saved, current, unedited table."""
+    if not latest:
+        return False, 'an earlier version is read-only history'
+    if changes:
+        return False, (f'{len(changes)} unsaved grid edit(s) are displayed: save or discard '
+                       'them before review or approval')
+    return True, None
+
+
+def approval_controls(a, table, edited, changes, latest, ver):
+    st.markdown('**Review and approval** of the values shown (bound to each exact value and '
+                'its source: a later change makes the approval stale).')
+    ok, why = review_gate(changes, latest)
+    if not ok:
+        st.caption(f'Review and approval disabled: {why}.')
     c = st.columns(3)
     for col, label, status in ((c[0], 'Mark shown values reviewed', 'reviewed'),
                                (c[1], 'Approve shown values', 'approved')):
-        if col.button(label, key=k(f'ap_{status}'), disabled=not analyst() or not table):
+        if col.button(label, key=k(f'ap_{status}'), disabled=not (analyst() and table and ok)):
             try:
-                for r in table:
-                    for sc in SCENARIOS:
-                        if r[sc] is not None:
-                            led.approve(sc, r['driver_id'], r['period_index'], analyst(), status)
+                a.approve_displayed(displayed_rows(table, edited), analyst(), status, ver)
                 bump()
                 st.rerun()
             except AascError as e:
@@ -289,6 +323,9 @@ def import_tab(s, a):
     if up is not None and pv and pv['kind'] == 'template' and \
             hashlib.sha256(up.getvalue()).hexdigest() != pv['file_sha256']:
         a.discard_preview('a different template file was selected', kind='template')
+    if up is None and pv and pv['kind'] == 'template':
+        st.info(f'The template uploader is empty: the preview below is still of file '
+                f'"{pv["filename"]}" (SHA-256 {pv["file_sha256"][:16]}), uploaded earlier.')
     if up is not None and st.button('Preview the import', key=k('tpl_preview')):
         try:
             a.preview_template(up.name, up.getvalue())
@@ -307,13 +344,15 @@ def import_tab(s, a):
         a.close_workbook('a different workbook file was selected')
         st.info('A different workbook was selected: the previous workbook and its preview were '
                 'closed. Open the new file to continue.')
+    if wbup is None and a.workbook is not None:
+        st.info(f'The workbook uploader is empty: workbook "{a.workbook.filename}" (SHA-256 '
+                f'{a.workbook.flags["sha256"][:16]}), opened earlier, is still the open workbook.')
     if wbup is not None and st.button('Open the workbook safely', key=k('wb_open')):
         try:
             a.open_workbook(wbup.name, wbup.getvalue())
         except AascError as e:
             problems(e)
-    if a.preview_note and a.import_preview is None:
-        st.caption(f'The previous import preview was discarded: {a.preview_note}.')
+
     if a.workbook is not None:
         mapping_editor(a)
     show_preview(a)
@@ -357,8 +396,11 @@ def mapping_editor(a):
             st.rerun()
         deal = st.text_input('Deal identifier', value=a.ledger.deal_id if a.ledger else '',
                              key=k('m_deal'), disabled=a.ledger is not None)
-        if c[1].button('Preview the mapped import', key=k('m_preview'), type='primary'):
-            a.preview_mapping(a.ledger.deal_id if a.ledger else deal)
+        target = a.ledger.deal_id if a.ledger else deal.strip()
+        a.set_import_deal(target)                 # a changed deal discards the preview (R08)
+        if c[1].button('Preview the mapped import', key=k('m_preview'), type='primary',
+                       disabled=not target):
+            a.preview_mapping(target)
 
 
 def show_preview(a):
@@ -367,6 +409,8 @@ def show_preview(a):
         st.success(flash)
     pv = a.import_preview
     if not pv:
+        if a.preview_note:
+            st.caption(f'The previous import preview was discarded: {a.preview_note}.')
         return
     pid = pv['preview_id']
     st.markdown(f'**Import preview** `{pid}` · {pv["kind"]} · `{pv["filename"]}` · file SHA-256 '
@@ -411,12 +455,19 @@ def show_preview(a):
             'replace': 'Replace: a new ORIGINAL version holding only these values'}.get)
     else:
         st.caption('This first import becomes the original version of the forecast.')
+    deal = pv.get('deal_id') or (a.ledger.deal_id if a.ledger else None)
+    st.caption(f'You are confirming preview {pid}: deal {deal} · '
+               + ({'merge': f'merge into a NEW VERSION of working version {pv["target_version"]}',
+                   'replace': 'a new ORIGINAL version'}[mode] if eff else
+                  'the first, original version of this deal')
+               + f' · file "{pv["filename"]}" (SHA-256 {pv["file_sha256"][:16]})')
     ack = st.checkbox(f'I have read all {n} warning(s) of preview {pid} and confirm this import'
                       if n else f'I confirm the import of preview {pid}', key=k(f'ack_{pid}'))
     if st.button('Confirm and import', key=k(f'confirm_{pid}'), type='primary',
                  disabled=not (analyst() and ack and pv['status'] == 'ready')):
         try:
-            snap = a.confirm_import(analyst(), pid, acknowledge_warnings=ack, mode=mode)
+            snap = a.confirm_import(analyst(), pid, acknowledge_warnings=ack, mode=mode,
+                                    expected_deal=deal)
             st.session_state['aasc_flash'] = (
                 f'Imported as version {snap.version}: '
                 + ('a new version merged over the working forecast (originals unchanged).'
@@ -487,7 +538,10 @@ def calibration_tab(s, a):
         st.warning('The saved anchors are STALE: a bear, base or bull point of this driver and '
                    'period changed (value, source, label or commentary) since they were recorded. '
                    'They are not applied; review and approve again.')
-    if view['draft_differs']:
+    if view['draft_differs'] and rec is None:
+        st.warning('UNSAVED DRAFT: no anchors are saved for this driver and period. The preview '
+                   'below uses the percentiles on screen and is NOT approved.')
+    elif view['draft_differs']:
         st.warning('UNSAVED DRAFT: the percentiles or rationale on screen differ from the saved '
                    'record. The preview below uses the values on screen and is NOT approved; the '
                    'saved record is unchanged until you save or approve.')

@@ -176,6 +176,38 @@ def main(outdir='/tmp/aasc_browser', chrome='/usr/bin/google-chrome'):
             say('R01a revenue-growth rows approved at version 1: caption "5 approved" = '
                 f'{"5 approved" in t}; exception banners {exceptions()}')
             shot('R01a_approved_v1')
+            # R06 edit a grid cell through the canvas, then try to review / approve
+            grid = pg.locator('[data-testid="stDataFrame"]').first
+            grid.scroll_into_view_if_needed()
+            idle()
+            box = grid.bounding_box()
+            pg.mouse.click(box['x'] + 40, box['y'] + 35 + 17)      # first data cell (Driver, H1)
+            pg.wait_for_timeout(300)
+            for _ in range(4):
+                pg.keyboard.press('ArrowRight')                     # -> Bull column
+            for _ in range(2):
+                pg.keyboard.press('ArrowDown')                      # -> row Y1
+            pg.keyboard.press('Enter')
+            pg.wait_for_timeout(300)
+            pg.keyboard.press('Control+A')
+            pg.keyboard.type('0.55', delay=30)
+            pg.keyboard.press('Enter')
+            pg.wait_for_timeout(600)
+            pg.mouse.click(box['x'] + box['width'] + 20, box['y'] - 30)   # leave the grid
+            t = text()
+            edited_ok = '1 UNSAVED grid edit' in t
+            appr_disabled = key('aasc_ap_approved_').locator('button').first.is_disabled()
+            rev_disabled = key('aasc_ap_reviewed_').locator('button').first.is_disabled()
+            say(f'R06a canvas edit of bull Y1 to 0.55 registered ("1 UNSAVED grid edit") = '
+                f'{edited_ok}; "Approve shown values" disabled = {appr_disabled}; "Mark shown values '
+                f'reviewed" disabled = {rev_disabled}; reason shown = '
+                f'{"Review and approval disabled" in t}')
+            shot('R06a_unsaved_grid_edit_blocks_approval')
+            click('aasc_discard_edits_', 2500)
+            t = text()
+            say('R06b after "Discard unsaved grid edits": no unsaved-edit warning = '
+                f'{"UNSAVED grid edit" not in t}; approval enabled again = '
+                f'{not key("aasc_ap_approved_").locator("button").first.is_disabled()}')
             # 3 edit one value through the (reliable) single-value editor
             open_edit_expander()
             pick('aasc_s_e_driver', 'Revenue growth')
@@ -359,6 +391,46 @@ def main(outdir='/tmp/aasc_browser', chrome='/usr/bin/google-chrome'):
             pg.wait_for_timeout(2000)
             say(f'10 a production workflow page renders after AASC use; exception banners {exceptions()}')
             shot('10_production_page')
+            # R08 a FIRST import in a fresh session: deal identifier and file identity binding
+            p2 = ctx.new_page()
+            pg = p2
+            pg.goto(f'http://127.0.0.1:{port}', wait_until='networkidle')
+            pg.get_by_text('Credit Structuring Workspace').first.wait_for(timeout=30000)
+            pg.get_by_label('Your name (recorded with every confirmation)').fill('browser analyst')
+            pg.keyboard.press('Enter')
+            idle()
+            click('home_aasc')
+            tab('Import')
+            pg.locator('input[type="file"]').nth(1).set_input_files(xlsx_path)
+            idle()
+            click('aasc_wb_open_', 3000)
+            key('aasc_m_cell_').locator('input').first.fill('B5')
+            pg.keyboard.press('Enter')
+            ensure_checked('aasc_m_unit_')
+            click('aasc_m_add_', 2500)
+            key('aasc_m_deal_').locator('input').first.fill('SYNTH-D1')
+            pg.keyboard.press('Enter')
+            click('aasc_m_preview_', 3500)
+            t = text()
+            say('R08a first-import preview names the target deal next to the confirmation '
+                f'("deal SYNTH-D1") = {"You are confirming preview" in t and "deal SYNTH-D1" in t}')
+            shot('R08a_first_import_preview')
+            key('aasc_m_deal_').locator('input').first.fill('SYNTH-D2')
+            pg.keyboard.press('Enter')
+            t = text()
+            say('R08b changing the deal identifier after the preview discards it (no Confirm '
+                f'button; notice) = {"Confirm and import" not in t} / '
+                f'{"the deal identifier changed after the preview" in t}')
+            shot('R08b_deal_change_discards_preview')
+            up = key('aasc_wb_upload_')
+            dele = up.get_by_role('button', name='Remove underwriting_model_synthetic.xlsx')
+            dele.first.click()
+            pg.wait_for_timeout(800)
+            t = text()
+            say('R08c clearing the workbook uploader states which workbook is still open = '
+                f'{"is still the open workbook" in t and "underwriting_model_synthetic.xlsx" in t}; '
+                f'exception banners {exceptions()}')
+            shot('R08c_uploader_cleared_identity')
             b.close()
     finally:
         proc.terminate()

@@ -1,6 +1,6 @@
 # Analyst-Anchored Stochastic Calibration (AASC) — architecture, roadmap and Tranche I
 
-Status: Tranche I **Ready for Re-review** after the PR #21 independent review corrections (AASC-I-R01..R05) (branch `dev/aasc-tranche-1`). Tranches II–VI are a roadmap only and
+Status: Tranche I **Ready for Re-review** after the PR #21 independent review corrections (AASC-I-R01..R05) and re-review corrections (AASC-I-R06..R08) (branch `dev/aasc-tranche-1`). Tranches II–VI are a roadmap only and
 are NOT authorized. Synthetic data only. Nothing here is production calibration, a rating or a probability of default.
 
 ## 1. Why AASC, and how it differs from the existing stochastic framework
@@ -98,7 +98,14 @@ label or commentary, or editing A → B → A makes the approval `stale` (numeri
 an unrelated edit or merge keeps unaffected approvals; a historical version shows only the approvals it had at the time;
 records are returned as copies. Per-scenario states are `absent`, `missing`, `unreviewed`, `reviewed`, `approved`, `stale`;
 the row aggregate is `approved` only when bear, base and bull are all present and approved, `incomplete` when one is
-absent or missing, `stale` when an approved point changed (AASC-I-R02). Restore validates every event (numbered 1..N
+absent or missing, `stale` when an approved point changed (AASC-I-R02). **Linear working revisions (AASC-I-R07):** an
+edit or merge is always made from the current version (branching from an earlier, approved version is refused, so an
+intervening change or withdrawal cannot be bypassed); a restored file must be linear (each edit or merge's parent is the
+previous version); a replacement import starts a new original. The accepted carry-forward of approvals on unchanged points
+is unchanged. **Approval of displayed values (AASC-I-R06):** review and approval in the forecast table act on the values as
+displayed; while the grid shows unsaved edits both buttons are disabled with the reason stated (save or discard first), and
+the service (`approve_displayed`) refuses, recording nothing, if any displayed value differs from the saved value or the
+displayed version is not the current one. Restore validates every event (numbered 1..N
 without duplicates, not back-dated, bound to an existing point of the version it names, fingerprint and value matching)
 and is refused otherwise; earlier file formats (`…-LEDGER-1`, `…-PACKAGE-1`) are refused.
 
@@ -133,6 +140,10 @@ must name that identifier; the service refuses it if the preview was discarded, 
 working version moved on, or its content changed. Adding or removing a mapping, opening another workbook (also when the
 new file is refused), or selecting a different file discards the preview; the warning acknowledgement is per preview and
 every warning is listed (no truncation). *Merge* creates a NEW VERSION of the working forecast; *replace* creates a new ORIGINAL.
+**Deal and file identity (AASC-I-R08):** for a first import the deal identifier entered is part of the binding (changing it
+discards the preview) and the confirmation must name the previewed deal; the confirmation line states preview id, deal, mode,
+file and SHA-256; opening a different workbook clears the mappings; when an uploader has been cleared the page states which
+file the active preview or open workbook comes from.
 
 Safe parsing and resource policy: size ≤ 20 MB, ≤ 50 MB expanded, ≤ 500 parts, per-part compression ratio ≤ 100:1 (parts
 over 1 MB), every XML part streamed in full for `DOCTYPE`/`ENTITY`, ≤ 50 worksheets, streaming **read-only** openpyxl loads
@@ -163,7 +174,9 @@ An *anchor record* binds, for one driver-period, a percentile to each scenario v
 a rationale and who. Anchors are an append-only event list bound to the forecast ledger (AASC-I-R01): the values are
 taken from the current forecast version (never supplied by the caller), and each event records the version and the
 fingerprints of the three points; the forecast carry-forward rule decides whether it still applies (otherwise `stale`, or
-`not_set` outside the lineage). Changing the percentiles of an approved anchor needs a new rationale; removal is an event.
+`not_set` outside the lineage). Approving percentiles that differ from the last approved record that still applies needs a
+new rationale, whatever proposals or removals were recorded in between (AASC-I-R07); restored histories are checked by the
+same rule. Removal is an event.
 **Saved vs draft (AASC-I-R03):** the preview always uses the percentiles on screen; it is labelled as the saved record
 (approved only if that record is approved and still applies) only when screen and saved record are identical, otherwise
 "UNSAVED DRAFT (not saved, not approved)" with the saved record shown separately and unchanged. The base percentile must be exactly 0.5; the three percentiles must be distinct with one below and one above 0.5; the
@@ -214,7 +227,9 @@ dependence layers; (4) reconcile the existing, unchanged production results as a
 Tests (all new): `tests/test_aasc_forecast.py`, `tests/test_aasc_calibration.py`, `tests/test_aasc_template.py`,
 `tests/test_aasc_review_r1.py` (all jobs), `tests/test_workspace_aasc_workbook.py`, `tests/test_workspace_aasc_ui.py` and
 `tests/test_workspace_aasc_review_r1.py` (workspace job; workbook tests are skipped without openpyxl). The two `review_r1` files
-reproduce every finding of the PR #21 independent review (36 of their 37 initial tests failed on head bfaa22c) and pin the corrections.
+reproduce every finding of the PR #21 independent review (36 of their 37 initial tests failed on head bfaa22c) and pin the corrections;
+`tests/test_aasc_review_r2.py` and `tests/test_workspace_aasc_review_r2.py` do the same for the re-review (15 of their 17 initial tests failed
+on 0173220).
 They cover the schema, multi-period data, scenario preservation, immutable originals, version changes, units and currency, missing and ambiguous
 inputs, template round trips, workbook source-cell provenance, unsupported workbook content, manual vs imported, drivers where higher is adverse,
 anchor approval and staleness, probability and numerical ordering, exact quantile reconciliation, asymmetry, extreme tails, bounded-driver
@@ -227,7 +242,12 @@ It found and led to fixing: a partial workbook import replacing the whole workin
 Review steps added (R01–R04): approval of rows, stale after an edit and after a same-value re-import from another source, the historical
 version view; all warnings listed; a different template file, a mapping change and a refused workbook discard the preview; merge described and
 confirmed as a new version; an unsaved percentile change shown as UNSAVED DRAFT and the approved label restored when the screen matches the saved record.
-Not tested: the data-editor grid editing through the canvas (the single-value editor was used in the browser; the grid is covered only by the headless render), accessibility, mobile, other browsers, large workbooks.
+Re-review steps (R06, R08): a grid cell edited through the canvas (keyboard navigation to the cell, then typing) shows the unsaved-edit
+warning and disables review and approval until discarded; in a fresh session, a first-import preview names its deal, changing the deal
+discards it, and clearing the uploader states which workbook remains open. The headless tests also inject pending grid edits through the
+editor's widget state to exercise the same page logic deterministically (pending edit, discard, filter change, earlier version).
+Not tested: accessibility, mobile, other browsers, large workbooks. The canvas automation relies on cell positions and keyboard
+navigation and may need adjustment if the grid layout changes.
 
 ## 8. Synthetic example
 

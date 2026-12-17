@@ -217,7 +217,7 @@ Gate: ChatGPT re-review, then explicit owner approval of tranche I only. V0.7 wa
 
 ## AASC — Tranche I: analyst forecast foundation and calibration preview (AASC-01, 02, 03, 04a)
 
-Status: review corrections AASC-I-R01..R05 complete, awaiting independent re-review (PR #21) — authorized by the owner on 2026-12-16; PR #20 (CV11) was merged first (main e300137).
+Status: review corrections AASC-I-R01..R08 complete, awaiting independent re-review (PR #21) — authorized by the owner on 2026-12-16; PR #20 (CV11) was merged first (main e300137).
 Canonical branch: dev/aasc-tranche-1. Documentation: docs/AASC_TRANCHE_I.md, METHODOLOGY §23, DECISIONS.md (AASC section).
 Scope: versioned multi-period bear / base / bull forecast, CSV / Excel template and explicit workbook-cell import, manual editor, illustrative quantile-anchor preview; **preview only, no production effect**.
 Not authorized: Tranche II (production marginals, bounded drivers, calibration uncertainty), III (cross-driver dependence), IV (temporal dependence), V (production integration), VI (attribution on calibrated forecasts). Do not start them without a separate owner authorization.

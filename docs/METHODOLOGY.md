@@ -1035,4 +1035,5 @@ Bear / bull are percentile anchors only when the analyst approves them; they are
 expected loss, lender IRR or covenant results. It is a scenario-assumption preview, not a calibrated credit rating.
 Approvals and probability anchors are append-only events bound to the full content of the approved points and to the forecast
 version lineage; they carry forward only while the points are unchanged, never on numerical equality alone. A preview whose on-screen
-percentiles differ from the saved anchors is an unsaved draft and is never shown as approved.
+percentiles differ from the saved anchors is an unsaved draft and is never shown as approved. Forecast revisions are linear
+(always from the current version), and only displayed values equal to the saved values can be approved.

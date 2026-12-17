@@ -209,7 +209,9 @@ class AnchorLedger:
     three points are unchanged on the path; otherwise it is 'stale' (or 'not_set' outside the
     lineage, e.g. after a replacement import). A calibration change never rewrites a forecast;
     a forecast change never rewrites an anchor. Changing the percentiles of an APPROVED anchor
-    needs a new rationale."""
+    needs a new rationale, compared with the last approved record that still applies (proposals
+    or removals in between do not reset this rule; restored histories are checked the same
+    way)."""
 
     def __init__(self, forecast):
         from .versions import ForecastLedger
@@ -266,13 +268,11 @@ class AnchorLedger:
             problems.append('the rationale must be text')
         elif status == 'approved' and not rationale.strip():
             problems.append('an approval needs a rationale (why these percentiles)')
-        prev = self._effective(driver_id, period_index)
-        if (not problems and status == 'approved' and prev and prev['action'] == 'approved'
-                and self.status(driver_id, period_index) == 'approved'
-                and prev['percentiles'] != {s: float(percentiles[s]) for s in SCENARIOS}
-                and rationale.strip() == prev['rationale'].strip()):
-            problems.append('these percentiles change an APPROVED assumption: give a new '
-                            'rationale for the change')
+        if not problems and status == 'approved':
+            msg = self._rationale_problem(self._list(), driver_id, period_index, percentiles,
+                                          rationale, snap.version)
+            if msg:
+                problems.append(msg)
         if problems:
             raise AascError(problems)
         self._events.append(canonical_json(dict(
@@ -281,6 +281,27 @@ class AnchorLedger:
             percentiles={s: float(percentiles[s]) for s in SCENARIOS},
             bound_values={s: float(values[s]) for s in SCENARIOS}, point_fingerprints=fps,
             version=snap.version, by=who.strip(), rationale=rationale, recorded_at=recorded_at)))
+
+    def _rationale_problem(self, events, driver_id, period_index, percentiles, rationale,
+                           version):
+        """AASC-I-R07: approving percentiles that differ from the LAST APPROVED record that still
+        applies at ``version`` needs a different rationale, whatever proposals or removals were
+        recorded in between (they cannot reset the rule)."""
+        ch = set(self.forecast.chain(version))
+        last = None
+        for ev in events:
+            if (ev['driver_id'], ev['period_index']) == (driver_id, period_index) and \
+                    ev['action'] == 'approved' and ev['version'] in ch:
+                last = ev
+        if last is None or not all(self.forecast.carried_unchanged(
+                (s, driver_id, period_index), last['version'], version) for s in SCENARIOS):
+            return None
+        new = {s: float(percentiles[s]) for s in SCENARIOS}
+        if new != last['percentiles'] and rationale.strip() == last['rationale'].strip():
+            return (f'these percentiles change the APPROVED assumption (approved by '
+                    f'{last["by"]} at version {last["version"]}): give a new rationale for the '
+                    'change (intermediate proposals or removals do not reset this rule)')
+        return None
 
     def remove(self, driver_id, period_index, who, recorded_at=None):
         if not isinstance(who, str) or not who.strip():
@@ -377,6 +398,12 @@ class AnchorLedger:
                                         ev['interpretation'])
                 if ev['action'] == 'approved' and not ev['rationale'].strip():
                     probs.append('an approval needs a rationale')
+                if ev['action'] == 'approved' and not probs:
+                    msg = led._rationale_problem(doc['events'][:n - 1], ev['driver_id'],
+                                                 ev['period_index'], ev['percentiles'],
+                                                 ev['rationale'], v)
+                    if msg:
+                        probs.append(msg)
                 if probs:
                     raise AascError([f'{w}: {p}' for p in probs])
                 if ev['recorded_at'] is not None and not isinstance(ev['recorded_at'], str):

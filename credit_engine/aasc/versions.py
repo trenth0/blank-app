@@ -13,6 +13,9 @@
   unreviewed; a re-import of the same number from another workbook or cell, a label or
   commentary change, or an edit A -> B -> A makes the approval 'stale'; an unrelated edit or
   merge keeps it. A historical version shows only the approvals that existed for it.
+* Linear working revisions (AASC-I-R07): an edit or merge is always made from the CURRENT
+  version; branching from an earlier version is refused (it could bypass an intervening change
+  or withdrawal). A replacement import starts a new original. Historical versions are read-only.
 * A calibration (probability-anchor) assumption is a different object (calibration.py): a
   forecast edit never rewrites an anchor and an anchor change never rewrites a forecast.
 """
@@ -100,6 +103,15 @@ class ForecastLedger:
         self._fp_cache = {}
 
     # ---- creation ---------------------------------------------------------------------
+    def _working_base(self, parent):
+        """The version a new working revision is made from: always the current one."""
+        cur = self.snapshot()
+        if parent is not None and parent != cur.version:
+            raise AascError(f'new versions are made from the current version only (version '
+                            f'{cur.version}); branching from version {parent!r} is refused '
+                            '(linear revisions; earlier versions are read-only history)')
+        return cur
+
     def _append(self, kind, points, who, label, parent, recorded_at):
         if kind not in KINDS:
             raise AascError(f'unknown version kind "{kind}"')
@@ -132,7 +144,7 @@ class ForecastLedger:
             problems.append('a merge import needs at least one point')
         if problems:
             raise AascError(problems)
-        base = self.snapshot(parent)
+        base = self._working_base(parent)
         pts = {point_key(p): p for p in base.points}
         for p in points:
             pts[point_key(p)] = p
@@ -143,7 +155,7 @@ class ForecastLedger:
         """Problems that would refuse merging these points over a version (for previews)."""
         if not self._versions:
             return []
-        pts = {point_key(p): p for p in self.snapshot(parent).points}
+        pts = {point_key(p): p for p in self._working_base(parent).points}
         for p in points:
             pts[point_key(p)] = p
         return validate_points(list(pts.values()), self.deal_id)
@@ -156,7 +168,7 @@ class ForecastLedger:
         """New version = parent version + changes. Each change is dict(scenario_id,
         driver_id, period_index, value[, commentary]); value None records a missing value.
         An edited imported point keeps its original source and imported value."""
-        base = self.snapshot(parent)
+        base = self._working_base(parent)
         problems, seen = [], set()
         if not isinstance(changes, (list, tuple)) or not changes:
             problems.append('an edit needs a list of changes')
@@ -441,8 +453,9 @@ class ForecastLedger:
                 if (c['kind'] in ORIGINAL_KINDS or c['kind'] == 'manual_entry') != (parent is None):
                     raise AascError(f'version {i}: inconsistent parent link')
                 if parent is not None and not (isinstance(parent, int) and
-                                               not isinstance(parent, bool) and 1 <= parent < i):
-                    raise AascError(f'version {i}: invalid parent version')
+                                               not isinstance(parent, bool) and parent == i - 1):
+                    raise AascError(f'version {i}: parent version {parent!r} is not the '
+                                    f'previous version {i - 1} (revisions must be linear)')
                 problems = validate_points(c.get('points'), led.deal_id)
                 if problems:
                     raise AascError([f'version {i}: {p}' for p in problems])
