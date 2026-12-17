@@ -374,6 +374,38 @@ class Bounded:
         m, em, v, ev = self._compute_moments()
         return dict(mean=em, variance=ev)
 
+    @property
+    def mode(self):
+        """Numerical mode: the transformation shifts the density peak away from g^-1(mode of
+        Y), so it is located by a grid search over each side of the median (where the density
+        may jump), including both one-sided limits at the median, then refined by golden
+        section on the winning side (each side is unimodal: log-concave density of Y times a
+        log-concave Jacobian for these transforms)."""
+        if getattr(self, '_mode', None) is not None:
+            return self._mode
+        m = self.base
+        best_x, best_f = m, max(self.pdf(m), self.pdf(m - 1e-12 * max(1.0, abs(m))))
+        for a, b in ((self.ppf(1e-7), m), (m, self.ppf(1 - 1e-7))):
+            n = 2000
+            xs = [a + (b - a) * i / n for i in range(n + 1)]
+            fs = [self.pdf(min(max(x, a), b - 1e-15 * max(1.0, abs(b))) if b == m else x)
+                  for x in xs]
+            i = max(range(len(fs)), key=fs.__getitem__)
+            lo, hi = xs[max(i - 1, 0)], xs[min(i + 1, n)]
+            g = (math.sqrt(5) - 1) / 2
+            for _ in range(80):
+                c, d = hi - g * (hi - lo), lo + g * (hi - lo)
+                if self.pdf(c) >= self.pdf(d):
+                    hi = d
+                else:
+                    lo = c
+            x = 0.5 * (lo + hi)
+            fx = self.pdf(x)
+            if fx > best_f:
+                best_x, best_f = x, fx
+        self._mode = best_x
+        return best_x
+
     def _z(self, x):
         y = self.t.fwd(x)
         s = self.inner.s_down if y < self.inner.base else self.inner.s_up
@@ -694,17 +726,20 @@ def summarize(dist):
     q = {name: dist.ppf(u) for u, name in QUANTILE_LEVELS}
     mean, var = dist.mean, dist.variance
     if isinstance(dist, Deterministic):
-        ms = dict(mean='exact', variance='exact')
+        ms = dict(mean='exact', variance='exact', mode='exact (the single value)')
     elif isinstance(dist, Bounded):
         ms = dict(mean='numerical (Simpson quadrature, error estimate attached)',
-                  variance='numerical (Simpson quadrature, error estimate attached)')
+                  variance='numerical (Simpson quadrature, error estimate attached)',
+                  mode='numerical (grid search and golden-section refinement)')
     else:
         ms = dict(mean='analytic' if mean is not None else
                   'UNDEFINED (Student-t nu <= 1: the mean does not exist)',
                   variance='analytic' if var is not None else
-                  'UNDEFINED (Student-t nu <= 2: the variance is infinite or undefined)')
+                  'UNDEFINED (Student-t nu <= 2: the variance is infinite or undefined)',
+                  mode='exact: the median (the density is largest there; it may jump there)')
     out = dict(quantiles=q, median=dist.ppf(0.5) if not isinstance(dist, Deterministic)
-               else dist.base, mode=dist.base, mean=mean, variance=var,
+               else dist.base, mode=dist.mode if isinstance(dist, Bounded) else dist.base,
+               mean=mean, variance=var,
                sd=None if var is None else math.sqrt(max(var, 0.0)), moment_status=ms,
                downside_spread=q['P50'] - q['P10'], upside_spread=q['P90'] - q['P50'])
     out['asymmetry_ratio'] = (out['upside_spread'] / out['downside_spread']

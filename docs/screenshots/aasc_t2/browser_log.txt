@@ -1,0 +1,16 @@
+T1 Student-t selected without nu: refused with "nu must be stated" and no default = True; exception banners 0
+T2 approved Student-t nu 5: "Approved calibration" = True; saved record names nu 5 = True; quantile table P0.1..P99.9 shown = True; exception banners 0
+T2c density and cumulative charts rendered = True
+T3 nu changed to 3 without saving: "UNSAVED DRAFT" = True; no "Approved calibration" label = True; saved record still approved = True
+T3b nu back to the saved 5: approved label back = True
+T4 tail-shape alternatives (nu 30, 10, 5, 3) compared with the saved record, nothing saved: "Held fixed" shown = True; "no specification is weighted" = True; exception banners 0
+T4c quantile-function comparison chart rendered = True
+T5 customer retention with the default unbounded method: refused, pointing to the bounded method = True
+T6 bounded method approved on theoretical support (0, 1): approved = True; numerical moments labelled with error estimate = True; exception banners 0
+T6c bounded density chart rendered = True
+T7 deterministic cash tax rate: point mass shown, no density = True
+T7b deterministic treatment approved = True
+T8 stress scenario listed without a probability and severe threshold with conditional average = True; changing the stress list makes the screen a draft = True
+T9 package downloaded (157069 bytes), format 3 = True
+T9b after restore, revenue growth still shows the approved Student-t nu 5 = True; exception banners 0
+T10 a production workflow page renders afterwards; exception banners 0

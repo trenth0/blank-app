@@ -749,7 +749,7 @@ def show_distribution(pv):
     m[2].metric('Standard deviation', f(pv['sd']))
     m[3].metric('Mode', f(pv['mode']))
     ms = pv['moment_status']
-    st.caption(f'Mean: {ms["mean"]}. Variance: {ms["variance"]}.'
+    st.caption(f'Mean: {ms["mean"]}. Variance: {ms["variance"]}. Mode: {ms["mode"]}.'
                + (f' Numerical error estimate: mean {pv["numerical_error"]["mean"]:.1e}, variance '
                   f'{pv["numerical_error"]["variance"]:.1e}.' if pv.get('numerical_error') else ''))
     if not det:
@@ -796,6 +796,7 @@ def show_distribution(pv):
     st.dataframe(pd.DataFrame([dict(Quantile=k_, Value=v)
                                for k_, v in pv['quantile_table'].items()]).set_index('Quantile').T,
                  width='stretch')
+    st.caption('Quantiles: ' + ', '.join(f'{k_} {v:.5g}' for k_, v in pv['quantile_table'].items()))
     t = pv['tail']
     if t['scenarios']:
         st.caption('Original scenarios under this calibration: ' + '; '.join(
@@ -809,8 +810,16 @@ def show_distribution(pv):
             'Average beyond (conditional)': r['conditional_mean'],
             'Computed': r['conditional_mean_kind']} for r in t['thresholds']]),
             hide_index=True, width='stretch')
+        st.caption('Beyond the threshold: ' + '; '.join(
+            f'{r["direction"]} {r["threshold"]:.6g}'
+            f'{" (adverse side)" if r["adverse"] else ""}: probability {r["probability"]:.3%}, '
+            'average beyond ' + ('undefined' if r['conditional_mean'] is None else
+                                 f'{r["conditional_mean"]:.5g}') + f' ({r["conditional_mean_kind"]})'
+            for r in t['thresholds']))
     if t['stress']:
-        st.caption('Unweighted stress scenarios (no probability is assigned to them):')
+        st.caption('Unweighted stress scenarios (no probability is assigned to them): ' + '; '.join(
+            f'{r["label"]} {r["value"]:.6g}: calibrated P(below) {r["probability_below"]:.3%}'
+            for r in t['stress']))
         st.dataframe(pd.DataFrame([{'Stress scenario': r['label'], 'Value': r['value'],
                                     'Calibrated P(below)': r['probability_below'],
                                     'Calibrated P(above)': r['probability_above']}
@@ -894,9 +903,11 @@ def provenance_tab(s, a):
         if ah:
             st.dataframe(pd.DataFrame([dict(
                 seq=e['seq'], action=e['action'], driver=e['driver_id'], period=e['period_index'],
-                bear=e['percentiles']['bear'], bull=e['percentiles']['bull'], by=e['by'],
-                version=e['version'], rationale=e['rationale']) for e in ah]), hide_index=True,
-                width='stretch')
+                method=e.get('spec', {}).get('method'), nu=e.get('spec', {}).get('nu'),
+                bear=(e['percentiles'] or {}).get('bear'), bull=(e['percentiles'] or {}).get('bull'),
+                by=e['by'], version=e['version'], rationale=e['rationale'],
+                calibration_fingerprint=(e.get('calibration_fingerprint') or '')[:12])
+                for e in ah]), hide_index=True, width='stretch')
     st.markdown('**Save or restore this AASC work** (versions, approvals and anchors).')
     doc = json.dumps(a.to_document(), indent=1)
     st.download_button('Download AASC package (JSON)', doc, f'aasc_{led.deal_id}.json',

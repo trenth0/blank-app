@@ -323,6 +323,16 @@ class TestBounded(unittest.TestCase):
         mean = sum(q((i + 0.5) / n) for i in range(n)) / n
         self.assertAlmostEqual(d.mean, mean, delta=2e-7)
         self.assertTrue(0 < d.ppf(1e-12) < d.ppf(1 - 1e-12) < 1)
+        # mode: the test's own density on a fine grid (both sides of the median)
+        def dens(x):
+            y = math.log(x / (1 - x))
+            s = sd if y < lg['base'] else su
+            return N.pdf((y - lg['base']) / s) / s / (x * (1 - x))
+        grid = [0.5 + 0.4999 * i / 200000 for i in range(200001)]
+        ref = max(grid, key=dens)
+        self.assertAlmostEqual(d.mode, ref, delta=5e-6)
+        self.assertNotAlmostEqual(d.mode, 0.92, delta=1e-4)
+        self.assertIn('numerical', M.summarize(d)['moment_status']['mode'])
         self.assertEqual((d.cdf(0.0), d.sf(1.0)), (0.0, 0.0))
         # density integrates to one over the open support (test quadrature in x)
         # split at the median: the density jumps there and must not be integrated across

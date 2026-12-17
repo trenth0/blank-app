@@ -45,6 +45,7 @@ class TestCalibrationPage(unittest.TestCase):
         at.button(key=f'aasc_save_approved_{self.v(at)}').click().run()
         self.assertFalse(at.exception)
         a = at.session_state['ws'].aasc
+        self.assertIn('Quantiles: P0.1', self.texts(at))
         rec = a.anchors.get('revenue_growth', 1)
         self.assertEqual((rec['status'], rec['spec']['method'], rec['spec']['nu']),
                          ('approved', 'piecewise_student_t_quantile', 5.0))
@@ -88,7 +89,8 @@ class TestCalibrationPage(unittest.TestCase):
         self.assertTrue(any('Point mass' in x.value for x in at.info))
         at.text_area(key=self.key(at, 'why', drv)).set_value('statutory rate').run()
         at.button(key=f'aasc_save_approved_{self.v(at)}').click().run()
-        rec = at.session_state['ws'].aasc.anchors.get(drv, 1)
+        self.assertFalse(at.exception)        # the provenance history renders a record without
+        rec = at.session_state['ws'].aasc.anchors.get(drv, 1)          # percentiles
         self.assertEqual((rec['status'], rec['percentiles']), ('approved', None))
 
     def test_tail_comparison_never_changes_the_saved_calibration(self):
