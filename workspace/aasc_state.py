@@ -1,0 +1,385 @@
+"""AASC Tranche I: workspace-side state and services (UI independent).
+
+Holds the forecast ledger, the probability-anchor ledger and the current import preview for the
+analyst forecast workspace. Everything here is a PREVIEW layer: it never changes the
+production workspace forecast, financing, simulation or any credit metric (the single read of
+the production forecast is the explicit, read-only reconciliation and the deterministic
+operating projection of one scenario, both labelled).
+"""
+import copy
+import hashlib
+
+from credit_engine.aasc import (AascError, AnchorLedger, ForecastLedger, calibration_table,
+                                examples, fingerprint, preview, propose_for_snapshot)
+from credit_engine.aasc import scenarios, template, workbook
+from credit_engine.aasc.schema import period_labels, point_key
+from credit_engine.aasc.drivers import DRIVERS
+
+from . import deals
+from . import forecast as fc
+
+PACKAGE_FORMAT = 'AASC-WORKSPACE-PACKAGE-2'
+BINDING_KEYS = ('kind', 'filename', 'file_sha256', 'mapping', 'deal_id', 'target_version',
+                'target_fingerprint', 'target_deal', 'points', 'problems', 'warnings', 'status',
+                'merge_problems', 'deal_problems')
+PREVIEW_ONLY = ('Preview only: nothing in the analyst forecast or calibration preview feeds the '
+                'production simulation, PD, LGD, EAD, expected loss, lender IRR or covenant '
+                'results.')
+
+
+class AascWorkspace:
+    def __init__(self):
+        self.ledger = None
+        self.anchors = None                   # an AnchorLedger bound to self.ledger
+        self.import_preview = None            # transient: the CURRENT template / workbook preview
+        self.preview_note = None              # why the last preview was discarded
+        self.mapping_rows = []
+        self.workbook = None                  # transient: safely opened workbook
+        self.import_deal = None               # the deal identifier currently entered (first import)
+        self.restore_notes = []
+
+    def _set_ledger(self, led):
+        self.ledger, self.anchors = led, AnchorLedger(led)
+        self.discard_preview()
+
+    # ---- creation ---------------------------------------------------------------------
+    def load_example(self, who):
+        led = ForecastLedger(examples.DEAL_ID)
+        led.import_original(examples.synthetic_points(), who,
+                            'SYNTHETIC software-company example (invented numbers)',
+                            kind='synthetic_example')
+        self._set_ledger(led)
+
+    def start_blank(self, deal_id, who, periods=5):
+        led = ForecastLedger(deal_id)
+        led.enter_manual(template.blank_points(deal_id, periods), who,
+                         'blank forecast (all values missing)')
+        self._set_ledger(led)
+
+    def require_ledger(self):
+        if self.ledger is None:
+            raise AascError('no analyst forecast yet: load the example, import a file or start '
+                            'a blank forecast')
+        return self.ledger
+
+    # ---- import (AASC-I-R04: every preview is bound to what it was made from) -----------
+    def discard_preview(self, reason=None, kind=None):
+        """Drop the current preview (only one of ``kind`` when given); nothing can then be
+        confirmed until a new preview is made."""
+        if self.import_preview is None or (kind and self.import_preview['kind'] != kind):
+            return
+        if reason:
+            self.preview_note = reason
+        self.import_preview = None
+
+    def _target(self):
+        if self.ledger is None or not self.ledger.versions:
+            return None, None
+        return self.ledger.current.version, self.ledger.current.fingerprint
+
+    def _bind(self, pv):
+        """Attach the binding: file SHA-256, mapping, target deal, working version and the
+        exact points and warnings shown. The preview id is derived from all of them."""
+        ver, vfp = self._target()
+        pv = dict(pv, target_version=ver, target_fingerprint=vfp,
+                  target_deal=self.ledger.deal_id if self.ledger else None)
+        pv['merge_problems'] = (self.ledger.merge_problems(pv['points'])
+                                if self.ledger and pv['points'] else [])
+        deal = pv.get('deal_id')
+        pv['deal_problems'] = ([f'the file is for deal "{deal}" but the workspace deal is '
+                                f'"{self.ledger.deal_id}"']
+                               if self.ledger and deal and deal != self.ledger.deal_id else [])
+        pv['preview_id'] = fingerprint({k: pv.get(k) for k in BINDING_KEYS})[:20]
+        self.import_preview = pv
+        self.preview_note = None
+        return pv
+
+    def preview_template(self, name, data):
+        raw = data.encode('utf-8') if isinstance(data, str) else bytes(data)
+        low = (name or '').lower()
+        deal = self.ledger.deal_id if self.ledger else None
+        self.discard_preview()
+        if low.endswith('.csv'):
+            res = template.parse_csv(data, name, deal)
+        elif low.endswith('.xlsx'):
+            try:
+                res = template.parse_xlsx(raw, name, deal)
+            except AascError as e:
+                res = dict(points=[], problems=e.problems, warnings=[], status='blocked', rows=0,
+                           deal_id=None)
+        else:
+            res = dict(points=[], problems=['supported template files: .csv and .xlsx'],
+                       warnings=[], status='blocked', rows=0, deal_id=None)
+        return self._bind(dict(res, kind='template', filename=name, mapping=None,
+                               file_sha256=hashlib.sha256(raw).hexdigest()))
+
+    def open_workbook(self, name, data):
+        """Open a workbook safely. The previous workbook and preview are closed FIRST, so a
+        refused file never leaves an earlier one available for confirmation."""
+        self.workbook = None
+        self.discard_preview('a new workbook was opened', kind='mapping')
+        self.mapping_rows = []      # mappings never carry over to another workbook (R08)
+        self.workbook = workbook.Workbook(data, name)        # raises AascImportError if refused
+        return self.workbook
+
+    def close_workbook(self, reason='the workbook was closed'):
+        self.workbook = None
+        self.discard_preview(reason, kind='mapping')
+
+    def set_import_deal(self, deal_id):
+        """The deal identifier currently entered for a first import. A mapping preview made for
+        another deal is discarded (AASC-I-R08)."""
+        self.import_deal = (deal_id or '').strip()
+        pv = self.import_preview
+        if pv and pv['kind'] == 'mapping' and pv.get('deal_id') != self.import_deal:
+            self.discard_preview('the deal identifier changed after the preview', kind='mapping')
+
+    def add_mapping(self, row):
+        self.mapping_rows.append(copy.deepcopy(row))
+        self.discard_preview('the mapping changed')
+
+    def remove_last_mapping(self):
+        if self.mapping_rows:
+            self.mapping_rows.pop()
+        self.discard_preview('the mapping changed')
+
+    def preview_mapping(self, deal_id):
+        if self.workbook is None:
+            raise AascError('open a workbook first')
+        labels = period_labels(self.ledger.current.points) if self.ledger and \
+            self.ledger.versions else None
+        res = workbook.preview_mapping(self.workbook, copy.deepcopy(self.mapping_rows), deal_id,
+                                       period_labels=labels)
+        return self._bind(dict(res, kind='mapping', filename=self.workbook.filename,
+                               mapping=copy.deepcopy(self.mapping_rows), deal_id=deal_id,
+                               file_sha256=self.workbook.flags['sha256']))
+
+    def preview_problems(self, preview_id):
+        """Why the current preview cannot be confirmed as the one identified (empty = fresh)."""
+        pv = self.import_preview
+        if pv is None:
+            return ['there is no current import preview (it was discarded'
+                    + (f': {self.preview_note}' if self.preview_note else '') + '); preview again']
+        out = []
+        if preview_id != pv['preview_id']:
+            out.append('the import preview is stale: the confirmation does not refer to the '
+                       'preview currently shown')
+        if fingerprint({k: pv.get(k) for k in BINDING_KEYS})[:20] != pv['preview_id']:
+            out.append('the import preview is stale: its content changed after it was made')
+        ver, vfp = self._target()
+        if (ver, vfp) != (pv['target_version'], pv['target_fingerprint']):
+            out.append(f'the import preview is stale: it was made for working version '
+                       f'{pv["target_version"]}, the working version is now {ver}')
+        if pv['kind'] == 'mapping':
+            if self.workbook is None or self.workbook.flags['sha256'] != pv['file_sha256']:
+                out.append('the import preview is stale: the workbook it read is no longer open')
+            if self.mapping_rows != pv['mapping']:
+                out.append('the import preview is stale: the mapping changed after the preview')
+        return out
+
+    def import_effect(self):
+        """What confirming the current preview would do to the working forecast."""
+        pv = self.import_preview
+        if not pv or not pv['points'] or self.ledger is None or not self.ledger.versions:
+            return None
+        cur = {point_key(p): p for p in self.ledger.current.points}
+        new = changed = same = 0
+        for p in pv['points']:
+            o = cur.get(point_key(p))
+            if o is None:
+                new += 1
+            elif o == p:
+                same += 1
+            else:
+                changed += 1
+        return dict(new=new, changed=changed, unchanged=same,
+                    untouched=len(cur) - changed - same, version=self.ledger.current.version)
+
+    def confirm_import(self, who, preview_id, acknowledge_warnings=False, label='', mode='merge',
+                       expected_deal=None):
+        """Confirm EXACTLY the preview identified by ``preview_id``. mode 'merge': a NEW
+        VERSION of the working forecast with the imported points laid over it (everything else
+        unchanged); 'replace': a new ORIGINAL holding only the imported values. With no
+        forecast yet the import is always a new original. A stale preview is refused.
+        ``expected_deal`` is the deal identifier shown to the analyst; it is required for a
+        first import (no forecast yet) and must equal the previewed deal (AASC-I-R08)."""
+        problems = self.preview_problems(preview_id)
+        if problems:
+            raise AascError(problems)
+        pv = self.import_preview
+        target = pv.get('deal_id') or (self.ledger.deal_id if self.ledger else None)
+        if self.ledger is None and expected_deal is None:
+            raise AascError('a first import must state the deal identifier being confirmed')
+        if expected_deal is not None and (expected_deal or '').strip() != target:
+            raise AascError(f'the preview is for deal "{target}" but the confirmation names '
+                            f'deal "{expected_deal}"; preview again')
+        if pv['status'] != 'ready':
+            raise AascError(['the import has blocking problems'] + list(pv['problems']))
+        if pv['warnings'] and acknowledge_warnings is not True:
+            raise AascError(f'the import has {len(pv["warnings"])} warning(s) that must be '
+                            'acknowledged explicitly')
+        if mode not in ('merge', 'replace'):
+            raise AascError('import mode must be merge or replace')
+        if pv['deal_problems']:
+            raise AascError(pv['deal_problems'])
+        deal = pv.get('deal_id') or (self.ledger.deal_id if self.ledger else None)
+        lab = label or f'import: {pv["filename"]}'
+        if self.ledger is None:
+            if not deal:
+                raise AascError('a deal identifier is required')
+            led = ForecastLedger(deal)
+            snap = led.import_original(pv['points'], who, lab)
+            self._set_ledger(led)
+            return snap
+        if mode == 'merge' and self.ledger.versions:
+            if pv['merge_problems']:
+                raise AascError(['the import cannot be merged into the working forecast:']
+                                + pv['merge_problems'])
+            snap = self.ledger.import_merge(pv['points'], who, lab)
+        else:
+            snap = self.ledger.import_original(pv['points'], who, lab)
+        self.discard_preview()
+        return snap
+
+    # ---- forecast review of displayed values (AASC-I-R06) -------------------------------------
+    def approve_displayed(self, rows, who, status='approved', version=None):
+        """Review or approve the values DISPLAYED in the forecast table. ``rows`` are table rows
+        as shown (bear / base / bull as displayed, including unsaved grid edits) and ``version``
+        the version displayed. Refused, with nothing recorded, unless the version is the current
+        one and every displayed value equals the saved value: an analyst can never approve a
+        number other than the one on screen."""
+        led = self.require_ledger()
+        cur = led.current
+        problems = [] if isinstance(who, str) and who.strip() else ['the analyst name is required']
+        if version != cur.version:
+            problems.append(f'version {version} is displayed but the current version is '
+                            f'{cur.version}; only the current version can be reviewed')
+        todo = []
+        for r in rows:
+            for sc in ('bear', 'base', 'bull'):
+                p = cur.point(sc, r['driver_id'], r['period_index'])
+                saved = None if p is None else p['value']
+                if r.get(sc) != saved:
+                    problems.append(f'{sc}/{r["driver_id"]}/period {r["period_index"]}: the '
+                                    f'displayed value {r.get(sc)!r} is an unsaved edit (saved '
+                                    f'{saved!r}); save or discard it before review or approval')
+                elif p is not None and p['status'] == 'present':
+                    todo.append((sc, r['driver_id'], r['period_index']))
+        if problems:
+            raise AascError(problems)
+        for k_ in todo:
+            led.approve(*k_, who, status, version=cur.version)
+        return len(todo)
+
+    # ---- calibration ------------------------------------------------------------------
+    def values_for(self, driver_id, period, version=None):
+        snap = self.require_ledger().snapshot(version)
+        vals = {}
+        for s in ('bear', 'base', 'bull'):
+            p = snap.point(s, driver_id, period)
+            vals[s] = None if p is None or p['status'] != 'present' else p['value']
+        return vals
+
+    def preview_for(self, driver_id, period, version=None, percentiles=None):
+        """Preview of a version's forecast values (default current) with the SAVED anchors, or
+        with the percentiles given (then labelled as an unsaved draft)."""
+        snap = self.require_ledger().snapshot(version)
+        vals = self.values_for(driver_id, period, snap.version)
+        rec = self.anchors.get(driver_id, period, snap.version)
+        status = self.anchors.status(driver_id, period, snap.version)
+        if percentiles is not None:
+            pct, use = percentiles, 'draft'
+        else:
+            pct = rec['percentiles'] if rec else None
+            use = 'approved' if status == 'approved' else 'proposed'
+        full = all(v is not None for v in vals.values())
+        return preview(driver_id, vals if full else None, pct, status=use,
+                       approved_by=rec['by'] if rec and use == 'approved' else None,
+                       forecast_version=snap.version, forecast_fingerprint=snap.fingerprint)
+
+    def calibration_view(self, driver_id, period, draft_percentiles=None, draft_rationale=None):
+        """AASC-I-R03: what the calibration page shows. The preview ALWAYS uses the percentiles
+        on screen. It is shown as the saved record (and as approved only if the saved record is
+        approved and still applies) only when the screen equals the saved record exactly;
+        otherwise it is an UNSAVED DRAFT and the saved record is reported separately."""
+        rec = self.anchors.get(driver_id, period)
+        saved_status = self.anchors.status(driver_id, period)
+        draft = None if draft_percentiles is None else {
+            k: float(v) for k, v in draft_percentiles.items()}
+        same_pct = rec is not None and (draft is None or draft == rec['percentiles'])
+        same_why = rec is not None and (draft_rationale is None or
+                                        draft_rationale.strip() == rec['rationale'].strip())
+        differs = not (same_pct and same_why)
+        if not differs:
+            mode = f'saved_{saved_status}'
+            pv = self.preview_for(driver_id, period)
+        elif draft is not None:
+            mode = 'draft'
+            pv = self.preview_for(driver_id, period, percentiles=draft)
+        else:
+            mode = 'none'
+            pv = self.preview_for(driver_id, period)
+        return dict(saved=rec, saved_status=saved_status, draft_differs=differs and
+                    draft is not None, mode=mode, preview=pv)
+
+    def propose_defaults(self, who, drivers=None):
+        self.require_ledger()
+        return propose_for_snapshot(self.anchors, who, drivers)
+
+    def calibration_table(self):
+        self.require_ledger()
+        return calibration_table(self.anchors)
+
+    # ---- production reads (read-only, labelled) ----------------------------------------
+    def reconcile(self, session, scenario, version=None):
+        return scenarios.reconcile_operating(self.require_ledger().snapshot(version), scenario,
+                                             session.forecast.get('years') or [])
+
+    def deterministic_projection(self, session, scenario, version=None):
+        """Run ONE scenario through the existing deterministic operating projection (the
+        production forecast rules), without touching the session forecast. Returns
+        dict(status, rows|missing|problems)."""
+        snap = self.require_ledger().snapshot(version)
+        years, missing = scenarios.operating_years(snap, scenario)
+        if years is None:
+            return dict(status='incomplete', missing=missing)
+        f = copy.deepcopy(session.forecast)
+        f['years'], f['horizon_years'] = years, len(years)
+        try:
+            a = fc.build_assumptions(f, deals.financing(session.deal_a))
+            return dict(status='ok', rows=fc.operating_table(a),
+                        note='deterministic operating projection of this scenario only; '
+                             'no simulation, no credit metric')
+        except (fc.ForecastError, deals.DealError, ValueError) as e:
+            return dict(status='refused', problems=list(getattr(e, 'problems', [str(e)])))
+
+    # ---- persistence ------------------------------------------------------------------
+    def to_document(self):
+        led = self.require_ledger()
+        body = dict(format=PACKAGE_FORMAT, ledger=led.to_document(),
+                    anchors=self.anchors.to_document())
+        return dict(body, fingerprint=fingerprint(body),
+                    note='Forecast versions, approvals and probability anchors (no workbook '
+                         'contents beyond cell references and values). Self-consistent file: '
+                         'the fingerprint detects accidental changes but does not authenticate '
+                         'the author.')
+
+    def restore(self, doc):
+        """Atomic: nothing changes unless the whole package is valid."""
+        try:
+            if not isinstance(doc, dict) or doc.get('format') != PACKAGE_FORMAT:
+                raise AascError('not an AASC workspace package')
+            body = {k: doc[k] for k in ('format', 'ledger', 'anchors')}
+            if fingerprint(body) != doc.get('fingerprint'):
+                raise AascError('the package fingerprint does not match its content')
+            led = ForecastLedger.from_document(doc['ledger'])
+            anc = AnchorLedger.from_document(doc['anchors'], led)
+        except AascError:
+            raise
+        except (KeyError, TypeError, ValueError) as e:
+            raise AascError(f'malformed package: {type(e).__name__}: {e}')
+        self.ledger, self.anchors = led, anc
+        self.discard_preview()
+        self.workbook, self.mapping_rows = None, []
+        self.restore_notes = ['Restored: the file is self-consistent, not independently '
+                              'authenticated. Anchors whose forecast values changed show as stale.']

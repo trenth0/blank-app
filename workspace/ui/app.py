@@ -606,11 +606,16 @@ def main():
     page = st.session_state.setdefault('page', PAGES[0])
     top = st.empty()                    # step indicator, filled after the page has run
     header(s)
-    {PAGES[0]: page_home, PAGES[1]: page_documents, PAGES[2]: page_forecast,
-     PAGES[3]: page_financing, PAGES[4]: page_covenants, PAGES[5]: page_simulation,
-     PAGES[6]: page_results, PAGES[7]: page_attribution, PAGES[8]: page_audit,
-     PAGES[9]: page_export}[page](s)
-    if page != PAGES[0]:
+    aasc_open = bool(st.session_state.get('aasc_open'))
+    if aasc_open:                       # AASC preview area: a separate section, not a workflow page
+        from . import aasc_page
+        aasc_page.render(s)
+    else:
+        {PAGES[0]: page_home, PAGES[1]: page_documents, PAGES[2]: page_forecast,
+         PAGES[3]: page_financing, PAGES[4]: page_covenants, PAGES[5]: page_simulation,
+         PAGES[6]: page_results, PAGES[7]: page_attribution, PAGES[8]: page_audit,
+         PAGES[9]: page_export}[page](s)
+    if page != PAGES[0] and not aasc_open:
         summary.footer(s, page)
     # The navigation is drawn AFTER the page so its completion marks always reflect the
     # state the page has just produced (a run, an edit, an approval).
@@ -619,14 +624,20 @@ def main():
         marks = {x['page']: x['mark'] for x in steps}
     except Exception:                                   # status is advisory; never block
         steps, marks = [], {}
-    if steps and page != PAGES[0]:
+    if steps and page != PAGES[0] and not aasc_open:
         with top.container():
             theme.stepper(steps, st.session_state.get('page', page))
     with st.sidebar:
         st.markdown('### Credit Structuring Workspace')
         st.text_input('Your name (recorded with every confirmation)', key='analyst')
         st.radio('Section', PAGES, key='page', label_visibility='collapsed',
-                 format_func=lambda p: f'{marks[p]} {p}' if p in marks else p)
+                 format_func=lambda p: f'{marks[p]} {p}' if p in marks else p,
+                 on_change=lambda: st.session_state.update(aasc_open=False))
+        from . import aasc_page
+        st.button('Analyst forecast and calibration preview (AASC)', key='sidebar_aasc',
+                  on_click=aasc_page.open_aasc, width='stretch', disabled=aasc_open,
+                  help='Preview-only area: versioned bear / base / bull forecast, import, '
+                       'probability anchors. Does not change any result.')
         st.caption('✔ done  ○ to do  ⚠ attention  – optional')
         st.caption('Analyst workspace V0.1 on the accepted V0.6.5 backend. Results are '
                    'model-implied under stated assumptions; not ratings or calibrated '

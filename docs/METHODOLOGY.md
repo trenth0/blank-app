@@ -1023,3 +1023,17 @@ The workspace gains a covenant step, verified orchestration and result views. No
 - **R02 export and attribution staleness.** Export verification re-derives reports, path CSVs, summary and comparison from the verified observations and stores immutable text snapshots with a manifest of content identities (run key, estimator configuration, execution scope, observation identities, report/path CSV/comparison hashes). Downloads are built from those snapshots; any later change to the live content or run makes the verification unavailable. Attribution is bound to the current covenant run, the verified Package B, the group definitions (groups, assignments, rationales), the estimator budget (`max_evaluations`, which verification passes explicitly) and its content; a change of any discards the attribution and its verification without touching the financial or covenant results.
 - **R03 execution coverage and source identity.** Coverage states are separated: unconfirmed, confirmed and ready (inputs only; nothing executed yet), executed observationally, partially executed (with the executed / population counts), refused by the monitor, financially refused, unsupported, stale, consequence not executed, information only. A covenant is reported as executed only from the current verified report's scope label. Source provenance cites the document SHA-256 and the clause identity (field, normalised wording, location), not the provision index; a duplicate adoption or an adoption that contradicts an information-only retention is refused unless the analyst replaces it explicitly. Threshold units are never converted silently: percentages, missing or mismatched units, and a bare number need an explicit analyst resolution (value and note), money is normalised to USD m, ratios to x.
 - **R04 memory and restoration.** See the retention and restore paragraphs above and `docs/V07_COVENANT_WORKSPACE_PERFORMANCE.md`.
+
+## 23. Analyst-anchored stochastic calibration, Tranche I (AASC; preview only, no production effect)
+
+Full specification: [docs/AASC_TRANCHE_I.md](AASC_TRANCHE_I.md). Tranche I adds, without changing any production financial rule, an
+analyst forecast with three coherent scenarios (bear / base / bull), versioned and traceable to source cells, and an *illustrative* calibration
+preview. Formulas (implemented in `credit_engine/aasc/calibration.py`): with base b (the **median**), lower anchor (v_lo at p_lo) and upper anchor (v_hi at p_hi),
+Q(u) = b + s_d Φ⁻¹(u) for u < 0.5 and b + s_u Φ⁻¹(u) for u ≥ 0.5, with s_d = (v_lo − b)/Φ⁻¹(p_lo) and s_u = (v_hi − b)/Φ⁻¹(p_hi); mean = b + (s_u − s_d)/√(2π).
+Bear / bull are percentile anchors only when the analyst approves them; they are not hard bounds and bear is not automatically the 10th percentile. The preview is marginal
+(no cross-driver or temporal dependence), has thin Gaussian tails, refuses bounded and derived drivers, never clips and never feeds the simulation, PD, LGD, EAD,
+expected loss, lender IRR or covenant results. It is a scenario-assumption preview, not a calibrated credit rating.
+Approvals and probability anchors are append-only events bound to the full content of the approved points and to the forecast
+version lineage; they carry forward only while the points are unchanged, never on numerical equality alone. A preview whose on-screen
+percentiles differ from the saved anchors is an unsaved draft and is never shown as approved. Forecast revisions are linear
+(always from the current version), and only displayed values equal to the saved values can be approved.
