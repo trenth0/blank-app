@@ -228,7 +228,11 @@ class TestCopula(unittest.TestCase):
                         run.column('latent', 'ebitda_margin', 3))
         self.assertLess(abs(est - 0.5 * phi ** 2), TOL / math.sqrt(n))
         for row in J.temporal_diagnostics(run):
-            self.assertLess(abs(row['realised_lag1'] - phi), TOL * row['se'] * 1.5)
+            # AASC-III-R03: each transition over independent paths, and the pooled estimate with
+            # its path-group jackknife standard error (no naive pooled SE)
+            for tr in row['per_transition']:
+                self.assertLess(abs(tr['estimate'] - phi), TOL * tr['se'])
+            self.assertLess(abs(row['realised_lag1'] - phi), TOL * row['pooled_se'])
 
     def test_independent_periods(self):
         run = self.run_(D.identity(3), 0.0, n=8000)
@@ -480,7 +484,7 @@ class TestApprovalAndProvenance(unittest.TestCase):
         other = ledger(('revenue_growth', 'ebitda_margin'), (1,))    # different anchor history
         with self.assertRaises(AascError) as e:
             J.DependenceLedger.from_document(doc, other)
-        self.assertIn('not approved records of this anchor history', str(e.exception))
+        self.assertIn('calibration event', str(e.exception))      # exact event identities
 
 
 class TestProductionIsolation(unittest.TestCase):

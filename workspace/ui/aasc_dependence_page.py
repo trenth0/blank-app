@@ -306,6 +306,22 @@ def _current_runs(a):
 
 
 # ---- 9 results ----------------------------------------------------------------------------
+def status_banner(a, run):
+    """Conspicuous CURRENT / HISTORICAL / COMPARISON status of a run (AASC-III-R05)."""
+    stt = a.run_status(run)
+    if stt['status'] == 'current':
+        st.success('CURRENT: an intact approved run of the current approved dependence '
+                   'specification over the current marginals.')
+    elif stt['status'] == 'historical':
+        st.error('HISTORICAL / STALE RUN: kept for the record, NOT executable and not for any '
+                 'downstream use. ' + ' | '.join(stt['reasons']))
+    elif stt['status'] == 'comparison':
+        st.info('COMPARISON RUN (never executable): ' + ' | '.join(stt['reasons']))
+    else:
+        st.error('INVALID RUN (integrity check failed): ' + ' | '.join(stt['reasons']))
+    return stt
+
+
 def results(a):
     runs = _current_runs(a)
     if not runs:
@@ -313,11 +329,16 @@ def results(a):
         return
     run = runs[0]
     rec = run.record
-    st.subheader(f'7. Results: {rec["kind"].upper()} run `{rec["run_id"][:16]}`')
+    stt = a.run_status(run)
+    st.subheader(f'7. Results: {rec["kind"].upper()} run `{rec["run_id"][:16]}` '
+                 f'({stt["status"].upper()})')
+    status_banner(a, run)
     st.caption(f'{rec["n_paths"]} paths, seed {rec["seed"]}, drivers {rec["driver_order"]}, '
                f'periods {rec["periods"]}, phi {rec["persistence"]["phi"]}, forecast version '
                f'{rec["forecast_version"]}. {rec["validation"]["per_draw"]}; latent draws beyond '
                f'the validated grid: {rec["validation"]["latent_beyond_validated_grid"]}.')
+    for note in J.layout_notes(run):
+        st.caption('Layout: ' + note)
     with st.expander('Run record (everything needed to reproduce it)'):
         st.json({k_: v for k_, v in rec.items() if k_ != 'dependence_spec'})
     tabs = st.tabs(['Marginals', 'Dependence', 'Trajectories', 'Joint events', 'Persistence',
@@ -340,19 +361,24 @@ def results(a):
 
 def marginal_panel(run):
     st.caption('Marginal quantile reconciliation: the empirical CDF at each ANALYTIC quantile '
-               'should be within a few binomial standard errors of its probability (z column).')
+               'should be within a few binomial standard errors of its probability (z column). '
+               'A quantile that is not a finite number is labelled unavailable, never shown.')
     st.dataframe(pd.DataFrame([dict(Driver=r['driver_id'], Period=r['period_index'],
                                     Probability=r['probability'], Analytic=r['analytic'],
                                     Empirical=r['empirical'],
                                     Empirical_CDF=r['empirical_cdf_at_analytic'],
-                                    z=round(r['z'], 2))
+                                    z=None if r['z'] is None else round(r['z'], 2),
+                                    Status=r['status'])
                                for r in J.marginal_reconciliation(run)]), hide_index=True)
     st.caption('Breach of the ORIGINAL bear value in the adverse direction, against the approved '
                'tail probability of that anchor.')
     st.dataframe(pd.DataFrame([dict(Driver=r['driver_id'], Period=r['period_index'],
-                                    Bear=r['bear'], Event='X <= bear' if r['side'] == 'below'
-                                    else 'X > bear', Approved=r['approved_probability'],
-                                    Simulated=r['frequency'], Wilson_95=_ci(r['wilson_95']))
+                                    Bear=r['bear'], Event=('X <= bear' if r['side'] == 'below'
+                                                           else 'X > bear' if r['side'] else '-'),
+                                    Approved=r.get('approved_probability'),
+                                    Simulated=r.get('frequency'),
+                                    Wilson_95=_ci(r['wilson_95']) if 'wilson_95' in r else None,
+                                    Status=r['status'])
                                for r in J.scenario_breaches(run)]), hide_index=True)
 
 
@@ -365,26 +391,34 @@ def dependence_panel(run):
     st.caption('Input latent correlation, realised latent correlation, the Gaussian-copula '
                'reference for the rank (Spearman) correlation of the operating values, the '
                'realised Spearman, and the realised Pearson correlation of the operating values '
-               '(depends on the marginals; NOT specified by the matrix).')
+               '(depends on the marginals; NOT specified by the matrix). Operating diagnostics are '
+               'not applicable where a driver is deterministic in that period.')
     st.dataframe(pd.DataFrame([dict(Pair=' / '.join(r['pair']), Period=r['period_index'],
                                     Input_latent=r['input_latent'],
                                     Realised_latent=r['realised_latent'],
                                     Latent_SE=r['latent_se'],
                                     Spearman_reference=r['spearman_reference'],
                                     Realised_Spearman=r['realised_spearman_values'],
-                                    Realised_Pearson_values=r['realised_pearson_values'])
+                                    Realised_Pearson_values=r['realised_pearson_values'],
+                                    Operating_status=r['operating_status'])
                                for r in rows]), hide_index=True)
     if run.N >= 2:
         c = st.columns(3)
         x = c[0].selectbox('Scatter: driver x', run.drivers, key=_ks('sx'))
         y = c[1].selectbox('driver y', [d for d in run.drivers if d != x], key=_ks('sy'))
         p = c[2].selectbox('period', run.periods, key=_ks('sp'))
+        if run.cells[(x, p)]['deterministic'] or run.cells[(y, p)]['deterministic']:
+            st.info('Scatter not applicable: a driver is deterministic in this period (constant '
+                    'operating value).')
+            return
         m = min(run.n, 2000)
         df = pd.DataFrame(dict(x=run.column('values', x, p)[:m],
                                y=run.column('values', y, p)[:m]))
         bx, by = run.cells[(x, p)]['values'], run.cells[(y, p)]['values']
-        lines = pd.DataFrame([dict(axis='x', v=bx[s_], s=s_) for s_ in ('bear', 'base', 'bull')])
-        linesy = pd.DataFrame([dict(axis='y', v=by[s_], s=s_) for s_ in ('bear', 'base', 'bull')])
+        lines = pd.DataFrame([dict(v=bx[s_], s=s_) for s_ in ('bear', 'base', 'bull')
+                              if bx[s_] is not None])
+        linesy = pd.DataFrame([dict(v=by[s_], s=s_) for s_ in ('bear', 'base', 'bull')
+                               if by[s_] is not None])
         ch = alt.Chart(df).mark_circle(size=8, opacity=0.4).encode(
             x=alt.X('x:Q', title=x, scale=alt.Scale(zero=False)),
             y=alt.Y('y:Q', title=y, scale=alt.Scale(zero=False)))
@@ -397,14 +431,15 @@ def dependence_panel(run):
 
 def trajectory_panel(run):
     rows = J.percentile_trajectories(run)
-    d = st.selectbox('Driver', run.drivers + run.record['fixed_drivers'], key=_ks('traj'))
+    d = st.selectbox('Driver', run.drivers + run.fixed_drivers, key=_ks('traj'))
     sel = [r for r in rows if r['driver_id'] == d]
     long = []
     for r in sel:
         for kname in ('P10', 'P50', 'P90'):
             long.append(dict(period=r['period_index'], value=r[kname], series=f'simulated {kname}'))
         for s_ in ('bear', 'base', 'bull'):
-            long.append(dict(period=r['period_index'], value=r[s_], series=f'original {s_}'))
+            if r[s_] is not None:
+                long.append(dict(period=r['period_index'], value=r[s_], series=f'original {s_}'))
     st.altair_chart(alt.Chart(pd.DataFrame(long)).mark_line(point=True).encode(
         x=alt.X('period:O'), y=alt.Y('value:Q', scale=alt.Scale(zero=False)),
         color='series:N', strokeDash=alt.condition(alt.FieldOneOfPredicate(
@@ -415,39 +450,21 @@ def trajectory_panel(run):
     st.dataframe(pd.DataFrame(sel), hide_index=True)
 
 
-EVENT_PRESETS = {
-    'Two drivers beyond their bear values (adverse side) in the first period': 'two_bear',
-    'Any period: first driver beyond its bear value (adverse side)': 'any_year',
-    'First driver beyond its bear value in 2+ consecutive periods': 'consecutive',
-}
-
-
-def preset_event(run, which):
-    d0 = run.drivers[0]
-    side0 = J.adverse_side(d0) or 'below'
-    if which == 'two_bear' and run.N >= 2:
-        d1 = run.drivers[1]
-        return dict(name='two drivers beyond bear, first period', kind='all', conditions=[
-            dict(driver_id=d, period_index=run.periods[0], side=J.adverse_side(d) or 'below',
-                 threshold=dict(scenario='bear')) for d in (d0, d1)])
-    conds = [dict(driver_id=d0, period_index=p, side=side0, threshold=dict(scenario='bear'))
-             for p in run.periods]
-    if which == 'consecutive':
-        return dict(name=f'{d0} beyond bear in 2+ consecutive periods', kind='consecutive', k=2,
-                    conditions=conds)
-    return dict(name=f'{d0} beyond bear in any period', kind='any', conditions=conds)
-
-
 def events_panel(runs):
     run = runs[0]
     st.caption('Each event is a set of explicit inequalities (convention: below means X <= x, '
                'inclusive; above means X > x, strict). The probability of an exact continuous '
                'value (such as "exactly the bear case") is zero and is never reported; a coherent '
                'deterministic bear case is not automatically a joint P10 event.')
-    which = st.selectbox('Event', list(EVENT_PRESETS) + ['Custom (edit the table)'],
-                         key=_ks('event'))
-    if which in EVENT_PRESETS:
-        ev = preset_event(run, EVENT_PRESETS[which])
+    presets = J.preset_events(run)
+    labels = [p_['label'] for p_ in presets] + ['Custom (edit the table)']
+    which = st.selectbox('Event', labels, key=_ks('event'))
+    pre = next((p_ for p_ in presets if p_['label'] == which), None)
+    if pre is not None:
+        if pre['event'] is None:
+            st.info(f'This preset is unavailable for this run: {pre["unavailable"]}.')
+            return
+        ev = pre['event']
     else:
         c = st.columns(2)
         kind = c[0].selectbox('Combine conditions', list(J.EVENT_KINDS), key=_ks('ekind'))
@@ -458,7 +475,7 @@ def events_panel(runs):
         df = st.data_editor(pd.DataFrame(base_rows), num_rows='dynamic', key=_k('econds'),
                             column_config=dict(
                                 driver_id=st.column_config.SelectboxColumn(
-                                    options=run.drivers + run.record['fixed_drivers']),
+                                    options=run.drivers + run.fixed_drivers),
                                 period_index=st.column_config.SelectboxColumn(
                                     options=run.periods),
                                 side=st.column_config.SelectboxColumn(options=['below',
@@ -481,7 +498,7 @@ def events_panel(runs):
         st.error(p)
     if probs:
         return
-    rows = J.compare_event({r.record['kind']: r for r in runs}, ev)
+    rows = J.compare_event(runs, ev)
     st.markdown('**Event:** ' + ev['kind'] + (f' (k = {ev.get("k")})' if ev.get('k') else '')
                 + '<br>' + '<br>'.join(rows[0]['inequalities']), unsafe_allow_html=True)
     st.dataframe(pd.DataFrame([dict(
@@ -489,28 +506,42 @@ def events_panel(runs):
         Std_error=r['standard_error'], Wilson_95=_ci(r['wilson_95']),
         Independence_exact=r.get('independence_reference'),
         Copula_reference=r.get('copula_reference'),
-        Paired_difference=r.get('difference_vs_first'), Paired_SE=r.get('paired_se'))
+        Paired_difference=r.get('difference_vs_first'), Paired_SE=r.get('paired_se'),
+        Matched=r['matched_event'], Pairing=r['pairing_reason'])
         for r in rows]), hide_index=True)
     for r in rows:
         if r.get('note'):
             st.info(f'{r["label"]}: {r["note"]}')
         for e in r.get('deterministic_equality', []):
             st.info(e)
+        if r.get('copula_reference_status', 'ok') != 'ok':
+            st.info(f'{r["label"]}: copula reference {r["copula_reference_status"]}')
     st.caption('Independence_exact: product of the approved marginal tail probabilities (exact). '
-               'Copula_reference: bivariate-normal value under the run\'s own matrix and '
-               'persistence (two conditions only). Runs with the same seed are paired by common '
-               'random numbers (path k uses the same innovations); that does not make the '
-               'operating paths identical when the dependence differs.')
+               'Copula_reference: a numerical bivariate-normal reference under the run\'s own '
+               'matrix and persistence (two conditions only; shown only when its accuracy checks '
+               'pass). A paired difference is shown only for runs matched with the first one '
+               '(same seed, paths, generator, driver and period layout, marginal identities and '
+               'thresholds); common random numbers do not make the operating paths identical '
+               'when the dependence differs.')
 
 
 def persistence_panel(run):
+    rows = J.temporal_diagnostics(run)
+    st.caption('Lag-1 latent autocorrelation. Each transition uses independent paths (standard '
+               'error (1 - phi^2) / sqrt(n)). The pooled estimate uses pairs that are dependent '
+               'within a path: its standard error is a jackknife over groups of whole paths.')
     st.dataframe(pd.DataFrame([dict(Driver=r['driver_id'], phi=r['phi'],
-                                    Realised_lag1_latent=r['realised_lag1'], SE=r['se'])
-                               for r in J.temporal_diagnostics(run)]), hide_index=True)
+                                    Transition=f'{t["from_period"]} -> {t["to_period"]}',
+                                    Estimate=t['estimate'], SE=t['se'])
+                               for r in rows for t in r['per_transition']]
+                              + [dict(Driver=r['driver_id'], phi=r['phi'], Transition='pooled',
+                                      Estimate=r['realised_lag1'], SE=r['pooled_se'])
+                                 for r in rows]), hide_index=True)
     st.dataframe(pd.DataFrame([dict(
-        Driver=r['driver_id'], P_breach_next_given_breach=r['conditional'],
-        Unconditional=r['unconditional'],
-        Longest_consecutive_breaches=json.dumps(r['longest_run_distribution']))
+        Driver=r['driver_id'], Status=r['status'],
+        P_breach_next_given_breach=r['conditional'], Unconditional=r['unconditional'],
+        Longest_consecutive_breaches=(json.dumps(r['longest_run_distribution'])
+                                      if r['longest_run_distribution'] else None))
         for r in J.persistence_diagnostics(run)]), hide_index=True)
     st.caption('A breach means beyond the ORIGINAL bear value in the adverse direction. Persistent '
                'latent deviations are not mechanically compounded financial outcomes and not a '
@@ -522,15 +553,19 @@ def path_panel(run):
                              value=0, key=_ks('path')))
     st.dataframe(pd.DataFrame(J.path_table(run, k_)), hide_index=True)
     st.caption('Latent standard-normal shock and the operating value it maps to through the '
-               'approved marginal of that driver and period. Not a financial statement.')
+               'approved marginal of that driver and period (fixed in a deterministic period). '
+               'Not a financial statement.')
 
 
 LIMITATIONS = """
 - **Preview only.** Joint operating-driver paths; no financial statements, no production
   simulation, no PD / LGD / EAD / expected loss / lender IRR / covenant result.
-- **Gaussian copula.** Joint extremes are rarer than under heavier-tailed copulas (no tail
-  dependence). Student-t copulas, regime switching, boundary masses and new marginal families are
-  candidate extensions, not available here.
+- **Gaussian copula.** Zero asymptotic tail dependence for |rho| < 1. Whether that understates
+  actual joint extremes is an empirical question that synthetic runs cannot settle. Student-t
+  copulas, regime switching, boundary masses and new marginal families are candidate extensions,
+  not available here.
+- **Historical runs.** A run made under an earlier approval or earlier marginals stays visible
+  with a HISTORICAL label; it is never executable and is not for downstream use.
 - **Common persistence.** One coefficient phi for all drivers; driver-specific persistence needs
   Q = R - A R A' to be positive semidefinite and is not executable in this tranche.
 - **Sampling uncertainty.** Frequencies carry binomial standard errors and Wilson 95% intervals; a

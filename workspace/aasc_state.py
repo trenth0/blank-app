@@ -488,15 +488,20 @@ class AascWorkspace:
         return ev
 
     def joint_run(self, spec, seed, n_paths, kind, label=''):
-        if kind == 'independence':
-            spec = J.independence_spec(spec)
+        """kind 'independence' derives the independence comparison from ``spec`` inside the
+        engine (the engine enforces run authority; nothing is pre-transformed here)."""
         run = J.simulate(self.anchors, spec, seed, n_paths, kind, self.dependence, label)
         self.runs = (self.runs + [run])[-MAX_KEPT_RUNS:]
         self.run_records.append(run.record)
         return run
 
     def verify_recorded_run(self, record):
+        """Reproduce a recorded run from its own calibration events (historical runs too) and
+        compare the digest; returns (matches, reproduced run). Never makes a run current."""
         return J.verify_run(self.anchors, record, self.dependence)
+
+    def run_status(self, run):
+        return J.run_status(run, self.dependence)
 
     # ---- persistence ------------------------------------------------------------------
     def to_document(self):
@@ -534,7 +539,9 @@ class AascWorkspace:
             anc = AnchorLedger.from_document(anchors, led)
             if doc['format'] == PACKAGE_FORMAT:
                 dep = J.DependenceLedger.from_document(doc['dependence'], anc)
-                runs = [validate_run_record(r, dep) for r in doc['joint_runs']]
+                if not isinstance(doc['joint_runs'], list):
+                    raise AascError('joint run records must be a list')
+                runs = [J.validate_run_record(r, dep) for r in doc['joint_runs']]
             else:
                 dep, runs = J.DependenceLedger(anc), []
                 notes.append(f'UPGRADED: a format {doc["format"][-1]} package has no dependence '
@@ -553,21 +560,3 @@ class AascWorkspace:
                                       'authenticated. Anchors whose forecast values changed show '
                                       'as stale.']
 
-
-def validate_run_record(rec, dep):
-    """A recorded joint run restored from a package: its run identifier is recomputed and its
-    dependence specification must be in the restored dependence history. The paths themselves are
-    not stored; verify_recorded_run regenerates them and compares the digest."""
-    if not isinstance(rec, dict) or rec.get('format') != J.RUN_FORMAT or \
-            rec.get('preview_only') is not True:
-        raise AascError('malformed joint run record')
-    body = {k: v for k, v in rec.items() if k != 'run_id'}
-    if fingerprint(body) != rec.get('run_id'):
-        raise AascError('joint run record: run identifier does not match its content')
-    if J.spec_fingerprint(rec.get('dependence_spec')) != rec['dependence_spec_fingerprint']:
-        raise AascError('joint run record: its specification does not match its fingerprint')
-    if rec['kind'] == 'approved' and rec['dependence_spec_fingerprint'] not in {
-            e['spec_fingerprint'] for e in dep.history() if e['action'] == 'approved'}:
-        raise AascError('joint run record: an approved run whose specification is not an '
-                        'approved record of the restored dependence history')
-    return rec

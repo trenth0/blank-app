@@ -330,6 +330,47 @@ class AnchorLedger:
         return M.eligibility(driver_id, vals, rec['percentiles'], rec['spec'], status,
                              legacy=rec['origin'] == 'upgraded_from_format_2')
 
+    def governing_identity(self, driver_id, period_index, version=None):
+        """(event sequence number, calibration fingerprint) of the record governing this
+        driver-period in ``version``, or None. The sequence number makes the identity immutable:
+        re-approving identical content later (A -> removed -> A, A -> B -> A) is a NEW event with a
+        new sequence number even when its content fingerprint repeats (AASC-III-R02)."""
+        ev = self._effective(driver_id, period_index, version)
+        if ev is None or ev['action'] == 'removed':
+            return None
+        return ev['seq'], ev['calibration_fingerprint']
+
+    def event(self, seq):
+        """A COPY of the event with this sequence number, or None."""
+        ev = self._list()
+        return dict(ev[seq - 1]) if isinstance(seq, int) and not isinstance(seq, bool) and \
+            1 <= seq <= len(ev) else None
+
+    def event_eligibility(self, ev, version):
+        """Eligibility of one RECORDED event evaluated at forecast ``version`` (as if it were the
+        governing record there): approval 'approved' only while every bound point is unchanged on
+        the version path; then economic and numerical eligibility as in eligibility()."""
+        from . import methods as M
+        if ev['action'] != 'approved':
+            status = ev['action']
+        else:
+            status = 'approved' if self._unchanged(ev, version) else 'stale'
+        snap = self.forecast.snapshot(version)
+        vals = {s: (lambda p: None if p is None or p['status'] != 'present' else p['value'])(
+            snap.point(s, ev['driver_id'], ev['period_index'])) for s in SCENARIOS}
+        return M.eligibility(ev['driver_id'], vals, ev['percentiles'], ev['spec'], status,
+                             legacy=ev['origin'] == 'upgraded_from_format_2')
+
+    def superseded_before(self, ev, version):
+        """Later events for the same driver-period recorded at a forecast version STRICTLY
+        before ``version`` on its chain. Forecast versions only increase, so such an event is
+        known to precede anything recorded at ``version``; events at the same version cannot be
+        ordered against another ledger's events and are not reported here."""
+        ch = set(self.forecast.chain(version))
+        return [e for e in self._list()[ev['seq']:]
+                if (e['driver_id'], e['period_index']) == (ev['driver_id'], ev['period_index'])
+                and e['version'] in ch and e['version'] < version]
+
     def require_eligible(self, driver_id, period_index, version=None):
         """The gate any future sampler (Tranche III / IV) must call: raises unless the
         calibration is approved, current, economically coherent and numerically supported."""

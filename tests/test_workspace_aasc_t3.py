@@ -223,7 +223,7 @@ class TestDependencePage(unittest.TestCase):
         self.build(at, ['revenue_growth', 'ebitda_margin'])
         self.fill(at, {0: dict(latent_correlation=1.0, source='analyst_judgment',
                                confidence='low', rationale='same driver of both')})
-        self.assertIn('SINGULAR: rank 1 of 2', self.texts(at))
+        self.assertIn('SINGULAR: numerical rank 1 of 2', self.texts(at))
         at.button(key=f'aasc_dep_dep_approved_{self.ver(at)}').click().run()
         self.assertTrue(any('explicit acknowledgement' in str(e.value) for e in at.error))
         at.checkbox(key=f'aasc_dep_ack_{self.ver(at)}').check().run()

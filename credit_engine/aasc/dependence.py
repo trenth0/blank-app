@@ -235,11 +235,13 @@ def matrix_report(drivers, r):
             out['null_vectors'].append([(drivers[i], v[i]) for i in range(n)
                                         if abs(v[i]) > 1e-8])
         out['warnings'].append(
-            f'SINGULAR: rank {out["rank"]} of {n} (eigenvalues within +-{EIG_TOL:g} of zero are '
-            'exact linear dependences, e.g. a correlation of exactly +-1). Supported: the '
-            f'pivoted Cholesky factor drops pivots <= {FACTOR_TOL:g}; the latent covariance it '
-            f'produces differs from the matrix by at most the reported reconstruction error '
-            f'(<= {RECON_TOL:g}). Approval requires an explicit acknowledgement.')
+            f'SINGULAR: numerical rank {out["rank"]} of {n} (eigenvalues within +-{EIG_TOL:g} '
+            'of zero are treated as zero: an exact linear dependence such as a correlation of '
+            'exactly +-1, or a numerically singular one). The pivoted Cholesky factor drops '
+            f'pivots <= {FACTOR_TOL:g}, so the latent covariance it produces - including the '
+            'latent variances - differs from the matrix by up to the reported reconstruction '
+            f'error (<= {RECON_TOL:g}); marginals are preserved only within that error. '
+            'Approval requires an explicit acknowledgement.')
     elif ev[0] <= NEAR_SINGULAR:
         out['near_singular'] = True
         out['warnings'].append(f'near-singular: smallest eigenvalue {ev[0]:.3g} (condition '
@@ -464,12 +466,25 @@ def spearman_reference(rho):
 
 
 def empirical_quantile(sorted_xs, p):
-    """Type-7 (linear interpolation) sample quantile of SORTED data."""
+    """Type-7 (linear interpolation) sample quantile of SORTED finite data, overflow-safe
+    (AASC-III-R03): the two neighbours are combined as a convex combination when their signs
+    differ (each term is finite) and as x_lo + w (x_hi - x_lo) when they share a sign (the
+    difference cannot overflow); endpoints and ties return a data value exactly."""
     n = len(sorted_xs)
+    if n == 0 or isinstance(p, bool) or not 0.0 <= p <= 1.0:
+        raise AascError('empirical quantile needs data and a probability in [0, 1]')
     h = (n - 1) * p
-    lo = math.floor(h)
+    lo = min(int(math.floor(h)), n - 1)
     hi = min(lo + 1, n - 1)
-    return sorted_xs[lo] + (h - lo) * (sorted_xs[hi] - sorted_xs[lo])
+    a, b, w = sorted_xs[lo], sorted_xs[hi], h - lo
+    if not (math.isfinite(a) and math.isfinite(b)):
+        raise AascError(f'empirical quantile: non-finite data value ({a!r}, {b!r})')
+    if w == 0.0 or a == b:
+        return a
+    q = (1.0 - w) * a + w * b if (a < 0.0) != (b < 0.0) else a + w * (b - a)
+    if not (math.isfinite(q) and a <= q <= b):
+        raise AascError(f'empirical quantile not representable between {a!r} and {b!r}')
+    return q
 
 
 def wilson(k, n, z=Z975):
@@ -494,9 +509,12 @@ def proportion(k, n):
 
 
 def bivariate_normal_cdf(h, k, rho, n=4000):
-    """P(Z1 <= h, Z2 <= k) for a standard bivariate normal with correlation rho, from
-    Phi2 = Phi(h) Phi(k) + integral_0^asin(rho) exp(-(h^2 - 2 hk sin t + k^2) / (2 cos^2 t)) /
-    (2 pi) dt (composite Simpson, smooth integrand); rho = +-1 exactly in closed form."""
+    """P(Z1 <= h, Z2 <= k) for a standard bivariate normal with correlation rho (raw numerical
+    routine; use bivariate_reference for a qualified value). With f(t) = exp(-(h^2 - 2 hk sin t
+    + k^2) / (2 cos^2 t)) / (2 pi) and a = asin(rho):
+    rho >= 0: Phi(h) Phi(k) + integral_0^a f (both terms non-negative);
+    rho < 0: max(0, Phi(h) + Phi(k) - 1) + integral_(-pi/2)^a f (anchored at rho = -1, both terms
+    non-negative, no cancellation). Composite Simpson; rho = +-1 in closed form."""
     if rho >= 1.0:
         return normal_cdf(min(h, k))
     if rho <= -1.0:
@@ -505,10 +523,58 @@ def bivariate_normal_cdf(h, k, rho, n=4000):
 
     def f(t):
         c = math.cos(t)
+        if c <= 0.0:
+            return 0.0 if h + k != 0.0 else math.exp(-h * h / 2.0) / (2 * math.pi)
         return math.exp(-(h * h - 2 * h * k * math.sin(t) + k * k) / (2 * c * c)) / (2 * math.pi)
-    step = a / n
-    s = f(0.0) + f(a) + math.fsum((4 if i % 2 else 2) * f(i * step) for i in range(1, n))
-    return normal_cdf(h) * normal_cdf(k) + s * step / 3.0
+    if rho >= 0.0:
+        t0, base = 0.0, normal_cdf(h) * normal_cdf(k)
+    else:
+        t0, base = -math.pi / 2.0, max(0.0, normal_cdf(h) - normal_sf(k))
+    step = (a - t0) / n
+    s = f(t0) + f(a) + math.fsum((4 if i % 2 else 2) * f(t0 + i * step) for i in range(1, n))
+    return base + s * step / 3.0
+
+
+BIVARIATE_TOL = 1e-10
+
+
+def bivariate_reference(h, k, rho):
+    """QUALIFIED Gaussian-copula reference P(Z1 <= h, Z2 <= k; rho) (AASC-III-R03). The
+    numerical integral is evaluated at two resolutions; status 'ok' only when they agree within
+    BIVARIATE_TOL and the value lies inside the Frechet bounds
+    [max(0, Phi(h) - Phi(-k)), min(Phi(h), Phi(k))]; otherwise 'unavailable' with the reason. It is
+    a numerical reference, exact only at rho = 0, +-1 and h = k = 0."""
+    lo = max(0.0, normal_cdf(h) - normal_sf(k))
+    hi = min(normal_cdf(h), normal_cdf(k))
+    out = dict(value=None, error_estimate=None, tolerance=BIVARIATE_TOL, status='unavailable',
+               bounds=(lo, hi))
+    if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (h, k, rho)) or \
+            not -1.0 <= rho <= 1.0:
+        out['reason'] = 'non-finite arguments or correlation outside [-1, 1]'
+        return out
+    if rho in (1.0, -1.0) or rho == 0.0:
+        v = bivariate_normal_cdf(h, k, rho)
+        out.update(value=v, error_estimate=0.0, status='ok', method='closed form')
+        return out
+    try:
+        v1 = bivariate_normal_cdf(h, k, rho, n=4000)
+        v2 = bivariate_normal_cdf(h, k, rho, n=16000)
+    except (OverflowError, ValueError, ZeroDivisionError) as e:
+        out['reason'] = f'numerical integration failed ({e})'
+        return out
+    err = abs(v2 - v1)
+    out['error_estimate'] = err
+    if not math.isfinite(v2):
+        out['reason'] = 'the numerical integral is not finite'
+    elif err > BIVARIATE_TOL:
+        out['reason'] = (f'resolution check failed: |S(16000) - S(4000)| = {err:.2e} > '
+                         f'{BIVARIATE_TOL:g} (near-singular correlation with h != k)')
+    elif not lo - BIVARIATE_TOL <= v2 <= hi + BIVARIATE_TOL:
+        out['reason'] = f'value {v2!r} outside the Frechet bounds [{lo!r}, {hi!r}]'
+    else:
+        out.update(value=v2, status='ok',
+                   method='Simpson in the angle asin(rho), checked at two resolutions')
+    return out
 
 
 def latent_threshold(dist, x, side):
