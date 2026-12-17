@@ -12,8 +12,10 @@ import io
 import unittest
 from pathlib import Path
 
-import pandas as pd
-
+try:
+    import pandas as pd
+except ImportError:                     # core CI jobs have no dashboard extras
+    pd = None
 try:
     import openpyxl
 except ImportError:
@@ -82,6 +84,7 @@ class TestR06ApprovalOfDisplayedValues(unittest.TestCase):
         with self.assertRaises(AascError):
             a.approve_displayed(old, 'Ana', 'approved', version=1)
 
+    @unittest.skipIf(pd is None or AppTest is None, 'dashboard extras not installed')
     def test_grid_control_logic_blocks_review_while_edits_are_pending(self):
         from workspace.ui import aasc_page as pg
         a = loaded()
