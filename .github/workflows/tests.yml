@@ -47,7 +47,9 @@ jobs:
     # Fresh virtual environment, install the package, then run both CLIs from
     # outside the repository to prove the installed package is self-contained.
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # 15 minutes like the other jobs: the suite took 7.6-8.9 minutes on earlier runs and
+    # exceeded 10 minutes on slower runners (PR #22, 2026-12-17); no test is skipped or weakened
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
