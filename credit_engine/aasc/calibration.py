@@ -68,7 +68,8 @@ BASE_INTERPRETATIONS = ('median',)
 JOINT_DISCLOSURE = ('The percentile assigned to a scenario applies to THIS driver and period '
                     'only. A coherent multi-driver bear or bull scenario does not have the '
                     'probability of its individual marginal percentiles; joint probabilities '
-                    'require the dependence layer (planned Tranche III).')
+                    'require an approved dependence specification (Joint dependence preview, '
+                    'Tranche III).')
 LIMITATIONS = (
     'Illustrative preview only: not an empirical calibration, not a rating, not a production '
     'distribution.',
@@ -328,6 +329,82 @@ class AnchorLedger:
             snap.point(s, driver_id, period_index)) for s in SCENARIOS}
         return M.eligibility(driver_id, vals, rec['percentiles'], rec['spec'], status,
                              legacy=rec['origin'] == 'upgraded_from_format_2')
+
+    def governing_identity(self, driver_id, period_index, version=None):
+        """(event sequence number, calibration fingerprint) of the record governing this
+        driver-period in ``version``, or None. The sequence number makes the identity immutable:
+        re-approving identical content later (A -> removed -> A, A -> B -> A) is a NEW event with a
+        new sequence number even when its content fingerprint repeats (AASC-III-R02)."""
+        ev = self._effective(driver_id, period_index, version)
+        if ev is None or ev['action'] == 'removed':
+            return None
+        return ev['seq'], ev['calibration_fingerprint']
+
+    def event_count(self):
+        """Number of recorded calibration events: the high-water mark stored on dependence
+        approvals and joint runs (AASC-III-R07)."""
+        return len(self._list())
+
+    def governing_in_prefix(self, driver_id, period_index, version, count):
+        """The event governing this driver-period in ``version`` reconstructed from the FIRST
+        ``count`` events only (the events that existed when a dependence approval or run with that
+        high-water mark was recorded), or None (none, or removed). Exact: no cross-ledger
+        chronology is needed."""
+        ch = set(self.forecast.chain(version))
+        last = None
+        for ev in self._list()[:count]:
+            if (ev['driver_id'], ev['period_index']) == (driver_id, period_index) and \
+                    ev['version'] in ch:
+                last = ev
+        return None if last is None or last['action'] == 'removed' else dict(last)
+
+    def prefix_version_problems(self, count, version):
+        """A high-water mark ``count`` is consistent with forecast ``version`` only if every event
+        in the prefix was recorded at a version <= ``version`` and the next event (if any) at a
+        version >= ``version`` (forecast versions only increase)."""
+        ev = self._list()
+        if not isinstance(count, int) or isinstance(count, bool) or not 0 <= count <= len(ev):
+            return [f'anchor event count {count!r} is not within the anchor history (0..{len(ev)})']
+        out = []
+        if count and max(e['version'] for e in ev[:count]) > version:
+            out.append(f'the first {count} calibration events include one recorded after forecast '
+                       f'version {version}')
+        if count < len(ev) and ev[count]['version'] < version:
+            out.append(f'calibration event {count + 1}, recorded at forecast version '
+                       f'{ev[count]["version"]} < {version}, must already have existed: the '
+                       'anchor event count is too small')
+        return out
+
+    def event(self, seq):
+        """A COPY of the event with this sequence number, or None."""
+        ev = self._list()
+        return dict(ev[seq - 1]) if isinstance(seq, int) and not isinstance(seq, bool) and \
+            1 <= seq <= len(ev) else None
+
+    def event_eligibility(self, ev, version):
+        """Eligibility of one RECORDED event evaluated at forecast ``version`` (as if it were the
+        governing record there): approval 'approved' only while every bound point is unchanged on
+        the version path; then economic and numerical eligibility as in eligibility()."""
+        from . import methods as M
+        if ev['action'] != 'approved':
+            status = ev['action']
+        else:
+            status = 'approved' if self._unchanged(ev, version) else 'stale'
+        snap = self.forecast.snapshot(version)
+        vals = {s: (lambda p: None if p is None or p['status'] != 'present' else p['value'])(
+            snap.point(s, ev['driver_id'], ev['period_index'])) for s in SCENARIOS}
+        return M.eligibility(ev['driver_id'], vals, ev['percentiles'], ev['spec'], status,
+                             legacy=ev['origin'] == 'upgraded_from_format_2')
+
+    def superseded_before(self, ev, version):
+        """Later events for the same driver-period recorded at a forecast version STRICTLY
+        before ``version`` on its chain. Forecast versions only increase, so such an event is
+        known to precede anything recorded at ``version``; events at the same version cannot be
+        ordered against another ledger's events and are not reported here."""
+        ch = set(self.forecast.chain(version))
+        return [e for e in self._list()[ev['seq']:]
+                if (e['driver_id'], e['period_index']) == (ev['driver_id'], ev['period_index'])
+                and e['version'] in ch and e['version'] < version]
 
     def require_eligible(self, driver_id, period_index, version=None):
         """The gate any future sampler (Tranche III / IV) must call: raises unless the
