@@ -17,7 +17,7 @@ from credit_engine.aasc import joint as J
 from credit_engine.aasc import methods as M
 from workspace.aasc_state import AascWorkspace
 
-from test_workspace_aasc_t3 import approve_marginals, workspace_with_run
+from tests.test_workspace_aasc_t3 import approve_marginals, workspace_with_run
 
 ROOT = Path(__file__).resolve().parent.parent
 

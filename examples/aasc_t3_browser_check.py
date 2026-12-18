@@ -243,7 +243,7 @@ def main(outdir='/tmp/aasc_t3_browser', chrome='/usr/bin/google-chrome'):
             shot('B7_unsaved_phi')
             click('aasc_dep_gen_')
             t = text()
-            ok_gen = 'Results: APPROVED run' in t
+            ok_gen = 'Results: APPROVED run' in t and '(CURRENT)' in t
             say(f'B8 approved run generated with the independence comparison = {ok_gen}; the run '
                 f'used phi 0.5 (approved), not the unsaved 0.7 = {"phi 0.5" in t}; exception '
                 f'banners {exceptions()}')
@@ -263,8 +263,8 @@ def main(outdir='/tmp/aasc_t3_browser', chrome='/usr/bin/google-chrome'):
             tab('Joint events')
             t = text() + ' ' + headers()
             say('B11 joint event: inequalities, Wilson interval, exact independence and copula '
-                'references and the paired comparison columns shown = '
-                f'{all(s in t for s in ("X <= -0.05", "Wilson_95", "Independence_exact", "Copula_reference", "Paired_difference"))}')
+                'references, the paired comparison and its matching columns shown = '
+                f'{all(s in t for s in ("X <= -0.05", "Wilson_95", "Independence_exact", "Copula_reference", "Paired_difference", "Matched", "Pairing"))}')
             show_last_table()
             shot('B11_joint_events')
             tab('Persistence')
@@ -292,7 +292,9 @@ def main(outdir='/tmp/aasc_t3_browser', chrome='/usr/bin/google-chrome'):
             t2 = text()
             say(f'B13 forecast edit of a selected marginal -> dependence STALE with the reason = '
                 f'{stale}; approved run refused = '
-                f'{"no current approved dependence specification" in t2}')
+                f'{"no current approved dependence specification" in t2}; the earlier results '
+                f'stay visible as HISTORICAL, not executable = '
+                f'{"(HISTORICAL)" in t2 and "HISTORICAL / STALE RUN" in t2}')
             shot('B13_stale')
             tab('Provenance and versions')
             with pg.expect_download() as dl:

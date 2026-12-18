@@ -22,7 +22,7 @@ from credit_engine.aasc import dependence as D
 from credit_engine.aasc import joint as J
 from credit_engine.aasc import methods as M
 
-from test_aasc_t3_joint import HIGH, LOW, PERS, PROV, SPECS, approved_run, ledger, spec
+from tests.test_aasc_t3_joint import LOW, SPECS, approved_run, ledger, spec
 
 TOL = 4.5
 
@@ -268,7 +268,7 @@ class TestR03Numerics(unittest.TestCase):
             D.empirical_quantile([1.0, math.inf], 0.5)
 
     def test_bivariate_reference_is_qualified(self):
-        from test_aasc_t3_dependence import phi2_reference
+        from tests.test_aasc_t3_dependence import phi2_reference
         for h, k, rho in ((-1.0, 0.5, 0.999999), (0.3, 0.2, -0.999999), (-1.5, -1.5, 0.9999),
                           (-2.0, -2.0, -0.99), (-8.0, -8.0, 0.5), (2.0, -1.0, 0.7)):
             r = D.bivariate_reference(h, k, rho)

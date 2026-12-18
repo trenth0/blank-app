@@ -454,7 +454,7 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] PR #22 independent re-review (a19575c; R01, R03, R04 closed): AASC-II-R06 finite-moment gate, overflow-safe moments, finite-grid and per-draw documentation; AASC-II-R07 analytic bounded mode and separated quadrature error disclosure. Reproduction tests tests/test_aasc_t2_review_r2.py (14), tests/test_workspace_aasc_t2_review_r2.py (3); DECISIONS AASC-T2-D18..D20.
 - [ ] Independent re-review; owner decides on merge. Tranche III NOT started.
 
-## AASC Tranche III (Ready for Review, dev/aasc-tranche-3)
+## AASC Tranche III (review corrections done, awaiting re-review: PR #23, dev/aasc-tranche-3)
 
 - [x] Preflight: PR #22 cleared READY_FOR_OWNER_REVIEW at 95ac477 and merged by the owner (main 3b0937a, identical tree); no lock or conflicting branch.
 - [x] Engine: credit_engine/aasc/dependence.py (driver roles and compatibility, matrix validation, pivoted Cholesky, Jacobi eigenvalues, seeded latent normals, latent-to-value map, robust aggregation, references, residual calculator) and credit_engine/aasc/joint.py (marginal gate, specification, DependenceLedger, sampler with per-draw validation, diagnostics, joint events, CRN comparisons).
@@ -462,4 +462,5 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Dashboard: Joint dependence preview tab (selection and exclusions, pair editor, heatmap, persistence, review, approval, runs, diagnostics, events, paths, limitations).
 - [x] Tests: tests/test_aasc_t3_dependence.py (20), tests/test_aasc_t3_joint.py (27), tests/test_workspace_aasc_t3.py (9); benchmark examples/aasc_t3_benchmark.py; browser check examples/aasc_t3_browser_check.py.
 - [x] Docs: docs/AASC_TRANCHE_III.md, METHODOLOGY section 25, DECISIONS AASC-T3-D1..D8, DEVELOPMENT_QUEUE, HANDOFF.
-- [ ] Independent review; owner decides on merge. Tranche IV NOT started.
+- [x] PR #23 independent review (CHANGES_REQUESTED on 21b0743): AASC-III-R01..R05 corrected with reproduction tests written first (tests/test_aasc_t3_review_r1.py, tests/test_workspace_aasc_t3_review_r1.py); DECISIONS AASC-T3-D9..D13.
+- [ ] Independent re-review; owner decides on merge. Tranche IV NOT started.

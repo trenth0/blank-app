@@ -8,8 +8,8 @@ B7 unsaved phi 0.7 -> UNSAVED banner = True
 B8 approved run generated with the independence comparison = True; the run used phi 0.5 (approved), not the unsaved 0.7 = True; exception banners 0
 B9 dependence diagnostics: input / realised latent / Spearman reference / Pearson of values columns shown = True; scatter chart = True
 B10 trajectories chart rendered; exception banners 0
-B11 joint event: inequalities, Wilson interval, exact independence and copula references and the paired comparison columns shown = True
+B11 joint event: inequalities, Wilson interval, exact independence and copula references, the paired comparison and its matching columns shown = True
 B12 persistence and path inspection rendered; path table has latent and value columns = True; exception banners 0
-B13 forecast edit of a selected marginal -> dependence STALE with the reason = True; approved run refused = True
+B13 forecast edit of a selected marginal -> dependence STALE with the reason = True; approved run refused = True; the earlier results stay visible as HISTORICAL, not executable = True
 B14 package downloaded: format 4 = True; dependence events 2; run records 2; paths stored = False
 B15 a production workflow page renders afterwards; exception banners 0

@@ -1082,3 +1082,14 @@ exact marginal calibration fingerprints, are approved only as displayed, become 
 workspace package format 4 with every run record (seed, generator, specification, digest). Student-t copulas, driver-specific
 persistence, regime switching and production integration are candidate extensions. No PD, LGD, EAD, expected loss, IRR or other credit
 result is calculated or changed.
+
+Review corrections (PR #23, AASC-III-R01..R05): marginal identities name the governing calibration EVENT (sequence number and content
+fingerprint), so re-approving identical content never resurrects a dependence approval; restored dependence events and run manifests
+are validated structurally and relationally (complete identities, forecast and approval bindings, matrix summary, singular
+acknowledgement, kind semantics), not only by recomputed hashes, with the limit that the anchor and dependence ledgers share no clock at
+the same forecast version; `simulate` enforces deal, ledger, approval-event and independence-derivation authority; empirical quantiles are
+overflow-safe, the bivariate reference is qualified (two resolutions, Frechet bounds) or unavailable, and temporal uncertainty is per
+transition over independent paths with a path-group jackknife for the pooled estimate; missing scenario thresholds are refused,
+deterministic equality follows the inclusive / strict convention, analyst-defined directions are never assumed and operating diagnostics
+are not applicable in deterministic periods; runs are immutable with digest checks, historical runs stay visible but never executable, and
+paired comparisons require the same layout, generator, marginal identities and resolved thresholds.

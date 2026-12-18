@@ -80,10 +80,13 @@ eigenvalues.
 | `NEAR_SINGULAR` | 1e-6 | warning only (condition number shown) |
 
 **Singular matrices** (e.g. a correlation of exactly +-1, or three correlations with determinant 0)
-are supported: the pivoted Cholesky factor has rank < N and reproduces R within `RECON_TOL`. The
-report shows the rank and the null vectors (the exact linear dependence). **Approval policy:** a
-singular matrix can only be approved with an explicit acknowledgement, which is stored in the
-approval record.
+are supported: the pivoted Cholesky factor has numerical rank < N and reproduces R only within the
+reported reconstruction error (<= `RECON_TOL`), latent variances included. Eigenvalues within
++-1e-10 are *treated* as zero, so a numerically singular matrix is not claimed to be an exact
+dependence, and marginals are preserved only within that reconstruction error. The report shows the
+numerical rank, the null vectors and the actual reconstruction error. **Approval policy:** a singular
+matrix can only be approved with an explicit acknowledgement, stored in the approval record and
+re-validated on restore (required exactly when an approved matrix is singular).
 
 **Diagnostics for invalid matrices** are actionable: the eigenvalues, the most negative eigenvalue's
 direction, and every triple of drivers whose three correlations cannot hold together, with the
@@ -128,8 +131,25 @@ Reported separately and never interchanged:
    latent matrix does **not** specify it.
 
 Analytic references used in the dashboard and tests: the quadrant probability
-`P(Z1 < 0, Z2 < 0) = 1/4 + asin(rho) / (2 pi)`, the bivariate normal CDF (`bivariate_normal_cdf`,
-Simpson in the angle `asin(rho)`, closed forms at rho = +-1) and exact independence products.
+`P(Z1 < 0, Z2 < 0) = 1/4 + asin(rho) / (2 pi)` and exact independence products. The bivariate
+normal CDF for general rho is a **numerical** reference (AASC-III-R03): `bivariate_normal_cdf`
+integrates in the angle `asin(rho)` with Simpson's rule, anchored at rho = 0 for rho >= 0 and at
+rho = -1 for rho < 0, so both terms are non-negative and nothing cancels; closed forms at rho = 0,
++-1. `bivariate_reference` qualifies it: the integral at 4,000 and 16,000 intervals must agree
+within 1e-10 and the value must lie in the Frechet bounds
+`[max(0, Phi(h) - Phi(-k)), min(Phi(h), Phi(k))]`; otherwise the reference is reported
+**unavailable** with the reason, never as an invalid probability. Tested against an independent
+integral in another form, at near-singular (|rho| = 0.999999) and extreme (h = k = -8) arguments.
+
+When a driver is deterministic in a period, its operating value is constant there: the operating
+Spearman, Pearson and rank reference for that period are **not applicable** (shown as such), while
+the latent correlation still describes the latent chain.
+
+**Overflow-safe diagnostics** (AASC-III-R03): empirical quantiles interpolate as a convex
+combination when the neighbours differ in sign and as `x_lo + w (x_hi - x_lo)` when they share it,
+so the median of [-1.7e308, 1.7e308] is 0 (it was inf); non-finite data are refused; marginal
+reconciliation rows carry a status, and an analytic or empirical quantile that is not a finite
+number is labelled unavailable instead of being reported.
 
 ## 7. Temporal persistence
 
@@ -144,6 +164,14 @@ Simpson in the angle `asin(rho)`, closed forms at rho = +-1) and exact independe
   `Q = R - A R A'`, which need not be positive semidefinite (e.g. `R_12 = 0.9`, `phi = (0.9, 0)` gives
   det Q = 0.19 - 0.81 < 0). Independent univariate AR(1) updates with correlated innovations do not
   preserve R in general. Candidate extension, with Q validated and refused when infeasible.
+* **Temporal uncertainty** (AASC-III-R03): the lag-1 latent autocorrelation is reported per
+  transition t -> t+1, each estimated over n independent paths with the large-sample standard error
+  `(1 - phi^2) / sqrt(n)`. The pooled estimate over all transitions uses pairs that are dependent
+  within a path, so its standard error is a delete-one-group jackknife over 20 groups of whole paths
+  (path k in group k mod 20; not computed below 40 paths); no independence of pooled pairs is
+  assumed. Breach-persistence frequencies are pooled over transitions within paths and carry no
+  standard error. Drivers with an analyst-defined direction, a deterministic period or a missing bear
+  value are reported as not applicable there.
 * Distinctions: persistence acts on **latent deviations** from the forecast; the **period-specific
   marginals** stay as approved; **mechanically compounded** outcomes (revenue levels, cash) are not
   computed here (a Tranche IV question); **stress regimes**, regime-transition probabilities and
@@ -151,9 +179,9 @@ Simpson in the angle `asin(rho)`, closed forms at rho = +-1) and exact independe
 
 ## 8. Tail dependence: Gaussian versus Student-t copula (evaluation only)
 
-* The Gaussian copula has **no tail dependence**: for |rho| < 1, `P(U2 < q | U1 < q) -> 0` as q -> 0.
-  Joint extremes are therefore rarer than under heavier-tailed copulas with the same rank
-  correlation. This is the main known limitation of the baseline.
+* The Gaussian copula has **zero asymptotic tail dependence**: for |rho| < 1,
+  `P(U2 < q | U1 < q) -> 0` as q -> 0. Whether that understates actual joint extremes of these
+  operating drivers is an **empirical question**; synthetic runs cannot establish it.
 * A Student-t copula draws `Z = C e / sqrt(W / nu_c)` with one **shared scale variable**
   `W ~ chi^2(nu_c)`; its upper and lower tail dependence is
   `lambda = 2 t_(nu_c + 1)(-sqrt((nu_c + 1)(1 - rho) / (1 + rho)))` > 0.
@@ -180,8 +208,14 @@ Kinds: `all` (simultaneous, also explicit regions), `any` (e.g. any-year breach)
 
 * The probability of an exact continuous value ("exactly the bear case") is zero and is never
   reported. A coherent deterministic bear case is **not** automatically a joint P10 event.
-* Deterministic drivers: an event satisfied only by equality is flagged "holds by EQUALITY only, not
-  strict deterioration".
+* Deterministic drivers: for `below` at a threshold equal to the fixed value the event holds by
+  **equality only, not strict deterioration** (flagged); for `above` at equality the strict condition
+  does **not** hold (flagged as such). A scenario threshold that does not exist (a base-only or
+  incomplete forecast has no bear / bull value) is **refused** with the reason, never resolved to
+  nothing.
+* Presets (`joint.preset_events`) are valid for the run or unavailable with the reason: they use only
+  drivers with a defined adverse direction (analyst-defined directions are never assumed), stochastic
+  periods and present bear values; consecutive-period presets need at least two periods.
 * Each result reports the count, the number of paths, the frequency, the binomial standard error and
   the Wilson 95% interval. **A zero count is not proof of impossibility**: the 95% upper bound is
   shown.
@@ -189,54 +223,110 @@ Kinds: `all` (simultaneous, also explicit regions), `any` (e.g. any-year breach)
   `1 - prod(1 - p)` for `any`), the **Gaussian-copula** bivariate value for two conditions on
   continuous marginals under the run's own matrix and persistence, and simulated comparisons under
   explicitly defined independence or an illustrative alternative specification.
-* **Common random numbers**: runs with the same seed, path count and dimensions are paired (path k
-  uses the same innovations e); the paired difference has a standard error from the discordant paths
-  (`sqrt(b + c - (c - b)^2 / n) / n`). Common random numbers do **not** make the transformed paths
-  identical when the dependence specifications differ. No importance sampling or weighting.
+* **Matched comparisons and common random numbers** (AASC-III-R05): a paired difference is reported
+  only when the compared run matches the first on seed, path count and generator version; ordered
+  drivers, fixed drivers and periods; complete marginal calibration identities; and the RESOLVED
+  event thresholds - only the dependence specification may differ. Then path k uses the same
+  innovations e and the difference has a standard error from the discordant paths
+  (`sqrt(b + c - (c - b)^2 / n) / n`). Otherwise the row states why it is not matched and claims
+  neither pairing nor comparability of the event. Rows are keyed by run identifier. Common random
+  numbers do **not** make the transformed paths identical when the dependence specifications differ.
+  No importance sampling or weighting.
 
 ## 10. Joint simulation preview and reproducibility
 
-Every run (`joint.simulate`) records: deal, forecast version and fingerprint, every marginal
-calibration fingerprint, the dependence specification (in full) and its fingerprint, the approved
-record fingerprint (approved runs), driver order, fixed drivers, periods, copula method and version,
+Every run (`joint.simulate`, format `AASC-JOINT-RUN-2`) records: deal, forecast version and
+fingerprint, every marginal identity (calibration event sequence number and content fingerprint),
+the dependence specification (in full) and its fingerprint, the source specification fingerprint
+(independence runs), the approval event sequence number and record fingerprint (approved runs),
+driver order, fixed drivers, periods, copula method and version,
 matrix, factor rank and reconstruction error, persistence method and parameters, RNG name and
 implementation version, Python version, seed, number of paths, validation results (gate, per-draw,
 draws beyond the validated grid), a SHA-256 digest of the latent and value arrays (little-endian
 doubles), the explicit preview-only designation and a run identifier (fingerprint of all of it).
 Latent shocks and transformed values are both kept, indexed by path, period and driver
-(`path_table` inspects one path). `verify_run` regenerates a recorded run and compares the digest.
-Kinds: `approved` (only the current approved specification, exactly), `illustrative` (a valid
-unapproved specification, labelled), `independence` (identity matrix, phi = 0, same marginals).
+(`path_table` inspects one path).
+
+**Run authority at the engine boundary** (AASC-III-R02): `simulate` checks the specification's deal
+against the anchors' deal, its complete marginal identities (event sequence numbers included)
+against the current gate, and that a supplied dependence ledger belongs to these anchors. Kinds:
+`approved` (only the current approved specification, exactly; the run names the approval event),
+`illustrative` (a valid unapproved specification, labelled, naming no approval), `independence`
+(derived INSIDE the engine from the given specification: identity matrix, phi = 0, same marginals;
+the source fingerprint is recorded, so a correlated matrix can never run under that label).
+
+**Immutability and integrity** (AASC-III-R05): a `JointRun` stores its record and specification as
+canonical JSON and returns copies; latent shocks and values are private and exposed as read-only
+views; `integrity_problems` recomputes the path digest, run identifier and specification
+fingerprint. `run_status` classifies a run as **current** (intact, approved, of the current approved
+dependence event over the current marginals: executable), **historical** (its approval or
+marginals have since changed, been withdrawn or replaced: kept, labelled, never executable),
+**comparison** (illustrative or independence: never executable) or **invalid**. `require_current`
+is the only hand-off check for any downstream use (e.g. a future adapter). The dashboard shows the
+status conspicuously above every result.
+
+**Reproduction of recorded runs**: `verify_run` validates the manifest, rebuilds each marginal from
+its OWN recorded calibration event and the forecast values at the run's forecast version, and
+regenerates the paths to compare the digest. This works for historical runs too (it does not require
+current approval) and never makes them current. A run cannot be reproduced if its calibration
+events or forecast version are not in the restored history (refused on restore).
 
 ## 11. Approval and provenance
 
-Specification format `AASC-DEPENDENCE-SPEC-1`: deal, ordered stochastic drivers, fixed drivers,
+Specification format `AASC-DEPENDENCE-SPEC-2`: deal, ordered stochastic drivers, fixed drivers,
 periods, copula, matrix, per-pair relationships (source, rationale, confidence designation),
-independence rationale, persistence (method, version, phi, source, rationale) and the exact marginal
-identities (calibration fingerprints). Its fingerprint identifies it exactly.
+independence rationale, persistence (method, version, phi, source, rationale) and a COMPLETE list of
+marginal identities - one per driver-period, in canonical order (stochastic drivers, then fixed
+drivers; periods ascending), each with the governing calibration **event sequence number**, its
+content fingerprint, method and deterministic flag. Its fingerprint identifies it exactly. Matrix
+entries are validated as given (booleans, text, non-finite values refused) before any conversion.
+The pre-review development formats of PR #23 (`...-SPEC-1`, `...-LEDGER-1`, `...-RUN-1`, never merged)
+are refused explicitly; nothing is migrated.
 
 * Sources: analyst judgment, historical borrower residuals, comparable-company residuals, industry
   evidence, macro-financial relationship, analyst override. Confidence (low / medium / high) is an
   **analyst designation, not a statistical confidence level**. Every non-zero pair needs source,
   rationale and confidence; pairs set to exactly zero need the independence rationale (independence
   is an assumption too); persistence needs a source and rationale.
-* `DependenceLedger` (format `AASC-DEPENDENCE-LEDGER-1`) is append-only: proposed, approved, withdrawn.
+* `DependenceLedger` (format `AASC-DEPENDENCE-LEDGER-2`) is append-only: proposed, approved, withdrawn
+  (a withdrawal names and repeats the event it withdraws).
   Approval records the **displayed** specification only: the caller passes the fingerprint of what
   is displayed; a different specification (unsaved edits), one whose marginals are no longer the
   current governing records (a stale displayed configuration), an invalid matrix, missing
   provenance, an unset phi or an unacknowledged singular matrix are refused. Approvals are never
   automatic (also not for a proposed historical estimate).
-* **Identity policy (carry-forward)**: an approval applies while every marginal it names is governed
-  by the identical calibration record and is still eligible. A forecast edit to other drivers or
-  periods leaves those identities unchanged and the approval carries forward (verified by fingerprint
-  equality; the run records the exact forecast version used). An edit, recalibration, removal or
-  eligibility loss of a named marginal makes it **stale**; a stale approval cannot run. History is
-  never rewritten; historical approvals are kept separately from current status.
+* **Identity policy (carry-forward)** (AASC-III-R02): an approval applies while every marginal it
+  names is governed by the identical calibration **event** (same sequence number and content
+  fingerprint) and is still eligible, and the complete identity list equals the current gate's. The
+  content fingerprint alone is not enough: re-approving identical content later (A -> removed -> A,
+  A -> B -> A, same forecast version, same analyst and rationale) creates a new event with a new
+  sequence number, so the old dependence approval stays **stale** and never resurrects, also after
+  restore. A forecast edit to other drivers or periods creates no calibration event for the named
+  marginals, so the approval carries forward (verified by identity equality; the run records the
+  exact forecast version used). An edit, recalibration, removal, replacement or eligibility loss of a
+  named marginal makes it **stale**; a stale approval cannot run. History is never rewritten;
+  historical approvals are kept separately from current status.
 * Workspace package **format 4** adds the dependence history and the joint run records (no paths).
-  Restore is validated and atomic: event and specification fingerprints are recomputed, approved
-  matrices re-validated, every approved marginal identity must be an approved record of the restored
-  anchor history, run identifiers are recomputed, and an approved run must name an approved
-  specification. Format 3 and format 2 packages are upgraded explicitly with a visible note and an
+  Restore is validated and atomic (AASC-III-R01). Hashes are recomputed, but a self-consistent hash
+  is not authentication, so every dependence event is also validated structurally and relationally:
+  exact keys and types; analyst; rationale for approvals; the deal; a known forecast version with
+  its exact fingerprint, never earlier than the previous event; a complete identity list; every
+  identity against the anchor history (`identity_problems`: an APPROVED calibration event of exactly
+  that driver-period with the same fingerprint and method, recorded on the version chain at or before
+  the dependence event's version, not superseded by a later event of that driver-period at an
+  EARLIER forecast version - which certainly precedes it - and eligible when evaluated at that
+  version); the matrix summary recomputed; singular acknowledgement exactly when an approved matrix is
+  singular; withdrawals consistent. **Limit:** the two ledgers record no common clock, so an anchor
+  event recorded at the SAME forecast version as a dependence event cannot be ordered against it;
+  that case is not claimed to be validated. Run manifests (`validate_run_record`) must reproduce
+  every redundant field from their one specification (driver order, fixed drivers, periods, copula,
+  matrix, persistence, marginal identities, factor rank and reconstruction error), name this deal,
+  a known forecast version and fingerprint, this generator and version, allowed kind / seed / path
+  count / cell limits, consistent validation texts and a 64-hex digest, and obey their kind (an
+  approved run names the exact APPROVED dependence event carrying its specification, recorded no
+  later than the run; an independence run carries the derived form and its source fingerprint; an
+  illustrative run names no approval); every marginal identity is checked against the anchor
+  history at the run's version. Format 3 and format 2 packages are upgraded explicitly with a visible note and an
   empty dependence history; nothing is inferred (fixture produced by predecessor main `3b0937a`).
 
 ## 12. Correlation evidence
@@ -265,15 +355,34 @@ is a future extension. No correlation is ever inferred from the three determinis
    needed); status (APPROVED / PROPOSED / STALE with reasons) and the full history.
 6. Generate a run (approved or illustrative) with an explicit seed and path count, optionally with
    the independence comparison on common random numbers.
-7. Results: run record; marginal quantile reconciliation and bear-breach frequencies; latent and
-   realised dependence with a driver-pair scatter plot and original scenario lines; simulated
-   percentile trajectories with bear / base / bull overlays; joint events (presets or a custom table)
-   with sampling uncertainty and references; persistence diagnostics; path inspection; limitations.
+7. Results: a conspicuous **CURRENT / HISTORICAL / COMPARISON** status above every result (a run
+   made under an earlier approval or earlier marginals stays visible as HISTORICAL, never
+   executable); layout notes (fixed drivers, deterministic periods of mixed drivers,
+   analyst-defined directions); run record; marginal quantile reconciliation and bear-breach
+   frequencies with statuses; latent and realised dependence (operating diagnostics marked not
+   applicable in deterministic periods) with a driver-pair scatter plot and original scenario lines;
+   simulated percentile trajectories with bear / base / bull overlays; joint events (valid presets,
+   unavailable presets with the reason, or a custom table) with sampling uncertainty, references and
+   matched / unmatched comparison rows keyed by run identifier; per-transition and pooled persistence
+   diagnostics; path inspection; limitations.
 
 ## 14. Validation
 
 `tests/test_aasc_t3_dependence.py` (20), `tests/test_aasc_t3_joint.py` (27),
-`tests/test_workspace_aasc_t3.py` (9). References are written in the tests: closed-form eigenvalues of
+`tests/test_workspace_aasc_t3.py` (9); review corrections `tests/test_aasc_t3_review_r1.py` (28) and
+`tests/test_workspace_aasc_t3_review_r1.py` (6), written before the corrections (26 of the 28 and all 6
+failed on head 21b0743): rehashed but inconsistent dependence events (missing / empty / swapped
+identities, wrong forecast binding, tampered matrix summary, wrong singular acknowledgement, unknown
+keys, missing analyst or rationale, inconsistent withdrawals, a marginal superseded before the
+approval version); rehashed inconsistent run manifests (15 mutations) and kind semantics; A -> removed
+-> A and A -> B -> A at the same version, also after restore, with unrelated edits still carrying
+forward; run authority (deal, ledger, approval event, independence derivation, no coercion);
+extreme finite empirical quantiles; qualified bivariate references at near-singular and extreme
+arguments against an independent integral; temporal uncertainty (per-transition SE and the
+path-group jackknife recomputed in the test); base-only deterministic drivers, missing thresholds,
+equality conventions, mixed periods, analyst-defined directions and single-period presets; run
+immutability and digest checks; current versus historical runs and their reproduction; matched and
+unmatched comparisons (driver order, thresholds); stale results, layouts and presets on the page. References are written in the tests: closed-form eigenvalues of
 equicorrelation matrices, the quadrant formula, an independent bivariate-normal integral, direct
 `ppf(Phi(z))` composition, products under independence, `phi^k` autocorrelation, the analytic
 feasible interval of a third correlation, recounting events from stored paths. Monte Carlo
