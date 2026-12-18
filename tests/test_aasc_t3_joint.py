@@ -484,7 +484,7 @@ class TestApprovalAndProvenance(unittest.TestCase):
         other = ledger(('revenue_growth', 'ebitda_margin'), (1,))    # different anchor history
         with self.assertRaises(AascError) as e:
             J.DependenceLedger.from_document(doc, other)
-        self.assertIn('calibration event', str(e.exception))      # exact event identities
+        self.assertRegex(str(e.exception), 'calibration event|anchor event count')
 
 
 class TestProductionIsolation(unittest.TestCase):

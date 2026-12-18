@@ -340,6 +340,41 @@ class AnchorLedger:
             return None
         return ev['seq'], ev['calibration_fingerprint']
 
+    def event_count(self):
+        """Number of recorded calibration events: the high-water mark stored on dependence
+        approvals and joint runs (AASC-III-R07)."""
+        return len(self._list())
+
+    def governing_in_prefix(self, driver_id, period_index, version, count):
+        """The event governing this driver-period in ``version`` reconstructed from the FIRST
+        ``count`` events only (the events that existed when a dependence approval or run with that
+        high-water mark was recorded), or None (none, or removed). Exact: no cross-ledger
+        chronology is needed."""
+        ch = set(self.forecast.chain(version))
+        last = None
+        for ev in self._list()[:count]:
+            if (ev['driver_id'], ev['period_index']) == (driver_id, period_index) and \
+                    ev['version'] in ch:
+                last = ev
+        return None if last is None or last['action'] == 'removed' else dict(last)
+
+    def prefix_version_problems(self, count, version):
+        """A high-water mark ``count`` is consistent with forecast ``version`` only if every event
+        in the prefix was recorded at a version <= ``version`` and the next event (if any) at a
+        version >= ``version`` (forecast versions only increase)."""
+        ev = self._list()
+        if not isinstance(count, int) or isinstance(count, bool) or not 0 <= count <= len(ev):
+            return [f'anchor event count {count!r} is not within the anchor history (0..{len(ev)})']
+        out = []
+        if count and max(e['version'] for e in ev[:count]) > version:
+            out.append(f'the first {count} calibration events include one recorded after forecast '
+                       f'version {version}')
+        if count < len(ev) and ev[count]['version'] < version:
+            out.append(f'calibration event {count + 1}, recorded at forecast version '
+                       f'{ev[count]["version"]} < {version}, must already have existed: the '
+                       'anchor event count is too small')
+        return out
+
     def event(self, seq):
         """A COPY of the event with this sequence number, or None."""
         ev = self._list()

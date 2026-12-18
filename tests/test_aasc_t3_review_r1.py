@@ -132,7 +132,9 @@ class TestR01RestoreIdentity(unittest.TestCase):
         rehash_event(doc['events'][0])
         with self.assertRaises(AascError) as e:
             J.DependenceLedger.from_document(doc, a)
-        self.assertIn('superseded', str(e.exception))
+        # AASC-III-R07: the governing event is reconstructed exactly from the recorded anchor
+        # prefix, so the superseded record is named as not governing
+        self.assertIn('the governing calibration event at that point was', str(e.exception))
 
 
 class TestR01RunManifest(unittest.TestCase):

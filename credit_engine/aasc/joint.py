@@ -15,13 +15,15 @@ dependence approval. Approved runs name the exact dependence approval event.
 Preview only: no production forecast, financing, debt, covenant or credit metric is read for
 writing or changed.
 """
+import copy
 import hashlib
 import json
 import math
 import platform
 import re
 import sys
-from types import MappingProxyType
+from array import array
+from collections.abc import Mapping
 
 from . import dependence as D
 from . import methods as M
@@ -30,9 +32,11 @@ from .drivers import DRIVERS
 from .schema import SCENARIOS, AascError
 
 SPEC_FORMAT = 'AASC-DEPENDENCE-SPEC-2'
-LEDGER_FORMAT = 'AASC-DEPENDENCE-LEDGER-2'
-RUN_FORMAT = 'AASC-JOINT-RUN-2'
-DEV_FORMATS = ('AASC-DEPENDENCE-SPEC-1', 'AASC-DEPENDENCE-LEDGER-1', 'AASC-JOINT-RUN-1')
+LEDGER_FORMAT = 'AASC-DEPENDENCE-LEDGER-3'
+RUN_FORMAT = 'AASC-JOINT-RUN-3'
+# pre-review development formats of PR #23 (never merged): refused explicitly, nothing migrated
+DEV_FORMATS = ('AASC-DEPENDENCE-SPEC-1', 'AASC-DEPENDENCE-LEDGER-1', 'AASC-JOINT-RUN-1',
+               'AASC-DEPENDENCE-LEDGER-2', 'AASC-JOINT-RUN-2')
 ACTIONS = ('proposed', 'approved', 'withdrawn')
 RUN_KINDS = ('approved', 'illustrative', 'independence')
 PREVIEW_ONLY = ('JOINT OPERATING-DRIVER PREVIEW ONLY: not a production credit simulation, not '
@@ -45,12 +49,14 @@ MARGINAL_KEYS = ('driver_id', 'period_index', 'anchor_seq', 'calibration_fingerp
 PERSISTENCE_KEYS = ('method', 'version', 'phi', 'source', 'rationale')
 EVENT_KEYS = ('seq', 'action', 'spec', 'spec_fingerprint', 'by', 'rationale', 'recorded_at',
               'forecast_version', 'forecast_fingerprint', 'matrix_summary',
-              'acknowledged_singular', 'withdraws_seq', 'origin', 'record_fingerprint')
+              'acknowledged_singular', 'withdraws_seq', 'anchor_event_count', 'origin',
+              'record_fingerprint')
 SUMMARY_KEYS = ('eigenvalues', 'rank', 'singular', 'reconstruction_error')
 RUN_KEYS = ('format', 'preview_only', 'designation', 'kind', 'label', 'deal_id',
             'forecast_version', 'forecast_fingerprint', 'marginal_calibrations',
             'dependence_spec_fingerprint', 'dependence_spec', 'source_spec_fingerprint',
-            'approved_record_fingerprint', 'approval_seq', 'driver_order', 'fixed_drivers',
+            'source_spec', 'approved_record_fingerprint', 'approval_seq', 'anchor_event_count',
+            'dependence_event_count', 'cell_manifest', 'driver_order', 'fixed_drivers',
             'periods', 'copula', 'matrix', 'factor_rank', 'reconstruction_error', 'persistence',
             'rng', 'rng_implementation', 'rng_note', 'python', 'seed', 'n_paths', 'validation',
             'path_digest', 'run_id')
@@ -141,41 +147,35 @@ def marginal_identities(g, drivers, periods):
             for d in drivers for p in periods if (d, p) in g['cells']]
 
 
-def identity_problems(anchors, marginals, version, where):
+def identity_problems(anchors, marginals, version, where, count):
     """Relational validation of recorded marginal identities against the anchor history
-    (AASC-III-R01): every identity names an APPROVED calibration event of exactly that
-    driver-period with the same content fingerprint and method, recorded on the version chain at or
-    before ``version``, not superseded by a later event of that driver-period known to precede
-    ``version``, and eligible when evaluated at ``version``. Events recorded at the SAME forecast
-    version cannot be ordered against another ledger (no cross-ledger chronology is recorded)."""
-    out = []
-    ch = set(anchors.forecast.chain(version))
+    (AASC-III-R01 / R07). ``count`` is the anchor-ledger event high-water mark recorded with the
+    dependence event or run: the governing event of each driver-period at ``version`` is
+    RECONSTRUCTED from exactly those first ``count`` events (anchors.governing_in_prefix), so no
+    cross-ledger chronology is assumed. It must be the named event (sequence number), with the
+    same content fingerprint and method, approved and eligible when evaluated at ``version``."""
+    out = anchors.prefix_version_problems(count, version)
+    if out:
+        return [f'{where}: {x}' for x in out]
     for m in marginals:
         cell = f'{where}: {m["driver_id"]}, period {m["period_index"]}'
-        ev = anchors.event(m['anchor_seq'])
-        if ev is None:
-            out.append(f'{cell}: calibration event {m["anchor_seq"]} does not exist')
+        gov = anchors.governing_in_prefix(m['driver_id'], m['period_index'], version, count)
+        if gov is None:
+            out.append(f'{cell}: no calibration governed it at forecast version {version} within '
+                       f'the first {count} calibration events')
             continue
-        if (ev['driver_id'], ev['period_index']) != (m['driver_id'], m['period_index']):
-            out.append(f'{cell}: calibration event {ev["seq"]} belongs to {ev["driver_id"]}, '
-                       f'period {ev["period_index"]}')
+        if gov['seq'] != m['anchor_seq']:
+            out.append(f'{cell}: the governing calibration event at that point was {gov["seq"]} '
+                       f'({gov["action"]}), not the named event {m["anchor_seq"]}')
             continue
-        if ev['action'] != 'approved':
-            out.append(f'{cell}: calibration event {ev["seq"]} is {ev["action"]}, not approved')
-        if ev['calibration_fingerprint'] != m['calibration_fingerprint']:
-            out.append(f'{cell}: calibration fingerprint does not match event {ev["seq"]}')
-        if ev['spec']['method'] != m['method'] or \
-                (ev['spec']['method'] == 'deterministic') != m['deterministic']:
-            out.append(f'{cell}: method / deterministic flag do not match event {ev["seq"]}')
-        if ev['version'] not in ch or ev['version'] > version:
-            out.append(f'{cell}: calibration event {ev["seq"]} was recorded at forecast version '
-                       f'{ev["version"]}, not on or before version {version}')
-            continue
-        sup = anchors.superseded_before(ev, version)
-        if sup:
-            out.append(f'{cell}: calibration event {ev["seq"]} had been superseded (event '
-                       f'{sup[0]["seq"]}, {sup[0]["action"]}) before forecast version {version}')
-        e = anchors.event_eligibility(ev, version)
+        if gov['action'] != 'approved':
+            out.append(f'{cell}: calibration event {gov["seq"]} is {gov["action"]}, not approved')
+        if gov['calibration_fingerprint'] != m['calibration_fingerprint']:
+            out.append(f'{cell}: calibration fingerprint does not match event {gov["seq"]}')
+        if gov['spec']['method'] != m['method'] or \
+                (gov['spec']['method'] == 'deterministic') != m['deterministic']:
+            out.append(f'{cell}: method / deterministic flag do not match event {gov["seq"]}')
+        e = anchors.event_eligibility(gov, version)
         if not e['joint_simulation_eligible']:
             out.append(f'{cell}: not eligible at forecast version {version}: '
                        + '; '.join(e['reasons'] or [f'status {e["approval"]}']))
@@ -447,7 +447,8 @@ class DependenceLedger:
                   matrix_summary=_summary(rep),
                   acknowledged_singular=bool(status == 'approved' and acknowledge_singular and
                                              rep['singular']),
-                  withdraws_seq=None, origin='recorded')
+                  withdraws_seq=None, anchor_event_count=self.anchors.event_count(),
+                  origin='recorded')
         ev['record_fingerprint'] = fingerprint(ev)
         self._events.append(canonical_json(ev))
         return ev
@@ -462,7 +463,8 @@ class DependenceLedger:
         ev = dict(last, seq=len(self._events) + 1, action='withdrawn', by=who.strip(),
                   rationale='', recorded_at=recorded_at, forecast_version=snap.version,
                   forecast_fingerprint=snap.fingerprint, withdraws_seq=last['seq'],
-                  acknowledged_singular=False, origin='recorded')
+                  acknowledged_singular=False, anchor_event_count=self.anchors.event_count(),
+                  origin='recorded')
         ev.pop('record_fingerprint')
         ev['record_fingerprint'] = fingerprint(ev)
         self._events.append(canonical_json(ev))
@@ -510,7 +512,7 @@ class DependenceLedger:
             raise AascError(f'not a {LEDGER_FORMAT} document')
         led = cls(anchors)
         nver = len(anchors.forecast.versions)
-        last_version, prev = 0, None
+        last_version, last_count, prev = 0, 0, None
         for i, ev in enumerate(doc['events'], 1):
             w = f'dependence event {i}'
             if not isinstance(ev, dict) or set(ev) != set(EVENT_KEYS):
@@ -532,6 +534,14 @@ class DependenceLedger:
                 raise AascError(f'{w}: forecast version / fingerprint do not match the forecast '
                                 'ledger (or are earlier than the previous event)')
             last_version = v
+            cnt = ev['anchor_event_count']
+            cp = anchors.prefix_version_problems(cnt, v)
+            if not cp and cnt < last_count:
+                cp = [f'anchor event count {cnt} is smaller than the previous event\'s '
+                      f'({last_count})']
+            if cp:
+                raise AascError([f'{w}: anchor high-water mark inconsistent:'] + cp)
+            last_count = cnt
             probs = structure_problems(ev['spec'])
             if not probs and ev['spec']['deal_id'] != anchors.forecast.deal_id:
                 probs.append('the specification belongs to another deal')
@@ -558,7 +568,7 @@ class DependenceLedger:
                 if ev['acknowledged_singular'] is not want:
                     probs.append('singular acknowledgement inconsistent with the matrix '
                                  '(required exactly for an approved singular matrix)')
-                probs += identity_problems(anchors, ev['spec']['marginals'], v, w)
+                probs += identity_problems(anchors, ev['spec']['marginals'], v, w, cnt)
                 if probs:
                     raise AascError([f'{w}: not a valid historical record:'] + probs)
             led._events.append(canonical_json(ev))
@@ -567,38 +577,111 @@ class DependenceLedger:
 
 
 # ---- sampler ------------------------------------------------------------------------------
-def _frozen_cell(c):
-    return MappingProxyType(dict(c, values=MappingProxyType(dict(c['values'])),
-                                 percentiles=(MappingProxyType(dict(c['percentiles']))
-                                              if c['percentiles'] is not None else None)))
+def dist_params(dist):
+    """Canonical parameters of an approved distribution (AASC-III-R06): every number that
+    determines its values, so the run manifest binds deterministic values too."""
+    if isinstance(dist, M.Deterministic):
+        return dict(type='deterministic', base=dist.base)
+    if isinstance(dist, M.TwoPiece):
+        return dict(type='two_piece', kernel=dist.k.name, nu=getattr(dist.k, 'nu', None),
+                    base=dist.base, s_down=dist.s_down, s_up=dist.s_up)
+    if isinstance(dist, M.Bounded):
+        return dict(type='bounded', transform=dict(kind=dist.t.kind, lower=dist.t.lower,
+                                                   upper=dist.t.upper),
+                    inner=dist_params(dist.inner))
+    raise AascError(f'unsupported distribution type {type(dist).__name__}')
+
+
+def cell_manifest(cells, drivers, periods):
+    """Every driver-period of a run (stochastic drivers, then fixed drivers; periods ascending):
+    identity, method, the forecast values and percentiles used, and the canonical distribution
+    parameters - including the FIXED values of deterministic drivers and periods, which are not
+    in the latent / value arrays."""
+    out = []
+    for d in drivers:
+        for p in periods:
+            c = cells[(d, p)]
+            out.append(dict(driver_id=d, period_index=p, anchor_seq=c['anchor_seq'],
+                            calibration_fingerprint=c['calibration_fingerprint'],
+                            method=c['method'], deterministic=c['deterministic'],
+                            values={k: c['values'][k] for k in SCENARIOS},
+                            percentiles=(dict(c['percentiles']) if c['percentiles'] is not None
+                                         else None),
+                            distribution=dist_params(c['dist'])))
+    return json.loads(canonical_json(out))
+
+
+def validate_fixed_cell(driver_id, period_index, dist):
+    """A fixed (deterministic) value must be a finite number inside its own support, exactly as
+    the per-draw contract requires of stochastic draws (AASC-III-R06)."""
+    if not isinstance(dist, M.Deterministic):
+        raise AascError(f'{driver_id}, period {period_index}: not a deterministic treatment')
+    if not isinstance(dist.base, float) or not math.isfinite(dist.base):
+        raise AascError(f'{driver_id}, period {period_index}: fixed value {dist.base!r} is not a '
+                        'finite number; the run fails')
+    try:
+        M.validate_draws(dist, [dist.base])
+    except AascError as e:
+        raise AascError([f'{driver_id}, period {period_index}: fixed value invalid; the run '
+                         'fails'] + e.problems)
+
+
+class _CellsView(Mapping):
+    """Read-only view of a run's driver-period cells: every lookup returns a DEEP COPY, so changing
+    a returned distribution or value cannot change the run."""
+    __slots__ = ('_cells',)
+
+    def __init__(self, cells):
+        self._cells = cells
+
+    def __getitem__(self, key):
+        return copy.deepcopy(self._cells[key])
+
+    def __iter__(self):
+        return iter(list(self._cells))
+
+    def __len__(self):
+        return len(self._cells)
 
 
 class JointRun:
-    """A reproducible joint preview run, IMMUTABLE once made (AASC-III-R05): the record and the
-    specification are stored as canonical JSON and returned as copies; latent shocks and values
-    are held privately and exposed as read-only views indexed [(path * T + t) * N + j] (path,
-    period position, stochastic driver position). integrity_problems() re-checks the digest and
-    identifiers before any downstream use."""
+    """A reproducible joint preview run, IMMUTABLE through its public interface (AASC-III-R05 /
+    R06): the record and the specification are stored as canonical JSON and returned as copies;
+    the constructor takes its OWN copies of the latent and value arrays and of every cell
+    (distribution objects included) and refuses arrays or cells that do not match the record's
+    path digest and cell manifest; cells are returned as deep copies; arrays as read-only views;
+    the dimensions n, N, T are derived read-only properties; no attribute can be added. This is
+    ordinary API integrity, not cryptographic protection against a caller that edits private
+    attributes (integrity_problems detects such edits)."""
+    __slots__ = ('_record', '_spec', '_latent', '_values', '_cells', '_drivers', '_periods',
+                 '_fixed')
 
     def __init__(self, record, latent, values, cells, spec):
         self._record = canonical_json(record)
         self._spec = canonical_json(spec)
-        self._latent, self._values = latent, values
-        self._cells = MappingProxyType({k: _frozen_cell(c) for k, c in cells.items()})
-        self.n = record['n_paths']
+        self._latent, self._values = array('d', latent), array('d', values)
+        self._cells = {k: copy.deepcopy(dict(c)) for k, c in cells.items()}
         self._drivers, self._periods = tuple(record['driver_order']), tuple(record['periods'])
         self._fixed = tuple(record['fixed_drivers'])
-        self.T, self.N = len(self._periods), len(self._drivers)
+        probs = integrity_problems(self)
+        if probs:
+            raise AascError(['the run does not match its record:'] + probs)
 
     record = property(lambda self: json.loads(self._record))
     spec = property(lambda self: json.loads(self._spec))
-    cells = property(lambda self: self._cells)
+    cells = property(lambda self: _CellsView(self._cells))
     drivers = property(lambda self: list(self._drivers))
     periods = property(lambda self: list(self._periods))
     fixed_drivers = property(lambda self: list(self._fixed))
     latent = property(lambda self: memoryview(self._latent).toreadonly())
     values = property(lambda self: memoryview(self._values).toreadonly())
     run_id = property(lambda self: json.loads(self._record)['run_id'])
+    n = property(lambda self: json.loads(self._record)['n_paths'])
+    N = property(lambda self: len(self._drivers))
+    T = property(lambda self: len(self._periods))
+
+    def cell(self, driver, period):
+        return copy.deepcopy(self._cells[(driver, period)])
 
     def idx(self, path, t, j):
         return (path * self.T + t) * self.N + j
@@ -606,7 +689,8 @@ class JointRun:
     def column(self, which, driver, period):
         j, t = self._drivers.index(driver), self._periods.index(period)
         arr = self._latent if which == 'latent' else self._values
-        return [arr[(k * self.T + t) * self.N + j] for k in range(self.n)]
+        T, N = len(self._periods), len(self._drivers)
+        return [arr[(k * T + t) * N + j] for k in range(self.n)]
 
     def value(self, path, driver, period):
         if driver in self._fixed:
@@ -639,6 +723,17 @@ def integrity_problems(run):
     if spec_fingerprint(rec['dependence_spec']) != rec['dependence_spec_fingerprint'] or \
             canonical_json(rec['dependence_spec']) != run._spec:
         out.append('specification does not match the record')
+    if len(run._latent) != rec['n_paths'] * len(run._periods) * len(run._drivers) or \
+            len(run._values) != len(run._latent):
+        out.append('array sizes do not match the recorded dimensions')
+    try:
+        held = cell_manifest(run._cells, list(run._drivers) + list(run._fixed),
+                             list(run._periods))
+    except (AascError, KeyError, AttributeError, TypeError) as e:
+        held = f'unreadable ({e})'
+    if held != rec['cell_manifest']:
+        out.append('cell manifest (distribution parameters, fixed values, forecast values) does '
+                   'not match the record')
     return out
 
 
@@ -726,7 +821,7 @@ def simulate(anchors, spec, seed, n_paths, kind='approved', ledger=None, run_lab
         raise AascError(['the specification cannot be simulated:'] + probs)
     if spec['deal_id'] != anchors.forecast.deal_id:
         raise AascError('the specification belongs to another deal')
-    approval, source_fp = None, None
+    approval, source_fp, source = None, None, None
     if kind == 'approved':
         if ledger is None:
             raise AascError('an approved run needs the dependence ledger')
@@ -737,7 +832,7 @@ def simulate(anchors, spec, seed, n_paths, kind='approved', ledger=None, run_lab
                             'used by an approved simulation)')
         approval = ledger.current()
     elif kind == 'independence':
-        source_fp = spec_fingerprint(spec)
+        source_fp, source = spec_fingerprint(spec), json.loads(canonical_json(spec))
         spec = independence_spec(spec)
     probs = spec_problems(spec, for_approval=kind != 'illustrative')
     if probs:
@@ -747,24 +842,32 @@ def simulate(anchors, spec, seed, n_paths, kind='approved', ledger=None, run_lab
     if idp:
         raise AascError(['the specification is STALE or ineligible (no substitute is used):']
                         + idp)
+    for (d, p), c in g['cells'].items():
+        if c['deterministic']:
+            validate_fixed_cell(d, p, c['dist'])
     dists = [[g['cells'][(d, p)]['dist'] for d in spec['drivers']] for p in spec['periods']]
     lat, val, beyond, rep = _generate(dists, spec, seed, n_paths)
     snap = anchors.forecast.snapshot()
+    counts = (anchors.event_count(), len(ledger.history()) if ledger is not None else None)
+    manifest = cell_manifest(g['cells'], spec['drivers'] + spec['fixed_drivers'], spec['periods'])
     record = _record(spec, kind, run_label, anchors.forecast.deal_id, snap.version,
-                     snap.fingerprint, approval, source_fp, rep, seed, n_paths, beyond, lat, val)
+                     snap.fingerprint, approval, source_fp, rep, seed, n_paths, beyond, lat, val,
+                     source, counts, manifest)
     return JointRun(record, lat, val, g['cells'], spec)
 
 
 def _record(spec, kind, label, deal, version, ffp, approval, source_fp, rep, seed, n, beyond,
-            lat, val):
+            lat, val, source, counts, manifest):
     N, T = len(spec['drivers']), len(spec['periods'])
     record = dict(
         format=RUN_FORMAT, preview_only=True, designation=PREVIEW_ONLY, kind=kind,
         label=label, deal_id=deal, forecast_version=version, forecast_fingerprint=ffp,
         marginal_calibrations=spec['marginals'], dependence_spec_fingerprint=spec_fingerprint(spec),
         dependence_spec=json.loads(canonical_json(spec)), source_spec_fingerprint=source_fp,
+        source_spec=source,
         approved_record_fingerprint=approval['record_fingerprint'] if approval else None,
         approval_seq=approval['seq'] if approval else None,
+        anchor_event_count=counts[0], dependence_event_count=counts[1], cell_manifest=manifest,
         driver_order=list(spec['drivers']), fixed_drivers=list(spec['fixed_drivers']),
         periods=list(spec['periods']), copula=dict(spec['copula']), matrix=spec['matrix'],
         factor_rank=rep['rank'], reconstruction_error=rep['reconstruction_error'],
@@ -852,28 +955,64 @@ def validate_run_record(rec, ledger):
                 abs(rec['reconstruction_error'] - rep['reconstruction_error']) > EIG_COMPARE_TOL:
             p.append('factor rank / reconstruction error do not match the matrix')
     k = rec['kind']
+    hist = ledger.history()
+    dc = rec['dependence_event_count']
+    if dc is not None:
+        if not _is_int(dc) or not 0 <= dc <= len(hist):
+            p.append(f'dependence event count {dc!r} is not within the dependence history')
+        elif v is not None:
+            if dc and hist[dc - 1]['forecast_version'] > v:
+                p.append(f'dependence event {dc} was recorded after forecast version {v}')
+            if dc < len(hist) and hist[dc]['forecast_version'] < v:
+                p.append(f'dependence event {dc + 1}, recorded at forecast version '
+                         f'{hist[dc]["forecast_version"]} < {v}, must already have existed when '
+                         'the run was made: the dependence event count is too small (a '
+                         'withdrawal or replacement before the run cannot be skipped)')
     if k == 'approved':
         seq = rec['approval_seq']
-        hist = ledger.history()
         ev = hist[seq - 1] if _is_int(seq) and 1 <= seq <= len(hist) else None
         if ev is None or ev['action'] != 'approved' or \
                 ev['record_fingerprint'] != rec['approved_record_fingerprint'] or \
                 ev['spec_fingerprint'] != rec['dependence_spec_fingerprint'] or \
-                (v is not None and ev['forecast_version'] > v) or \
-                rec['source_spec_fingerprint'] is not None:
+                rec['source_spec_fingerprint'] is not None or rec['source_spec'] is not None:
             p.append('an approved run must name the exact approved dependence event of this '
-                     'history that carries its specification, recorded no later than the run')
+                     'history that carries its specification')
+        elif not _is_int(dc) or not seq <= dc:
+            p.append('an approved run must record the dependence event count, which must '
+                     'include its approval')
+        elif hist[dc - 1]['seq'] != seq:
+            p.append(f'the governing dependence event when the run was made (event {dc}, '
+                     f'{hist[dc - 1]["action"]}) is not the named approval {seq}: the approval had '
+                     'been withdrawn or replaced')
+        elif not _is_int(rec['anchor_event_count']) or \
+                rec['anchor_event_count'] < ev['anchor_event_count']:
+            p.append('the run\'s anchor event count precedes its approval\'s')
     else:
         if rec['approved_record_fingerprint'] is not None or rec['approval_seq'] is not None:
             p.append(f'a {k} run cannot name a dependence approval')
         if k == 'independence':
-            if spec != independence_spec(spec) or not _hex(rec['source_spec_fingerprint']):
-                p.append('an independence run must carry the derived identity-matrix, phi = 0 '
-                         'specification and its source fingerprint')
-        elif rec['source_spec_fingerprint'] is not None:
+            src = rec['source_spec']
+            sp_ = structure_problems(src) if isinstance(src, dict) else ['missing']
+            if spec != independence_spec(spec) or sp_ or \
+                    spec_fingerprint(src) != rec['source_spec_fingerprint'] or \
+                    independence_spec(src) != spec:
+                p.append('an independence run must carry its ACTUAL source specification, whose '
+                         'fingerprint matches and whose derived independence form is the run\'s '
+                         'specification')
+        elif rec['source_spec_fingerprint'] is not None or rec['source_spec'] is not None:
             p.append('only an independence run names a source specification')
     if v is not None and not p:
-        p += identity_problems(anchors, spec['marginals'], v, 'run')
+        p += identity_problems(anchors, spec['marginals'], v, 'run', rec['anchor_event_count'])
+    if not p:
+        try:
+            rebuilt = cell_manifest(reproduction_cells(anchors, rec),
+                                    spec['drivers'] + spec['fixed_drivers'], spec['periods'])
+        except AascError as e:
+            rebuilt = None
+            p += e.problems
+        if rebuilt is not None and rebuilt != rec['cell_manifest']:
+            p.append('the cell manifest (fixed values, distribution parameters, forecast values) '
+                     'does not match the calibrations and forecast it names')
     if p:
         raise AascError(['joint run record refused:'] + p)
     return rec
@@ -897,6 +1036,14 @@ def reproduction_cells(anchors, rec):
 
 
 def verify_run(anchors, record, ledger):
+    """See below; ``anchors`` must be the very ledger the dependence ledger is bound to."""
+    if anchors is not ledger.anchors:
+        raise AascError('verify_run: the anchor ledger is not the one the dependence ledger is '
+                        'bound to (validation and reproduction must use the same history)')
+    return _verify(record, ledger)
+
+
+def _verify(record, ledger):
     """Reproduce a RECORDED run from its own marginal calibration events, forecast version,
     specification, seed and path count, and compare the path digest. This verifies historical
     runs too (it does not require the run to be current) and returns (digest matches, the
@@ -904,7 +1051,7 @@ def verify_run(anchors, record, ledger):
     run_status / require_current decide that."""
     validate_run_record(record, ledger)
     spec = record['dependence_spec']
-    cells = reproduction_cells(anchors, record)
+    cells = reproduction_cells(ledger.anchors, record)
     dists = [[cells[(d, p)]['dist'] for d in spec['drivers']] for p in spec['periods']]
     lat, val, _, _ = _generate(dists, spec, record['seed'], record['n_paths'])
     ok = _digest(lat, val) == record['path_digest']
@@ -943,7 +1090,17 @@ def run_status(run, ledger):
 
 def require_current(run, ledger):
     """The ONLY hand-off check for any downstream use (e.g. a future Tranche IV adapter): raises
-    unless the run is intact, approved and current."""
+    unless the run is intact (arrays, cells and record agree), its COMPLETE manifest validates
+    against this governing ledger (validate_run_record: identities, counts, approval, cell
+    manifest rebuilt from the ledger) and it is approved and current. It does NOT bind the rest of
+    the financial baseline (unselected forecast drivers, financing terms): a downstream consumer
+    must bind that snapshot separately."""
+    if not isinstance(run, JointRun) or not isinstance(ledger, DependenceLedger):
+        raise AascError('require_current needs a JointRun and its DependenceLedger')
+    probs = integrity_problems(run)
+    if probs:
+        raise AascError(['run integrity failed; not executable'] + probs)
+    validate_run_record(run.record, ledger)
     st = run_status(run, ledger)
     if not st['executable']:
         raise AascError([f'run {run.record["run_id"][:16]} is {st["status"].upper()}: not '
