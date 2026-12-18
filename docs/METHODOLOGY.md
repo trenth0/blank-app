@@ -1093,3 +1093,12 @@ transition over independent paths with a path-group jackknife for the pooled est
 deterministic equality follows the inclusive / strict convention, analyst-defined directions are never assumed and operating diagnostics
 are not applicable in deterministic periods; runs are immutable with digest checks, historical runs stay visible but never executable, and
 paired comparisons require the same layout, generator, marginal identities and resolved thresholds.
+
+Re-review corrections (PR #23, AASC-III-R06 / R07): runs are immutable through their public interface (owned array copies, deep-copied
+cells, read-only dimensions) and their record carries a cell manifest binding every driver-period's forecast values, percentiles and
+distribution parameters, fixed values included; fixed values are validated like draws; the hand-off check validates the complete manifest
+against the governing ledger, and reproduction cannot use another anchor ledger. Dependence events record the anchor-ledger event count and
+runs record anchor and dependence event counts, so governing records are reconstructed exactly from those prefixes: a withdrawal or
+replacement at an earlier forecast version can no longer be skipped, while legitimate historical runs and unrelated carry-forward remain
+valid. Independence runs carry their actual source specification. Formats: dependence ledger 3, run 3 (development formats refused). A
+downstream consumer must separately bind the complete financial baseline.

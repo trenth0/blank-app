@@ -140,6 +140,8 @@ within 1e-10 and the value must lie in the Frechet bounds
 `[max(0, Phi(h) - Phi(-k)), min(Phi(h), Phi(k))]`; otherwise the reference is reported
 **unavailable** with the reason, never as an invalid probability. Tested against an independent
 integral in another form, at near-singular (|rho| = 0.999999) and extreme (h = k = -8) arguments.
+The agreement check is a finite **absolute**-error check (1e-10): it does not guarantee relative
+accuracy for very rare joint events, whose reference values may be far below that tolerance.
 
 When a driver is deterministic in a period, its operating value is constant there: the operating
 Spearman, Pearson and rank reference for that period are **not applicable** (shown as such), while
@@ -235,10 +237,14 @@ Kinds: `all` (simultaneous, also explicit regions), `any` (e.g. any-year breach)
 
 ## 10. Joint simulation preview and reproducibility
 
-Every run (`joint.simulate`, format `AASC-JOINT-RUN-2`) records: deal, forecast version and
+Every run (`joint.simulate`, format `AASC-JOINT-RUN-3`) records: deal, forecast version and
 fingerprint, every marginal identity (calibration event sequence number and content fingerprint),
-the dependence specification (in full) and its fingerprint, the source specification fingerprint
-(independence runs), the approval event sequence number and record fingerprint (approved runs),
+the dependence specification (in full) and its fingerprint, the ACTUAL source specification and its
+fingerprint (independence runs), the approval event sequence number and record fingerprint
+(approved runs), the anchor-ledger and dependence-ledger event counts at simulation (high-water
+marks, AASC-III-R07), a **cell manifest** for every driver-period - forecast values and percentiles
+used and the canonical distribution parameters, including the FIXED values of deterministic
+drivers and periods, which are not in the latent / value arrays (AASC-III-R06) -
 driver order, fixed drivers, periods, copula method and version,
 matrix, factor rank and reconstruction error, persistence method and parameters, RNG name and
 implementation version, Python version, seed, number of paths, validation results (gate, per-draw,
@@ -255,17 +261,29 @@ against the current gate, and that a supplied dependence ledger belongs to these
 (derived INSIDE the engine from the given specification: identity matrix, phi = 0, same marginals;
 the source fingerprint is recorded, so a correlated matrix can never run under that label).
 
-**Immutability and integrity** (AASC-III-R05): a `JointRun` stores its record and specification as
-canonical JSON and returns copies; latent shocks and values are private and exposed as read-only
-views; `integrity_problems` recomputes the path digest, run identifier and specification
-fingerprint. `run_status` classifies a run as **current** (intact, approved, of the current approved
+**Immutability and integrity** (AASC-III-R05 / R06): a `JointRun` stores its record and
+specification as canonical JSON and returns copies. The constructor takes its OWN copies of the
+latent and value arrays and of every driver-period cell (distribution objects included) and refuses
+arrays or cells that do not match the record. Cells are returned as deep copies (changing a
+returned distribution - e.g. the fixed cash tax rate - or a value changes nothing in the run);
+arrays as read-only views; the dimensions `n`, `N`, `T` are derived read-only properties; no
+attribute can be added. Every fixed value is validated like a draw (finite, inside its support)
+before the run is made. `integrity_problems` recomputes the path digest, the array sizes, the run
+identifier, the specification fingerprint and the cell manifest of the held distributions. This is
+ordinary API integrity, not cryptographic protection: a hash is not proof of authenticity, and a
+caller who edits private attributes is detected by the integrity check, not prevented. `run_status` classifies a run as **current** (intact, approved, of the current approved
 dependence event over the current marginals: executable), **historical** (its approval or
 marginals have since changed, been withdrawn or replaced: kept, labelled, never executable),
 **comparison** (illustrative or independence: never executable) or **invalid**. `require_current`
-is the only hand-off check for any downstream use (e.g. a future adapter). The dashboard shows the
+is the only hand-off check for any downstream use (e.g. a future adapter): it requires an intact run,
+then validates the COMPLETE manifest against the governing ledger (`validate_run_record`, including
+the cell manifest rebuilt from the ledger's calibration events and forecast) and only then a
+current approved status. It does not bind the rest of the financial baseline (section 17). The dashboard shows the
 status conspicuously above every result.
 
-**Reproduction of recorded runs**: `verify_run` validates the manifest, rebuilds each marginal from
+**Reproduction of recorded runs**: `verify_run(anchors, record, ledger)` refuses an anchor ledger
+other than the one the dependence ledger is bound to (validation and reproduction must use the same
+history), validates the manifest, rebuilds each marginal from
 its OWN recorded calibration event and the forecast values at the run's forecast version, and
 regenerates the paths to compare the digest. This works for historical runs too (it does not require
 current approval) and never makes them current. A run cannot be reproduced if its calibration
@@ -280,15 +298,19 @@ marginal identities - one per driver-period, in canonical order (stochastic driv
 drivers; periods ascending), each with the governing calibration **event sequence number**, its
 content fingerprint, method and deterministic flag. Its fingerprint identifies it exactly. Matrix
 entries are validated as given (booleans, text, non-finite values refused) before any conversion.
-The pre-review development formats of PR #23 (`...-SPEC-1`, `...-LEDGER-1`, `...-RUN-1`, never merged)
-are refused explicitly; nothing is migrated.
+The pre-review development formats of PR #23 (`...-SPEC-1`, `...-LEDGER-1`, `...-LEDGER-2`,
+`...-RUN-1`, `...-RUN-2`; none merged) are refused explicitly; nothing is migrated. **Format revision
+(AASC-III-R06 / R07):** the dependence ledger is now `AASC-DEPENDENCE-LEDGER-3` (each event records
+the anchor-ledger event count) and run records `AASC-JOINT-RUN-3` (event counts, cell manifest,
+actual independence source); the specification stays `AASC-DEPENDENCE-SPEC-2`; the workspace package
+stays format 4 (unreleased).
 
 * Sources: analyst judgment, historical borrower residuals, comparable-company residuals, industry
   evidence, macro-financial relationship, analyst override. Confidence (low / medium / high) is an
   **analyst designation, not a statistical confidence level**. Every non-zero pair needs source,
   rationale and confidence; pairs set to exactly zero need the independence rationale (independence
   is an assumption too); persistence needs a source and rationale.
-* `DependenceLedger` (format `AASC-DEPENDENCE-LEDGER-2`) is append-only: proposed, approved, withdrawn
+* `DependenceLedger` (format `AASC-DEPENDENCE-LEDGER-3`) is append-only: proposed, approved, withdrawn
   (a withdrawal names and repeats the event it withdraws).
   Approval records the **displayed** specification only: the caller passes the fingerprint of what
   is displayed; a different specification (unsaved edits), one whose marginals are no longer the
@@ -310,23 +332,37 @@ are refused explicitly; nothing is migrated.
   Restore is validated and atomic (AASC-III-R01). Hashes are recomputed, but a self-consistent hash
   is not authentication, so every dependence event is also validated structurally and relationally:
   exact keys and types; analyst; rationale for approvals; the deal; a known forecast version with
-  its exact fingerprint, never earlier than the previous event; a complete identity list; every
-  identity against the anchor history (`identity_problems`: an APPROVED calibration event of exactly
-  that driver-period with the same fingerprint and method, recorded on the version chain at or before
-  the dependence event's version, not superseded by a later event of that driver-period at an
-  EARLIER forecast version - which certainly precedes it - and eligible when evaluated at that
-  version); the matrix summary recomputed; singular acknowledgement exactly when an approved matrix is
-  singular; withdrawals consistent. **Limit:** the two ledgers record no common clock, so an anchor
-  event recorded at the SAME forecast version as a dependence event cannot be ordered against it;
-  that case is not claimed to be validated. Run manifests (`validate_run_record`) must reproduce
+  its exact fingerprint, never earlier than the previous event; a complete identity list; the
+  **anchor-event high-water mark** (AASC-III-R07): the number of calibration events that existed
+  when the dependence event was recorded, non-decreasing, within the anchor history and consistent
+  with the forecast version (every event in the prefix at a version <= the event's version, the next
+  one at a version >= it); every identity reconstructed EXACTLY from that prefix
+  (`identity_problems` via `AnchorLedger.governing_in_prefix`: the event governing that
+  driver-period at that version among the first n calibration events must be the named event,
+  approved, with the same fingerprint and method, and eligible at that version); the matrix summary
+  recomputed; singular acknowledgement exactly when an approved matrix is singular; withdrawals
+  consistent. Recording the high-water marks removes the cross-ledger chronology ambiguity of the
+  previous revision for every record in these formats: a replacement recorded at the same forecast
+  version before the approval is inside its prefix and is detected. The recorded counts are claims
+  validated for consistency; like the hashes they are not proof of authenticity. Run manifests
+  (`validate_run_record`) must reproduce
   every redundant field from their one specification (driver order, fixed drivers, periods, copula,
   matrix, persistence, marginal identities, factor rank and reconstruction error), name this deal,
   a known forecast version and fingerprint, this generator and version, allowed kind / seed / path
   count / cell limits, consistent validation texts and a 64-hex digest, and obey their kind (an
-  approved run names the exact APPROVED dependence event carrying its specification, recorded no
-  later than the run; an independence run carries the derived form and its source fingerprint; an
-  illustrative run names no approval); every marginal identity is checked against the anchor
-  history at the run's version. Format 3 and format 2 packages are upgraded explicitly with a visible note and an
+  approved run names the exact APPROVED dependence event carrying its specification; an
+  independence run carries its ACTUAL source specification, whose fingerprint matches and whose
+  derived independence form is the run's specification; an illustrative run names no approval).
+  **Historical authority** (AASC-III-R07): the run's dependence-event count must be consistent with
+  its forecast version (the last event in the prefix at a version <= the run's, the next one at a
+  version >= it), so a withdrawal or replacement recorded at an EARLIER forecast version cannot be
+  skipped; for an approved run the governing dependence event within that prefix must be exactly the
+  named approval (not a later withdrawal or replacement), and its anchor count may not precede the
+  approval's. Every marginal identity is reconstructed from the run's anchor prefix at its forecast
+  version, and the cell manifest is rebuilt from those calibration events and forecast values and
+  must match exactly (fixed values included). Legitimate historical runs (recorded before a later
+  withdrawal) stay valid and reproducible as HISTORICAL; unrelated forecast edits still carry the
+  approval forward. Format 3 and format 2 packages are upgraded explicitly with a visible note and an
   empty dependence history; nothing is inferred (fixture produced by predecessor main `3b0937a`).
 
 ## 12. Correlation evidence
@@ -370,7 +406,16 @@ is a future extension. No correlation is ever inferred from the three determinis
 
 `tests/test_aasc_t3_dependence.py` (20), `tests/test_aasc_t3_joint.py` (27),
 `tests/test_workspace_aasc_t3.py` (9); review corrections `tests/test_aasc_t3_review_r1.py` (28) and
-`tests/test_workspace_aasc_t3_review_r1.py` (6), written before the corrections (26 of the 28 and all 6
+`tests/test_workspace_aasc_t3_review_r1.py` (6), and re-review corrections
+`tests/test_aasc_t3_review_r2.py` (17; 15 of the first 16 failed on head c1b8e07): mutation of a
+fixed and a stochastic distribution through `run.cells`, read-only dimensions, constructor array
+aliasing and digest refusal, fixed values in the manifest checked against the ledger, private
+tampering detected at hand-off, hand-off with another ledger, `verify_run` with another anchor
+ledger, fixed-value validation; withdrawal and replacement at an earlier version against a
+forged later run, the same-version prefix policy, unrelated carry-forward with restore and
+reproduction, the anchor high-water mark on dependence events, a same-version anchor replacement
+inside the prefix, independence source binding, development-format refusal. Review corrections
+R01-R05 were tested in the files above, written before the corrections (26 of the 28 and all 6
 failed on head 21b0743): rehashed but inconsistent dependence events (missing / empty / swapped
 identities, wrong forecast binding, tampered matrix summary, wrong singular acknowledgement, unknown
 keys, missing analyst or rationale, inconsistent withdrawals, a marginal superseded before the
@@ -431,5 +476,8 @@ production path format (reference rate and production primitives only; extension
 a validated revenue build-up), mechanical compounding of levels in the production engine (never
 in the preview), reproducibility binding between AASC run records and production path-set
 fingerprints, side-by-side comparison with the existing V0.4 paths, and labelling of every credit
-output as model-implied. Production PD / LGD / EAD / expected loss / IRR changes would require
+output as model-implied. `require_current` binds only the run and its selected marginals: forecast
+edits to UNSELECTED drivers may be financially material even when the dependence approval stays
+valid, so Tranche IV must separately bind the complete financial baseline (forecast version,
+financing contract and assumptions snapshot) used with any approved run. Production PD / LGD / EAD / expected loss / IRR changes would require
 explicit owner authorization and independent review.

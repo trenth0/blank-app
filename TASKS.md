@@ -463,4 +463,5 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Tests: tests/test_aasc_t3_dependence.py (20), tests/test_aasc_t3_joint.py (27), tests/test_workspace_aasc_t3.py (9); benchmark examples/aasc_t3_benchmark.py; browser check examples/aasc_t3_browser_check.py.
 - [x] Docs: docs/AASC_TRANCHE_III.md, METHODOLOGY section 25, DECISIONS AASC-T3-D1..D8, DEVELOPMENT_QUEUE, HANDOFF.
 - [x] PR #23 independent review (CHANGES_REQUESTED on 21b0743): AASC-III-R01..R05 corrected with reproduction tests written first (tests/test_aasc_t3_review_r1.py, tests/test_workspace_aasc_t3_review_r1.py); DECISIONS AASC-T3-D9..D13.
+- [x] PR #23 independent re-review (CHANGES_REQUESTED on c1b8e07; R02-R04 accepted): AASC-III-R06 run integrity contract and R07 ledger high-water marks corrected with reproduction tests (tests/test_aasc_t3_review_r2.py); DECISIONS AASC-T3-D14..D16.
 - [ ] Independent re-review; owner decides on merge. Tranche IV NOT started.
