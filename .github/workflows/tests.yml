@@ -18,7 +18,9 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 25 minutes (owner-authorized 2026-12-22, infrastructure only): runner speed varies by ~40%
+    # and the full suite came within seconds of 15 minutes (docs/CI_TIMEOUT_NOTE.md)
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -47,9 +49,10 @@ jobs:
     # Fresh virtual environment, install the package, then run both CLIs from
     # outside the repository to prove the installed package is self-contained.
     runs-on: ubuntu-latest
-    # 15 minutes like the other jobs: the suite took 7.6-8.9 minutes on earlier runs and
-    # exceeded 10 minutes on slower runners (PR #22, 2026-12-17); no test is skipped or weakened
-    timeout-minutes: 15
+    # 25 minutes like the other jobs (owner-authorized 2026-12-22, infrastructure only; was 15):
+    # clean-install took 14 min 59 s on a slower runner (docs/CI_TIMEOUT_NOTE.md); no test is
+    # skipped or weakened
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:
@@ -78,7 +81,8 @@ jobs:
     # environment, run the workspace tests (including headless Streamlit AppTest) and
     # check that the application launches. No secrets, no external calls.
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # 25 minutes (owner-authorized 2026-12-22, infrastructure only; was 15)
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
         with:

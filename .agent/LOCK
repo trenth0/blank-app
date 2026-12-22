@@ -1,6 +1,0 @@
-milestone: CI infrastructure - raise full-suite job timeouts 15 -> 25 minutes (owner-authorized, infrastructure only)
-execution_id: manual-chat-20261222T164922Z-ci-timeout
-owner: claude manual chat session
-locked_at_utc: 2026-12-22T16:49:22Z
-refreshed_at_utc: 2026-12-22T16:49:22Z
-base_main: db7f92fd46e47b1acd1fe7b2951790bba8612c2a

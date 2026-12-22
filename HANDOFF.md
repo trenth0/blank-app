@@ -1,9 +1,9 @@
 # Development handoff
 
-Updated: 2026-12-22 (UTC), re-review corrections
+Updated: 2026-12-22 (UTC), CI infrastructure update
 Repository: trenth0/blank-app
 Last merged: AASC Tranche III PR #23 (main 6d45156); AASC Tranche II PR #22 (3b0937a); AASC Tranche I PR #21 (3023a84); V0.7 covenant workspace PR #20 (e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
-Current task: AASC Tranche IV PR #24 targeted re-review corrections AASC-IV-R07..R10 (comment 7954325484 on 2ca713e) complete on dev/aasc-tranche-4; awaiting targeted independent re-review; do not merge. Tranche V NOT authorized. CI timeout margin documented separately in docs/CI_TIMEOUT_NOTE.md (owner decision; CI unchanged).
+Current task: CI infrastructure-only update on infra/ci-timeout-25 (full-suite job timeouts 15 -> 25 minutes, owner-authorized; docs/CI_TIMEOUT_NOTE.md, DECISIONS INFRA-CI-1), one PR open for independent review; do not merge. AASC Tranche IV merged (PR #24, main db7f92f). Tranche V NOT started: it waits for the owner to merge the reviewed infrastructure PR.
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
