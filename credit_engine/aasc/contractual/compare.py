@@ -58,13 +58,14 @@ def authority(a, b):
         if not isinstance(r, EvaluationRecord):
             raise AascCreditError(f'the {side} is not an evaluation record created by evaluate() '
                                   'or restore_record(); unverified content is never compared')
-    if a.origin == 'evaluated' and b.origin == 'evaluated':
+    from .record import _is_issued
+    if _is_issued(a) and _is_issued(b):
         return dict(status='live', text='both records produced by evaluate(); check currency '
                                          'with comparison_status')
     return dict(status='historical',
-                text='at least one record was restored: a validated historical comparison of '
-                     'recorded inputs, not current; reproduce both records for a current '
-                     'comparison')
+                text='at least one record was restored (or not issued by evaluate() in this '
+                     'process): a validated historical comparison of recorded inputs, not current; '
+                     'reproduce both records for a current comparison')
 
 
 def pairing_problems(a, b):
@@ -95,7 +96,7 @@ def _adapter(rec):
 def compare_records(a, b, labels=('baseline', 'alternative')):
     """Paired same-path comparison of two evaluation records (b relative to a)."""
     from ...comparison.paired import paired_metrics
-    from ...comparison.uncertainty import difference_stats, paired_frequency, paired_mean
+    from ...comparison.uncertainty import paired_frequency, paired_mean
     auth = authority(a, b)
     probs = pairing_problems(a, b)
     if probs:
@@ -126,19 +127,43 @@ def compare_records(a, b, labels=('baseline', 'alternative')):
                terminal_treatment=s['terminal_claims'])
     if both_irr:
         d_irr = [rb[i]['irr']['irr'] - ra[i]['irr']['irr'] for i in both_irr]
-        ret['delta_irr'] = difference_stats(d_irr, conf, thr, det, identical)
-        ret['delta_irr_median'] = sorted(d_irr)[len(d_irr) // 2] if len(d_irr) % 2 else \
-            (sorted(d_irr)[len(d_irr) // 2 - 1] + sorted(d_irr)[len(d_irr) // 2]) / 2
-        ret['probability_alternative_irr_higher'] = sum(1 for x in d_irr if x > 0) / len(d_irr)
+        ret['delta_irr'] = _guarded_stats(d_irr, conf, thr, det, identical, 'IRR differences')
+        if ret['delta_irr'].get('value', True) is not None:
+            ret['delta_irr_median'] = sorted(d_irr)[len(d_irr) // 2] if len(d_irr) % 2 else \
+                (sorted(d_irr)[len(d_irr) // 2 - 1] + sorted(d_irr)[len(d_irr) // 2]) / 2
+        sides = dict(higher=0, equal=0, lower=0)
+        for i in both_irr:
+            sides[_irr_order(ra[i], rb[i])] += 1
+        ret['alternative_irr_order_counts'] = sides
+        ret['probability_alternative_irr_higher'] = sides['higher'] / len(both_irr)
+        ret['irr_order_policy'] = ('equal when the alternative path IRR is AT the baseline path '
+                                   'IRR under the boundary policy (lender.BOUNDARY_POLICY); '
+                                   'higher / lower otherwise; denominator irr_defined_on_both')
     else:
         ret['delta_irr'] = dict(value=None, reason='no path with a defined IRR on both sides')
     if s['discount_rate'] is not None and both_resolved:
         d = s['discount_rate']
-        d_npv = [npv(rb[i]['flows'], d) - npv(ra[i]['flows'], d) for i in both_resolved]
-        ret['delta_npv'] = dict(rate=d, **difference_stats(d_npv, conf, thr, det, identical))
+        d_npv, failed = [], 0
+        for i in both_resolved:
+            try:
+                x = npv(rb[i]['flows'], d) - npv(ra[i]['flows'], d)
+            except ValueError:
+                failed += 1
+                continue
+            d_npv.append(x)
+        if failed:
+            ret['delta_npv'] = dict(value=None, rate=d,
+                                    reason=f'numerical_failure: {failed} of {len(both_resolved)} '
+                                           'path NPVs not representable at this rate')
+        else:
+            ret['delta_npv'] = dict(rate=d, **_guarded_stats(d_npv, conf, thr, det, identical,
+                                                             'NPV differences'))
     else:
         ret['delta_npv'] = dict(value=None, reason='no discount rate entered or no path resolved '
                                                     'on both sides')
+    for k in ('delta_irr', 'delta_npv'):
+        ret[k]['denominator'] = len(both_irr) if k == 'delta_irr' else len(both_resolved)
+        ret[k]['conditional'] = ret[k]['denominator'] < len(ra)
     return dict(
         label='Paired same-path comparison: model-implied, synthetic. Differences isolate the '
               'financing structure on identical operating paths; they do not imply identical '
@@ -175,6 +200,35 @@ def comparison_status(comparison, a, b, run, ledger, baseline, contract_a, contr
         st = r.status(run, ledger, baseline, c, settings)
         reasons += [f'{side}: {x}' for x in st['reasons']]
     return dict(status='historical' if reasons else 'current', reasons=reasons)
+
+
+def _guarded_stats(diffs, conf, thr, det, identical, what):
+    """V0.6 difference_stats unchanged, applied only inside the numerical envelope: every
+    difference finite and at most 1e150 in magnitude (so no square or sum can overflow);
+    otherwise, or on any arithmetic failure, the statistic is unavailable with the reason."""
+    from ...comparison.uncertainty import difference_stats
+    from .lender import SAFE_DIRECT
+    bad = sum(1 for x in diffs if not math.isfinite(x) or abs(x) > SAFE_DIRECT)
+    if bad:
+        return dict(value=None, reason=f'numerical_failure: {bad} of {len(diffs)} {what} are not '
+                                       'finite or exceed the 1e150 summary envelope')
+    try:
+        out = difference_stats(diffs, conf, thr, det, identical)
+    except (OverflowError, ValueError, ZeroDivisionError) as exc:
+        return dict(value=None, reason=f'numerical_failure: {what} summary not representable '
+                                       f'({exc})')
+    return out
+
+
+def _irr_order(la, lb):
+    """'higher' / 'equal' / 'lower' of the alternative path IRR versus the baseline path IRR."""
+    from .lender import threshold_side
+    a_cl = la['irr']['status'] == 'complete_loss'
+    b_cl = lb['irr']['status'] == 'complete_loss'
+    if a_cl or b_cl:
+        return 'equal' if a_cl and b_cl else ('lower' if b_cl else 'higher')
+    side = threshold_side(lb['flows'], lb['irr'], la['irr']['irr'])
+    return dict(above='higher', at='equal', below='lower')[side]
 
 
 def _table(a, b):

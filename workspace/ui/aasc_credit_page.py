@@ -265,6 +265,15 @@ def show_record(rec, stt, key_prefix=''):
         st.caption('UNCONDITIONAL return statistics (all paths): ' + msg)
     st.write(dict(status_counts=ret['status_counts'], irr_defined=ret['irr_defined_count'],
                   resolved=ret['resolved_path_count'], paths=ret['path_count']))
+    st.caption('complete_loss = funded with no receipt at all (gross components); no_position = '
+               'nothing funded or received; no_net_inflow / no_net_outflow / no_root = the NETTED '
+               'annual IRR has no root although gross receipts or funding exist (not a total '
+               'loss). The netted IRR is not the gross receipts-to-horizon multiple.')
+    zc = ret['irr_threshold_counts']['zero']
+    st.caption(f'IRR vs 0: below {zc["below"]}, at (break-even) {zc["at"]}, above {zc["above"]}; '
+               f'net cash below / at / above 0: {ret["net_cash_threshold_counts"]["below"]} / '
+               f'{ret["net_cash_threshold_counts"]["at"]} / '
+               f'{ret["net_cash_threshold_counts"]["above"]}. ' + ret['boundary_policy'])
     i = _val(ret['irr'])
     if i:
         st.markdown(f'IRR ({_scope_label(ret["irr"])}): mean **{_pct(i["mean"])}**, median '
@@ -345,12 +354,21 @@ def show_comparison(c, cst):
                                                     'delta': bd['delta']}))
     st.dataframe(pd.DataFrame(rows), hide_index=True)
     r = c['returns']
-    st.write(dict(paths=r['paths'], resolved_on_both=r['resolved_on_both'],
-                  irr_defined_on_both=r['irr_defined_on_both'],
-                  delta_irr_mean=r['delta_irr'].get('estimate'),
-                  delta_npv_mean=r['delta_npv'].get('estimate'),
-                  note='return deltas are CONDITIONAL on the paths resolved / IRR-defined on both '
-                       'sides when those counts are below the path count'))
+    st.caption(f'Lender-return deltas over {r["paths"]} paths: resolved on both '
+               f'{r["resolved_on_both"]}, IRR defined on both {r["irr_defined_on_both"]} '
+               '(CONDITIONAL when below the path count).')
+    for key, what in (('delta_irr', 'Delta IRR (alternative - baseline)'),
+                      ('delta_npv', 'Delta NPV (alternative - baseline)')):
+        d = r[key]
+        if d.get('estimate') is not None:
+            st.markdown(f'{what}: mean {d["estimate"]:.6g} over {d.get("denominator")} paths'
+                        + (' (CONDITIONAL)' if d.get('conditional') else ''))
+        else:
+            st.caption(f'{what} unavailable: {d.get("reason") or "unavailable"}')
+    if r.get('alternative_irr_order_counts'):
+        oc = r['alternative_irr_order_counts']
+        st.caption(f'Alternative IRR higher / equal / lower on {oc["higher"]} / {oc["equal"]} / '
+                   f'{oc["lower"]} paths (equal under the boundary policy).')
 
 
 def _restore_section():

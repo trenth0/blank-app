@@ -249,6 +249,41 @@ def _ln(fr):
          (d.bit_length() - 64) * math.log(2))
 
 
+class _NumericalFailure(Exception):
+    """Internal: a bounded numerical procedure could not complete; reported as
+    numerical_failure, never as an unexpected exception."""
+
+
+MAX_ISOLATION_STEPS = 10_000
+MAX_IRR_PERIODS = 200            # longer flow vectors are outside the exact-counting envelope
+
+
+def _split(p, a, b):
+    """A rational split point strictly inside (a, b) that is NOT a root of p: the geometric mean
+    first when the interval spans more than a factor 4 (log-space bisection), then distinct
+    dyadic points a + (b - a) i / 2^j; p has finitely many roots, so a point is always found
+    (bounded by MAX_ISOLATION_STEPS candidates)."""
+    tried = 0
+    if b > 4 * a:
+        try:
+            g = Fraction(math.exp(0.5 * (_ln(a) + _ln(b))))
+        except (OverflowError, ValueError):
+            g = None
+        if g is not None and a < g < b:
+            tried += 1
+            if _peval(p, g) != 0:
+                return g
+    for j in range(1, 64):
+        for i in range(1, 2 ** j, 2):
+            m = a + (b - a) * Fraction(i, 2 ** j)
+            tried += 1
+            if tried > MAX_ISOLATION_STEPS:
+                raise _NumericalFailure('no non-root split point found within the bound')
+            if _peval(p, m) != 0:
+                return m
+    raise _NumericalFailure('no non-root split point found')
+
+
 def _roots_u(c):
     """Distinct positive roots of sum c_t v^t as u = ln v, isolated by EXACT Sturm counting in
     rational arithmetic; each isolated root is refined by log-space sign bisection when the
@@ -264,8 +299,11 @@ def _roots_u(c):
     total = _count(seq, lo, hi)
     if total == 0:
         return []
-    stack, isolated = [(lo, hi)], []
+    stack, isolated, steps = [(lo, hi)], [], 0
     while stack:
+        steps += 1
+        if steps > MAX_ISOLATION_STEPS:
+            raise _NumericalFailure('root isolation did not finish within its step bound')
         a, b = stack.pop()
         k = _count(seq, a, b)
         if k == 0:
@@ -273,16 +311,7 @@ def _roots_u(c):
         if k == 1:
             isolated.append((a, b))
             continue
-        mid = None
-        for frac in (Fraction(1, 2), Fraction(1, 3), Fraction(2, 3), Fraction(2, 5),
-                     Fraction(3, 5), Fraction(3, 7)):
-            m = a + (b - a) * frac       # a split point that is not itself a root
-            if b / a > 4:
-                g = Fraction(math.sqrt(float(a)) * math.sqrt(float(b))) if float(a) > 0 else m
-                m = g if a < g < b else m
-            if _peval(p, m) != 0:
-                mid = m
-                break
+        mid = _split(p, a, b)
         stack += [(a, mid), (mid, b)]
     out = []
     for a, b in isolated:
@@ -293,9 +322,11 @@ def _roots_u(c):
         if (sa > 0) != (sb > 0):          # odd multiplicity: fast float bisection in u
             out.append(_bisect_u([float(x) for x in c], _ln(a), _ln(b), 1 if sa > 0 else -1))
             continue
-        for _ in range(400):               # even multiplicity: exact counting
+        for i in range(401):               # even multiplicity: exact counting
             if b / a - 1 <= 4 * EPS:
                 break
+            if i == 400:
+                raise _NumericalFailure('even-multiplicity root refinement did not converge')
             m = (a + b) / 2
             if _peval(p, m) == 0:
                 a = b = m
@@ -326,27 +357,43 @@ def _validated(c, u):
 
 
 def irr(flows):
-    """IRR of period-indexed flows with an explicit status (see module doc and
-    NUMERICAL_ENVELOPE). Only EXACT zeros are treated as zero: tiny real flows are kept."""
+    """IRR of period-indexed (annual NET) flows with an explicit status (module doc and
+    NUMERICAL_ENVELOPE). Only EXACT zeros are treated as zero. This function sees only the
+    netted pattern: it never asserts complete loss or no position (that needs the gross
+    components, see classify); flows with no negative period are no_net_outflow, flows with no
+    positive period no_net_inflow, all-zero flows no_flows. Any bounded numerical procedure that
+    cannot complete gives numerical_failure, never an unexpected exception."""
+    try:
+        return _irr(flows)
+    except (_NumericalFailure, OverflowError, ZeroDivisionError, ValueError, MemoryError) as exc:
+        return dict(status='numerical_failure', irr=None, roots=[], sign_changes=None,
+                    residual=None, reason=f'numerical procedure did not complete: {exc}')
+
+
+def _irr(flows):
     c = list(flows)
     if any(not isinstance(x, (int, float)) or isinstance(x, bool) or not math.isfinite(x)
            for x in c):
         return dict(status='numerical_failure', irr=None, roots=[], sign_changes=None,
                     residual=None, reason='non-finite or non-numeric cash flow')
     c = [float(x) for x in c]
-    if any(abs(x) > MAX_ABS_FLOW for x in c):
+    if any(abs(x) > MAX_ABS_FLOW for x in c) or len(c) > MAX_IRR_PERIODS:
         return dict(status='numerical_failure', irr=None, roots=[], sign_changes=None,
-                    residual=None, reason='cash flow outside the supported envelope (1e15 USD m)')
+                    residual=None, reason='cash flows outside the supported envelope (|c| <= 1e15 '
+                                          f'USD m, at most {MAX_IRR_PERIODS} periods)')
     out_ = any(x < 0 for x in c)
     in_ = any(x > 0 for x in c)
     sc = _sign_changes(c)
     base = dict(sign_changes=sc)
+    if not out_ and not in_:
+        return dict(base, status='no_flows', irr=None, roots=[], residual=None,
+                    reason='every annual net flow is zero')
     if not out_:
-        return dict(base, status='no_position', irr=None, roots=[], residual=None,
-                    reason='no lender outflow (no investment)')
+        return dict(base, status='no_net_outflow', irr=None, roots=[], residual=None,
+                    reason='no annual net flow is negative: the netted IRR has no root')
     if not in_:
-        return dict(base, status='complete_loss', irr=-1.0, roots=[], residual=None,
-                    reason='outflows with no receipt at all: -100% by convention')
+        return dict(base, status='no_net_inflow', irr=None, roots=[], residual=None,
+                    reason='no annual net flow is positive: the netted IRR has no root')
     if sc == 1:
         nz = [i for i, x in enumerate(c) if x != 0.0]
         lo, hi = _bounds([Fraction(c[i]) for i in range(nz[0], nz[-1] + 1)])
@@ -376,6 +423,70 @@ def irr(flows):
                                          'Sturm count)')
     return dict(base, status='multiple_roots', irr=None, roots=roots, residual=res,
                 reason=f'{len(roots)} distinct rates give NPV = 0: the IRR is undefined')
+
+
+def classify(components, flows, resolved):
+    """Economic return status of one lender position (AASC-IV-R10). complete_loss and
+    no_position are decided from the reconciled GROSS components, never from the netted annual
+    pattern: no_position = nothing funded, nothing received and no terminal mark (exact zeros);
+    complete_loss = something funded and NO receipt and no terminal mark at all (-100% by
+    convention). Otherwise the netted annual flows go to irr(); its pattern statuses
+    no_net_inflow / no_net_outflow / no_flows mean the NETTED IRR has no root although gross
+    receipts / funding exist - they are not total losses or absent positions."""
+    if not resolved:
+        return dict(status='unresolved_terminal_claim', irr=None, roots=[], sign_changes=None,
+                    residual=None,
+                    reason='claims outstanding at the horizon under the unresolved treatment')
+    f = math.fsum
+    funded = -(f(components['initial_funding']) + f(components['additional_funding']))
+    receipts = (f(components['cash_interest_and_fees']) + f(components['principal_received'])
+                + f(components['recovery']))
+    mark = f(components['terminal_book_mark'])
+    gross = dict(funded=funded, receipts=receipts, terminal_book_mark=mark)
+    if funded == 0.0 and receipts == 0.0 and mark == 0.0:
+        return dict(status='no_position', irr=None, roots=[], sign_changes=None, residual=None,
+                    gross=gross, reason='no lender funding and no receipt (zero participation)')
+    if funded > 0.0 and receipts == 0.0 and mark == 0.0:
+        return dict(status='complete_loss', irr=-1.0, roots=[], sign_changes=None, residual=None,
+                    gross=gross, reason=f'funded {funded} USD m with no receipt at all: -100% by '
+                                        'convention')
+    r = irr(flows)
+    r['gross'] = gross
+    if r['status'] in ('no_net_inflow', 'no_net_outflow', 'no_flows'):
+        r['reason'] = (r['reason'] + f' (annual netting of gross funding {funded} and gross '
+                       f'receipts {receipts} USD m; not a complete loss or an absent position)')
+    return r
+
+
+# ------------------------------------------------------------------ threshold policy
+def threshold_side(flows, status, rate):
+    """'below' / 'at' / 'above': position of the path IRR relative to a threshold rate (0 for
+    negative-return counts, the hurdle for hurdle counts) under the explicit boundary policy
+    (AASC-IV-R08): the IRR is AT the threshold when the threshold itself passes the same scaled
+    residual test used to accept a root, |NPV(rate)| <= 1e-9 x sum |c_t| (1+rate)^-t, i.e. the
+    threshold is numerically indistinguishable from a root; otherwise the side is decided by
+    the sign of the scaled NPV at the threshold (for a simple root, rates above the root give
+    the sign of the lowest-period non-zero flow), never by rounding the reported rate. A
+    double root (no sign change) falls back to comparing the validated float rate."""
+    st, r = status['status'], status['irr']
+    if st == 'complete_loss':
+        return 'below'
+    num, den, _ = _scaled([float(x) for x in flows], float(rate))
+    if den > 0 and abs(num) <= RESIDUAL_TOL * den:
+        return 'at'
+    nz = [x for x in flows if x != 0.0]
+    low, high = nz[0], nz[-1]
+    if (low > 0) != (high > 0):                     # the unique root is simple
+        above_root = (num > 0) == (low > 0)
+        return 'below' if above_root else 'above'
+    return 'below' if r < rate else 'above'
+
+
+def value_side(x, scale):
+    """'below' / 'at' / 'above' zero for an amount with the same relative band (1e-9 x scale)."""
+    if abs(x) <= RESIDUAL_TOL * scale:
+        return 'at'
+    return 'below' if x < 0 else 'above'
 
 
 # ------------------------------------------------------------------ ledger
@@ -481,10 +592,7 @@ def lender_ledger(result, outcome, H, terminal):
                 terminal_claim_outstanding=terminal_outstanding,
                 noise_zeroed=dict(periods=zeroed, max_abs=max((abs(raw[t]) for t in zeroed),
                                                               default=0.0)),
-                irr=irr(flows) if resolved else dict(
-                    status='unresolved_terminal_claim', irr=None, roots=[], sign_changes=None,
-                    residual=None,
-                    reason='claims outstanding at the horizon under the unresolved treatment'),
+                irr=classify(lt, flows, resolved),
                 gross_multiple=gross_multiples(lt, resolved))
 
 
@@ -531,22 +639,43 @@ def _finite_all(vals):
     return all(math.isfinite(x) for x in vals)
 
 
+SAFE_DIRECT = 1e150      # below this magnitude the direct (pre-correction) reductions cannot overflow
+
+
 def _dist(vals, z):
+    """Distribution summary with overflow-safe reductions (AASC-IV-R09): values up to 1e150 in
+    magnitude use the direct sums; larger finite values are normalised by the largest magnitude
+    first (mean, standard error and interpolated quantiles computed on x / scale, then scaled
+    back). A summary that is still not representable is reported unavailable with the reason;
+    no value is ever dropped."""
     if not vals:
         return undefined('no_values')
     s = sorted(vals)
     n = len(s)
-    mean = math.fsum(s) / n
-    if not _finite_all(s) or not math.isfinite(mean):
+    if not _finite_all(s):
+        return undefined(f'numerical_failure: {sum(1 for x in s if not math.isfinite(x))} of {n} '
+                         'values are not finite')
+    scale = max(abs(s[0]), abs(s[-1]))
+    if scale <= SAFE_DIRECT:
+        mean = math.fsum(s) / n
+        se = (math.sqrt(math.fsum((x - mean) ** 2 for x in s) / (n - 1) / n) if n > 1 else None)
+        qs = {q: quantile(s, q) for q in (0.05, 0.25, 0.5, 0.75, 0.95)}
+    else:
+        y = [x / scale for x in s]
+        my = math.fsum(y) / n
+        mean = my * scale
+        se = (math.sqrt(math.fsum((x - my) ** 2 for x in y) / (n - 1) / n) * scale
+              if n > 1 else None)
+        qs = {q: quantile(y, q) * scale for q in (0.05, 0.25, 0.5, 0.75, 0.95)}
+    if not math.isfinite(mean) or not all(math.isfinite(v) for v in qs.values()):
         return undefined('numerical_failure: the summary is not representable as floats')
-    se = (math.sqrt(math.fsum((x - mean) ** 2 for x in s) / (n - 1) / n) if n > 1 else None)
+    se_note = None
     if se is not None and not math.isfinite(se):
-        se = None
-    return value(dict(count=n, mean=mean, mean_standard_error=se, min=s[0],
-                      p5=quantile(s, 0.05), p25=quantile(s, 0.25), median=quantile(s, 0.5),
-                      p75=quantile(s, 0.75), p95=quantile(s, 0.95), max=s[-1],
-                      p5_interval=_qci(s, 0.05, z), median_interval=_qci(s, 0.5, z),
-                      p95_interval=_qci(s, 0.95, z)))
+        se, se_note = None, 'numerical_failure: standard error not representable'
+    return value(dict(count=n, mean=mean, mean_standard_error=se, standard_error_note=se_note,
+                      min=s[0], p5=qs[0.05], p25=qs[0.25], median=qs[0.5], p75=qs[0.75],
+                      p95=qs[0.95], max=s[-1], p5_interval=_qci(s, 0.05, z),
+                      median_interval=_qci(s, 0.5, z), p95_interval=_qci(s, 0.95, z)))
 
 
 def _prop(k, n, z, det):
@@ -576,6 +705,27 @@ def _npv_all(ledgers, rate):
     return out, failed
 
 
+BOUNDARY_POLICY = (
+    'a path is AT a threshold rate (0 for negative returns, the hurdle) when the threshold passes '
+    'the same scaled residual test used to accept a root, |NPV(rate)| <= 1e-9 x sum |c_t| '
+    '(1+rate)^-t; AT paths are counted separately and are neither below nor above; otherwise '
+    'the side follows the sign of the scaled NPV at the threshold (validated float rate for a '
+    'double root). Net cash and NPV at the hurdle use the same 1e-9 relative band. Reported '
+    'rates are never rounded')
+
+
+def _side_counts(sides):
+    out = dict(below=0, at=0, above=0)
+    for x in sides:
+        out[x] += 1
+    return out
+
+
+def _npv_side(flows, rate):
+    num, den, _ = _scaled([float(x) for x in flows], float(rate))
+    return value_side(num, den) if den > 0 else 'at'
+
+
 def return_summary(ledgers, settings, z, deterministic):
     """Population return statistics over ALL evaluated paths. Every statistic names its
     population (all N, resolved paths, or paths with a defined IRR) and is labelled CONDITIONAL
@@ -589,6 +739,11 @@ def return_summary(ledgers, settings, z, deterministic):
     defined = [L for L in resolved if L['irr']['status'] in DEFINED]
     irrs = [L['irr']['irr'] for L in defined]
     nr, nd = len(resolved), len(defined)
+    zero_sides = _side_counts(threshold_side(L['flows'], L['irr'], 0.0) for L in defined)
+    cash_sides = _side_counts(value_side(math.fsum(L['flows']),
+                                         math.fsum(abs(x) for x in L['flows'])) for L in resolved)
+    marked = [L['gross_multiple']['with_terminal_mark'] for L in resolved
+              if L['gross_multiple']['with_terminal_mark'] is not None]
     res_scope = _scope(nr, n, 'terminal claims resolved within the horizon')
     irr_scope = _scope(nd, n, 'IRR defined')
     positions = [L['gross_multiple']['receipts_to_horizon'] for L in ledgers
@@ -613,40 +768,49 @@ def return_summary(ledgers, settings, z, deterministic):
         annualisation='annual periods: IRR is an annual effective rate; no further annualisation',
         irr=dict(_dist(irrs, z), **irr_scope),
         irr_note=('mean, median and percentiles over paths with a DEFINED IRR only (denominator '
-                  'irr_defined_count); complete_loss (no receipt at all) counts as -100% by '
-                  'convention; paths excluded are listed by reason, never dropped silently'),
-        probability_irr_negative=dict(_prop(sum(1 for r in irrs if r < 0), nd, z, deterministic),
-                                      **irr_scope),
-        probability_net_cash_negative=dict(_prop(
-            sum(1 for L in resolved if math.fsum(L['flows']) < 0), nr, z, deterministic),
-            **res_scope),
+                  'irr_defined_count); complete_loss (funded, no receipt at all, from the gross '
+                  'components) counts as -100% by convention; no_net_inflow / no_net_outflow mean '
+                  'the NETTED annual IRR has no root although gross receipts / funding exist (not '
+                  'a total loss or an absent position); paths excluded are listed by reason, '
+                  'never dropped silently. The netted IRR differs from the gross receipts-to-'
+                  'horizon multiple'),
+        boundary_policy=BOUNDARY_POLICY,
+        irr_threshold_counts=dict(zero=zero_sides, hurdle=None),
+        probability_irr_negative=dict(_prop(zero_sides['below'], nd, z, deterministic),
+                                      at_threshold=zero_sides['at'], **irr_scope),
+        net_cash_threshold_counts=cash_sides,
+        probability_net_cash_negative=dict(_prop(cash_sides['below'], nr, z, deterministic),
+                                           at_threshold=cash_sides['at'], **res_scope),
         net_cash=dict(_dist([math.fsum(L['flows']) for L in resolved], z), **res_scope),
         gross_multiple_receipts_to_horizon=dict(
             _dist(positions, z), **_scope(len(positions), n, 'funded positions'),
             note='cash received through the horizon / cash funded (gross component totals); '
                  'excludes any claim still outstanding at the horizon'),
         gross_multiple_with_terminal_mark=dict(
-            _dist([L['gross_multiple']['with_terminal_mark'] for L in resolved
-                   if L['gross_multiple']['with_terminal_mark'] is not None], z), **res_scope,
+            _dist(marked, z), **_scope(len(marked), n, 'funded positions with terminal claims '
+                                                      'resolved'),
             note='adds the terminal BOOK MARK (valuation convention, not a repayment)'),
     )
     h = settings['hurdle_rate']
     if h is None:
         out['hurdle'] = undefined('not_requested: no hurdle rate entered')
     else:
-        hv, hfail = _npv_all(resolved, h)
+        h_sides = _side_counts(threshold_side(L['flows'], L['irr'], h) for L in defined)
+        npv_sides = _side_counts(_npv_side(L['flows'], h) for L in resolved)
+        out['irr_threshold_counts']['hurdle'] = h_sides
         out['hurdle'] = value(dict(
             rate=h,
-            probability_irr_below=dict(_prop(sum(1 for r in irrs if r < h), nd, z,
-                                             deterministic), **irr_scope),
+            probability_irr_below=dict(_prop(h_sides['below'], nd, z, deterministic),
+                                       at_threshold=h_sides['at'], **irr_scope),
+            npv_at_hurdle_counts=npv_sides,
             probability_npv_at_hurdle_negative=(
                 dict(undefined(f'unavailable: no resolved path (0 of {n})'), **res_scope)
                 if not resolved else
-                dict(undefined(f'numerical_failure: {hfail} path NPV(s) not representable'),
-                     **res_scope) if hfail else
-                dict(_prop(sum(1 for x in hv if x < 0), nr, z, deterministic), **res_scope)),
+                dict(_prop(npv_sides['below'], nr, z, deterministic),
+                     at_threshold=npv_sides['at'], **res_scope)),
             note='for conventional flows IRR < hurdle exactly when NPV at the hurdle < 0; the NPV '
-                 'form is defined for every resolved path, including undefined-IRR paths'))
+                 'form is defined for every resolved path, including undefined-IRR paths; paths '
+                 'AT the hurdle under the boundary policy are counted separately, never as below'))
     d = settings['discount_rate']
     if d is None:
         out['npv'] = undefined('not_requested: no discount rate entered')

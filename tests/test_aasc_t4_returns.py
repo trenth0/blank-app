@@ -38,10 +38,20 @@ class TestIrrReference(unittest.TestCase):
         self.assertEqual(r['status'], 'unique_nonconventional')
         self.assertAlmostEqual(r['irr'], 0.5, places=6)
         self.assertEqual(irr([-1, 1, -1])['status'], 'no_root')
-        self.assertEqual(irr([-100, 0, 0])['status'], 'complete_loss')
-        self.assertEqual(irr([-100, 0, 0])['irr'], -1.0)
-        self.assertEqual(irr([0, 0, 0])['status'], 'no_position')
-        self.assertEqual(irr([0, 5, 5])['status'], 'no_position')
+        # AASC-IV-R10: irr() sees only the netted pattern; complete loss / no position come from the
+        # gross components (lender.classify)
+        self.assertEqual(irr([-100, 0, 0])['status'], 'no_net_inflow')
+        self.assertIsNone(irr([-100, 0, 0])['irr'])
+        self.assertEqual(irr([0, 0, 0])['status'], 'no_flows')
+        self.assertEqual(irr([0, 5, 5])['status'], 'no_net_outflow')
+        from credit_engine.aasc.contractual.lender import classify
+        comp = dict(initial_funding=[-100.0, 0.0, 0.0], additional_funding=[0.0] * 3,
+                    cash_interest_and_fees=[0.0] * 3, principal_received=[0.0] * 3,
+                    recovery=[0.0] * 3, terminal_book_mark=[0.0] * 3)
+        cl = classify(comp, [-100.0, 0.0, 0.0], True)
+        self.assertEqual((cl['status'], cl['irr']), ('complete_loss', -1.0))
+        zero = {k: [0.0] * 3 for k in comp}
+        self.assertEqual(classify(zero, [0.0] * 3, True)['status'], 'no_position')
         self.assertEqual(irr([-1, float('inf')])['status'], 'numerical_failure')
         self.assertEqual(irr([-1, float('nan')])['status'], 'numerical_failure')
         self.assertAlmostEqual(irr([-100, 50])['irr'], -0.5, places=13)       # partial loss

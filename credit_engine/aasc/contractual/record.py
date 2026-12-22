@@ -38,7 +38,8 @@ from ...contracts.hashing import canonical_json, sha256
 from .baseline import AascCreditError, baseline_fingerprint
 
 RECORD_FORMAT = 'AASC-EVAL-RECORD-2'
-_TOKEN = object()           # only build_record and restore_record may construct records
+_TOKEN = object()           # internal: only _issue and restore_record construct records
+_ISSUED = set()             # evaluation ids issued by evaluate() in this process (AASC-IV-R07)
 RECORD_KEYS = ('format', 'notice', 'manifest', 'paths', 'validation', 'results',
                'metric_definitions')
 NOTICE = ('SYNTHETIC DATA. Model-implied contractual credit and lender-return results for AASC '
@@ -116,6 +117,23 @@ class EvaluationRecord:
     validation = property(lambda self: json.loads(self._json)['validation'])
     paths = property(lambda self: json.loads(self._json)['paths'])
 
+    @property
+    def provenance(self):
+        """What the record's authority rests on (AASC-IV-R07)."""
+        if self._origin == 'restored':
+            return dict(origin='restored', replayed=True, live_source_run='unverified',
+                        approvals='unverified', contract_gate='unverified',
+                        note='validated structurally and by deterministic replay of the recorded '
+                             'inputs; the live source run, approvals and contract-gate execution '
+                             'are not verifiable without the live objects (use reproduce); not '
+                             'authentication')
+        return dict(origin='evaluated', replayed=False,
+                    live_source_run='verified at evaluation' if _is_issued(self) else 'unverified',
+                    approvals='verified at evaluation' if _is_issued(self) else 'unverified',
+                    contract_gate='verified at evaluation' if _is_issued(self) else 'unverified',
+                    note='issued by evaluate() in this process' if _is_issued(self) else
+                         'not issued by evaluate() in this process')
+
     def to_json(self):
         return json.dumps(dict(json.loads(self._json), evaluation_id=self._id), sort_keys=True)
 
@@ -127,8 +145,12 @@ class EvaluationRecord:
         from .lender import validate_return_settings
         reasons = []
         if self._origin == 'restored':
-            reasons.append('restored record: restoring never makes a record current; re-run the '
-                           'evaluation (reproduce) to obtain a current record')
+            reasons.append('restored record: restoring never makes a record current; its live '
+                           'provenance (source run values and approvals, anchor and dependence '
+                           'ledgers, contract-gate execution) is unverified; re-run the evaluation '
+                           '(reproduce) to obtain a current record')
+        elif not _is_issued(self):
+            reasons.append('record was not issued by evaluate() in this process')
         m = self.manifest
         try:
             J.require_current(run, ledger)
@@ -182,8 +204,18 @@ def assemble(manifest, paths, validation, results):
                 validation=validation, results=results, metric_definitions=METRIC_DEFINITIONS)
 
 
-def build_record(manifest, paths, validation, results):
-    return EvaluationRecord(assemble(manifest, paths, validation, results), 'evaluated', _TOKEN)
+def _issue(manifest, paths, validation, results):
+    """INTERNAL to evaluate(): the only path to an 'evaluated' record, called after every gate,
+    the reconciliation, the parity audit and the publication re-validation have passed. There is
+    deliberately no public builder (AASC-IV-R07); the issued id is registered so that status and
+    comparison authority recognise only records actually issued by evaluate()."""
+    rec = EvaluationRecord(assemble(manifest, paths, validation, results), 'evaluated', _TOKEN)
+    _ISSUED.add(rec.evaluation_id)
+    return rec
+
+
+def _is_issued(rec):
+    return rec.origin == 'evaluated' and rec.evaluation_id in _ISSUED
 
 
 def content_id(content):
@@ -220,7 +252,144 @@ def _fail(msg):
     raise AascCreditError(msg)
 
 
+SOURCE_RUN_KEYS = ('anchor_event_count', 'approval_seq', 'approved_record_fingerprint',
+                   'dependence_event_count', 'dependence_spec_fingerprint', 'driver_order',
+                   'fixed_drivers', 'forecast_fingerprint', 'forecast_version', 'format', 'kind',
+                   'marginal_calibrations', 'n_paths', 'path_digest', 'periods', 'persistence',
+                   'run_id', 'seed')
+CALIBRATION_KEYS = ('anchor_seq', 'calibration_fingerprint', 'deterministic', 'driver_id',
+                    'method', 'period_index')
+APPROVAL_KEYS = ('action', 'by', 'record_fingerprint', 'recorded_at', 'seq')
+TRACE_KEYS = ('acknowledged_dependencies', 'acknowledgements', 'contract_id',
+              'contract_schema_version', 'contract_version', 'economic_inputs_fingerprint',
+              'engine_model_version', 'evaluation_scope', 'mode', 'provenance_fingerprint',
+              'resolved_dependencies', 'scope_limitations', 'terms_fingerprint',
+              'unexecuted_covenants', 'version_fingerprint')
+
+
+def _hex64(x):
+    return isinstance(x, str) and len(x) == 64 and all(ch in '0123456789abcdef' for ch in x)
+
+
+def _int(x, lo=None, hi=None):
+    return type(x) is int and (lo is None or x >= lo) and (hi is None or x <= hi)
+
+
+def provenance_problems(m):
+    """Structural provenance claims that can be checked WITHOUT live objects (AASC-IV-R07): the
+    exact source-run layout, an APPROVED run of the current run format inside the generation
+    limits, a unique selected-driver layout, exactly one governing calibration per selected
+    driver and period, approval identities consistent with the source run, and a contract trace
+    produced by the AASC contractual evaluation with a consistent scope. An internally
+    contradictory claim is refused even when the replay would reproduce the content."""
+    from .. import dependence as D
+    from .. import joint as J
+    from ... import MODEL_VERSION
+    from ...contracts.adapter import COMPLETE, PARTIAL
+    from ..drivers import DRIVERS
+    p = []
+    sr = m['source_run']
+    if not isinstance(sr, dict) or set(sr) != set(SOURCE_RUN_KEYS):
+        return ['source_run keys differ from the recorded source-run layout']
+    if sr['kind'] != 'approved':
+        p.append(f'source run kind {sr["kind"]!r}: only APPROVED runs can enter the contractual '
+                 'engine (illustrative and independence runs never can)')
+    if sr['format'] != J.RUN_FORMAT:
+        p.append(f'source run format {sr["format"]!r} is not the current run format '
+                 f'{J.RUN_FORMAT}')
+    for k in ('run_id', 'path_digest', 'dependence_spec_fingerprint',
+              'approved_record_fingerprint', 'forecast_fingerprint'):
+        if not _hex64(sr[k]):
+            p.append(f'source_run.{k} is not a SHA-256 hex digest')
+    if not _int(sr['seed'], 0, 2 ** 63 - 1):
+        p.append('source_run.seed must be a whole number in [0, 2^63)')
+    if not _int(sr['n_paths'], 2, D.MAX_PATHS):
+        p.append(f'source_run.n_paths must be a whole number in [2, {D.MAX_PATHS}]')
+    order, fixed = sr['driver_order'], sr['fixed_drivers']
+    if not isinstance(order, list) or not isinstance(fixed, list) or not order or \
+            len(set(order)) != len(order) or len(set(fixed)) != len(fixed) or \
+            set(order) & set(fixed) or not all(d in DRIVERS for d in order + fixed):
+        return p + ['source run driver layout must be unique known stochastic and fixed drivers '
+                    '(disjoint, at least one stochastic)']
+    if any(DRIVERS[d]['classification'] == 'derived' for d in order + fixed):
+        p.append('derived outputs cannot be run drivers')
+    periods = sr['periods']
+    if _int(sr['n_paths']) and isinstance(periods, list) and \
+            sr['n_paths'] * len(periods) * len(order + fixed) > D.MAX_CELLS:
+        p.append(f'paths x periods x drivers exceeds the run memory limit {D.MAX_CELLS}')
+    if not _int(sr['anchor_event_count'], 1) or not _int(sr['dependence_event_count'], 1) or \
+            not _int(sr['approval_seq'], 1) or \
+            (_int(sr['approval_seq']) and _int(sr['dependence_event_count']) and
+             sr['approval_seq'] > sr['dependence_event_count']):
+        p.append('source run event counts and approval sequence are inconsistent')
+    cals = sr['marginal_calibrations']
+    want = [(d, t) for d in order + fixed for t in (periods if isinstance(periods, list) else [])]
+    if not isinstance(cals, list) or any(not isinstance(c, dict) or set(c) != set(CALIBRATION_KEYS)
+                                         for c in cals):
+        p.append('marginal calibrations malformed')
+    else:
+        got = [(c['driver_id'], c['period_index']) for c in cals]
+        if sorted(got) != sorted(want) or len(set(got)) != len(got):
+            p.append('marginal calibrations must name exactly one governing calibration per '
+                     'selected driver and period')
+        for c in cals:
+            if not _int(c['anchor_seq'], 1) or (_int(sr['anchor_event_count']) and
+                                                c['anchor_seq'] > sr['anchor_event_count']):
+                p.append(f'calibration {c["driver_id"]} period {c["period_index"]}: anchor event '
+                         'outside the recorded anchor ledger prefix')
+            if c['deterministic'] is not (c['driver_id'] in fixed):
+                p.append(f'calibration {c["driver_id"]}: deterministic flag contradicts the '
+                         'fixed-driver layout')
+            if not _hex64(c['calibration_fingerprint']) or not isinstance(c['method'], str):
+                p.append(f'calibration {c["driver_id"]}: identity malformed')
+    if not isinstance(sr['persistence'], dict) or set(sr['persistence']) != set(J.PERSISTENCE_KEYS):
+        p.append('source run persistence malformed')
+    ap = m['approvals']
+    dep = ap.get('dependence') if isinstance(ap, dict) else None
+    if not isinstance(ap, dict) or set(ap) != {'dependence', 'marginals'} or \
+            not isinstance(dep, dict) or set(dep) != set(APPROVAL_KEYS):
+        p.append('approval identities malformed')
+    else:
+        if dep['action'] != 'approved' or dep['seq'] != sr['approval_seq'] or \
+                dep['record_fingerprint'] != sr['approved_record_fingerprint'] or \
+                not isinstance(dep['by'], str) or not dep['by'].strip():
+            p.append('the dependence approval identity contradicts the source run')
+        if isinstance(cals, list) and all(isinstance(c, dict) for c in cals) and \
+                ap['marginals'] != [dict(driver_id=c.get('driver_id'),
+                                         period_index=c.get('period_index'),
+                                         anchor_seq=c.get('anchor_seq')) for c in cals]:
+            p.append('marginal approval identities contradict the source run calibrations')
+    c = m['contract']
+    if not isinstance(c, dict) or set(c) != set(TRACE_KEYS):
+        return p + ['contract trace keys differ from the AASC evaluation trace layout']
+    if c['mode'] != 'aasc_contractual_evaluation':
+        p.append('the contract trace was not produced by the AASC contractual evaluation')
+    if c['economic_inputs_fingerprint'] != m['baseline_fingerprint']:
+        p.append('the contract trace is not bound to the recorded baseline')
+    if c['engine_model_version'] != MODEL_VERSION:
+        p.append('the contract trace names a different engine version')
+    if c['evaluation_scope'] not in (COMPLETE, PARTIAL):
+        p.append(f'unknown evaluation scope {c["evaluation_scope"]!r}')
+    acks = c['acknowledgements']
+    if not isinstance(acks, dict) or set(acks) != {'dependencies', 'unexecuted_covenants'} or \
+            acks['dependencies'] is not False or type(acks['unexecuted_covenants']) is not bool:
+        p.append('contract acknowledgements malformed (economic dependencies are never '
+                 'acknowledged)')
+    elif c['unexecuted_covenants'] and not acks['unexecuted_covenants']:
+        p.append('unexecuted covenants without the required acknowledgement')
+    if c['acknowledged_dependencies'] or c['resolved_dependencies']:
+        p.append('contracts with economic dependencies cannot be evaluated here')
+    if c['evaluation_scope'] == PARTIAL and not c['unexecuted_covenants']:
+        p.append('a partial scope must name the unexecuted covenants')
+    if not _int(c['contract_version'], 1) or not all(
+            _hex64(c[k]) for k in ('terms_fingerprint', 'version_fingerprint',
+                                   'provenance_fingerprint')):
+        p.append('contract identity malformed')
+    return p
+
+
 def _expected_versions(m):
+    from .. import joint as J
     from ... import MODEL_VERSION
     from ...risk.decisions import RISK_METHODOLOGY_VERSION
     from .baseline import BASELINE_FORMAT, MANIFEST_FORMAT
@@ -229,7 +398,7 @@ def _expected_versions(m):
     return dict(engine_model=MODEL_VERSION, risk_methodology=RISK_METHODOLOGY_VERSION,
                 baseline=BASELINE_FORMAT, mapping=MAPPING_VERSION,
                 lender=LENDER_METHODOLOGY_VERSION, manifest=MANIFEST_FORMAT,
-                aasc_run_format=m['source_run']['format'])
+                aasc_run_format=J.RUN_FORMAT)
 
 
 def manifest_problems(m):
@@ -293,7 +462,8 @@ def manifest_problems(m):
     if not isinstance(c, dict) or not all(isinstance(c.get(k), str) for k in (
             'contract_id', 'version_fingerprint', 'terms_fingerprint', 'evaluation_scope')):
         p.append('recorded contract trace incomplete')
-    return p
+        return p
+    return p + provenance_problems(m)
 
 
 def _stochastic_inputs(paths, m):

@@ -294,7 +294,7 @@ def evaluate(run, ledger, baseline, contract_version, settings,
     dependence approval, the current forecast snapshot, the contract version and the owned
     inputs are re-validated and any change refuses publication."""
     from ...contracts.adapter import forecast_contract
-    from .record import build_record
+    from .record import _issue
     ack = acknowledge_unexecuted_covenants
     manifest, _ = evaluation_manifest(run, ledger, baseline, contract_version, settings, ack)
     B = copy.deepcopy(manifest['baseline'])
@@ -312,7 +312,7 @@ def evaluate(run, ledger, baseline, contract_version, settings,
     paths, validation, results = execute(manifest, B, fin, mapper.inputs, run.n, years[:H],
                                          canonical, progress)
     publication_problems(run, ledger, manifest, contract_version, ack, B, fin)
-    return build_record(manifest, paths, validation, results)
+    return _issue(manifest, paths, validation, results)
 
 
 def publication_problems(run, ledger, manifest, contract_version, ack, B, fin):
