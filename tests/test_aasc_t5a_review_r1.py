@@ -20,7 +20,6 @@ import copy
 import json
 import math
 import re
-import tomllib
 import unittest
 from pathlib import Path
 
@@ -172,8 +171,11 @@ class TestR02Membership(_Pkg):
 class TestR03PackageSize(_Pkg):
     def test_limit_equals_the_app_upload_limit(self):
         from workspace.aasc_state import UPLOAD_LIMIT_BYTES
-        cfg = tomllib.loads((ROOT / '.streamlit' / 'config.toml').read_text())
-        self.assertEqual(UPLOAD_LIMIT_BYTES, cfg['server']['maxUploadSize'] * 1024 * 1024)
+        # tomllib is Python 3.11+ (CI also runs 3.10): read the [server] maxUploadSize line
+        text = (ROOT / '.streamlit' / 'config.toml').read_text()
+        server = text.split('[server]', 1)[1].split('\n[', 1)[0]
+        mb = int(re.search(r'^\s*maxUploadSize\s*=\s*(\d+)\s*$', server, re.M).group(1))
+        self.assertEqual(UPLOAD_LIMIT_BYTES, mb * 1024 * 1024)
         self.assertEqual(AascWorkspace.max_package_bytes, UPLOAD_LIMIT_BYTES)
 
     def test_package_text_is_the_measured_serialisation(self):

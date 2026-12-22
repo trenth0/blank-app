@@ -471,7 +471,14 @@ No metric definition changes.
   - **Too large to save.** The 5,000- and 10,000-path runs offered by the run generator can be evaluated and downloaded as records
     (with a size warning), but cannot be saved in a package. This is refused with the sizes, never truncated.
   - **Regeneration** is under 0.3 s and is negligible next to the record replay.
-- **Exact-head CI:** reported in the consolidated response on PR #26, because recording it here would change the head.
+- **CI on `8acdc9e` (run 51191654520).** The test (3.10) job failed: `tests/test_aasc_t5a_review_r1.py` imported `tomllib`, which
+  exists only from Python 3.11. Its import error stopped the whole module.
+  - The test now reads the `[server] maxUploadSize` line directly, keeping the same assertion. No product code changed.
+  - Every new or changed file compiles under Python 3.10.20.
+  - `tests.test_aasc_t5a_review_r1` and `tests.test_aasc_t5a_analytics` (41 tests) pass under Python 3.10 after `pip install .`,
+    the CI test-job install.
+- **Exact-head CI** on the corrected final head: reported in the consolidated response on PR #26, because recording it here would
+  change the head.
 
 ### Remaining limitations and decisions for the owner
 
