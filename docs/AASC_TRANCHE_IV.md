@@ -356,6 +356,9 @@ Tests use hand-calculable synthetic references, not only self-validation:
 - Full regression with the CI command (`python3 -m unittest`) at the final code: 1696 tests, OK (49 new). A clean install of
   `.[dashboard]` into a fresh virtual environment, followed by the Tranche IV tests in it: 49 tests, OK. Browser check at the final code:
   12 of 12 checks True.
+- Exact-head CI correction. On `1669306`, the Python 3.13 job failed. The Tranche III isolation text scan also reads the `build/lib`
+  copy that `pip install .` leaves in the checkout, and it found the literal Tranche III module name in the adapter package docstring. I
+  reproduced this locally with a build directory, then reworded the docstring (no code or test change).
 
 ## 15. Performance and memory
 

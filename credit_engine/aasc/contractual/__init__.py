@@ -1,7 +1,7 @@
 """AASC Tranche IV (AASC-08): explicitly opt-in contractual evaluation of approved AASC runs.
 
 This package is a SEPARATE adapter. It feeds the operating-driver paths of an approved, current
-AASC joint run (credit_engine.aasc.joint, Tranche III) into the EXISTING canonical V0.3
+AASC joint run (the Tranche III joint preview module) into the EXISTING canonical V0.3
 contractual engine (credit_engine.forecast through the contract execution gate) one path at a
 time, and reuses the existing V0.5 outcome extraction, aggregation and uncertainty functions.
 It creates no competing financial model, changes no default production behaviour, no V0.4 path
