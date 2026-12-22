@@ -61,6 +61,15 @@ class TestCreditTab(unittest.TestCase):
         self.assertEqual(restore_record(doc).origin, 'restored')
         self.assertEqual(json.loads(doc)['evaluation_id'], rec.evaluation_id)
 
+    def test_forecast_edit_of_unselected_driver_blocks_the_evaluation(self):
+        at, w, run = self.app()
+        w.ledger.edit([dict(scenario_id='base', driver_id='tax_da_pct', period_index=2,
+                            value=0.06)], 'Ana', 'unselected driver edit')
+        at.radio(key='aasc_t4_terminal').set_value('unresolved').run()
+        self.assertFalse(at.exception, [e.value for e in at.exception])
+        self.assertIn('strict policy', self.text(at))
+        self.assertTrue(at.button(key='aasc_t4_go').disabled)
+
     def test_no_current_run_means_no_evaluation(self):
         at, w, run = self.app()
         w.dependence.withdraw('Ana')

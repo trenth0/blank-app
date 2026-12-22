@@ -76,7 +76,11 @@ def render(s):
     a = aasc(s)
     st.title(TITLE)
     st.warning(PREVIEW_ONLY + ' Synthetic data only. The calibration preview is illustrative '
-               'and is not an empirical calibration, a rating or a probability of default.')
+               'and is not an empirical calibration, a rating or a probability of default. '
+               'Exception: the explicitly opt-in "Contractual evaluation" tab (Tranche IV) runs '
+               'approved, current AASC paths through the canonical contractual engine for '
+               'model-implied credit and lender-return outputs; it never changes production '
+               'results.')
     if not analyst():
         st.info('Enter your name in the sidebar: every import, edit, review and approval is '
                 'recorded with it.')

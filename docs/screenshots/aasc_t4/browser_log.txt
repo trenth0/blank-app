@@ -1,0 +1,12 @@
+C1 synthetic package restored (APPROVED dependence specification) = True; exceptions 0
+C2 before any run: no current approved run, nothing executable = True
+C3 approved joint run generated (CURRENT) = True
+C4 opt-in notice, mapping, exclusions, contract and baseline shown = True
+C5 run buttons disabled until the terminal treatment is chosen = True
+C6 evaluation + same-path comparison rendered in 10.1 s: True
+C7 validation caption (reconciliation passed, parity identical) = True; exceptions 0
+C8 record downloaded: id 11be3edbd70fe5b8, paths 500, status complete, synthetic notice = True
+C9 after an edit of an UNSELECTED driver the shown evaluation is HISTORICAL = True
+C10 a new evaluation is refused: run buttons disabled and the strict-policy reason shown = True
+C11 restored record shown as HISTORICAL = True
+C12 a production workflow page renders afterwards; exception banners 0

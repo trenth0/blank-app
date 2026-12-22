@@ -1102,3 +1102,41 @@ runs record anchor and dependence event counts, so governing records are reconst
 replacement at an earlier forecast version can no longer be skipped, while legitimate historical runs and unrelated carry-forward remain
 valid. Independence runs carry their actual source specification. Formats: dependence ledger 3, run 3 (development formats refused). A
 downstream consumer must separately bind the complete financial baseline.
+
+## 26. Analyst-anchored calibration, Tranche IV: contractual credit engine integration (AASC-08; opt-in)
+
+Full specification: [docs/AASC_TRANCHE_IV.md](AASC_TRANCHE_IV.md); decisions AASC-T4-D1..D12. A separate, explicitly opt-in adapter
+(`credit_engine/aasc_credit`) evaluates the paths of an approved, CURRENT AASC joint run through the canonical V0.3 contractual engine.
+Nothing in the default production workflow, the V0.4 path generator, the contract semantics, the unsupported-clause refusals, the V0.5 /
+V0.6 metric definitions or the reviewed AASC Tranche I–III methodology changes.
+
+- **Gate and baseline.** `joint.require_current` first; the run and the complete financial baseline (every canonical driver for every
+  period from the snapshot base, opening balances, tax-loss convention, refinancing market, recovery, horizon, periods, USD millions,
+  decimal rates, annual periods) share one forecast snapshot, which must be the current version (strict policy: any later forecast
+  edit refuses). Derived revenue / EBITDA in the forecast must reconcile with the bound opening revenue. The contract passes the
+  canonical execution gate (covenants only with acknowledgement; economic dependencies never acknowledged). An immutable manifest binds
+  all identities and versions.
+- **Mapping AASC-MAP-1.** Identity: engine input = AASC value for path k, period t (stochastic drivers from the run; fixed and
+  unselected drivers from the snapshot base); revenue is compounded by the engine (`R_t = R_(t-1)(1 + g_t)`), EBITDA = revenue x margin;
+  extension drivers excluded; derived outputs refused; engine domain refusals kept per path.
+- **Gates before publication.** Deterministic reconciliation of the adapter base (the marginal medians, not the mean path) against
+  `forecast_contract` on the independent `operating_years` route (per-item tolerance 1e-12 relative, full row identity); on every path,
+  input echo (hand identities = engine rows), engine reconciliation and same-path parity (bit-identical to `forecast_contract`).
+- **Credit outputs.** Canonical V0.5 functions on an outcome adapter: cumulative PD, default frequency and hazard by year, EAD, LGD and
+  recovery distributions, EL (path level) in USD m and % of opening exposure, default timing, liquidity-warning frequency, conditional
+  trajectories; unconditional versus conditional statistics labelled with denominators; Wilson intervals, Monte Carlo SEs and bootstrap.
+  A refused path suppresses population outputs.
+- **Lender ledger and returns.** Read-only ledger from the facility rows (facility total, lender facility, lender total; PIK non-cash;
+  OID / upfront fees unsupported and not assumed); explicit terminal treatment (unresolved, or book value at the horizon as a labelled
+  convention). IRR on annual flows with exact root classification (Descartes for one sign change; exact Sturm count otherwise; complete
+  loss -100% by convention; undefined statuses counted); mean / median / P5 / P95 IRR with order-statistic intervals, P(IRR < 0),
+  P(IRR < hurdle) and P(NPV at hurdle < 0), expected NPV at an entered rate, IRR of the mean cash flows reported separately.
+- **Comparison and attribution.** Same-path comparison of two contracts with identical baseline, run, mapping, settings and per-path
+  inputs (V0.6 paired estimators unchanged; lender ΔNPV / ΔIRR with counts). Exact Shapley over at most six contract change groups on
+  the same paths, efficiency checked per path; operating-risk, dependence and path attribution deferred (Tranche V).
+- **Records.** Immutable evaluation records (id = SHA-256 of content) with manifest, per-path outcomes, ledgers and inputs, validation
+  evidence, results and metric definitions; current only while all inputs still match; restored records are historical and are
+  re-checked (canonical outcome semantics, ledger sums, recomputed results). Fingerprints are not authentication.
+- **Workspace.** AASC page tab "Contractual evaluation (opt-in)": run selection, mapping, exclusions, contract, baseline, explicit
+  terminal treatment, credit outputs, lender returns, path trace, record download / historical restore, two-structure comparison.
+All results are model-implied for a synthetic borrower: not calibrated probabilities, ratings, forecasts or investment advice.

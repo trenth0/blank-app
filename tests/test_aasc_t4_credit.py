@@ -5,7 +5,6 @@ single-period IRR and recovery, maturity default, seniority, EL by direct path a
 compounding from opening revenue, handoff refusals, baseline binding and legacy isolation."""
 import copy
 import json
-import math
 import subprocess
 import sys
 import unittest

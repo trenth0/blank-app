@@ -109,6 +109,11 @@ def credit_tab(s, a):
         _problems(e)
         return
     probs = baseline_problems(b, snap)
+    cur = a.anchors.forecast.snapshot()
+    if cur.version != snap.version:
+        probs.append(f'the forecast has changed since this run (run on version {snap.version}, '
+                     f'current {cur.version}): the run and the complete financial baseline must '
+                     'share the CURRENT snapshot (strict policy). Approve and generate a new run.')
     if probs:
         for p in probs:
             st.error(p)
@@ -283,13 +288,15 @@ def show_comparison(c):
 
 
 def _restore_section():
-    with st.expander('Restore an exported evaluation record (shown as HISTORICAL)'):
-        up = st.file_uploader('Evaluation record JSON', type=['json'], key=_k('up'))
-        if up is not None:
-            try:
-                rec = restore_record(up.getvalue().decode('utf-8'))
-                st.error(f'HISTORICAL record {rec.evaluation_id[:16]} (restored records never '
-                         'become current; re-run the evaluation to obtain a current record). '
-                         f'Results status: {rec.results["status"]}.')
-            except AascCreditError as e:
-                _problems(e)
+    st.subheader('Restore an exported evaluation record (shown as HISTORICAL)')
+    up = st.file_uploader('Evaluation record JSON', type=['json'], key=_k('up'))
+    if up is not None:
+        try:
+            rec = restore_record(up.getvalue().decode('utf-8'))
+            st.error(f'HISTORICAL record {rec.evaluation_id[:16]} (restored records never '
+                     'become current; re-run the evaluation to obtain a current record). '
+                     f'Results status: {rec.results["status"]}; source run '
+                     f'{rec.manifest["source_run"]["run_id"][:16]}; contract '
+                     f'{rec.manifest["contract"]["contract_id"]}.')
+        except AascCreditError as e:
+            _problems(e)

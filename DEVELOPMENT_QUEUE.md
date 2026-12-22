@@ -224,7 +224,7 @@ Not authorized: Tranche II (production marginals, bounded drivers, calibration u
 
 ## AASC — Tranche III: cross-driver dependence and temporal persistence (AASC-06, AASC-07)
 
-Status: **review corrections AASC-III-R01..R05 and re-review corrections R06..R07 complete, awaiting independent re-review** (PR #23; review on 21b0743, re-review on c1b8e07) — authorized by the owner on 2026-12-17 after PR #22 was cleared READY_FOR_OWNER_REVIEW at 95ac477 and merged (main 3b0937a). One PR from dev/aasc-tranche-3; stop for independent review; do not merge; Tranche IV not authorized.
+Status: **merged** (PR #23, main 6d45156; cleared READY_FOR_OWNER_REVIEW at 8d6ca4c). Review corrections AASC-III-R01..R07 complete (review on 21b0743, re-review on c1b8e07) — authorized by the owner on 2026-12-17 after PR #22 was cleared READY_FOR_OWNER_REVIEW at 95ac477 and merged (main 3b0937a). One PR from dev/aasc-tranche-3; stop for independent review; do not merge; Tranche IV not authorized.
 Documentation: docs/AASC_TRANCHE_III.md, METHODOLOGY section 25, DECISIONS AASC-T3-D1..D8. Preview only: no production calculation, credit metric, financing, debt, covenant, comparison or attribution changes.
 
 ## AASC — Tranche II: statistical calibration and extreme-tail methodology (AASC-04b, AASC-05)
@@ -233,3 +233,10 @@ Status: **merged** (PR #22, main 3b0937a; cleared READY_FOR_OWNER_REVIEW at 95ac
 Canonical branch: dev/aasc-tranche-2. Documentation: docs/AASC_TRANCHE_II.md, METHODOLOGY section 24, DECISIONS (AASC Tranche II).
 Scope: methodology registry (piecewise normal, piecewise Student-t, bounded log / logit, deterministic), extreme-tail measures, economic support review, calibration sensitivity, specification provenance in the approval ledger, calibration workspace; **preview only**.
 Not authorized: Tranche III (cross-driver correlation and temporal shock dependence), Tranche IV (integration with production stochastic paths).
+
+## AASC — Tranche IV: contractual credit engine integration (AASC-08)
+
+Status: **implemented, awaiting independent review** — authorized by the owner on 2026-12-21 after PR #23 was cleared READY_FOR_OWNER_REVIEW at 8d6ca4c and merged (main 6d45156). One PR from dev/aasc-tranche-4; do not merge; Tranche V not authorized.
+Documentation: docs/AASC_TRANCHE_IV.md, METHODOLOGY section 26, DECISIONS AASC-T4-D1..D12.
+Scope: opt-in adapter credit_engine/aasc_credit feeding approved, current AASC operating paths into the canonical V0.3 contractual engine with complete baseline binding, reconciliation and parity gates, canonical credit outputs, lender cash-flow ledger with IRR / NPV, same-path term-sheet comparison, financing-structure attribution, immutable records and a minimal workspace tab. Default production behaviour, V0.4 paths, contract semantics and metric definitions unchanged.
+Not authorized: Tranche V (comprehensive dashboard, operating-risk / dependence / path attribution, dated AASC evaluation, revenue build-up, OID / fee economics).
