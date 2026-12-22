@@ -67,6 +67,47 @@ def _marg(vals):
                 median=quantile(s, 0.5), p95=quantile(s, 0.95))
 
 
+def binding_problems(m, lm, L, path_set):
+    """Every reason the legacy outcome set is not bound to the supplied path set and to the AASC
+    record's contract (AASC-VA-R04): the outcome-set metadata must agree with the path set's
+    ACTUAL seed, path count, horizon, input fingerprint, methodology and fingerprint, the outcomes
+    must be the path set's paths in order, and the contract version and evaluation scope must be
+    the record's. Contradictions are refused, never reconciled."""
+    p = []
+    lc = lm.get('contract') or {}
+    if lc.get('version_fingerprint') != m['contract']['version_fingerprint']:
+        p.append('different contract versions: the legacy outcomes were evaluated under contract '
+                 f'{lc.get("contract_id")!r} v{lc.get("contract_version")} and the AASC record '
+                 f'under {m["contract"]["contract_id"]!r} v{m["contract"]["contract_version"]}; '
+                 'a model comparison needs the identical contract version')
+    elif lc.get('evaluation_scope') != m['contract']['evaluation_scope']:
+        p.append(f'contract evaluation scope differs (legacy {lc.get("evaluation_scope")!r}, AASC '
+                 f'{m["contract"]["evaluation_scope"]!r})')
+    if not path_set.is_verified:
+        p.append('the legacy path set is not verified')
+    pm = path_set.metadata
+    ls = lm.get('path_set') or {}
+    if ls.get('path_set_fingerprint') != path_set.fingerprint():
+        p.append('the legacy outcomes were not evaluated on the supplied path set (path set '
+                 'fingerprint differs)')
+    for key, label in (('seed', 'seed'), ('input_fingerprint', 'input fingerprint'),
+                       ('methodology_version', 'methodology version'),
+                       ('path_count', 'path count')):
+        if ls.get(key) != pm.get(key):
+            p.append(f'outcome-set {label} {ls.get(key)!r} contradicts the path set '
+                     f'({pm.get(key)!r})')
+    n = len(path_set.path_ids)
+    if not (lm.get('path_count') == pm.get('path_count') == n == len(L)):
+        p.append(f'outcome count {len(L)}, outcome-set path count {lm.get("path_count")!r} and '
+                 f'path-set count {n} disagree')
+    if lm.get('horizon_years') != path_set.forecast_years:
+        p.append(f'outcome-set horizon {lm.get("horizon_years")!r} contradicts the path set '
+                 f'horizon {path_set.forecast_years}')
+    if len(L) == n and [o.path_id for o in L] != list(path_set.path_ids):
+        p.append('the outcomes are not the path set\'s paths in path order')
+    return p
+
+
 def legacy_comparison(rec, outcome_set, path_set):
     """See module doc. ``outcome_set``: credit_engine.risk.outcome_set.evaluate_contract_outcomes
     of ``path_set`` (a verified V0.4 PathSet) under the same contract version as ``rec``."""
@@ -75,22 +116,11 @@ def legacy_comparison(rec, outcome_set, path_set):
         raise AascCreditError(f'the AASC evaluation is not complete ({r["status"]})')
     m = rec.manifest
     lm = outcome_set.metadata
-    p = []
-    lc = lm.get('contract') or {}
-    if lc.get('version_fingerprint') != m['contract']['version_fingerprint']:
-        p.append('different contract versions: the legacy outcomes were evaluated under contract '
-                 f'{lc.get("contract_id")!r} v{lc.get("contract_version")} and the AASC record '
-                 f'under {m["contract"]["contract_id"]!r} v{m["contract"]["contract_version"]}; '
-                 'a model comparison needs the identical contract version')
-    if not path_set.is_verified:
-        p.append('the legacy path set is not verified')
-    if (lm.get('path_set') or {}).get('path_set_fingerprint') != path_set.fingerprint():
-        p.append('the legacy outcomes were not evaluated on the supplied path set')
     L = list(outcome_set.outcomes)
-    if len(L) != (lm.get('path_set') or {}).get('path_count'):
-        p.append('legacy outcome count differs from the path set')
+    p = binding_problems(m, lm, L, path_set)
     if p:
         raise AascCreditError(['legacy comparison refused'] + p)
+    lc = lm['contract']
     Ha, Hl = m['baseline']['horizon_years'], lm['horizon_years']
     T = min(Ha, Hl)
     z = z_value(m['settings']['risk']['confidence'])
@@ -163,12 +193,15 @@ def legacy_comparison(rec, outcome_set, path_set):
                           scope_aasc=m['contract']['evaluation_scope'],
                           scope_legacy=lc.get('evaluation_scope')),
             aasc=dict(evaluation_id=rec.evaluation_id, run_id=m['source_run']['run_id'],
-                      paths=na, seed=m['source_run']['seed'],
+                      paths=na, seed=m['source_run']['seed'], horizon=Ha,
+                      baseline_fingerprint=m['baseline_fingerprint'],
+                      settings=m['settings'],
                       operating_model='AASC analyst-calibrated marginals, Gaussian copula, '
                                       'common AR(1) persistence'),
             legacy=dict(path_set_fingerprint=path_set.fingerprint(), paths=nl,
-                        seed=lm['path_set'].get('seed'),
-                        methodology=lm['path_set'].get('methodology_version'),
+                        seed=path_set.metadata['seed'], horizon=path_set.forecast_years,
+                        input_fingerprint=path_set.metadata['input_fingerprint'],
+                        methodology=path_set.metadata['methodology_version'],
                         operating_model='V0.4 three-factor legacy generator'),
             differences=['different operating models and assumption documents',
                          'independent random draws (no common random numbers, no pairing)',
@@ -181,4 +214,4 @@ def legacy_comparison(rec, outcome_set, path_set):
         operating=operating)
 
 
-__all__ = ['legacy_comparison', 'newcombe_independent', 'welch', 'LEGACY_COMPARISON_VERSION']
+__all__ = ['legacy_comparison', 'binding_problems', 'newcombe_independent', 'welch', 'LEGACY_COMPARISON_VERSION']

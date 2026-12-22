@@ -986,9 +986,16 @@ def provenance_tab(s, a):
         st.caption(f'{len(a.evaluations)} saved contractual evaluation(s) are included (each '
                    'with all its paths). On restore each is validated and replayed in full and '
                    'is HISTORICAL. Package format 5; formats 2-4 are upgraded explicitly.')
-    doc = json.dumps(a.to_document(), indent=1)
+    from workspace.aasc_state import _mib, package_text
+    doc = package_text(a.to_document())
+    size = len(doc.encode('utf-8'))
+    too_big = size > a.max_package_bytes
     st.download_button('Download AASC package (JSON)', doc, f'aasc_{led.deal_id}.json',
-                       'application/json', key=k('dl_pkg'))
+                       'application/json', key=k('dl_pkg'), disabled=too_big)
+    (st.error if too_big else st.caption)(
+        f'Package {_mib(size)}; upload limit {_mib(a.max_package_bytes)}'
+        + (': too large to be restored through the app, so the download is disabled; remove a '
+           'saved evaluation in the Underwriting dashboard.' if too_big else '.'))
     up = st.file_uploader('Restore an AASC package', type=['json'], key=k('pkg_up'))
     for n in st.session_state.pop('aasc_restore_notes', []):
         st.info(n)

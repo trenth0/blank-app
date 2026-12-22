@@ -177,8 +177,10 @@ class TestR04LegacyBinding(_Dash):
         at, w, run = self.app()
         self.evaluate(at)
         self.compare(at)
-        at.number_input(key='aasc_t5_legacy_seed').set_value(2 ** 64).run()
-        at.button(key='aasc_t5_legacy').click().run()
+        from unittest import mock
+        with mock.patch('credit_engine.paths.generate',
+                        side_effect=ValueError('synthetic generation failure')):
+            at.button(key='aasc_t5_legacy').click().run()
         self.ok(at)
         txt = self.text(at)
         self.assertIn('Legacy comparison request failed', txt)

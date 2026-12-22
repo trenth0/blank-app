@@ -161,7 +161,36 @@ def inspect_path(rec, path_id):
 
 
 # ------------------------------------------------------------------ credit charts
+def _canon(summary):
+    """(fields, reason) of a canonical summary: value(dict(...)) or dict(undefined(reason), ...)."""
+    if summary.get('reason') is None and isinstance(summary.get('value'), dict):
+        return summary['value'], None
+    return {k: v for k, v in summary.items() if k not in ('value', 'reason')}, summary['reason']
+
+
+def zero_default_note(rec, cumulative=None):
+    """Presentation note when no path defaults (AASC-VA-R05). The stored record keeps its own
+    text (records are immutable); this note never cites an interval that does not exist: a
+    deterministic sample has none, a stochastic sample cites its actual Wilson upper bound."""
+    paths = rec.paths
+    if any(p['outcome'] and p['outcome']['default_year'] is not None for p in paths):
+        return None
+    H = rec.manifest['baseline']['horizon_years']
+    if _deterministic(rec):
+        return ('deterministic sample: the single operating trajectory does not default within '
+                f'the {H}-year horizon; one trajectory carries no sampling uncertainty to quantify, '
+                'and no default under it is not a zero probability of default')
+    n = len(paths)
+    conf = rec.manifest['settings']['risk']['confidence']
+    up = (cumulative[-1]['upper'] if cumulative else
+          wilson(0, n, _z(rec))['value']['upper'])
+    return (f'zero observed defaults in {n} paths is not proof of zero risk: the '
+            f'{100 * conf:g}% Wilson upper bound of the cumulative default frequency by year {H} '
+            f'is {100 * up:.2f}% (sampling uncertainty only)')
+
+
 def credit_chart_data(rec):
+    from .lender import _dist, _scope
     r = _require_complete(rec, 'credit charts')
     paths = rec.paths
     n = len(paths)
@@ -180,43 +209,73 @@ def credit_chart_data(rec):
             w = wilson(k, n, z)['value']
             row.update(lower=w['lower'], upper=w['upper'])
         cum.append(row)
-    stored = r['credit']['unconditional']['cumulative_pd']
+    u = r['credit']['unconditional']
+    stored = u['cumulative_pd']
     if any(abs(c['estimate'] - s) > 1e-12 for c, s in zip(cum, stored)):
         raise AascCreditError('internal: cumulative default frequency does not reconcile to the '
                               'record')
     D = [p['outcome'] for p in paths if p['outcome']['default_year'] is not None]
+    pos = [o for o in D if o['borrower_ead'] > 0]
     loss = [p['outcome']['claim_loss'] for p in paths]
     lloss = [p['outcome']['lender_claim_loss'] for p in paths]
+    if not D:
+        lgd_note = 'no defaulted path: EAD and LGD are not available (nothing to condition on)'
+    elif not pos:
+        lgd_note = (f'no defaulted path with positive EAD ({len(D)} defaulted): LGD is not '
+                    'available')
+    else:
+        lgd_note = (f'LGD = claim loss / EAD on the {len(pos)} defaulted path(s) with positive EAD'
+                    f'{f"; {len(D) - len(pos)} with zero EAD excluded" if len(D) > len(pos) else ""}'
+                    '; recovery in the default year')
+    zeros = sum(1 for x in loss if x == 0)
     return dict(
         label=SYNTHETIC, authority=authority(rec), evaluation_id=rec.evaluation_id,
         deterministic_sample=det, confidence=rec.manifest['settings']['risk']['confidence'],
         cumulative_pd=cum,
-        cumulative_pd_note='share of ALL N paths in default by the end of each year (unconditional); '
-                           'Wilson score interval for sampling uncertainty only (model and '
-                           'assumption uncertainty are not included)',
+        cumulative_pd_note=('share of ALL N paths in default by the end of each year '
+                            '(unconditional); ' +
+                            ('deterministic sample: no sampling interval' if det else
+                             'Wilson score interval for sampling uncertainty only (model and '
+                             'assumption uncertainty are not included)')),
         on_default=dict(
             denominator=len(D), paths=n, conditional=True,
             label=f'CONDITIONAL on borrower default within the horizon ({len(D)} of {n} paths)',
             default_year=[o['default_year'] for o in D],
             ead=[o['borrower_ead'] for o in D],
             lender_ead=[o['lender_ead'] for o in D],
-            lgd=[o['claim_loss'] / o['borrower_ead'] for o in D if o['borrower_ead'] > 0],
+            lgd=[o['claim_loss'] / o['borrower_ead'] for o in pos],
+            lgd_denominator=len(pos),
             lender_lgd=[o['lender_claim_loss'] / o['lender_ead'] for o in D
                         if o['lender_ead'] > 0],
-            lgd_undefined=sum(1 for o in D if not o['borrower_ead'] > 0),
+            lgd_undefined=len(D) - len(pos),
+            canonical=r['credit']['conditional'].get('on_default'),
+            lgd_note=lgd_note,
             note='LGD = claim loss / EAD on defaulted paths with positive EAD; recovery in the '
                  'default year'),
         loss_all=dict(denominator=n, conditional=False, values=loss, lender_values=lloss,
-                      expected_loss=math.fsum(loss) / n,
-                      lender_expected_loss=math.fsum(lloss) / n,
+                      zero_loss_paths=zeros, lender_zero_loss_paths=sum(1 for x in lloss
+                                                                        if x == 0),
+                      expected_loss=u['borrower_expected_loss'],
+                      lender_expected_loss=u['lender_expected_loss'],
+                      summary=_dist(loss, z), lender_summary=_dist(lloss, z),
+                      label=_scope(n, n, '')['label'] + ' (ALL paths, zero-loss survivors '
+                                                        'included)',
                       note='per-path claim loss over ALL N paths (zero on surviving paths); '
-                           'EL = mean'),
-        zero_default_note=('zero observed defaults is not proof of zero risk: see the interval '
-                           'upper bound' if not D else None))
+                           'EL = mean (the record\'s canonical unconditional EL)'),
+        zero_default_note=zero_default_note(rec, cum))
 
 
 # ------------------------------------------------------------------ return charts
+def _irr_unavailable(ret):
+    return ('no path has a defined IRR (status counts: '
+            + ', '.join(f'{k} {v}' for k, v in ret['status_counts'].items()) + ')')
+
+
 def return_chart_data(rec):
+    """Chart data whose populations, labels and summary statistics are the record's CANONICAL
+    return summary (lender.return_summary); per-path values are taken only for histograms, from
+    the same population, and must reconcile to it."""
+    from .lender import _scope
     r = _require_complete(rec, 'return charts')
     ret = r['returns']
     s = rec.manifest['settings']
@@ -224,51 +283,66 @@ def return_chart_data(rec):
     n = len(L)
     resolved = [x for x in L if x['resolved']]
     defined = [x for x in resolved if x['irr']['status'] in DEFINED]
+    if len(defined) != ret['irr_defined_count'] or len(resolved) != ret['resolved_path_count']:
+        raise AascCreditError('internal: IRR / resolved populations do not reconcile to the '
+                              'record')
     out = dict(label=SYNTHETIC, authority=authority(rec), evaluation_id=rec.evaluation_id,
                terminal_treatment=s['terminal_claims'], paths=n,
-               boundary_policy=BOUNDARY_POLICY)
+               boundary_policy=BOUNDARY_POLICY, population=ret['population'])
+    irr_f, irr_reason = _canon(ret['irr'])
     out['irr'] = dict(values=[x['irr']['irr'] for x in defined], denominator=len(defined),
-                      conditional=len(defined) < n, status_counts=ret['status_counts'],
+                      conditional=len(defined) < n, label=_scope(len(defined), n,
+                                                                 'IRR defined')['label'],
+                      status_counts=ret['status_counts'],
                       excluded=ret['excluded_from_irr_statistics'],
+                      summary=None if irr_reason else irr_f,
+                      unavailable=_irr_unavailable(ret) if not defined else None,
                       note='path IRRs over paths with a DEFINED IRR only; complete_loss counts '
                            'as -100%; every excluded path is listed by status')
-    if len(defined) != ret['irr_defined_count']:
-        raise AascCreditError('internal: IRR population does not reconcile to the record')
-    d = s['discount_rate']
-    if d is None:
-        out['npv'] = dict(values=None, reason='not_requested: no discount rate entered',
-                          denominator=len(resolved))
-    elif not resolved:
-        out['npv'] = dict(values=None, rate=d, denominator=0,
-                          reason=f'unavailable: no resolved path (0 of {n})')
+    f, reason = _canon(ret['npv'])
+    if reason:
+        out['npv'] = dict(values=None, reason=reason, rate=f.get('rate', s['discount_rate']),
+                          denominator=f.get('denominator', len(resolved)),
+                          conditional=f.get('conditional', len(resolved) < n),
+                          label=f.get('label', _scope(len(resolved), n,
+                                                      'terminal claims resolved')['label']))
     else:
-        vals, failed = _npv_all(resolved, d)
-        out['npv'] = (dict(values=None, rate=d, denominator=len(resolved),
-                           reason=f'numerical_failure: {failed} path NPV(s) not representable')
-                      if failed else
-                      dict(values=vals, rate=d, denominator=len(resolved),
-                           conditional=len(resolved) < n))
-    pos = [x['gross_multiple']['receipts_to_horizon'] for x in L
-           if x['gross_multiple']['receipts_to_horizon'] is not None]
-    marked = [x['gross_multiple']['with_terminal_mark'] for x in resolved
-              if x['gross_multiple']['with_terminal_mark'] is not None]
-    out['multiples'] = dict(
-        receipts_to_horizon=dict(values=pos, denominator=len(pos), conditional=len(pos) < n,
-                                 note='cash received through the horizon / cash funded'),
-        with_terminal_mark=dict(values=marked, denominator=len(marked),
-                                conditional=len(marked) < n,
-                                note='adds the terminal BOOK MARK (valuation convention, not a '
-                                     'repayment)'))
+        vals, failed = _npv_all(resolved, f['rate'])
+        dist, dreason = _canon(f['distribution'])
+        if failed:
+            raise AascCreditError('internal: path NPVs do not reconcile to the record')
+        out['npv'] = dict(values=vals, rate=f['rate'], denominator=f['denominator'],
+                          conditional=f['conditional'], label=f['label'],
+                          summary=None if dreason else dist, reason=dreason)
+    mult = {}
+    for key, canon_key, src in (
+            ('receipts_to_horizon', 'gross_multiple_receipts_to_horizon', L),
+            ('with_terminal_mark', 'gross_multiple_with_terminal_mark', resolved)):
+        c = ret[canon_key]
+        vals = [x['gross_multiple'][key] for x in src if x['gross_multiple'][key] is not None]
+        dist, dreason = _canon(c)
+        mult[key] = dict(values=vals, denominator=c['denominator'], conditional=c['conditional'],
+                         label=c['label'], note=c['note'],
+                         summary=None if dreason else dist, reason=dreason)
+    out['multiples'] = mult
+    nc, ncr = _canon(ret['net_cash'])
     out['net_cash'] = dict(values=[math.fsum(x['flows']) for x in resolved],
-                           denominator=len(resolved), conditional=len(resolved) < n)
+                           denominator=ret['net_cash']['denominator'],
+                           conditional=ret['net_cash']['conditional'],
+                           label=ret['net_cash']['label'], summary=None if ncr else nc,
+                           reason=ncr)
     out['unresolved'] = n - len(resolved)
     return out
 
 
 def hurdle_curve(rec, rates):
     """For each rate: IRR below / at / above counts over paths with a defined IRR and NPV-at-rate
-    below / at / above counts over resolved paths (the boundary policy of the record)."""
-    _require_complete(rec, 'hurdle curve')
+    below / at / above counts over resolved paths (the boundary policy of the record). The NPV
+    side is defined for every resolved path, so it is reported even when no IRR is defined; an
+    empty population is reported unavailable with its reason, never as zero counts alone."""
+    from .lender import _scope
+    r = _require_complete(rec, 'hurdle curve')
+    ret = r['returns']
     rates = list(rates)
     for h in rates:
         if not isinstance(h, (int, float)) or isinstance(h, bool) or not math.isfinite(h) \
@@ -278,6 +352,8 @@ def hurdle_curve(rec, rates):
     n = len(L)
     resolved = [x for x in L if x['resolved']]
     defined = [x for x in resolved if x['irr']['status'] in DEFINED]
+    irr_label = _scope(len(defined), n, 'IRR defined')['label']
+    npv_label = _scope(len(resolved), n, 'terminal claims resolved within the horizon')['label']
     out = []
     for h in rates:
         irr_c = dict(below=0, at=0, above=0)
@@ -286,10 +362,16 @@ def hurdle_curve(rec, rates):
         npv_c = dict(below=0, at=0, above=0)
         for x in resolved:
             npv_c[_npv_side(x['flows'], h)] += 1
-        out.append(dict(rate=h, irr=irr_c, irr_denominator=len(defined), npv=npv_c,
-                        npv_denominator=len(resolved), paths=n,
+        out.append(dict(rate=h, irr=irr_c, irr_denominator=len(defined), irr_label=irr_label,
+                        irr_unavailable=_irr_unavailable(ret) if not defined else None,
+                        npv=npv_c, npv_denominator=len(resolved), npv_label=npv_label,
+                        npv_unavailable=(f'no resolved path (0 of {n}): every path has a claim '
+                                         'outstanding at the horizon' if not resolved else None),
+                        paths=n,
                         irr_share_at_or_above=((irr_c['at'] + irr_c['above']) / len(defined)
                                                if defined else None),
+                        npv_share_at_or_above=((npv_c['at'] + npv_c['above']) / len(resolved)
+                                               if resolved else None),
                         conditional=len(defined) < n or len(resolved) < n))
     return out
 
@@ -338,5 +420,5 @@ def waterfall(attribution, metric):
                 scope=attribution['scope'], label=SYNTHETIC)
 
 
-__all__ = ['inspect_path', 'credit_chart_data', 'return_chart_data', 'hurdle_curve', 'waterfall',
+__all__ = ['inspect_path', 'credit_chart_data', 'zero_default_note', 'return_chart_data', 'hurdle_curve', 'waterfall',
            'authority', 'ANALYTICS_VERSION']
