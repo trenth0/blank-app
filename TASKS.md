@@ -454,7 +454,7 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] PR #22 independent re-review (a19575c; R01, R03, R04 closed): AASC-II-R06 finite-moment gate, overflow-safe moments, finite-grid and per-draw documentation; AASC-II-R07 analytic bounded mode and separated quadrature error disclosure. Reproduction tests tests/test_aasc_t2_review_r2.py (14), tests/test_workspace_aasc_t2_review_r2.py (3); DECISIONS AASC-T2-D18..D20.
 - [ ] Independent re-review; owner decides on merge. Tranche III NOT started.
 
-## AASC Tranche III (review corrections done, awaiting re-review: PR #23, dev/aasc-tranche-3)
+## AASC Tranche III (Complete: PR #23 merged, main 6d45156; cleared READY_FOR_OWNER_REVIEW at 8d6ca4c)
 
 - [x] Preflight: PR #22 cleared READY_FOR_OWNER_REVIEW at 95ac477 and merged by the owner (main 3b0937a, identical tree); no lock or conflicting branch.
 - [x] Engine: credit_engine/aasc/dependence.py (driver roles and compatibility, matrix validation, pivoted Cholesky, Jacobi eigenvalues, seeded latent normals, latent-to-value map, robust aggregation, references, residual calculator) and credit_engine/aasc/joint.py (marginal gate, specification, DependenceLedger, sampler with per-draw validation, diagnostics, joint events, CRN comparisons).
@@ -464,4 +464,22 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Docs: docs/AASC_TRANCHE_III.md, METHODOLOGY section 25, DECISIONS AASC-T3-D1..D8, DEVELOPMENT_QUEUE, HANDOFF.
 - [x] PR #23 independent review (CHANGES_REQUESTED on 21b0743): AASC-III-R01..R05 corrected with reproduction tests written first (tests/test_aasc_t3_review_r1.py, tests/test_workspace_aasc_t3_review_r1.py); DECISIONS AASC-T3-D9..D13.
 - [x] PR #23 independent re-review (CHANGES_REQUESTED on c1b8e07; R02-R04 accepted): AASC-III-R06 run integrity contract and R07 ledger high-water marks corrected with reproduction tests (tests/test_aasc_t3_review_r2.py); DECISIONS AASC-T3-D14..D16.
-- [ ] Independent re-review; owner decides on merge. Tranche IV NOT started.
+- [x] Independent re-review cleared READY_FOR_OWNER_REVIEW at 8d6ca4c; merged by the owner (main 6d45156).
+
+## AASC Tranche IV (Ready for Review, dev/aasc-tranche-4): contractual credit engine integration (AASC-08)
+
+- [x] Preflight: PR #23 merged by the owner at cleared head 8d6ca4c (main 6d45156, identical tree); no lock, no open PR, no Tranche IV branch; handoff, queue, methodology, decisions and review comments read.
+- [x] Capability inventory and integration boundaries (docs/AASC_TRANCHE_IV.md section 2).
+- [x] Baseline binding and immutable evaluation manifest (strict same-snapshot policy, complete baseline, contract gate).
+- [x] Versioned identity mapping AASC-MAP-1; extension drivers excluded; derived outputs refused.
+- [x] Deterministic reconciliation, input echo, engine reconciliation and same-path parity gates.
+- [x] Credit outputs through the unchanged V0.5 functions (unconditional / conditional, uncertainty, liquidity, trajectories).
+- [x] Lender cash-flow ledger (three perspectives, identities), explicit terminal treatment, IRR with exact root classification, NPV, hurdle, IRR of mean flows.
+- [x] Same-path term-sheet comparison and financing-structure Shapley attribution (operating / dependence attribution deferred to Tranche V).
+- [x] Immutable evaluation records, export / historical restore with semantic re-checks, reproduce, trace.
+- [x] Workspace tab "Contractual evaluation (opt-in)" (nine-step minimal workflow).
+- [x] Tests: tests/test_aasc_t4_credit.py, tests/test_aasc_t4_returns.py, tests/test_aasc_t4_compare.py, tests/test_workspace_aasc_t4.py; browser check examples/aasc_t4_browser_check.py (docs/screenshots/aasc_t4); benchmark examples/aasc_t4_benchmark.py.
+- [x] Docs: docs/AASC_TRANCHE_IV.md, METHODOLOGY section 26, DECISIONS AASC-T4-D1..D12, DEVELOPMENT_QUEUE, HANDOFF.
+- [x] Independent review (comment 7938727766, CHANGES_REQUESTED on d1381ae): AASC-IV-R01..R06 corrected with reproduction tests first (docs/AASC_TRANCHE_IV.md section 19; DECISIONS AASC-T4-D13..D18).
+- [x] Independent re-review (comment 7954325484, CHANGES_REQUESTED on 2ca713e): AASC-IV-R07..R10 corrected with reproduction tests first (docs/AASC_TRANCHE_IV.md section 20; DECISIONS AASC-T4-D19..D22); CI timeout margin documented (docs/CI_TIMEOUT_NOTE.md, owner decision).
+- [ ] Targeted independent re-review; owner decides on merge and on the CI timeout. Tranche V NOT started.

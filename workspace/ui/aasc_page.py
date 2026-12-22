@@ -22,6 +22,7 @@ from credit_engine.aasc.drivers import DRIVERS, UNITS, driver_ids
 from credit_engine.aasc.schema import SCENARIOS
 
 from ..aasc_state import PREVIEW_ONLY, AascWorkspace
+from .aasc_credit_page import credit_tab
 from .aasc_dependence_page import dependence_tab
 
 TITLE = 'Analyst forecast and calibration preview (AASC, Tranche I)'
@@ -75,12 +76,16 @@ def render(s):
     a = aasc(s)
     st.title(TITLE)
     st.warning(PREVIEW_ONLY + ' Synthetic data only. The calibration preview is illustrative '
-               'and is not an empirical calibration, a rating or a probability of default.')
+               'and is not an empirical calibration, a rating or a probability of default. '
+               'Exception: the explicitly opt-in "Contractual evaluation" tab (Tranche IV) runs '
+               'approved, current AASC paths through the canonical contractual engine for '
+               'model-implied credit and lender-return outputs; it never changes production '
+               'results.')
     if not analyst():
         st.info('Enter your name in the sidebar: every import, edit, review and approval is '
                 'recorded with it.')
     tabs = st.tabs(['Forecast', 'Import', 'Calibration preview', 'Joint dependence preview',
-                    'Provenance and versions'])
+                    'Provenance and versions', 'Contractual evaluation (opt-in)'])
     with tabs[0]:
         forecast_tab(s, a)
     with tabs[1]:
@@ -91,6 +96,8 @@ def render(s):
         dependence_tab(s, a)
     with tabs[4]:
         provenance_tab(s, a)
+    with tabs[5]:
+        credit_tab(s, a)
 
 
 # ------------------------------------------------------------------------------ forecast
