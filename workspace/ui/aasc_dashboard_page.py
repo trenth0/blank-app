@@ -554,7 +554,7 @@ def _legacy(rec, stt, ctx):
                 os_ = evaluate_contract_outcomes(ps, ctx['cv'])
                 st.session_state[_k('legacy_res')] = dict(
                     base=rec.evaluation_id, cmp=legacy_comparison(rec, os_, ps))
-        except (AascCreditError, ValueError) as e:
+        except Exception as e:                   # noqa: BLE001 - shown to the analyst
             _problems(e)
     lr = st.session_state.get(_k('legacy_res'))
     if not lr or lr['base'] != rec.evaluation_id:
