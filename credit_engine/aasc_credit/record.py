@@ -165,6 +165,37 @@ def recompute_results(content):
                 returns=return_summary(ledgers, s, z_value(s['risk']['confidence']), det))
 
 
+def outcome_semantic_problems(content):
+    """The canonical fail-closed per-path and per-set outcome checks of the V0.5 OutcomeSet
+    (risk.outcome_set._path_problems / _set_problems: amounts, default consistency, EAD /
+    recovery / loss reconciliation, facility totals, waterfall allocation) and the lender-ledger
+    sums, applied to the stored paths."""
+    import math
+    from ..risk.outcome_set import _path_problems, _set_problems
+    from ..risk.outcomes import outcome_from_record
+    from .evaluate import adapter_metadata
+    from .lender import CASH_COMPONENTS
+    m = content['manifest']
+    H = m['baseline']['horizon_years']
+    evaluated = [p for p in content['paths'] if p['status'] == 'evaluated']
+    outs = [outcome_from_record(p['outcome']) for p in evaluated]
+    probs = []
+    for o in outs:
+        probs += [f'{o.path_id}: {x}' for x in _path_problems(o, H)]
+    if outs:
+        probs += _set_problems(adapter_metadata(m, False), outs)
+    for p in evaluated:
+        L = p['lender']
+        for t in range(H + 1):
+            tot = math.fsum(L['components'][k][t] for k in CASH_COMPONENTS)
+            fac = math.fsum(f['flows'][t] for f in L['facilities'].values())
+            if abs(tot - L['flows'][t]) > 1e-9 * max(1.0, abs(tot)) or \
+                    abs(fac - L['flows'][t]) > 1e-9 * max(1.0, abs(fac)):
+                probs.append(f'{p["path_id"]} period {t}: lender flows do not equal their '
+                             'components or facilities')
+    return probs
+
+
 def restore_record(text):
     """Restore an exported record as HISTORICAL. Refuses a malformed document, a changed
     content (evaluation id mismatch) or stored results that the stored per-path data do not
@@ -187,6 +218,10 @@ def restore_record(text):
     body = {k: v for k, v in m.items() if k != 'manifest_fingerprint'}
     if sha256(canonical_json(body)) != m['manifest_fingerprint']:
         raise AascCreditError('the stored manifest does not match its fingerprint')
+    probs = outcome_semantic_problems(doc)
+    if probs:
+        raise AascCreditError(['stored path outcomes fail the canonical V0.5 semantic checks']
+                              + probs[:10])
     res = doc['results']
     if res['status'] == 'complete':
         again = recompute_results(doc)

@@ -304,6 +304,7 @@ def evaluation_manifest(run, ledger, baseline, contract_version, settings,
     if run.periods != list(range(1, H + 1)):
         problems.append(f'run periods {run.periods} must be exactly 1..{H} (the evaluation '
                         'horizon); partial horizons are not padded with deterministic values')
+        raise AascCreditError(problems)
     selected = run.drivers + run.fixed_drivers
     for d in selected:
         cls = DRIVERS[d]['classification']
