@@ -349,10 +349,13 @@ Tests use hand-calculable synthetic references, not only self-validation:
 - `tests/test_aasc_t4_compare.py` (12 tests): identical comparison = 0; ΔEL, ΔNPV and its SE, and ΔPD by hand; pairing refusals;
   different contract ids; two-group Shapley by hand with efficiency; infeasible coalition; K > 6 refused; reproducible id;
   export / restore historical / reproduce; three tamper cases; historical after an edit or other inputs; trace and immutability.
-- `tests/test_workspace_aasc_t4.py` (2 tests): AppTest workflow and no-current-run state.
+- `tests/test_workspace_aasc_t4.py` (3 tests): AppTest workflow, the strict-policy block after an unselected-driver edit, and the no-current-run state.
 - Browser: `examples/aasc_t4_browser_check.py` (real Streamlit + Chrome). Evidence is in `docs/screenshots/aasc_t4/`, with the log in
   `docs/screenshots/aasc_t4/browser_log.txt`.
 - Benchmark: `examples/aasc_t4_benchmark.py`; results in §15.
+- Full regression with the CI command (`python3 -m unittest`) at the final code: 1696 tests, OK (49 new). A clean install of
+  `.[dashboard]` into a fresh virtual environment, followed by the Tranche IV tests in it: 49 tests, OK. Browser check at the final code:
+  12 of 12 checks True.
 
 ## 15. Performance and memory
 
