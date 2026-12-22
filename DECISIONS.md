@@ -361,3 +361,9 @@ Owner-authorized 2026-12-21 (attachment "AASC Tranche IV — Contractual Credit 
 | AASC-T4-D20 | IRR roots and threshold boundaries (R08) | Guaranteed non-root rational split points (geometric, then dyadic), bounded isolation and refinement, typed numerical_failure on any non-completing bounded step. Boundary policy: AT a threshold when the threshold passes the 1e-9 scaled residual test; AT counted separately, never below; side otherwise from the scaled NPV sign (validated rate for a double root); same band for net cash, NPV at hurdle and paired IRR order; no rounding |
 | AASC-T4-D21 | Overflow-safe return summaries (R09) | Direct reductions up to 1e150; scale-normalised mean / SE / quantiles above; unavailable with reason if not representable; paired deltas use unchanged V0.6 difference_stats only inside the envelope, with NPV failures counted and reasons, denominators and conditional flags reported; credit comparison always preserved |
 | AASC-T4-D22 | Economic classification (R10) | complete_loss (funded, no receipt, no mark) and no_position (exact zeros) from gross reconciled components; netted-pattern statuses no_net_inflow / no_net_outflow / no_flows are not losses or absent positions; terminal-mark multiple denominator = funded and resolved positions; 1e-9 USD m remains only a disclosed netting tolerance |
+
+### Infrastructure — CI job timeouts (owner-authorized 2026-12-22)
+
+| ID | Topic | Decision |
+|---|---|---|
+| INFRA-CI-1 | Full-suite CI timeouts | `timeout-minutes` raised from 15 to 25 on the `test` matrix, `clean-install` and `workspace` jobs of `.github/workflows/tests.yml` (branch infra/ci-timeout-25). Reason: runner speed varies by about 40% and the full suite reached 14 min 59 s. No change to tests, commands, tolerances, dependencies, Python matrix or failure conditions. Details: docs/CI_TIMEOUT_NOTE.md |
