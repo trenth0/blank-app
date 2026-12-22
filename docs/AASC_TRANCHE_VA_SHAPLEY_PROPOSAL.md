@@ -137,9 +137,10 @@ cost is therefore about `2^K x N x (engine cost per path)`.
 | 3 driver marginals + matrix + phi + 2 financing groups | 7 | 128 | 128,000 |
 | 3 driver marginals + 3 correlation pairs + phi + 3 financing groups | 10 | 1,024 | 1,024,000 |
 
-The measured Tranche V-A benchmark (docs/AASC_TRANCHE_VA.md section 12) puts the cost of one evaluation at about 2 seconds per
-1,000 paths with the parity audit reduced, and several times more with all-path parity. So K = 7 at N = 1,000 is a few minutes to
-tens of minutes in one process. K = 10 is impractical without sampling.
+The measured Tranche V-A benchmark (docs/AASC_TRANCHE_VA.md section 12) puts the cost of one evaluation at about 3.3 seconds per
+1,000 paths (5 periods, parity audit on 10 paths) on this two-core machine, and several times more with all-path parity. So K = 7 at
+N = 1,000 is about 7 minutes with reduced parity and tens of minutes with full parity, in one process. K = 10 (over 55 minutes with
+reduced parity) is impractical without sampling.
 
 Proposal:
 

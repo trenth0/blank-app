@@ -222,8 +222,51 @@ Not tested: screen readers, mobile layouts, high-contrast modes and browsers oth
 
 ## 12. Validation
 
-See the validation evidence appended at the end of this document: tests-first log, full regression, exact-head CI, real-browser run,
-benchmark.
+- **Tests first.**
+  - The 19 Tranche V-A tests were written before the implementation and run on `2923e59`, which is main `7049814` plus the lock only.
+  - All 19 failed, each because the feature did not exist (missing modules, workspace methods or dashboard): 18 errors and 1 failure.
+    Log: docs/screenshots/aasc_t5a/tests_before_implementation.txt.
+  - Final count: 23 tests in the two new modules (tests/test_aasc_t5a_analytics.py 14, tests/test_workspace_aasc_t5a.py 9).
+    Added during the work: a horizon-causality basis test, a newer-format refusal and two AppTests (path inspection with legacy
+    comparison; restored package shown historical and read-only).
+- **Independent references.**
+  - The public `credit_engine.forecast` on a hand-built assumptions document (path inspection).
+  - Hand counts and Wilson intervals (charts).
+  - An exact par-loan IRR case (hurdle curve).
+  - A hand two-group Shapley from four separately evaluated contracts (waterfall).
+  - A hand Newcombe method-10 interval and a hand Welch SE (legacy comparison).
+  - A format-4 fixture written by the Tranche IV code (migration).
+- **Full regression** (`python3 -m unittest`, local, Python 3.13):
+  - **1775 tests OK** on `0eab290`, the code of the final head, in 1530 s.
+  - The first full run, on `16c3361`, found one failure. A pre-existing test helper re-fingerprinted packages with the format-4 key
+    list; it was fixed and documented in section 8.
+- **AppTest.** The dashboard workflow, term edit with comparison and waterfall, path inspection with legacy comparison, and a restored
+  package shown historical and read-only.
+- **Real browser** (Streamlit 1.68 + Chrome, `examples/aasc_t5a_browser_check.py`, synthetic package; log and screenshots in
+  docs/screenshots/aasc_t5a), checks D1–D18 all passed:
+  - the dashboard renders with every section and CURRENT status;
+  - 11 charts, each with a description and a data table;
+  - 134 controls, all with accessible names;
+  - keyboard focus indicators;
+  - axe-core: only Streamlit's overlay-portal `region` node;
+  - path inspection replay verified on a defaulted path;
+  - edited term sheet on identical paths (CURRENT comparison);
+  - waterfall reconciliation passed;
+  - legacy comparison of 500 paths in 8.2 s;
+  - save, then a 3.66 MiB format-5 package download, then restore with replay in 8.3 s, then shown HISTORICAL and read-only;
+  - a production page renders afterwards with no exception.
+- **Benchmark** (`examples/aasc_t5a_benchmark.py`, single process, two-core machine, 5 periods, parity on 10 paths; seconds;
+  raw output: docs/screenshots/aasc_t5a/benchmark.txt):
+
+| Paths | Evaluate | Inspect one path | Credit chart data | Return chart data | Hurdle curve (21) | Edit + evaluate + compare | Legacy generate + evaluate + compare | Record MiB | Restore with replay |
+|---|---|---|---|---|---|---|---|---|---|
+| 500 | 2.69 | 0.07 | 0.23 | 0.11 | 0.15 | 2.60 | 0.71 | 2.94 | 1.03 |
+| 1,000 | 3.33 | 0.19 | 0.63 | 0.29 | 0.52 | 6.79 | 1.92 | 5.80 | 3.37 |
+| 2,000 | 6.80 | 0.52 | 1.55 | 0.82 | 1.18 | 11.43 | 2.65 | 11.54 | 6.14 |
+
+  The analytics costs are dominated by parsing the immutable record JSON. The dashboard caches each view per evaluation id. Package
+  size is about 5.8 MiB per 1,000 saved paths.
+- **Exact-head CI**: reported in the review request on the PR, because recording it here would change the head.
 
 ## 13. Limitations
 

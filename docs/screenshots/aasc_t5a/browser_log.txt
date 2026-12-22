@@ -1,0 +1,18 @@
+D1 dashboard before any evaluation explains what to do = True; exceptions 0
+D2 contractual evaluation CURRENT = True
+D3 dashboard rendered in 0.7 s with all sections = True; CURRENT = True; exceptions 0
+D4 accessibility: 11 charts, 11 text descriptions (one per chart) = True; each chart has a data-table expander = True
+D5 accessibility: 134 interactive controls in the dashboard, without an accessible name: 0 []
+D6 keyboard: 25 Tab presses reached 11 distinct controls; 25 of 25 focus stops with a focus indicator (outline / box-shadow on the control or a wrapper, or :focus-visible)
+D7 axe-core: dashboard violations by rule {'region': 1}; on the existing Contractual evaluation tab ['heading-order', 'presentation-role-conflict']; new in the dashboard: {'region': 1}
+D8 path inspection of a defaulted path: replay verified = True; default year shown = True
+D9 credit charts: CONDITIONAL default-set label = True; Wilson note = True
+D10 lender economics: IRR denominators and status counts shown = True; hurdle curve described = True
+D11 edited term sheet evaluated on identical paths: True; CURRENT comparison = True; exceptions 0
+D12 exact Shapley waterfall: reconciliation passed = True; exceptions 0
+D13 legacy comparison (8.2 s): independent samples label = True; Newcombe = True; exceptions 0
+D14 evaluation saved; saved table shows CURRENT = True
+D15 package downloaded: format AASC-WORKSPACE-PACKAGE-5, saved evaluations 1, size 3.66 MiB
+D16 package restored with replay in 8.3 s: note = True; exceptions 0
+D17 the restored saved evaluation is HISTORICAL and read-only = True; exceptions 0
+D18 a production workflow page renders afterwards; exception banners 0
