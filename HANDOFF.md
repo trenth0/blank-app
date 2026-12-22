@@ -1,9 +1,9 @@
 # Development handoff
 
-Updated: 2026-12-22 (UTC), CI infrastructure update
+Updated: 2026-12-22 (UTC), AASC Tranche V-A
 Repository: trenth0/blank-app
-Last merged: AASC Tranche III PR #23 (main 6d45156); AASC Tranche II PR #22 (3b0937a); AASC Tranche I PR #21 (3023a84); V0.7 covenant workspace PR #20 (e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
-Current task: CI infrastructure-only update on infra/ci-timeout-25 (full-suite job timeouts 15 -> 25 minutes, owner-authorized; docs/CI_TIMEOUT_NOTE.md, DECISIONS INFRA-CI-1), one PR open for independent review; do not merge. AASC Tranche IV merged (PR #24, main db7f92f). Tranche V NOT started: it waits for the owner to merge the reviewed infrastructure PR.
+Last merged: CI timeouts PR #25 (main 7049814); AASC Tranche IV PR #24 (db7f92f); AASC Tranche III PR #23 (6d45156); AASC Tranche II PR #22 (3b0937a); AASC Tranche I PR #21 (3023a84); V0.7 covenant workspace PR #20 (e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
+Current task: AASC Tranche V-A (integrated analytics, underwriting dashboard and explainability) on dev/aasc-tranche-5a, owner-authorized 2026-12-22 after PR #25 was cleared at 93b73dc and merged; one PR open for independent review; do not merge. Tranche V-B NOT authorized.
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -19,6 +19,20 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 - A ChatGPT reviewer may suggest corrections; review comments alone are not approval for material methodology changes.
 
 ## Latest checkpoint
+
+AASC Tranche V-A (docs/AASC_TRANCHE_VA.md; DECISIONS AASC-T5A-D1..D10; METHODOLOGY section 27): path inspection by canonical replay;
+credit and lender-economics chart data with populations, Wilson intervals, CONDITIONAL labels, IRR status counts and unavailable
+reasons; hurdle curve; editable supported term sheets (canonical change requests) on identical paths; financing-only Shapley waterfall
+with reconciliation; workspace package format 5 with saved evaluations (replay restore, historical only, formats 2–4 upgraded, newer
+refused); population-level legacy V0.4 comparison; Underwriting dashboard tab with text alternatives; expanded-attribution proposal
+(docs/AASC_TRANCHE_VA_SHAPLEY_PROPOSAL.md, not implemented). Tests first: tests/test_aasc_t5a_analytics.py,
+tests/test_workspace_aasc_t5a.py (all failed before implementation: docs/screenshots/aasc_t5a/tests_before_implementation.txt).
+Browser and accessibility check: examples/aasc_t5a_browser_check.py (docs/screenshots/aasc_t5a). Benchmark: examples/aasc_t5a_benchmark.py.
+Stale wording from the PR #25 review corrected (docs/CI_TIMEOUT_NOTE.md; Last merged line above).
+Next action: independent review of the Tranche V-A PR; the owner decides on merge. Do not start Tranche V-B or implement the
+expanded attribution without separate authorization.
+
+Previous checkpoints (Tranche IV, merged):
 
 AASC Tranche IV re-review corrections (docs/AASC_TRANCHE_IV.md section 20; DECISIONS AASC-T4-D19..D22; METHODOLOGY section 26): R07 internal-only record issuer with issued-id registry and restore provenance validation (approved current-format run, limits, layout, calibrations, approvals, contract trace; restored provenance marked unverified); R08 guaranteed non-root root-isolation splits with bounded steps and typed numerical_failure, explicit threshold boundary policy (AT counted separately); R09 overflow-safe summaries and guarded paired deltas with reasons; R10 gross-component complete_loss / no_position classification, netted-pattern statuses, funded-and-resolved terminal-mark denominator. Reproduction tests: tests/test_aasc_t4_review_r2.py, tests/test_workspace_aasc_t4_review_r2.py (15 of 17 failed on 2ca713e). CI timeout margin: docs/CI_TIMEOUT_NOTE.md.
 

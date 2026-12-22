@@ -1,0 +1,42 @@
+# AASC Tranche V-A tests run BEFORE implementation on 2923e59 (= main 7049814 + execution lock only).
+# Command: python3 -m unittest -v tests.test_aasc_t5a_analytics tests.test_workspace_aasc_t5a
+# Every test fails because the feature does not exist yet (missing modules analytics / terms / legacy, missing workspace save_evaluation / evaluations, missing dashboard).
+test_credit_chart_data_matches_hand_counts (tests.test_aasc_t5a_analytics.TestChartData.test_credit_chart_data_matches_hand_counts) ... ERROR
+test_return_chart_data_preserves_statuses_and_populations (tests.test_aasc_t5a_analytics.TestChartData.test_return_chart_data_preserves_statuses_and_populations) ... ERROR
+test_curve_matches_the_record_hurdle_statistics (tests.test_aasc_t5a_analytics.TestHurdleCurve.test_curve_matches_the_record_hurdle_statistics) ... ERROR
+test_par_loan_curve_is_exact (tests.test_aasc_t5a_analytics.TestHurdleCurve.test_par_loan_curve_is_exact) ... ERROR
+test_basis_refusals (tests.test_aasc_t5a_analytics.TestLegacyComparison.test_basis_refusals) ... ERROR
+test_population_comparison_against_hand_statistics (tests.test_aasc_t5a_analytics.TestLegacyComparison.test_population_comparison_against_hand_statistics) ... ERROR
+test_defaulted_path_shows_default_and_recovery (tests.test_aasc_t5a_analytics.TestPathInspection.test_defaulted_path_shows_default_and_recovery) ... ERROR
+test_inspected_path_equals_an_independent_public_forecast (tests.test_aasc_t5a_analytics.TestPathInspection.test_inspected_path_equals_an_independent_public_forecast) ... ERROR
+test_unknown_path_and_restored_record (tests.test_aasc_t5a_analytics.TestPathInspection.test_unknown_path_and_restored_record) ... ERROR
+test_edited_structure_runs_on_the_identical_paths (tests.test_aasc_t5a_analytics.TestTermEditing.test_edited_structure_runs_on_the_identical_paths) ... ERROR
+test_only_supported_terms_are_editable (tests.test_aasc_t5a_analytics.TestTermEditing.test_only_supported_terms_are_editable) ... ERROR
+test_partial_attribution_gives_no_waterfall (tests.test_aasc_t5a_analytics.TestWaterfall.test_partial_attribution_gives_no_waterfall) ... ERROR
+test_waterfall_reconciles_and_matches_hand_shapley (tests.test_aasc_t5a_analytics.TestWaterfall.test_waterfall_reconciles_and_matches_hand_shapley) ... ERROR
+test_format_4_package_upgrades_explicitly (tests.test_workspace_aasc_t5a.TestPackageFormat5.test_format_4_package_upgrades_explicitly) ... ERROR
+test_round_trip_restores_evaluations_as_historical (tests.test_workspace_aasc_t5a.TestPackageFormat5.test_round_trip_restores_evaluations_as_historical) ... ERROR
+test_saving_an_evaluation_of_another_workspace_is_refused (tests.test_workspace_aasc_t5a.TestPackageFormat5.test_saving_an_evaluation_of_another_workspace_is_refused) ... ERROR
+test_tampered_or_foreign_evaluations_refuse_the_package (tests.test_workspace_aasc_t5a.TestPackageFormat5.test_tampered_or_foreign_evaluations_refuse_the_package) ... ERROR
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.analytics'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.analytics'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.analytics'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.analytics'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.legacy'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.legacy'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.analytics'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.analytics'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.analytics'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.terms'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.terms'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.analytics'
+ModuleNotFoundError: No module named 'credit_engine.aasc.contractual.analytics'
+AttributeError: 'AascWorkspace' object has no attribute 'evaluations'
+AttributeError: 'AascWorkspace' object has no attribute 'save_evaluation'
+AttributeError: 'AascWorkspace' object has no attribute 'save_evaluation'
+AttributeError: 'AascWorkspace' object has no attribute 'save_evaluation'
+    raise KeyError(key)
+KeyError: 'aasc_t5_edit_facility'
+AssertionError: 'Underwriting dashboard' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.5rem !important; font-weight: 650 !important; letter-spacing: .01e ...[truncated]
+Ran 19 tests in 33.177s
+FAILED (failures=1, errors=18)

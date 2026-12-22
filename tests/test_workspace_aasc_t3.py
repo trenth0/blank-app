@@ -87,8 +87,8 @@ class TestPackage(unittest.TestCase):
                        d['joint_runs'][0]['dependence_spec']['matrix'][0].__setitem__(1, 0.6)):
             bad = copy.deepcopy(doc)
             mutate(bad)
-            body = {k: bad[k] for k in ('format', 'ledger', 'anchors', 'dependence',
-                                        'joint_runs')}
+            # every body key of the current format (5 adds contractual_evaluations)
+            body = {k: bad[k] for k in bad if k not in ('fingerprint', 'note')}
             from credit_engine.aasc import fingerprint
             bad['fingerprint'] = fingerprint(body)            # a self-consistent forgery
             w2 = AascWorkspace()

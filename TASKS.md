@@ -466,7 +466,7 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] PR #23 independent re-review (CHANGES_REQUESTED on c1b8e07; R02-R04 accepted): AASC-III-R06 run integrity contract and R07 ledger high-water marks corrected with reproduction tests (tests/test_aasc_t3_review_r2.py); DECISIONS AASC-T3-D14..D16.
 - [x] Independent re-review cleared READY_FOR_OWNER_REVIEW at 8d6ca4c; merged by the owner (main 6d45156).
 
-## AASC Tranche IV (Ready for Review, dev/aasc-tranche-4): contractual credit engine integration (AASC-08)
+## AASC Tranche IV (Complete: PR #24 merged, main db7f92f; cleared READY_FOR_OWNER_REVIEW at f4c7383): contractual credit engine integration (AASC-08)
 
 - [x] Preflight: PR #23 merged by the owner at cleared head 8d6ca4c (main 6d45156, identical tree); no lock, no open PR, no Tranche IV branch; handoff, queue, methodology, decisions and review comments read.
 - [x] Capability inventory and integration boundaries (docs/AASC_TRANCHE_IV.md section 2).
@@ -482,4 +482,21 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Docs: docs/AASC_TRANCHE_IV.md, METHODOLOGY section 26, DECISIONS AASC-T4-D1..D12, DEVELOPMENT_QUEUE, HANDOFF.
 - [x] Independent review (comment 7938727766, CHANGES_REQUESTED on d1381ae): AASC-IV-R01..R06 corrected with reproduction tests first (docs/AASC_TRANCHE_IV.md section 19; DECISIONS AASC-T4-D13..D18).
 - [x] Independent re-review (comment 7954325484, CHANGES_REQUESTED on 2ca713e): AASC-IV-R07..R10 corrected with reproduction tests first (docs/AASC_TRANCHE_IV.md section 20; DECISIONS AASC-T4-D19..D22); CI timeout margin documented (docs/CI_TIMEOUT_NOTE.md, owner decision).
-- [ ] Targeted independent re-review; owner decides on merge and on the CI timeout. Tranche V NOT started.
+- [x] Targeted independent re-review: cleared READY_FOR_OWNER_REVIEW (comment 7958291785); merged by the owner (PR #24, main db7f92f). CI timeouts raised 15 -> 25 min in the separate infrastructure PR #25 (cleared at 93b73dc, comment 7960624826; merged, main 7049814).
+
+## AASC Tranche V-A (Ready for Review, dev/aasc-tranche-5a): integrated analytics, underwriting dashboard and explainability
+
+- [x] Preflight: PR #25 cleared READY_FOR_OWNER_REVIEW at exact head 93b73dc (comment 7960624826) and merged by the owner (main 7049814); main contains Tranches I–IV and the CI update; no lock, no open PR, no Tranche V branch; methodology, queue, handoff and review findings read; lock acquired (2923e59).
+- [x] Tests written first and shown failing before implementation (docs/screenshots/aasc_t5a/tests_before_implementation.txt): tests/test_aasc_t5a_analytics.py, tests/test_workspace_aasc_t5a.py.
+- [x] Path inspection with full canonical replay (analytics.inspect_path).
+- [x] Credit and return chart data with populations, CONDITIONAL labels, Wilson intervals, status counts and unavailable reasons; hurdle curve (analytics).
+- [x] Editable term sheets through canonical change requests and same-path comparison (terms.py).
+- [x] Financing-only Shapley waterfall with reconciliation (analytics.waterfall; levels added to attribute_structures output).
+- [x] Workspace package format 5 with saved contractual evaluations (replay restore, historical only, migration from formats 2–4, newer refused).
+- [x] Population-level legacy V0.4 comparison (legacy.py).
+- [x] Underwriting dashboard tab (workspace/ui/aasc_dashboard_page.py) with text alternatives for every chart.
+- [x] Expanded Shapley methodology proposal (docs/AASC_TRANCHE_VA_SHAPLEY_PROPOSAL.md; not implemented).
+- [x] Stale wording from the PR #25 review corrected (docs/CI_TIMEOUT_NOTE.md title / status / observation heading; HANDOFF Last merged line).
+- [x] Browser and accessibility check examples/aasc_t5a_browser_check.py (docs/screenshots/aasc_t5a); benchmark examples/aasc_t5a_benchmark.py.
+- [x] Docs: docs/AASC_TRANCHE_VA.md, METHODOLOGY section 27, DECISIONS AASC-T5A-D1..D10, DEVELOPMENT_QUEUE, HANDOFF.
+- [ ] Independent review; the owner decides on merge. Tranche V-B NOT started.
