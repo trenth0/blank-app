@@ -200,7 +200,7 @@ class TestPersistence(unittest.TestCase):
         w.load_example('Ana')
         w.anchors.set('revenue_growth', 1, P, 'Ana', 'one in ten', 'approved')
         doc = w.to_document()
-        self.assertEqual(doc['format'], 'AASC-WORKSPACE-PACKAGE-3')
+        self.assertEqual(doc['format'], 'AASC-WORKSPACE-PACKAGE-4')    # current (Tranche III)
         anchors_v2 = dict(format='AASC-ANCHOR-LEDGER-2', deal_id=doc['anchors']['deal_id'],
                           events=[{k: e[k] for k in ANCHOR_EVENT_KEYS_V2}
                                   for e in doc['anchors']['events']])
