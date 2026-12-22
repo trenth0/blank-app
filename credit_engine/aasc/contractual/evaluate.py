@@ -24,6 +24,7 @@ import copy
 import math
 
 from ... import MODEL_VERSION
+from .. import joint as J
 from ..scenarios import operating_years
 from ...inputs import build_financing, build_scenario, company_from_block
 from ...reconciliation import reconciliation_errors
@@ -115,16 +116,15 @@ def echo_problems(result, operating, baseline):
     return out
 
 
-def deterministic_reconciliation(baseline, snapshot, financing, company, structure,
-                                 contract_version, ack_cov):
-    """Adapter baseline vs the canonical deterministic contract forecast of the same snapshot."""
-    from ...contracts.adapter import forecast_contract
+def deterministic_reconciliation(baseline, years, financing, company, structure, canonical):
+    """Adapter baseline vs the canonical deterministic forecast of the same forecast. ``years``:
+    the snapshot base scenario in engine keys from the INDEPENDENT pre-existing route
+    (aasc.scenarios.operating_years) at evaluation; ``canonical(doc, name)``: the canonical
+    entry point (forecast_contract at evaluation; the public forecast with the recorded
+    financing when a restored record is replayed)."""
     H = baseline['horizon_years']
     adapter_result, errs = run_operating(baseline, baseline['operating'], company, structure)
     checks, problems = [], list(errs)
-    years, missing = operating_years(snapshot, 'base')
-    if missing or years is None:
-        problems.append('independent route: snapshot base scenario incomplete: ' + '; '.join(missing))
     if problems:
         return dict(passed=False, problems=problems, checks=checks)
     years = years[:H]
@@ -138,7 +138,7 @@ def deterministic_reconciliation(baseline, snapshot, financing, company, structu
                                refinancing=copy.deepcopy(baseline['market_refinancing'])),
                    recovery=copy.deepcopy(baseline['recovery']))),
                financing=copy.deepcopy(financing))
-    ref, _ = forecast_contract(doc, 'aasc_base', contract_version, ack_cov, False)
+    ref = canonical(doc, 'aasc_base')
     if len(ref.rows) != len(adapter_result.rows):
         problems.append(f'adapter ran {len(adapter_result.rows)} years, canonical forecast '
                         f'{len(ref.rows)}')
@@ -166,13 +166,10 @@ def deterministic_reconciliation(baseline, snapshot, financing, company, structu
                 outcome=outcome_record(extract_outcome('BASE', adapter_result, H)))
 
 
-def _parity(baseline, operating, financing, contract_version, ack_cov, result, outcome, pid, H):
-    from ...contracts.adapter import forecast_contract
-    doc = assumptions_document(baseline, operating, financing)
-    ref, _ = forecast_contract(doc, 'aasc_path', contract_version, ack_cov, False)
-    same = (ref.rows == result.rows and ref.facility_rows == result.facility_rows and
+def _parity(canonical, baseline, operating, financing, result, outcome, pid, H):
+    ref = canonical(assumptions_document(baseline, operating, financing), 'aasc_path')
+    return (ref.rows == result.rows and ref.facility_rows == result.facility_rows and
             outcome_record(extract_outcome(pid, ref, H)) == outcome_record(outcome))
-    return same
 
 
 class _Adapter:
@@ -285,51 +282,113 @@ def evaluate(run, ledger, baseline, contract_version, settings,
              acknowledge_unexecuted_covenants=False, progress=None):
     """Evaluate every path of an approved, current AASC run under one contract. Returns an
     EvaluationRecord (credit_engine.aasc.contractual.record). Raises AascCreditError if any gate,
-    the deterministic reconciliation or the same-path parity fails."""
+    the deterministic reconciliation, the same-path parity or the publication re-validation
+    fails.
+
+    Binding (AASC-IV-R02): after the manifest is built, ONLY the manifest's owned deep copies of
+    the baseline, settings and executed financing are used (the caller's objects, which a
+    progress callback could change, are never read again); at publication the run, the
+    dependence approval, the current forecast snapshot, the contract version and the owned
+    inputs are re-validated and any change refuses publication."""
+    from ...contracts.adapter import forecast_contract
     from .record import build_record
-    manifest, financing = evaluation_manifest(run, ledger, baseline, contract_version, settings,
-                                              acknowledge_unexecuted_covenants)
-    H = baseline['horizon_years']
-    snapshot = ledger.anchors.forecast.snapshot(baseline['forecast_version'])
-    company = company_from_block(baseline['company'])
-    structure = build_financing(financing, H)
-    recon = deterministic_reconciliation(baseline, snapshot, financing, company, structure,
-                                         contract_version, acknowledge_unexecuted_covenants)
+    ack = acknowledge_unexecuted_covenants
+    manifest, _ = evaluation_manifest(run, ledger, baseline, contract_version, settings, ack)
+    B = copy.deepcopy(manifest['baseline'])
+    fin = copy.deepcopy(manifest['financing'])
+    H = B['horizon_years']
+    snapshot = ledger.anchors.forecast.snapshot(B['forecast_version'])
+    years, missing = operating_years(snapshot, 'base')
+    if missing or years is None:
+        raise AascCreditError(['independent route: snapshot base scenario incomplete'] +
+                              list(missing or []))
+    mapper = PathMapper(run, B)
+
+    def canonical(doc, name):
+        return forecast_contract(doc, name, contract_version, ack, False)[0]
+    paths, validation, results = execute(manifest, B, fin, mapper.inputs, run.n, years[:H],
+                                         canonical, progress)
+    publication_problems(run, ledger, manifest, contract_version, ack, B, fin)
+    return build_record(manifest, paths, validation, results)
+
+
+def publication_problems(run, ledger, manifest, contract_version, ack, B, fin):
+    """Fail closed if any authority or input changed while the paths were being evaluated."""
+    from ...contracts.adapter import contract_to_financing
+    from ...contracts.hashing import canonical_json, sha256
+    from .baseline import baseline_fingerprint
+    p = []
+    try:
+        J.require_current(run, ledger)
+    except Exception as exc:                               # noqa: BLE001 - reported
+        p.append(f'the AASC run stopped being executable during the evaluation: {exc}')
+    cur = ledger.anchors.forecast.snapshot()
+    if (cur.version, cur.fingerprint) != (B['forecast_version'], B['forecast_fingerprint']):
+        p.append(f'the forecast changed during the evaluation (bound {B["forecast_version"]}, '
+                 f'current {cur.version})')
+    if baseline_fingerprint(B) != manifest['baseline_fingerprint']:
+        p.append('the bound baseline changed during the evaluation')
+    body = {k: v for k, v in manifest.items() if k != 'manifest_fingerprint'}
+    if sha256(canonical_json(body)) != manifest['manifest_fingerprint']:
+        p.append('the evaluation manifest changed during the evaluation')
+    if contract_version.version_fingerprint != manifest['contract']['version_fingerprint']:
+        p.append('the contract version changed during the evaluation')
+    elif contract_to_financing(contract_version, B['horizon_years'], ack, False,
+                               manifest['baseline_fingerprint']) != fin:
+        p.append('the contract no longer executes to the recorded financing')
+    if p:
+        raise AascCreditError(['nothing is published'] + p)
+
+
+def execute(manifest, B, fin, inputs_of, n, years, canonical, progress=None):
+    """Deterministic core shared by evaluate and by restore_record's replay: (paths, validation,
+    results) as a pure function of the manifest, the owned baseline / financing, the mapped
+    inputs of every path, the independent base scenario and the canonical entry point."""
+    from ...contracts.hashing import canonical_json, sha256
+    H = B['horizon_years']
+    s = manifest['settings']
+    company = company_from_block(B['company'])
+    structure = build_financing(fin, H)
+    recon = deterministic_reconciliation(B, years, fin, company, structure, canonical)
     if not recon['passed']:
         raise AascCreditError(['deterministic reconciliation failed; nothing is published']
                               + recon['problems'][:20])
-    mapper = PathMapper(run, baseline)
-    s = manifest['settings']
-    audit_n = run.n if s['parity_audit'] == 'all' else min(run.n, s['parity_audit'])
-    paths, outcomes, rows_by_path, ledgers, refused = [], [], [], [], []
+    stochastic = manifest['mapping']['stochastic']
+    audit_k = None if s['parity_audit'] == 'all' else s['parity_audit']
+    paths, outcomes, rows_by_path, ledgers, refused, fps = [], [], [], [], [], []
     parity_ok = 0
-    for k in range(run.n):
+    for k in range(n):
         pid = path_id(k)
-        ops = mapper.inputs(k)
-        result, errs = run_operating(baseline, ops, company, structure)
-        entry = dict(path_id=pid, run_path_index=k, inputs_fingerprint=mapper.path_fingerprint(k),
-                     stochastic_inputs={d: ops[d] for d in mapper._stochastic})
+        ops = inputs_of(k)
+        fp = sha256(canonical_json(ops))
+        fps.append(fp)
+        result, errs = run_operating(B, ops, company, structure)
+        entry = dict(path_id=pid, run_path_index=k, inputs_fingerprint=fp,
+                     stochastic_inputs={d: ops[d] for d in stochastic})
         if errs:
             entry.update(status='refused', reason='; '.join(errs))
             refused.append(entry)
             paths.append(entry)
+            if progress:
+                progress(k + 1, n)
             continue
         problems = [f'engine reconciliation: {x}' for x in
                     reconciliation_errors(result, company, structure)]
-        problems += echo_problems(result, ops, baseline)
+        problems += echo_problems(result, ops, B)
         if problems:
             raise AascCreditError([f'{pid}: internal consistency failure'] + problems[:10])
         outcome = extract_outcome(pid, result, H)
-        if k < audit_n:
-            if not _parity(baseline, ops, financing, contract_version,
-                           acknowledge_unexecuted_covenants, result, outcome, pid, H):
-                raise AascCreditError(f'{pid}: same-path parity with forecast_contract failed; '
-                                      'nothing is published')
+        if audit_k is None or parity_ok < audit_k:
+            if not _parity(canonical, B, ops, fin, result, outcome, pid, H):
+                raise AascCreditError(f'{pid}: same-path parity with the canonical entry point '
+                                      'failed; nothing is published')
             parity_ok += 1
         led = lender_ledger(result, outcome, H, s['terminal_claims'])
         entry.update(status='evaluated', outcome=outcome_record(outcome),
                      lender=dict(flows=led['flows'], components=led['components'],
-                                 resolved=led['resolved'], irr=led['irr'], moic=led['moic'],
+                                 resolved=led['resolved'], irr=led['irr'],
+                                 gross_multiple=led['gross_multiple'],
+                                 noise_zeroed=led['noise_zeroed'],
                                  terminal_claim_outstanding=led['terminal_claim_outstanding'],
                                  facilities={f: dict(lender_share=v['lender_share'],
                                                      cohort=v['cohort'],
@@ -339,12 +398,7 @@ def evaluate(run, ledger, baseline, contract_version, settings,
                                                                    CASH_COMPONENTS)
                                                          for t in range(H + 1)],
                                                      flows=[math.fsum(v['lender'][c][t] for c in
-                                                                      ('initial_funding',
-                                                                       'additional_funding',
-                                                                       'cash_interest_and_fees',
-                                                                       'principal_received',
-                                                                       'recovery',
-                                                                       'terminal_claim_value'))
+                                                                      CASH_COMPONENTS)
                                                             for t in range(H + 1)])
                                              for f, v in led['facilities'].items()}),
                      years=[{k2: r[k2] for k2 in ('year', 'status', 'revenue', 'ebitda', 'debt',
@@ -354,13 +408,23 @@ def evaluate(run, ledger, baseline, contract_version, settings,
         rows_by_path.append(result.rows)
         ledgers.append(led)
         if progress:
-            progress(k + 1, run.n)
-    deterministic = not mapper._stochastic
+            progress(k + 1, n)
+    deterministic = not stochastic
+    m_eval = n - len(refused)
     validation = dict(
         deterministic_reconciliation=recon,
-        same_path_parity=dict(audited_paths=audit_n, identical=parity_ok,
-                              method='bit-identical rows, facility rows and outcome versus the '
-                                     'unchanged public forecast_contract entry point'),
+        same_path_parity=dict(
+            audited_paths=parity_ok, identical=parity_ok, evaluated_paths=m_eval,
+            refused_paths_not_executed=len(refused),
+            all_evaluated_paths=parity_ok == m_eval,
+            coverage=(f'all {m_eval} evaluated paths' if parity_ok == m_eval else
+                      f'first {parity_ok} of {m_eval} evaluated paths (parity_audit reduced '
+                      'explicitly; the other evaluated paths were NOT parity-audited)')
+            + (f'; {len(refused)} refused path(s) were not executed and are not audited'
+               if refused else ''),
+            method='bit-identical rows, facility rows and outcome versus the canonical entry '
+                   'point (forecast_contract at evaluation; the public forecast with the '
+                   'recorded financing on replay)'),
         engine_reconciliation='credit_engine.reconciliation.reconciliation_errors empty on every '
                               'evaluated path',
         input_echo='engine operating lines equal hand-computed identities of the mapped AASC '
@@ -368,10 +432,10 @@ def evaluate(run, ledger, baseline, contract_version, settings,
         lender_ledger_identities='lender = share x facility per component and period; recovery '
                                  'and per-year lender totals equal the engine; principal '
                                  'roll-forward; initial funding = lender opening exposure',
-        mapped_path_set_fingerprint=mapper.mapped_set_fingerprint())
+        mapped_path_set_fingerprint=sha256(canonical_json(fps)))
     if refused:
         results = dict(status='refused_paths',
-                       reason=f'{len(refused)} of {run.n} paths were refused by the canonical '
+                       reason=f'{len(refused)} of {n} paths were refused by the canonical '
                               'engine domain validation; population credit and return outputs '
                               'are not computed on a reduced population',
                        refused_paths=[dict(path_id=e['path_id'], reason=e['reason'])
@@ -384,8 +448,8 @@ def evaluate(run, ledger, baseline, contract_version, settings,
     results['refused_outputs'] = dict(REFUSED_OUTPUTS)
     results['scope'] = dict(evaluation_scope=manifest['contract']['evaluation_scope'],
                             limitations=manifest['contract']['scope_limitations'])
-    return build_record(manifest, paths, validation, results)
+    return paths, validation, results
 
 
-__all__ = ['evaluate', 'deterministic_reconciliation', 'echo_problems', 'run_operating',
+__all__ = ['evaluate', 'execute', 'publication_problems', 'deterministic_reconciliation', 'echo_problems', 'run_operating',
            'credit_outputs', 'adapter_metadata', 'MODEL_VERSION', 'MAPPING']

@@ -17,7 +17,7 @@ import streamlit as st
 
 from credit_engine.aasc.contractual import (AascCreditError, baseline_from_assumptions,
                                        baseline_problems, mapping_table, restore_record)
-from credit_engine.aasc.contractual.compare import compare_records
+from credit_engine.aasc.contractual.compare import compare_records, comparison_status
 from credit_engine.aasc.contractual.evaluate import evaluate
 from credit_engine.contracts.adapter import financing_to_contract
 
@@ -77,6 +77,8 @@ def credit_tab(s, a):
     if not current:
         st.info('No CURRENT approved run: historical, stale, illustrative and independence runs '
                 'never enter the contractual engine. Generate an approved run first.')
+        _previous_as_historical('no current approved run: the source run of this result is no '
+                                'longer current')
         _restore_section()
         return
     ids = [r.run_id for r in current]
@@ -167,31 +169,58 @@ def credit_tab(s, a):
                 st.session_state[_k('cmp')] = None
                 if go2:
                     rec2 = evaluate(run, a.dependence, b, _contract(other, H), settings)
-                    st.session_state[_k('cmp')] = (rec2, compare_records(
-                        rec, rec2, (label.split(' (')[0], other.split(' (')[0])))
+                    st.session_state[_k('cmp')] = dict(
+                        rec2=rec2, other=other,
+                        cmp=compare_records(rec, rec2, (label.split(' (')[0],
+                                                        other.split(' (')[0])))
         except AascCreditError as e:
             _problems(e)
     rec = st.session_state.get(_k('rec'))
     if rec is not None:
-        stt = rec.status(run, a.dependence, b, cv)
-        show_record(rec, stt)
-        cmp_ = st.session_state.get(_k('cmp'))
-        if cmp_:
-            show_comparison(cmp_[1])
+        # status is bound to the run, baseline, contract AND the settings displayed now (R05)
+        show_record(rec, rec.status(run, a.dependence, b, cv, settings))
+        cm = st.session_state.get(_k('cmp'))
+        if cm:
+            show_comparison(cm['cmp'], comparison_status(
+                cm['cmp'], rec, cm['rec2'], run, a.dependence, b, cv,
+                _contract(cm['other'], H), settings))
     _restore_section()
 
 
-def show_record(rec, stt):
+def _previous_as_historical(reason):
+    rec = st.session_state.get(_k('rec'))
+    if rec is None:
+        return
+    show_record(rec, dict(status='historical', reasons=[reason]))
+    cm = st.session_state.get(_k('cmp'))
+    if cm:
+        show_comparison(cm['cmp'], dict(status='historical', reasons=[reason]))
+
+
+def _val(d):
+    return d.get('value') if isinstance(d, dict) else None
+
+
+def _why(d):
+    return (d or {}).get('reason') or 'unavailable'
+
+
+def _scope_label(d):
+    return d.get('label', '') if isinstance(d, dict) else ''
+
+
+def show_record(rec, stt, key_prefix=''):
     if stt['status'] == 'current':
         st.success(f'CURRENT evaluation {rec.evaluation_id[:16]}')
     else:
         st.error('HISTORICAL evaluation: ' + ' | '.join(stt['reasons']))
     r = rec.results
     v = rec.validation
-    st.caption(f'Deterministic reconciliation: {"passed" if v["deterministic_reconciliation"]["passed"] else "FAILED"}; '
-               f'same-path parity: {v["same_path_parity"]["identical"]} / '
-               f'{v["same_path_parity"]["audited_paths"]} paths identical; scope: '
-               f'{r["scope"]["evaluation_scope"]}')
+    sp = v['same_path_parity']
+    st.caption(f'Deterministic reconciliation: '
+               f'{"passed" if v["deterministic_reconciliation"]["passed"] else "FAILED"}; '
+               f'same-path parity: {sp["identical"]} paths identical, coverage: {sp["coverage"]}; '
+               f'scope: {r["scope"]["evaluation_scope"]}')
     if r['status'] != 'complete':
         st.error(r['reason'])
         st.dataframe(pd.DataFrame(r['refused_paths']), hide_index=True)
@@ -226,32 +255,63 @@ def show_record(rec, stt):
     st.subheader('8. Lender cash flows and returns')
     ret = r['returns']
     st.caption(ret['terminal_treatment']['text'])
+    pop = ret['population']
+    msg = (f'Population: {pop["paths"]} paths; terminal claims resolved on {pop["resolved"]}; '
+           f'IRR defined on {pop["irr_defined"]}. ' + pop['note'])
+    if pop['conditional']:
+        st.warning('CONDITIONAL return statistics: ' + msg + '. They are NOT unconditional '
+                   'expected returns of the full population.')
+    else:
+        st.caption('UNCONDITIONAL return statistics (all paths): ' + msg)
     st.write(dict(status_counts=ret['status_counts'], irr_defined=ret['irr_defined_count'],
                   resolved=ret['resolved_path_count'], paths=ret['path_count']))
-    if ret['irr']['value']:
-        i = ret['irr']['value']
-        st.markdown(f'IRR over {i["count"]} defined paths: mean **{_pct(i["mean"])}**, median '
+    i = _val(ret['irr'])
+    if i:
+        st.markdown(f'IRR ({_scope_label(ret["irr"])}): mean **{_pct(i["mean"])}**, median '
                     f'**{_pct(i["median"])}**, P5 {_pct(i["p5"])}, P95 {_pct(i["p95"])}. '
                     + ret['irr_note'])
-    if ret['irr_of_mean_cash_flows']['value']:
-        st.markdown(f'IRR of the mean cash flows: '
-                    f'{_pct(ret["irr_of_mean_cash_flows"]["value"]["irr"])} '
-                    f'({ret["irr_of_mean_cash_flows"]["value"]["status"]}). '
-                    + ret['mean_irr_vs_irr_of_mean_note'])
-    if ret['npv']['value']:
-        st.markdown(f'Expected NPV at {_pct(ret["npv"]["value"]["rate"])}: '
-                    f'**{ret["npv"]["value"]["distribution"]["value"]["mean"]:.4f}** USD m')
     else:
-        st.caption('NPV: ' + ret['npv']['reason'])
-    if ret['hurdle']['value']:
-        hv = ret['hurdle']['value']
+        st.caption(f'IRR statistics unavailable: {_why(ret["irr"])} '
+                   f'({_scope_label(ret["irr"])})')
+    g = _val(ret['gross_multiple_receipts_to_horizon'])
+    if g:
+        st.markdown(f'Gross cash received to the horizon / cash funded '
+                    f'({_scope_label(ret["gross_multiple_receipts_to_horizon"])}): mean '
+                    f'**{g["mean"]:.3f}x**, median {g["median"]:.3f}x. '
+                    + ret['gross_multiple_receipts_to_horizon']['note'])
+    gm = _val(ret['gross_multiple_with_terminal_mark'])
+    if gm:
+        st.caption(f'Including the terminal BOOK MARK (valuation convention, not a repayment; '
+                   f'{_scope_label(ret["gross_multiple_with_terminal_mark"])}): mean '
+                   f'{gm["mean"]:.3f}x')
+    im = _val(ret['irr_of_mean_cash_flows'])
+    if im:
+        st.markdown(f'IRR of the mean cash flows ({_scope_label(ret["irr_of_mean_cash_flows"])}): '
+                    f'{_pct(im["irr"])} ({im["status"]}). ' + ret['mean_irr_vs_irr_of_mean_note'])
+    else:
+        st.caption(f'IRR of the mean cash flows unavailable: {_why(ret["irr_of_mean_cash_flows"])}')
+    nv = _val(ret['npv'])
+    dist = _val(nv['distribution']) if nv else None
+    if dist:
+        st.markdown(f'Expected NPV at {_pct(nv["rate"])}: **{dist["mean"]:.4f}** USD m '
+                    f'({nv["label"]})')
+    else:
+        st.caption(f'NPV unavailable: {_why(ret["npv"])}')
+    hv = _val(ret['hurdle'])
+    if hv:
+        pi, pn = _val(hv['probability_irr_below']), _val(hv['probability_npv_at_hurdle_negative'])
         st.markdown(f'P(IRR < hurdle {_pct(hv["rate"])}): '
-                    f'{_pct((hv["probability_irr_below"]["value"] or {}).get("estimate"))}; '
-                    f'P(NPV at hurdle < 0): '
-                    f'{_pct((hv["probability_npv_at_hurdle_negative"]["value"] or {}).get("estimate"))}')
+                    + (f'{_pct(pi["estimate"])} ({_scope_label(hv["probability_irr_below"])})'
+                       if pi else f'unavailable: {_why(hv["probability_irr_below"])}')
+                    + '; P(NPV at hurdle < 0): '
+                    + (f'{_pct(pn["estimate"])} '
+                       f'({_scope_label(hv["probability_npv_at_hurdle_negative"])})'
+                       if pn else f'unavailable: {_why(hv["probability_npv_at_hurdle_negative"])}'))
+    else:
+        st.caption(f'Hurdle statistics: {_why(ret["hurdle"])}')
     paths = rec.paths
     pid = st.selectbox('Inspect one path (trace to the AASC run path)',
-                       [p['path_id'] for p in paths], key=_k('path'))
+                       [p['path_id'] for p in paths], key=_k(key_prefix + 'path'))
     t = rec.trace(pid)
     p = t['path']
     st.caption(f'Source run {t["source_run"]["run_id"][:16]}, path index '
@@ -261,14 +321,18 @@ def show_record(rec, stt):
     st.dataframe(pd.DataFrame({k: v for k, v in comp.items()}).rename_axis('period'))
     st.download_button('Download evaluation record (JSON)', rec.to_json(),
                        file_name=f'aasc_evaluation_{rec.evaluation_id[:12]}.json',
-                       key=_k('dl'))
+                       key=_k(key_prefix + 'dl'))
     with st.expander('Refused outputs and limitations'):
         st.json(r['refused_outputs'])
 
 
-def show_comparison(c):
+def show_comparison(c, cst):
     st.subheader('9. Two structures on identical paths')
-    st.caption(c['label'])
+    if cst['status'] == 'current':
+        st.success('CURRENT comparison ' + ' vs '.join(x[:12] for x in c['evaluation_ids']))
+    else:
+        st.error('HISTORICAL comparison: ' + ' | '.join(cst['reasons']))
+    st.caption(c['label'] + ' Authority: ' + c['authority']['text'])
     rows = []
     for lvl in ('borrower', 'lender'):
         e = c['credit'][lvl]['expected_loss']
@@ -284,7 +348,9 @@ def show_comparison(c):
     st.write(dict(paths=r['paths'], resolved_on_both=r['resolved_on_both'],
                   irr_defined_on_both=r['irr_defined_on_both'],
                   delta_irr_mean=r['delta_irr'].get('estimate'),
-                  delta_npv_mean=r['delta_npv'].get('estimate')))
+                  delta_npv_mean=r['delta_npv'].get('estimate'),
+                  note='return deltas are CONDITIONAL on the paths resolved / IRR-defined on both '
+                       'sides when those counts are below the path count'))
 
 
 def _restore_section():
@@ -292,11 +358,18 @@ def _restore_section():
     up = st.file_uploader('Evaluation record JSON', type=['json'], key=_k('up'))
     if up is not None:
         try:
-            rec = restore_record(up.getvalue().decode('utf-8'))
+            with st.spinner('Validating and replaying the record through the canonical '
+                            'engine...'):
+                rec = restore_record(up.getvalue().decode('utf-8'))
             st.error(f'HISTORICAL record {rec.evaluation_id[:16]} (restored records never '
                      'become current; re-run the evaluation to obtain a current record). '
                      f'Results status: {rec.results["status"]}; source run '
                      f'{rec.manifest["source_run"]["run_id"][:16]}; contract '
-                     f'{rec.manifest["contract"]["contract_id"]}.')
+                     f'{rec.manifest["contract"]["contract_id"]}. Validated by replaying its '
+                     'recorded inputs through the canonical engine.')
+            with st.container():
+                show_record(rec, dict(status='historical', reasons=[
+                    'restored record (validated replay of recorded inputs; not current)']),
+                    key_prefix='restored_')
         except AascCreditError as e:
             _problems(e)

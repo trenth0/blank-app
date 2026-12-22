@@ -155,24 +155,24 @@ class TestRecords(Fixture, unittest.TestCase):
         with self.assertRaises(AascCreditError) as cm:
             restore_record(json.dumps(doc))
         self.assertIn('evaluation id does not match', str(cm.exception))
-        from credit_engine.aasc.contractual.record import EvaluationRecord
+        from credit_engine.aasc.contractual.record import content_id
         doc = json.loads(self.rec.to_json())
         doc['paths'][0]['outcome']['claim_loss'] += 5.0           # rewritten, id recomputed
         body = {k: v for k, v in doc.items() if k != 'evaluation_id'}
-        doc['evaluation_id'] = EvaluationRecord(body, 'restored').evaluation_id
+        doc['evaluation_id'] = content_id(body)
         with self.assertRaises(AascCreditError) as cm:
             restore_record(json.dumps(doc))
-        self.assertIn('semantic checks', str(cm.exception))
+        self.assertIn('not reproduced', str(cm.exception))
         doc = json.loads(self.rec.to_json())
         doc['paths'][0]['lender']['flows'][1] += 1.0             # ledger rewritten, id recomputed
         body = {k: v for k, v in doc.items() if k != 'evaluation_id'}
-        doc['evaluation_id'] = EvaluationRecord(body, 'restored').evaluation_id
+        doc['evaluation_id'] = content_id(body)
         with self.assertRaises(AascCreditError):
             restore_record(json.dumps(doc))
         doc = json.loads(self.rec.to_json())
         doc['results']['credit']['v05_aggregate']['lender']['expected_loss'] *= 0.5
         body = {k: v for k, v in doc.items() if k != 'evaluation_id'}
-        doc['evaluation_id'] = EvaluationRecord(body, 'restored').evaluation_id
+        doc['evaluation_id'] = content_id(body)
         with self.assertRaises(AascCreditError) as cm:
             restore_record(json.dumps(doc))
         self.assertIn('not reproduced', str(cm.exception))

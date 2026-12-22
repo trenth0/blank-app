@@ -312,7 +312,7 @@ class TestHandReferences(Fixture, unittest.TestCase):
             self.assertAlmostEqual(comp['cash_interest_and_fees'][t], bal * 0.12, places=10)
             self.assertAlmostEqual(comp['pik_capitalised_memo'][t], bal * 0.02, places=10)
             self.assertEqual(comp['principal_received'][t], 0.0)
-        self.assertAlmostEqual(comp['terminal_claim_value'][H], 40.0 * 1.02 ** H, places=9)
+        self.assertAlmostEqual(comp['terminal_book_mark'][H], 40.0 * 1.02 ** H, places=9)
         self.assertAlmostEqual(p['lender']['irr']['irr'], 0.14, places=11)     # 10% + 2% + 2%
 
     def test_amortising_participation(self):

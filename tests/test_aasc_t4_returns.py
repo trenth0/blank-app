@@ -42,8 +42,8 @@ class TestIrrReference(unittest.TestCase):
         self.assertEqual(irr([-100, 0, 0])['irr'], -1.0)
         self.assertEqual(irr([0, 0, 0])['status'], 'no_position')
         self.assertEqual(irr([0, 5, 5])['status'], 'no_position')
-        self.assertEqual(irr([-1, float('inf')])['status'], 'solver_failure')
-        self.assertEqual(irr([-1, float('nan')])['status'], 'solver_failure')
+        self.assertEqual(irr([-1, float('inf')])['status'], 'numerical_failure')
+        self.assertEqual(irr([-1, float('nan')])['status'], 'numerical_failure')
         self.assertAlmostEqual(irr([-100, 50])['irr'], -0.5, places=13)       # partial loss
         self.assertAlmostEqual(irr([0, -100, 0, 121])['irr'], 0.10, places=13)  # deferred start
 
@@ -73,8 +73,10 @@ class TestIrrReference(unittest.TestCase):
             npv([-1, 2], -1.0)
 
     def test_mean_of_irrs_is_not_irr_of_mean_cash_flows(self):
-        L = [dict(flows=[-100.0, 0.0, 144.0], resolved=True, moic=1.44),
-             dict(flows=[-100.0, 0.0, 64.0], resolved=True, moic=0.64)]
+        L = [dict(flows=[-100.0, 0.0, 144.0], resolved=True,
+                  gross_multiple=dict(receipts_to_horizon=1.44, with_terminal_mark=1.44)),
+             dict(flows=[-100.0, 0.0, 64.0], resolved=True,
+                  gross_multiple=dict(receipts_to_horizon=0.64, with_terminal_mark=0.64))]
         for x in L:
             x['irr'] = irr(x['flows'])
         s = validate_return_settings(dict(terminal_claims='unresolved', hurdle_rate=0.05,
@@ -91,9 +93,11 @@ class TestIrrReference(unittest.TestCase):
                                -100 + (144 + 64) / 2 / 1.21, places=10)
 
     def test_undefined_irr_paths_counted_with_reason(self):
-        L = [dict(flows=f, resolved=True, moic=None, irr=irr(f))
+        L = [dict(flows=f, resolved=True, irr=irr(f),
+                  gross_multiple=dict(receipts_to_horizon=None, with_terminal_mark=None))
              for f in ([-100, 230, -132], [-100, 110, 0], [-100, 100, -100])]
-        L.append(dict(flows=[-100, 0, 0], resolved=False, moic=None,
+        L.append(dict(flows=[-100, 0, 0], resolved=False,
+                      gross_multiple=dict(receipts_to_horizon=0.0, with_terminal_mark=None),
                       irr=dict(status='unresolved_terminal_claim', irr=None)))
         out = return_summary(L, validate_return_settings(dict(terminal_claims='unresolved')),
                              1.96, False)
@@ -128,7 +132,7 @@ class TestLedger(Fixture, unittest.TestCase):
             for t in range(H + 1):
                 tot = sum(comp[k][t] for k in ('initial_funding', 'additional_funding',
                                                 'cash_interest_and_fees', 'principal_received',
-                                                'recovery', 'terminal_claim_value'))
+                                                'recovery', 'terminal_book_mark'))
                 self.assertAlmostEqual(led['flows'][t], tot, places=9)
                 self.assertAlmostEqual(led['flows'][t], sum(f['flows'][t] for f in
                                                             led['facilities'].values()), places=9)
@@ -144,7 +148,7 @@ class TestLedger(Fixture, unittest.TestCase):
                                                      'multiple_roots', 'no_root',
                                                      'complete_loss'))
             if p['outcome']['default_year'] is not None:
-                self.assertEqual(comp['terminal_claim_value'], [0.0] * (H + 1))
+                self.assertEqual(comp['terminal_book_mark'], [0.0] * (H + 1))
         self.assertGreater(drew, 0)
         ret = rec.results['returns']
         self.assertEqual(sum(ret['status_counts'].values()), self.jr.n)

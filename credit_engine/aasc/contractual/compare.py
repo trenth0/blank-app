@@ -20,6 +20,7 @@ reference population is the run's paths, and efficiency (sum of contributions = 
 is checked path by path. Attribution of operating-risk assumptions, dependence or realised path
 outcomes is NOT provided (Tranche V).
 """
+import importlib
 import math
 from fractions import Fraction
 from itertools import combinations
@@ -31,6 +32,39 @@ from .lender import DEFINED, npv
 
 MAX_GROUPS = 6
 EFFICIENCY_TOL = 1e-9
+# explicit execution budget for exact attribution: 2^K coalitions x N paths engine path runs
+# (each also parity-audited by default); raise it explicitly to run larger problems
+DEFAULT_MAX_PATH_EVALUATIONS = 128_000
+
+
+def _basis(rec):
+    m = rec.manifest
+    return dict(deal_id=m['deal_id'], baseline_fingerprint=m['baseline_fingerprint'],
+                source_run=m['source_run'], mapping=m['mapping'], versions=m['versions'],
+                settings=m['settings'],
+                mapped_path_set_fingerprint=rec.validation['mapped_path_set_fingerprint'],
+                paths=[(x['path_id'], x['run_path_index'], x['inputs_fingerprint'])
+                       for x in rec.paths])
+
+
+def authority(a, b):
+    """Comparison authority policy (AASC-IV-R01): both records must be genuine
+    EvaluationRecords (created by evaluate or by a validated restore). Two records produced by
+    evaluate in this session give a LIVE comparison whose currency is checked with
+    comparison_status; any restored record makes the comparison HISTORICAL (validated replay of
+    recorded inputs, not current authority; reproduce both to obtain a current comparison)."""
+    from .record import EvaluationRecord
+    for side, r in (('baseline', a), ('alternative', b)):
+        if not isinstance(r, EvaluationRecord):
+            raise AascCreditError(f'the {side} is not an evaluation record created by evaluate() '
+                                  'or restore_record(); unverified content is never compared')
+    if a.origin == 'evaluated' and b.origin == 'evaluated':
+        return dict(status='live', text='both records produced by evaluate(); check currency '
+                                         'with comparison_status')
+    return dict(status='historical',
+                text='at least one record was restored: a validated historical comparison of '
+                     'recorded inputs, not current; reproduce both records for a current '
+                     'comparison')
 
 
 def pairing_problems(a, b):
@@ -62,6 +96,7 @@ def compare_records(a, b, labels=('baseline', 'alternative')):
     """Paired same-path comparison of two evaluation records (b relative to a)."""
     from ...comparison.paired import paired_metrics
     from ...comparison.uncertainty import difference_stats, paired_frequency, paired_mean
+    auth = authority(a, b)
     probs = pairing_problems(a, b)
     if probs:
         raise AascCreditError(probs)
@@ -118,10 +153,28 @@ def compare_records(a, b, labels=('baseline', 'alternative')):
                         evaluation_scope=m['contract']['evaluation_scope'],
                         evaluation_id=r.evaluation_id)
                    for l, m, r in ((labels[0], ma, a), (labels[1], mb, b))],
+        authority=auth,
+        evaluation_ids=[a.evaluation_id, b.evaluation_id],
         kind='identical_terms' if identical else 'financing_terms_differ',
         contract_relation=('same_contract' if ma['contract']['contract_id'] ==
                            mb['contract']['contract_id'] else 'different_contracts'),
         credit=metrics, credit_uncertainty=unc, returns=ret)
+
+
+def comparison_status(comparison, a, b, run, ledger, baseline, contract_a, contract_b,
+                      settings=None):
+    """'current' only if the comparison was built from exactly these two records, it is a live
+    comparison, and BOTH records are current for the supplied run, ledger, baseline, contracts
+    and displayed settings; otherwise 'historical' with every reason."""
+    reasons = []
+    if comparison.get('evaluation_ids') != [a.evaluation_id, b.evaluation_id]:
+        reasons.append('the comparison was not built from these two records')
+    if comparison.get('authority', {}).get('status') != 'live':
+        reasons.append('historical comparison (at least one restored record)')
+    for side, r, c in (('baseline', a, contract_a), ('alternative', b, contract_b)):
+        st = r.status(run, ledger, baseline, c, settings)
+        reasons += [f'{side}: {x}' for x in st['reasons']]
+    return dict(status='historical' if reasons else 'current', reasons=reasons)
 
 
 def _table(a, b):
@@ -132,9 +185,9 @@ def _table(a, b):
 def compare_structures(run, ledger, baseline, contract_a, contract_b, settings,
                        labels=('baseline', 'alternative'), acknowledge_unexecuted_covenants=False):
     """Evaluate two contracts on the identical approved AASC paths and compare them."""
-    from .evaluate import evaluate
-    a = evaluate(run, ledger, baseline, contract_a, settings, acknowledge_unexecuted_covenants)
-    b = evaluate(run, ledger, baseline, contract_b, settings, acknowledge_unexecuted_covenants)
+    E = importlib.import_module(__package__ + '.evaluate')
+    a = E.evaluate(run, ledger, baseline, contract_a, settings, acknowledge_unexecuted_covenants)
+    b = E.evaluate(run, ledger, baseline, contract_b, settings, acknowledge_unexecuted_covenants)
     return a, b, compare_records(a, b, labels)
 
 
@@ -144,12 +197,18 @@ def _shapley_weights(K):
 
 
 def attribute_structures(run, ledger, baseline, base_contract, groups, settings,
-                         acknowledge_unexecuted_covenants=False):
+                         acknowledge_unexecuted_covenants=False,
+                         max_path_evaluations=DEFAULT_MAX_PATH_EVALUATIONS):
     """Exact Shapley attribution of the change base_contract -> base_contract + all groups over
     the identical AASC paths (see module doc). Returns a JSON-able dict; status 'complete' or
-    'partial (no complete decomposition)' with every infeasible coalition and its reason."""
+    'partial (no complete decomposition)' with every infeasible coalition and its reason.
+
+    Resources (AASC-IV-R06): the 2^K x N path-evaluation budget is checked BEFORE any evaluation
+    (raise max_path_evaluations explicitly for larger problems); each coalition's full record is
+    released after its per-path value vectors and identities are extracted, so at most one full
+    record is alive at a time; every coalition must share the bound basis of the first one."""
     from ...comparison.attribution import AttributionError, _build, _conflicts, _validate_groups
-    from .evaluate import evaluate
+    E = importlib.import_module(__package__ + '.evaluate')
     groups = list(groups)
     reasons = _validate_groups(groups) + _conflicts(base_contract, groups)
     if reasons:
@@ -158,47 +217,76 @@ def attribute_structures(run, ledger, baseline, base_contract, groups, settings,
     if K > MAX_GROUPS:
         raise AascCreditError(f'exact Shapley needs every coalition: at most {MAX_GROUPS} groups '
                               f'({2 ** MAX_GROUPS} evaluations), got {K}')
+    if type(max_path_evaluations) is not int or max_path_evaluations < 1:
+        raise AascCreditError('max_path_evaluations must be a whole number >= 1')
+    need = 2 ** K * run.n
+    if need > max_path_evaluations:
+        raise AascCreditError(
+            f'attribution budget exceeded: {2 ** K} coalitions x {run.n} paths = {need} path '
+            f'evaluations (each parity-audited by default) > max_path_evaluations '
+            f'{max_path_evaluations}; reduce the groups or raise the budget explicitly')
     subsets = [tuple(c) for r in range(K + 1) for c in combinations(range(K), r)]
-    recs, infeasible = {}, {}
+    vecs, idents, infeasible, basis = {}, [], {}, None
+    names = [g.id for g in groups]
     for sub in subsets:
         try:
             version = _build(base_contract, groups, sub)
-            rec = evaluate(run, ledger, baseline, version, settings,
-                           acknowledge_unexecuted_covenants)
-            if rec.results['status'] != 'complete':
-                infeasible[sub] = rec.results.get('reason', rec.results['status'])
-            else:
-                recs[sub] = rec
+            rec = E.evaluate(run, ledger, baseline, version, settings,
+                             acknowledge_unexecuted_covenants)
         except (AascCreditError, AttributionError, ValueError) as exc:
             infeasible[sub] = str(exc)
-    names = [g.id for g in groups]
+            continue
+        b = _basis(rec)
+        if basis is None:
+            basis = b
+        elif b != basis:
+            raise AascCreditError(f'coalition {[names[i] for i in sub]} is not on the bound '
+                                  'basis of the first coalition (baseline, run, mapping, '
+                                  'settings or paths differ)')
+        idents.append(dict(coalition=[names[i] for i in sub], evaluation_id=rec.evaluation_id,
+                           contract_version_fingerprint=rec.manifest['contract'][
+                               'version_fingerprint'],
+                           parity=rec.validation['same_path_parity'],
+                           status=rec.results['status']))
+        if rec.results['status'] != 'complete':
+            infeasible[sub] = rec.results.get('reason', rec.results['status'])
+        else:
+            vecs[sub] = _vectors(rec)
+        del rec                                   # release the full record (R06)
     full, empty = tuple(range(K)), ()
     out = dict(
         scope='financing-structure attribution only: contract change groups on the identical '
               'AASC operating paths; no operating-risk, dependence or realised-path attribution '
               '(Tranche V)',
         groups=[dict(id=g.id, label=g.label, documentation=g.documentation) for g in groups],
-        coalitions_evaluated=len(recs), coalitions_total=len(subsets),
+        coalitions_evaluated=len(vecs), coalitions_total=len(subsets),
+        coalitions=idents,
+        budget=dict(path_evaluations=need, max_path_evaluations=max_path_evaluations),
         reference=dict(run_id=run.run_id, paths=run.n,
-                       baseline_contract=base_contract.version_fingerprint),
+                       baseline_contract=base_contract.version_fingerprint,
+                       basis_baseline_fingerprint=basis['baseline_fingerprint'] if basis else None,
+                       mapped_path_set_fingerprint=(basis['mapped_path_set_fingerprint']
+                                                    if basis else None)),
         infeasible=[dict(coalition=[names[i] for i in sub], reason=r)
                     for sub, r in infeasible.items()])
     if infeasible:
         out['status'] = 'partial (no complete decomposition)'
         out['shapley'] = None
-        if empty in recs and full in recs:
-            out['total'] = _values(recs[empty], recs[full], settings)
+        if empty in vecs and full in vecs:
+            n = run.n
+            out['total'] = {m: math.fsum(vecs[full][m]) / n - math.fsum(vecs[empty][m]) / n
+                            for m in ('lender_expected_loss', 'borrower_expected_loss')}
         return out
-    s = recs[empty].manifest['settings']
     n = run.n
     W = _shapley_weights(K)
-    metrics = _path_values(recs, s)
     res = {}
-    for metric, per_sub in metrics.items():
-        if per_sub is None:
-            res[metric] = dict(value=None, reason='not available (no discount rate entered or a '
-                                                  'path is unresolved in some coalition)')
+    for metric in ('lender_expected_loss', 'borrower_expected_loss', 'lender_expected_npv'):
+        if any(vecs[sub][metric] is None for sub in subsets):
+            res[metric] = dict(value=None, reason='not available (no discount rate entered, or a '
+                                                  'path is unresolved or not representable in '
+                                                  'some coalition)')
             continue
+        per_sub = {sub: vecs[sub][metric] for sub in subsets}
         phi = [[0.0] * n for _ in range(K)]
         for k in range(K):
             for sub in subsets:
@@ -221,29 +309,23 @@ def attribute_structures(run, ledger, baseline, base_contract, groups, settings,
             contributions={names[k]: math.fsum(phi[k]) / n for k in range(K)},
             one_at_a_time={names[k]: math.fsum(per_sub[(k,)]) / n - math.fsum(per_sub[empty]) / n
                            for k in range(K)},
-            efficiency_max_relative_error=worst,
+            efficiency_max_relative_error=worst, efficiency_paths_checked=n,
             exact=True)
     out.update(status='complete', method='exact Shapley over all 2^K coalitions, path-level '
-                                         'efficiency checked', shapley=res)
+                                         'efficiency checked on every path', shapley=res)
     return out
 
 
-def _path_values(recs, s):
-    out = {}
-    for metric, key in (('lender_expected_loss', 'lender_claim_loss'),
-                        ('borrower_expected_loss', 'claim_loss')):
-        out[metric] = {sub: [p['outcome'][key] for p in r.paths] for sub, r in recs.items()}
+def _vectors(rec):
+    paths = rec.paths
+    s = rec.manifest['settings']
+    out = dict(lender_expected_loss=[p['outcome']['lender_claim_loss'] for p in paths],
+               borrower_expected_loss=[p['outcome']['claim_loss'] for p in paths],
+               lender_expected_npv=None)
     d = s['discount_rate']
-    if d is not None and all(p['lender']['resolved'] for r in recs.values() for p in r.paths):
-        out['lender_expected_npv'] = {sub: [npv(p['lender']['flows'], d) for p in r.paths]
-                                      for sub, r in recs.items()}
-    else:
-        out['lender_expected_npv'] = None
+    if d is not None and all(p['lender']['resolved'] for p in paths):
+        try:
+            out['lender_expected_npv'] = [npv(p['lender']['flows'], d) for p in paths]
+        except ValueError:
+            out['lender_expected_npv'] = None
     return out
-
-
-def _values(a, b, settings):
-    ga = a.results['credit']['unconditional']
-    gb = b.results['credit']['unconditional']
-    return dict(lender_expected_loss=gb['lender_expected_loss'] - ga['lender_expected_loss'],
-                borrower_expected_loss=gb['borrower_expected_loss'] - ga['borrower_expected_loss'])
