@@ -1186,3 +1186,16 @@ per-path value of an evaluation record or a count, mean or interval over those v
 - **Expanded attribution** of operating assumptions, correlations, persistence and combined financing changes: proposal only
   (docs/AASC_TRANCHE_VA_SHAPLEY_PROPOSAL.md), not implemented.
 All results are model-implied for a synthetic borrower: not calibrated probabilities, ratings, forecasts or investment advice.
+
+**Review corrections AASC-VA-R01..R05 (PR #26, comment 7967994722; docs/AASC_TRANCHE_VA.md section 14; DECISIONS AASC-T5A-D11..D15).**
+
+- **Record binding.** Dashboard attributions, comparisons and legacy comparisons are bound to their evaluation and basis and carry
+  their own CURRENT / HISTORICAL status. Cached views hold numbers only.
+- **Package membership.** A saved evaluation must match the package's recorded run (every identity field), its approvals, its
+  forecast snapshot binding and the regenerated operating paths, path by path.
+- **Package size.** The serialised package size is bounded by the app's 20 MiB upload limit (refused, never truncated).
+- **Legacy binding.** Legacy outcome sets must match the supplied path set's actual seed, count, horizon, input fingerprint,
+  methodology and path order, and the record's contract scope.
+- **Presentation.** Populations come from the canonical return summary. NPV-at-hurdle counts are shown without a defined IRR. A loss
+  distribution covers all N paths. Zero-default notes cite only intervals that exist.
+- No calculation or metric definition changed.

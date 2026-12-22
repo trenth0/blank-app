@@ -3,7 +3,7 @@
 Updated: 2026-12-22 (UTC), AASC Tranche V-A
 Repository: trenth0/blank-app
 Last merged: CI timeouts PR #25 (main 7049814); AASC Tranche IV PR #24 (db7f92f); AASC Tranche III PR #23 (6d45156); AASC Tranche II PR #22 (3b0937a); AASC Tranche I PR #21 (3023a84); V0.7 covenant workspace PR #20 (e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
-Current task: AASC Tranche V-A (integrated analytics, underwriting dashboard and explainability) on dev/aasc-tranche-5a, owner-authorized 2026-12-22 after PR #25 was cleared at 93b73dc and merged; one PR open for independent review; do not merge. Tranche V-B NOT authorized.
+Current task: AASC Tranche V-A review corrections AASC-VA-R01..R05 (PR #26, review comment 7967994722 on 4812c9e) on dev/aasc-tranche-5a, owner-authorized 2026-12-22; corrections complete, awaiting independent re-review; do not merge. Tranche V-B and the expanded attribution NOT authorized.
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -19,6 +19,16 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 - A ChatGPT reviewer may suggest corrections; review comments alone are not approval for material methodology changes.
 
 ## Latest checkpoint
+
+AASC Tranche V-A review corrections (docs/AASC_TRANCHE_VA.md section 14; DECISIONS AASC-T5A-D11..D15): R01 dashboard attribution,
+comparison and cache bound to the selected evaluation with their own status; R02 package membership checked against the recorded
+run, approvals, forecast snapshot and regenerated paths; R03 package size bounded by the 20 MiB upload limit; R04 legacy comparison
+bound to its actual path set, contract scope and controls; R05 canonical populations, NPV hurdle counts without defined IRRs,
+unavailable reasons, loss distribution over all paths. Reproduction tests first (tests/test_aasc_t5a_review_r1.py,
+tests/test_workspace_aasc_t5a_review_r1.py; docs/screenshots/aasc_t5a_r1). Next action: independent re-review of PR #26; the owner
+decides on merge.
+
+Previous checkpoint (Tranche V-A implementation):
 
 AASC Tranche V-A (docs/AASC_TRANCHE_VA.md; DECISIONS AASC-T5A-D1..D10; METHODOLOGY section 27): path inspection by canonical replay;
 credit and lender-economics chart data with populations, Wilson intervals, CONDITIONAL labels, IRR status counts and unavailable

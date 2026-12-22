@@ -63,7 +63,7 @@ marginals:
 - **Marginal players.** The same latent `Z` goes through the alternative quantile function. Ranks, and therefore dependence, are
   unchanged, so the contribution isolates the marginal shape. Eligibility rules (support, bounded methods, monotonicity) are checked for
   the alternative exactly as for an approved calibration. An ineligible alternative is refused, never repaired.
-- **Persistence.** The same `e_t` with `phi1`. Feasible for `|phi| < 1`, the existing domain.
+- **Persistence.** The same `e_t` with `phi1`. Feasible for `0 <= phi < 1`, the existing domain (`credit_engine/aasc/dependence.py` refuses negative, oscillating persistence). *Corrected after the independent review: an earlier version said `|phi| < 1`.*
 - **Correlation.** The same `e_t` with a factor `A1` of `R1`. **The coupling depends on the factor.**
   - A Cholesky factor depends on driver order.
   - The symmetric square root `R^(1/2)` does not depend on order. Its eigenvector signs and degenerate eigenspaces must be fixed
@@ -185,3 +185,28 @@ Proposal:
 4. The metrics to attribute: EL, horizon PD, expected NPV.
 5. Parity coverage on the intermediate coalitions.
 6. Whether a combined operating-plus-financing attribution is shown in the dashboard or only exported.
+
+## 10. Independent review notes (PR #26, comment 7967994722): input for the separate authorization
+
+The reviewer's notes are recorded here as input for the owner. They are not decisions and not an authorization; nothing below is
+implemented.
+
+- **Recommended scope.**
+  - Per-driver marginal players, the entire correlation matrix as one player, one common persistence player, and grouped supported
+    financing terms.
+  - Exact Shapley only, K ≤ 7, with an explicit 128,000 path-evaluation budget.
+  - All-path parity for every coalition (this replaces the reduced-parity option in section 6, point 3).
+  - Lender and borrower EL and horizon PD as metrics. NPV only for a fully resolved, representable population.
+  - Defer conditional IRR attribution and the Owen and permutation approximations.
+- **Preserve:** the bit-identical reference coalition and parity with the existing financing-only attribution.
+- **Coupling.** The proposed switch from the reference factor to the symmetric square root for changed matrices needs separate
+  justification:
+  - finite-sample coalition means depend on the coupling;
+  - a discontinuous switch of factor can add Monte Carlo variation between nearly identical matrices.
+  - Required instead: a reference-compatible coupling (for example orthogonal alignment to the reference factor), with tests for
+    singular, near-reference and dummy-player cases.
+- **Persistence domain** is [0, 1) (corrected in section 3).
+- **Common random numbers.** Their variance reduction is empirical, not guaranteed, and must be shown rather than assumed.
+- **Permutation sampling.** Complete sampled permutation contributions telescope exactly, if permutation sampling is ever considered.
+- **Claims.** No causal claims.
+- **Timing.** Separate authorization, after Tranche V-A closes.

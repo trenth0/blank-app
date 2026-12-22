@@ -499,4 +499,16 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Stale wording from the PR #25 review corrected (docs/CI_TIMEOUT_NOTE.md title / status / observation heading; HANDOFF Last merged line).
 - [x] Browser and accessibility check examples/aasc_t5a_browser_check.py (docs/screenshots/aasc_t5a); benchmark examples/aasc_t5a_benchmark.py.
 - [x] Docs: docs/AASC_TRANCHE_VA.md, METHODOLOGY section 27, DECISIONS AASC-T5A-D1..D10, DEVELOPMENT_QUEUE, HANDOFF.
-- [ ] Independent review; the owner decides on merge. Tranche V-B NOT started.
+- [x] Independent review (PR #26, comment 7967994722, CHANGES_REQUESTED on 4812c9e): findings AASC-VA-R01..R05.
+
+### AASC Tranche V-A review corrections (owner-authorized 2026-12-22)
+- [x] Preflight: reviewed head 4812c9e, PR #26 open and unmerged, main 7049814, no lock; lock acquired (d7c9377).
+- [x] Reproduction tests first (tests/test_aasc_t5a_review_r1.py, tests/test_workspace_aasc_t5a_review_r1.py); failures on the reviewed code recorded (docs/screenshots/aasc_t5a_r1/reproduction_before_corrections.txt).
+- [x] R01 attribution / comparison / cache binding to the selected evaluation with own status.
+- [x] R02 package membership against the recorded run, approvals, snapshot binding and regenerated paths.
+- [x] R03 package size bounded by the 20 MiB upload limit (save, restore, download; no truncation).
+- [x] R04 legacy comparison bound to the actual path set, contract scope and controls; stale and failed requests labelled.
+- [x] R05 canonical populations, NPV hurdle counts without defined IRRs, unavailable reasons, loss distribution over all paths, zero-default notes.
+- [x] Proposal: persistence domain corrected to [0, 1); reviewer's V-B notes recorded (not implemented).
+- [x] Full regression, real-browser review check (examples/aasc_t5a_review_browser_check.py), resource benchmark (examples/aasc_t5a_review_benchmark.py), docs.
+- [ ] Independent re-review; the owner decides on merge. Tranche V-B and the expanded attribution NOT started.

@@ -1,0 +1,4 @@
+{"paths": 500, "periods": 5, "evaluate_seconds": 2.423, "save_membership_and_size_seconds": 0.287, "package_mib": 4.507, "bytes_per_path": 9050, "regenerate_run_seconds": 0.171, "regenerated_digest_matches": true, "restore_replay_regenerate_seconds": 1.985}
+{"paths": 1000, "periods": 5, "evaluate_seconds": 4.12, "save_membership_and_size_seconds": 0.589, "package_mib": 8.72, "bytes_per_path": 8942, "regenerate_run_seconds": 0.193, "regenerated_digest_matches": true, "restore_replay_regenerate_seconds": 3.688}
+{"paths": 2000, "periods": 5, "evaluate_seconds": 7.076, "save_membership_and_size_seconds": 1.08, "package_mib": 17.147, "bytes_per_path": 8890, "regenerate_run_seconds": 0.244, "regenerated_digest_matches": true, "restore_replay_regenerate_seconds": 6.583}
+{"upload_limit_bytes": 20971520, "package_without_evaluations": 201343, "max_bytes_per_path_measured": 9050, "estimated_max_paths_single_5_period_evaluation": 2295}

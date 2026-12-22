@@ -1,6 +1,7 @@
 # AASC Tranche V-A: integrated analytics, underwriting dashboard and explainability
 
-Status: implemented on `dev/aasc-tranche-5a`, for independent review. Not merged.
+Status: implemented on `dev/aasc-tranche-5a`. The independent review (PR #26, comment 7967994722, CHANGES_REQUESTED on
+`4812c9e`) raised AASC-VA-R01..R05; the corrections are in section 14 and wait for independent re-review. Not merged.
 
 - Authorized by the owner on 2026-12-22, after PR #25 (CI timeouts) was cleared READY_FOR_OWNER_REVIEW at `93b73dc` (comment
   7960624826) and merged (main `7049814`).
@@ -279,3 +280,206 @@ Not tested: screen readers, mobile layouts, high-contrast modes and browsers oth
 - **Package size** grows with paths × years for each saved evaluation (cap: 6 evaluations).
 - **Uncertainty scope.** Wilson, Newcombe and Welch intervals describe Monte Carlo sampling only, not model or assumption uncertainty.
 - **Accessibility.** Automated and keyboard checks only (see section 11).
+
+## 14. Independent review corrections AASC-VA-R01..R05 (review comment 7967994722 on `4812c9e`)
+
+Authorized by the owner on 2026-12-22.
+
+- **Preflight.** The branch was at the reviewed head `4812c9e`; PR #26 was open and unmerged; main was `7049814`; there was no lock.
+  The lock was acquired at `d7c9377`.
+- **Tests first.** The reproduction tests were written before any correction and run on the reviewed code:
+  `tests/test_aasc_t5a_review_r1.py` (backend, 27) and `tests/test_workspace_aasc_t5a_review_r1.py` (AppTest, 13).
+  - Every test that targets a finding failed; four guard tests passed as expected.
+  - Evidence: `docs/screenshots/aasc_t5a_r1/reproduction_before_corrections.txt`.
+- **Unchanged.** No canonical financial calculation, metric definition, Tranche I–IV safeguard, tolerance, approval gate or CI file
+  changed. Decisions: AASC-T5A-D11..D15.
+
+### R01: attribution and cached results bound to the selected evaluation
+
+**Attribution binding.** A financing attribution is stored with:
+- the evaluation it was computed from;
+- the live basis: run, bound-baseline fingerprint, contract version and return settings;
+- the edits.
+
+It is shown only for that evaluation, and only if its empty coalition *is* that evaluation. It carries its own status:
+- **CURRENT** while the evaluation is current and the basis and edits are unchanged.
+- Otherwise **HISTORICAL**, with every reason: the evaluation is historical, the run, baseline, contract or settings changed, or the
+  edits changed. It is still displayed under its original basis.
+
+For any other evaluation the dashboard says that the attribution belongs to another evaluation and does not draw it. Same-path
+comparisons are bound to the evaluation id and their edits; a later edit is flagged.
+
+**Caching.** Cached dashboard views hold numbers only, keyed by the immutable content id. Authority (LIVE / HISTORICAL) and status
+are always computed from the record object and the live context. A restored copy with the same id therefore shows HISTORICAL even
+when the cache is warm.
+
+**Tests:**
+- switching to a saved evaluation B while A is the latest;
+- changing the discount rate;
+- withdrawing the dependence approval;
+- changing the edits;
+- a restored same-id copy with a warm cache.
+
+### R02: package membership checked against the package's own run and ledger
+
+`AascWorkspace._evaluation_problems` now requires all of the following:
+
+1. Every source-run identity field equals the package's validated recorded run: seed, path count, layout, periods, forecast,
+   marginal calibrations, specification and approval, event counts and persistence.
+2. The dependence approval identity is the package's history entry, and the marginal approvals are the run's calibrations.
+3. The baseline is bound to the package's forecast snapshot: every operating value and the derived levels, via
+   `baseline_problems`, under the strict same-snapshot policy. The run's base values for the selected drivers equal the baseline.
+4. The run, **regenerated** from its own record (`joint.verify_run`, digest equal), reproduces every recorded path's index, id,
+   mapped stochastic inputs and inputs fingerprint, in order, and the mapped path-set fingerprint. Deterministic and fixed drivers
+   come from the bound baseline.
+
+How it is applied:
+- **When.** On save (reusing the in-memory run when its record is identical and intact) and on restore (one regeneration per run).
+  Any contradiction refuses atomically.
+- **Authority.** It never grants live authority: restored records stay HISTORICAL. A standalone record restore stays historically
+  unverified.
+- **Scope of the guarantee.** This is package consistency, not authorship authentication.
+
+**Tests.** Each substitute below is built with recomputed fingerprints and replay-consistent content, and `restore_record` accepts
+it (checked as a precondition):
+- seed;
+- path count;
+- a baseline value of an unselected deterministic driver;
+- the approval identity;
+- marginal provenance;
+- a single mapped stochastic input;
+- saving a substituted record.
+
+All are refused by the package; the genuine record restores.
+
+**Cost.** Regeneration is small next to the record replay (section 12 benchmark below).
+
+### R03: package size bounded by the app's upload limit
+
+The limit is `UPLOAD_LIMIT_BYTES` = 20 × 1024 × 1024 bytes:
+- It equals `.streamlit/config.toml` `server.maxUploadSize = 20`. Streamlit multiplies by 1024 × 1024, and a test keeps the two equal.
+- It applies to the package as serialised by `package_text`, the download form (JSON, indent 1).
+
+Where it is enforced:
+- **Before a save.** The size includes the saved evaluations (aggregate). The refusal gives the package size, the record size, the
+  limit and the alternatives: fewer paths, remove a saved evaluation, or keep the record download, which is subject to the same
+  limit.
+- **On restore.** Checked before any validation or replay.
+- **At download.** The button is disabled with the reason.
+
+Other rules:
+- Record downloads state their size and warn when a record cannot be re-uploaded.
+- Nothing is truncated, and no infrastructure limit was raised. A larger limit would need a separate measured proposal (memory,
+  replay time) and owner approval.
+
+**Tests:**
+- an exact inclusive boundary;
+- an aggregate refusal with the first save kept;
+- an oversized restore refused atomically;
+- the download problem reported;
+- the AppTest refusal message.
+
+### R04: legacy comparisons bound to their actual basis
+
+`legacy_comparison` refuses unless the outcome-set metadata agrees with the supplied path set's actual values:
+- seed, path count, horizon, input fingerprint, methodology and fingerprint;
+- the outcomes are the path set's paths, in order;
+- the contract version and the evaluation scope are the record's.
+
+The result records both actual bases:
+- **AASC:** evaluation, run, seed, horizon, baseline and settings;
+- **legacy:** seed, paths, horizon, methodology and input fingerprint.
+
+The dashboard stores each comparison with the evaluation id, the live basis and the requested controls, and shows its basis. It is
+labelled **HISTORICAL** when any of these happens:
+- the legacy seed or path count changes;
+- the run, baseline, contract or settings change;
+- the evaluation becomes historical;
+- a later request fails. The failure is reported and the earlier result is never relabelled as new.
+
+New requests are allowed only for the CURRENT latest evaluation of the selected contract; otherwise the button is disabled with the
+reasons. Kept: independent-sample population comparison, common horizon, no lender-return comparison.
+
+### R05: populations, unavailable results and the loss distribution
+
+**Canonical populations.** Chart populations, labels and summary statistics come from the record's canonical return summary; there
+is no independent re-reduction. The NPV chart title and description carry the canonical CONDITIONAL / UNCONDITIONAL label.
+
+**NPV at each hurdle.** NPV-at-hurdle counts and a curve are shown for every resolved population, also when no IRR is defined. In
+that case the IRR curve is explicitly unavailable, with the status counts (for example no_root).
+
+**Unavailable results** state their canonical reason:
+- not requested;
+- no resolved path;
+- numerical failure;
+- no defaulted path with positive EAD.
+
+**Loss distribution.** A histogram of per-path loss over **all N** paths (zero-loss survivors included), with the canonical
+unconditional EL and robust summaries.
+
+**Zero-default note.**
+- Stochastic sample: the note cites the actual Wilson upper bound.
+- Deterministic sample: the note cites no interval.
+- This is presentation only: the stored record text is unchanged because records are immutable. The Contractual evaluation tab uses
+  the same note.
+
+**Tests:**
+- zero defined IRRs with resolved NPV;
+- partial resolution (unresolved terminal treatment);
+- numerical failure, in the canonical unavailable form;
+- deterministic zero default with no positive-EAD default;
+- a stochastic zero default;
+- the loss distribution.
+
+No metric definition changes.
+
+### Expanded Shapley proposal
+
+- The persistence domain was corrected to [0, 1), as the code enforces.
+- The reviewer's V-B recommendations are recorded as input in proposal section 10. They are not authorized and not implemented.
+
+### Validation of the corrections
+
+- **Full regression** (`python3 -m unittest`, local, Python 3.13): **1815 tests OK** on `d0d1c12`, in 1541 s. The package, workspace
+  and test code at `d0d1c12` is identical to the final head; later commits change docs, evidence and the two example scripts only.
+- **Targeted tests.** 63 tests across the reproduction and Tranche V-A modules pass after the corrections. Before the corrections they
+  failed as recorded.
+- **Real browser** (`examples/aasc_t5a_review_browser_check.py`, Streamlit 1.68 + Chrome, synthetic package; log and screenshots in
+  `docs/screenshots/aasc_t5a_r1`). Every check passed:
+  - **R01a/b.** Attribution CURRENT for A. With saved B shown, A's waterfall is hidden and the reason is given.
+  - **R01c.** After a discount-rate change the attribution is HISTORICAL, still under its basis.
+  - **R04a/b.** Legacy comparison CURRENT with its basis. After a seed change it is HISTORICAL with the actual basis kept.
+  - **R05.** NPV at each hurdle, and the loss distribution over ALL paths.
+  - **R02a–c.** Two evaluations saved; a 6.63 MiB package restored through the uploader with replay and run regeneration in 12.4 s.
+  - **R01d.** The restored copy of A, whose id equals the cached live A, shows authority HISTORICAL.
+  - **R03a.** A 2,000-path evaluation with two saved is refused: the aggregate would be 20.22 MiB, above 20.00 MiB. Sizes and
+    alternatives are shown.
+  - **R03b–e.** After removing both, the 2,000-path evaluation is saved, and its 13.80 MiB (14,465,946-byte) package is downloaded,
+    restored through the uploader in 19.0 s and shown HISTORICAL.
+- **Resource benchmark** (`examples/aasc_t5a_review_benchmark.py`; workspace fixture, 5 periods, shipped synthetic financing,
+  all-path parity; seconds; raw output in `docs/screenshots/aasc_t5a_r1/benchmark.txt`):
+
+| Paths | Evaluate | Save (membership + size) | Package MiB | Bytes per path | Regenerate run | Restore (replay + regeneration) |
+|---|---|---|---|---|---|---|
+| 500 | 2.42 | 0.29 | 4.51 | 9,050 | 0.17 | 1.99 |
+| 1,000 | 4.12 | 0.59 | 8.72 | 8,942 | 0.19 | 3.69 |
+| 2,000 | 7.08 | 1.08 | 17.15 | 8,890 | 0.24 | 6.58 |
+
+  - **Capacity.** At about 9 KB per path for a 5-period evaluation, the 20 MiB limit holds one evaluation of about 2,290 paths, or
+    several smaller ones in aggregate. Bytes per path depend on the facility structure: the browser package's 2,000-path evaluation
+    was 13.8 MiB.
+  - **Too large to save.** The 5,000- and 10,000-path runs offered by the run generator can be evaluated and downloaded as records
+    (with a size warning), but cannot be saved in a package. This is refused with the sizes, never truncated.
+  - **Regeneration** is under 0.3 s and is negligible next to the record replay.
+- **Exact-head CI:** reported in the consolidated response on PR #26, because recording it here would change the head.
+
+### Remaining limitations and decisions for the owner
+
+- **Package capacity** is bounded by the 20 MiB upload limit, about 2,300 paths at 5 periods for the shipped structure. A larger
+  limit or a compact export format (for example no indentation, or compression) would need a separate measured proposal and owner
+  approval. Nothing was changed.
+- **Package consistency is not authentication.** A forger who also rewrites the run record, the approvals and the ledger
+  consistently can still build a self-consistent package. Restored evaluations therefore remain HISTORICAL, never authoritative.
+- **Legacy comparison input.** Each comparison regenerates the legacy path set from the shipped assumptions and simulation settings.
+  Comparing against a saved legacy path set is not offered.
+- **Expanded attribution** remains a proposal; the reviewer's recommendations are recorded for the separate authorization.
