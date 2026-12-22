@@ -980,7 +980,12 @@ def provenance_tab(s, a):
                 by=e['by'], version=e['version'], rationale=e['rationale'],
                 calibration_fingerprint=(e.get('calibration_fingerprint') or '')[:12])
                 for e in ah]), hide_index=True, width='stretch')
-    st.markdown('**Save or restore this AASC work** (versions, approvals and anchors).')
+    st.markdown('**Save or restore this AASC work** (versions, approvals and anchors, joint run '
+                'records and saved contractual evaluations).')
+    if a.evaluations:
+        st.caption(f'{len(a.evaluations)} saved contractual evaluation(s) are included (each '
+                   'with all its paths). On restore each is validated and replayed in full and '
+                   'is HISTORICAL. Package format 5; formats 2-4 are upgraded explicitly.')
     doc = json.dumps(a.to_document(), indent=1)
     st.download_button('Download AASC package (JSON)', doc, f'aasc_{led.deal_id}.json',
                        'application/json', key=k('dl_pkg'))

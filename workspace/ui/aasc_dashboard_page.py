@@ -33,6 +33,7 @@ NOTICE = ('UNDERWRITING DASHBOARD (opt-in, Tranche V-A): analyst views of contra
           'evaluations of a SYNTHETIC borrower. Simulated frequencies and model-implied returns '
           'under stated assumptions: not calibrated probabilities of default, ratings, forecasts '
           'or investment advice. Nothing here changes a calculation.')
+YEAR = alt.X('year:O', axis=alt.Axis(labelAngle=0))
 HURDLE_GRID = [round(0.01 * i, 2) for i in range(0, 21)]
 WATERFALL_LABELS = dict(lender_expected_loss='Lender expected loss (USD m)',
                         borrower_expected_loss='Borrower expected loss (USD m)',
@@ -53,7 +54,9 @@ def _pct(x):
 
 
 def _chart(chart, table, alt_text):
-    """A chart plus its text alternative: a caption summarising it and the data table."""
+    """A chart plus its text alternative: a caption summarising it and the data table.
+    Streamlit fits the WHOLE chart (title and axes included) into the stated height, so heights
+    here leave room for them and axis titles stay short."""
     st.altair_chart(chart.properties(description=alt_text), width='stretch')
     st.caption('Chart description: ' + alt_text)
     with st.expander('Data table (text alternative)'):
@@ -89,7 +92,7 @@ def _badge(stt):
 
 
 def dashboard_tab(s, a):
-    st.markdown('### Underwriting dashboard')
+    st.markdown('## Underwriting dashboard')       # h2 under the page h1 (heading order)
     st.warning(NOTICE)
     ctx = st.session_state.get(_k('ctx'))
     latest = st.session_state.get('aasc_t4_rec')
@@ -152,11 +155,14 @@ def _workflow(rec, ctx, a):
             x=alt.X('column:N', title=None), y=alt.Y('row:N', title=None),
             color=alt.Color('correlation:Q', scale=alt.Scale(domain=[-1, 1], scheme='blueorange')),
             tooltip=['row', 'column', alt.Tooltip('correlation:Q', format='.3f')]
-        ).properties(title='Latent correlation matrix', height=220)
+        ).properties(title='Latent correlation matrix', height=280)
         _chart(heat, cells, f'{len(order)} x {len(order)} latent correlation matrix of '
                             + ', '.join(order))
-        st.markdown(f'**Temporal persistence**: phi = {rr["persistence"]} (common stationary '
-                    'AR(1); corr(Z_i,t, Z_j,s) = R_ij phi^|t-s|)')
+        per = rr['persistence']
+        phi = per.get('phi') if isinstance(per, dict) else per
+        why = per.get('rationale', '') if isinstance(per, dict) else ''
+        st.markdown(f'**Temporal persistence**: phi = {phi} (common stationary AR(1); '
+                    f'corr(Z_i,t, Z_j,s) = R_ij phi^|t-s|). Rationale: {why}')
     else:
         st.caption('Correlation matrix and persistence: the source run is not in memory (a '
                    'restored evaluation keeps only fingerprints).')
@@ -168,12 +174,12 @@ def _workflow(rec, ctx, a):
         return
     for drv, g in df.groupby('driver'):
         band = alt.Chart(g).mark_area(opacity=0.3).encode(
-            x=alt.X('year:O'), y=alt.Y('p5:Q', title=drv), y2='p95:Q')
-        line = alt.Chart(g).mark_line(point=True).encode(x='year:O', y='median:Q')
-        base = alt.Chart(g).mark_line(strokeDash=[4, 3], color='gray').encode(x='year:O',
+            x=YEAR, y=alt.Y('p5:Q', title=drv), y2='p95:Q')
+        line = alt.Chart(g).mark_line(point=True).encode(x=YEAR, y='median:Q')
+        base = alt.Chart(g).mark_line(strokeDash=[4, 3], color='gray').encode(x=YEAR,
                                                                               y='base:Q')
         _chart(alt.layer(band, line, base).properties(title=f'{drv}: path distribution',
-                                                       height=200), g,
+                                                       height=260), g,
                f'{drv} by year: shaded P5 to P95 across {rec.manifest["source_run"]["n_paths"]} '
                'paths, solid median, dashed deterministic base')
 
@@ -227,9 +233,9 @@ def _paths(rec):
     long = y.melt(id_vars=['year'], value_vars=['revenue', 'ebitda', 'cash', 'debt',
                                                 'available_liquidity'])
     _chart(alt.Chart(long).mark_line(point=True).encode(
-        x='year:O', y=alt.Y('value:Q', title='USD m'), color='variable:N',
+        x=YEAR, y=alt.Y('value:Q', title='USD m'), color='variable:N',
         tooltip=['year', 'variable', alt.Tooltip('value:Q', format='.3f')]).properties(
-        title=f'{pid}: operating performance, liquidity and debt', height=240),
+        title=f'{pid}: operating performance, liquidity and debt', height=320),
         long, f'{pid}: revenue, EBITDA, cash, debt and available liquidity by year until '
               'default or the horizon')
     cols = [c for c in ('year', 'status', 'revenue', 'ebitda', 'cfads', 'cash',
@@ -255,14 +261,14 @@ def _credit(rec):
     st.subheader('3. Credit risk (simulated, synthetic)')
     c = _cached(rec, 'credit', lambda: credit_chart_data(rec))
     cum = pd.DataFrame(c['cumulative_pd'])
-    band = alt.Chart(cum).mark_area(opacity=0.25).encode(x='year:O', y=alt.Y('lower:Q', title=
+    band = alt.Chart(cum).mark_area(opacity=0.25).encode(x=YEAR, y=alt.Y('lower:Q', title=
                                                                              'share of paths'),
                                                          y2='upper:Q')
     line = alt.Chart(cum).mark_line(point=True).encode(
-        x='year:O', y='estimate:Q',
+        x=YEAR, y='estimate:Q',
         tooltip=['year', 'count', 'denominator', alt.Tooltip('estimate:Q', format='.4f')])
     last = c['cumulative_pd'][-1]
-    _chart(alt.layer(band, line).properties(title='Cumulative default frequency', height=220),
+    _chart(alt.layer(band, line).properties(title='Cumulative default frequency', height=280),
            cum, f'Cumulative default frequency by year over all {last["denominator"]} paths; '
                 f'{last["count"]} in default by year {last["year"]} ({_pct(last["estimate"])}); '
                 f'shaded {int(100 * c["confidence"])}% Wilson interval (sampling only)')
@@ -275,7 +281,7 @@ def _credit(rec):
         _chart(alt.Chart(D).mark_bar().encode(x=alt.X('ead:Q', bin=alt.Bin(maxbins=30),
                                                       title='borrower EAD (USD m)'),
                                               y=alt.Y('count():Q', title='paths')).properties(
-            title=f'EAD at default (CONDITIONAL, {od["denominator"]} paths)', height=180),
+            title=f'EAD at default (CONDITIONAL, {od["denominator"]} paths)', height=240),
             D, f'Histogram of borrower exposure at default over the {od["denominator"]} '
                'defaulted paths')
         L = pd.DataFrame(dict(lgd=od['lgd']))
@@ -284,7 +290,7 @@ def _credit(rec):
                                                           title='LGD'),
                                                   y=alt.Y('count():Q', title='paths')).properties(
                 title=f'Loss given default (CONDITIONAL, {len(od["lgd"])} paths with EAD > 0)',
-                height=180), L, f'Histogram of LGD on {len(od["lgd"])} defaulted paths with '
+                height=240), L, f'Histogram of LGD on {len(od["lgd"])} defaulted paths with '
                                 f'positive EAD; {od["lgd_undefined"]} with zero EAD excluded')
     else:
         st.info(c['zero_default_note'])
@@ -308,7 +314,7 @@ def _returns(rec):
         _chart(alt.Chart(I).mark_bar().encode(x=alt.X('irr:Q', bin=alt.Bin(maxbins=40),
                                                       title='path IRR'),
                                               y=alt.Y('count():Q', title='paths')).properties(
-            title=f'Lender IRR ({lab}: {irr["denominator"]} of {r["paths"]} paths)', height=200),
+            title=f'Lender IRR ({lab}: {irr["denominator"]} of {r["paths"]} paths)', height=260),
             I, f'Histogram of lender path IRR over the {irr["denominator"]} paths with a defined '
                f'IRR; excluded: {irr["excluded"] or "none"}')
     else:
@@ -320,7 +326,7 @@ def _returns(rec):
                                                       title='path NPV (USD m)'),
                                               y=alt.Y('count():Q', title='paths')).properties(
             title=f'Lender NPV at {_pct(npv["rate"])} ({npv["denominator"]} resolved paths)',
-            height=200), N, f'Histogram of lender path NPV at {_pct(npv["rate"])} over '
+            height=260), N, f'Histogram of lender path NPV at {_pct(npv["rate"])} over '
                             f'{npv["denominator"]} resolved paths; mean '
                             f'{sum(npv["values"]) / len(npv["values"]):.4f} USD m')
     else:
@@ -346,11 +352,11 @@ def _returns(rec):
     if irr['denominator']:
         _chart(alt.Chart(H).mark_line(point=True).encode(
             x=alt.X('hurdle:Q', axis=alt.Axis(format='%')),
-            y=alt.Y('at_or_above:Q', title='share of paths with IRR at or above',
+            y=alt.Y('at_or_above:Q', title='share at or above',
                     scale=alt.Scale(domain=[0, 1])),
             tooltip=['hurdle', 'irr_below', 'irr_at', 'irr_above']).properties(
             title=f'Hurdle achievement ({lab}: {irr["denominator"]} paths with a defined IRR)',
-            height=200), H, 'Share of paths whose IRR is at or above each hurdle from 0% to 20%; '
+            height=280), H, 'Share of paths whose IRR is at or above each hurdle from 0% to 20%; '
                             'AT counts follow the boundary policy')
     st.caption(r['boundary_policy'])
 
@@ -422,7 +428,7 @@ def _editor(rec, stt, ctx, a):
         if st.button('Save the edited evaluation to the workspace', key=_k('save_alt')):
             try:
                 a.save_evaluation(res['rec2'])
-                st.success('Saved (written into the next workspace package).')
+                _saved_rerun()
             except AascError as e:
                 _problems(e)
 
@@ -458,15 +464,19 @@ def _attribution(stt, ctx, a):
                       interaction=s['interaction']) for s in w['steps']]
         rows.append(dict(step='target', start=0.0, end=w['target'], contribution=w['target'],
                          one_at_a_time=None, interaction=None))
-        D = pd.DataFrame(rows)
-        D['order'] = range(len(D))
+        D = pd.DataFrame(rows).rename(columns=dict(start='level_from', end='level_to'))
+        # neutral colours: an increase is not "good" or "bad" in itself (EL vs NPV)
+        D['bar'] = ['level'] + ['increase' if x['contribution'] >= 0 else 'decrease'
+                                for x in rows[1:-1]] + ['level']
         chart = alt.Chart(D).mark_bar().encode(
-            x=alt.X('step:N', sort=alt.SortField('order'), title=None),
-            y=alt.Y('start:Q', title=title), y2='end:Q',
-            color=alt.condition('datum.contribution < 0', alt.value('#4cd3a0'),
-                                alt.value('#ff6b7a')),
+            y=alt.Y('step:N', sort=list(D['step']), title=None,
+                    axis=alt.Axis(labelLimit=420)),
+            x=alt.X('level_from:Q', title=title), x2='level_to:Q',
+            color=alt.Color('bar:N', title=None,
+                            scale=alt.Scale(domain=['level', 'increase', 'decrease'],
+                                            range=['#8b93a7', '#4f9dff', '#f2b84b'])),
             tooltip=['step', alt.Tooltip('contribution:Q', format='.5f')]).properties(
-            title=f'{title}: contribution waterfall', height=220)
+            title=f'{title}: contribution waterfall', height=48 * len(D) + 120)
         rc = w['reconciliation']
         _chart(chart, D, f'{title}: from the reference level {w["reference"]:.5f} through '
                          f'{len(w["steps"])} change group(s) to the target {w["target"]:.5f}')
@@ -478,15 +488,24 @@ def _attribution(stt, ctx, a):
 
 
 # ------------------------------------------------------------------ 7 saved
+def _saved_rerun():
+    """Rerun so that every tab drawn earlier in this run (the package download in the
+    Provenance tab) includes the newly saved evaluation."""
+    st.session_state[_k('flash')] = True
+    st.rerun()
+
+
 def _saved(rec, ctx, a):
     st.subheader('7. Saved evaluations (workspace package)')
     st.caption('Saved evaluations are written into the workspace package (Provenance and '
                'versions tab). On restore each is validated and replayed in full and is shown '
                'HISTORICAL; re-run the evaluation for a current result.')
+    if st.session_state.pop(_k('flash'), None):
+        st.success('Saved. The workspace package (Provenance and versions tab) now includes it.')
     if st.button('Save the shown evaluation to the workspace', key=_k('save')):
         try:
             a.save_evaluation(rec)
-            st.success('Saved.')
+            _saved_rerun()
         except AascError as e:
             _problems(e)
     rows = []
@@ -549,12 +568,12 @@ def _legacy(rec, stt, ctx):
                              lower=r[side]['lower'], upper=r[side]['upper'],
                              count=r[side]['count'], denominator=r[side]['denominator']))
     D = pd.DataFrame(rows)
-    band = alt.Chart(D).mark_area(opacity=0.2).encode(x='year:O', y='lower:Q', y2='upper:Q',
+    band = alt.Chart(D).mark_area(opacity=0.2).encode(x=YEAR, y='lower:Q', y2='upper:Q',
                                                       color='model:N')
-    line = alt.Chart(D).mark_line(point=True).encode(x='year:O', y=alt.Y(
+    line = alt.Chart(D).mark_line(point=True).encode(x=YEAR, y=alt.Y(
         'estimate:Q', title='cumulative default frequency'), color='model:N')
     _chart(alt.layer(band, line).properties(title='Cumulative default frequency: AASC vs legacy',
-                                            height=220), D,
+                                            height=300), D,
            f'Cumulative default frequency by year to the common horizon {c["common_horizon"]} '
            'for the AASC evaluation and the legacy path set, with Wilson intervals')
     st.dataframe(pd.DataFrame([dict(year=r['year'], difference=r['difference']['estimate'],
