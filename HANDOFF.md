@@ -1,9 +1,9 @@
 # Development handoff
 
-Updated: 2026-12-22 (UTC), review corrections
+Updated: 2026-12-22 (UTC), re-review corrections
 Repository: trenth0/blank-app
 Last merged: AASC Tranche III PR #23 (main 6d45156); AASC Tranche II PR #22 (3b0937a); AASC Tranche I PR #21 (3023a84); V0.7 covenant workspace PR #20 (e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
-Current task: AASC Tranche IV PR #24 independent review corrections AASC-IV-R01..R06 (review comment 7938727766 on d1381ae) complete on dev/aasc-tranche-4; awaiting independent re-review; do not merge. Tranche V NOT authorized.
+Current task: AASC Tranche IV PR #24 targeted re-review corrections AASC-IV-R07..R10 (comment 7954325484 on 2ca713e) complete on dev/aasc-tranche-4; awaiting targeted independent re-review; do not merge. Tranche V NOT authorized. CI timeout margin documented separately in docs/CI_TIMEOUT_NOTE.md (owner decision; CI unchanged).
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -19,6 +19,8 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 - A ChatGPT reviewer may suggest corrections; review comments alone are not approval for material methodology changes.
 
 ## Latest checkpoint
+
+AASC Tranche IV re-review corrections (docs/AASC_TRANCHE_IV.md section 20; DECISIONS AASC-T4-D19..D22; METHODOLOGY section 26): R07 internal-only record issuer with issued-id registry and restore provenance validation (approved current-format run, limits, layout, calibrations, approvals, contract trace; restored provenance marked unverified); R08 guaranteed non-root root-isolation splits with bounded steps and typed numerical_failure, explicit threshold boundary policy (AT counted separately); R09 overflow-safe summaries and guarded paired deltas with reasons; R10 gross-component complete_loss / no_position classification, netted-pattern statuses, funded-and-resolved terminal-mark denominator. Reproduction tests: tests/test_aasc_t4_review_r2.py, tests/test_workspace_aasc_t4_review_r2.py (15 of 17 failed on 2ca713e). CI timeout margin: docs/CI_TIMEOUT_NOTE.md.
 
 AASC Tranche IV review corrections (docs/AASC_TRANCHE_IV.md section 19; DECISIONS AASC-T4-D13..D18; METHODOLOGY section 26): R01 private record constructor, restore = structural / manifest validation + full deterministic replay through the canonical engine (identical content required), comparison authority (live / historical) and comparison_status; R02 owned deep copies during evaluation and publication re-validation; R03 log-space residual-validated IRR with exact Sturm classification and numerical_failure status; R04 gross cash multiples from component totals; R05 dashboard conditional labels, unavailable statistics, settings-bound status, comparison status, historical retention; R06 attribution budget preflight, per-coalition record release, honest parity coverage. Reproduction tests: tests/test_aasc_t4_review_r1.py, tests/test_workspace_aasc_t4_review_r1.py (18 failures + 12 errors of 36 on the reviewed head; all pass after the corrections). Record format AASC-EVAL-RECORD-2, lender AASC-LENDER-2.
 Next action: independent review of the Tranche IV PR; the owner decides on merge. Do not start Tranche V. Open questions: docs/AASC_TRANCHE_IV.md section 17. Not tested in a browser: accessibility, mobile, other browsers.

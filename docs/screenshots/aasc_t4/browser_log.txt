@@ -3,9 +3,9 @@ C2 before any run: no current approved run, nothing executable = True
 C3 approved joint run generated (CURRENT) = True
 C4 opt-in notice, mapping, exclusions, contract and baseline shown = True
 C5 run buttons disabled until the terminal treatment is chosen = True
-C6 evaluation + same-path comparison rendered in 13.0 s: True
+C6 evaluation + same-path comparison rendered in 11.6 s: True
 C7 validation caption (reconciliation passed, parity identical) = True; exceptions 0
-C8 record downloaded: id 7c553fdec9121d2c, paths 500, status complete, synthetic notice = True
+C8 record downloaded: id c8632f8c0085f3db, paths 500, status complete, synthetic notice = True
 C8b after changing the displayed discount rate the shown evaluation and the comparison are HISTORICAL = True
 C8c restoring the evaluated settings makes them CURRENT again = True
 C8d unresolved terminal treatment: CONDITIONAL return statistics labelled, unavailable figures explained = True; exceptions 0

@@ -1148,4 +1148,11 @@ V0.6 metric definitions or the reviewed AASC Tranche I–III methodology changes
   Return statistics name their population and are labelled CONDITIONAL below N; status is bound to the displayed settings. Exact
   attribution has an explicit path-evaluation budget and releases records per coalition; parity coverage states the actual tested
   population.
+- **Re-review corrections (AASC-IV-R07..R10, decisions AASC-T4-D19..D22).** No public record builder (internal issuer with an
+  issued-id registry; only issued evaluated records are live); restore refuses contradictory provenance claims (approved current-format
+  run, limits, layout, calibrations, approvals, contract trace) and marks live provenance unverified. IRR root isolation with guaranteed
+  non-root splits and bounded steps (typed numerical_failure); explicit boundary policy (AT a threshold within the 1e-9 scaled residual
+  band, counted separately). Overflow-safe distribution summaries and guarded paired return deltas with reasons. complete_loss and
+  no_position decided from gross components; netted no_net_inflow / no_net_outflow are not losses; terminal-mark multiple over funded and
+  resolved positions.
 All results are model-implied for a synthetic borrower: not calibrated probabilities, ratings, forecasts or investment advice.

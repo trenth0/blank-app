@@ -1,7 +1,7 @@
 # AASC Tranche IV — Contractual Credit Engine Integration (AASC-08)
 
-Status: implemented on `dev/aasc-tranche-4`; independent review corrections AASC-IV-R01..R06 complete (§19), awaiting independent
-re-review. One PR (#24); not merged; Tranche V not started.
+Status: implemented on `dev/aasc-tranche-4`; independent review corrections AASC-IV-R01..R06 (§19) and re-review corrections
+AASC-IV-R07..R10 (§20) complete, awaiting targeted independent re-review. One PR (#24); not merged; Tranche V not started.
 Authorization: owner, 2026-12-21. Starting main: `6d45156a3ba3a1d2330da749e6fd1eac0dde5292`, the merge of PR #23. Its tree is identical to
 the independently cleared head `8d6ca4c`. Synthetic data only. Every output is **model-implied** for a synthetic borrower: none is a
 calibrated probability of default, a rating, a forecast or investment advice.
@@ -237,10 +237,11 @@ applied. With v = 1/(1 + r) the equation is a polynomial in v > 0. The statuses 
 | `unique_nonconventional` | two or more sign changes and **exactly one** distinct positive root, counted exactly by a **Sturm sequence in rational arithmetic** | isolated by exact counting, refined by log-space bisection (odd multiplicity) or exact counting (even), residual-validated |
 | `multiple_roots` | two or more sign changes and two or more roots | undefined; roots listed |
 | `no_root` | two or more sign changes and no root | undefined |
-| `complete_loss` | outflows with **no receipt at all** | −100%, by convention |
-| `no_position` | no outflow | undefined |
+| `complete_loss` | **gross** funding > 0 with no receipt and no terminal mark at all (decided from the reconciled components, R10) | −100%, by convention |
+| `no_position` | no gross funding, no receipt, no mark (exact zeros; zero participation) | undefined |
+| `no_net_inflow` / `no_net_outflow` / `no_flows` | the NETTED annual flows have no positive / no negative / no non-zero period although gross receipts or funding exist: the netted IRR has no root; not a total loss or an absent position | undefined, counted |
 | `unresolved_terminal_claim` | claim outstanding at the horizon under `unresolved` | undefined |
-| `numerical_failure` | a non-finite or out-of-envelope flow (|c| > 1e15 USD m), or a root whose float rate fails the residual check | undefined, counted |
+| `numerical_failure` | a non-finite or out-of-envelope flow (|c| > 1e15 USD m, more than 200 periods), a root whose float rate fails the residual check, or a bounded root-isolation / refinement step that cannot complete (R08) | undefined, counted |
 
 **Numerical envelope (R03).** Inside `irr()` only exact zeros are zero: tiny real receipts are kept. Every reported rate must satisfy the
 scaled residual check |Σ c_t (1+r)^−t| ≤ 1e-9 × Σ |c_t| (1+r)^−t evaluated in log space (no overflow or underflow). Roots whose float
@@ -507,3 +508,66 @@ Remaining limitations:
 - the default attribution budget is a policy choice for owner confirmation;
 - the 5-year illustrative horizon keeps CONDITIONAL return figures under `unresolved` (owner methodology note: decision use later
   needs mature or resolved claims or a separately justified valuation, including replacement facilities).
+
+## 20. Re-review corrections AASC-IV-R07..R10 (re-review comment 7954325484 on `2ca713e`)
+
+Reproduction tests were written first: `tests/test_aasc_t4_review_r2.py` (16) and `tests/test_workspace_aasc_t4_review_r2.py` (1,
+AppTest). On the reviewed head, 15 of the 17 tests fail (10 failures and 5 errors). The other two are never-raise guards that happen to
+pass. The log is `docs/screenshots/aasc_t4/review_r2_reproduction_on_2ca713e.log`. All 17 pass after the corrections.
+
+Accepted methodology is preserved:
+- owned-baseline binding and full-record replay;
+- the canonical engine integration;
+- the gross cash multiple;
+- dashboard history handling and financing-only Shapley attribution;
+- all-path parity by default and fail-closed populations.
+
+No production calculation and no CI configuration changed.
+
+- **R07 — record creation and provenance.**
+  - There is no public builder. `_issue` is internal to `evaluate`, and it registers the id of every record that `evaluate` issues in
+    the current process. `status` and comparison `authority` recognise as live only registered, evaluated records, and anything else
+    is historical.
+  - Restore now refuses internally contradictory provenance claims that can be checked without live objects (`provenance_problems`):
+    - an exact source-run layout and types, `kind = approved`, and the current `RUN_FORMAT`; the record's `versions` no longer simply
+      copy the recorded run format;
+    - SHA-256 identities;
+    - seed, path and cell limits;
+    - a unique, disjoint stochastic and fixed driver layout with no derived drivers;
+    - exactly one governing calibration per selected driver and period, inside the recorded anchor prefix, with consistent
+      deterministic flags;
+    - persistence keys;
+    - the approval identity (action, sequence, record fingerprint) consistent with the source run, and marginal approvals consistent
+      with the calibrations;
+    - a contract trace with the exact AASC layout, the `aasc_contractual_evaluation` mode, binding to the recorded baseline, the
+      engine version, a known scope consistent with the covenant acknowledgements, and no economic dependencies.
+  - Restored records expose `provenance` (live source run, approvals and contract gate marked `unverified`). Their status reasons say
+    so. This is not authentication.
+- **R08 — IRR roots and boundaries.**
+  - Root isolation now picks a rational split point that is guaranteed not to be a root. It tries the log-space geometric mean first,
+    then distinct dyadic points, with an exact fallback. Isolation and refinement have step bounds, and any bounded procedure that
+    cannot complete returns a typed `numerical_failure`, never an exception.
+  - `irr([-100, 400, -400, 100])` gives `multiple_roots` with roots −61.8034%, 0% and 161.8034%.
+  - **Boundary policy.** A path is AT a threshold (0 for negative returns, or the hurdle) when the threshold passes the same scaled
+    residual test used to accept a root. AT paths are counted separately (`irr_threshold_counts`, `at_threshold`) and are never counted
+    as below. Otherwise the side follows the sign of the scaled NPV at the threshold; for a double root it follows the validated float
+    rate. Net cash and NPV at the hurdle use the same 1e-9 relative band. Paired superiority reports higher / equal / lower under the
+    same policy. Rates are never rounded.
+- **R09 — overflow.**
+  - Distribution summaries use the direct sums up to 1e150 in magnitude. Above that they are normalised by the largest magnitude
+    (mean, standard error and quantiles), and anything still not representable is reported unavailable with the reason.
+  - Paired return deltas call the unchanged V0.6 `difference_stats` only inside the same envelope. Path NPV failures are counted, and
+    unavailable deltas carry the reason, denominator and conditional flag. The credit comparison is always preserved.
+  - The dashboard renders the nested reasons.
+- **R10 — economic classification.** `classify` decides `complete_loss` and `no_position` from the GROSS reconciled components:
+  - Funding 100 with a draw of 20 and an interest receipt of 10 nets to [−100, −10]; this is `no_net_inflow`, not complete loss.
+  - A tiny receipt zeroed by the 1e-9 USD m netting tolerance is never called complete loss.
+  - The terminal-mark multiple's denominator is the funded *and* resolved positions; the receipts-to-horizon denominator is every
+    funded position.
+  - The difference between the netted IRR and the receipts-to-horizon multiple is explained in the documentation and the dashboard.
+
+Validation:
+- Full regression at the corrected code: 1752 tests, OK.
+- Real-browser check: 15 of 15 True.
+
+The CI time margin is documented separately in `docs/CI_TIMEOUT_NOTE.md`. CI configuration is unchanged pending owner authorisation.

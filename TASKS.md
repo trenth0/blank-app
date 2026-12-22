@@ -481,4 +481,5 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Tests: tests/test_aasc_t4_credit.py, tests/test_aasc_t4_returns.py, tests/test_aasc_t4_compare.py, tests/test_workspace_aasc_t4.py; browser check examples/aasc_t4_browser_check.py (docs/screenshots/aasc_t4); benchmark examples/aasc_t4_benchmark.py.
 - [x] Docs: docs/AASC_TRANCHE_IV.md, METHODOLOGY section 26, DECISIONS AASC-T4-D1..D12, DEVELOPMENT_QUEUE, HANDOFF.
 - [x] Independent review (comment 7938727766, CHANGES_REQUESTED on d1381ae): AASC-IV-R01..R06 corrected with reproduction tests first (docs/AASC_TRANCHE_IV.md section 19; DECISIONS AASC-T4-D13..D18).
-- [ ] Independent re-review; owner decides on merge. Tranche V NOT started.
+- [x] Independent re-review (comment 7954325484, CHANGES_REQUESTED on 2ca713e): AASC-IV-R07..R10 corrected with reproduction tests first (docs/AASC_TRANCHE_IV.md section 20; DECISIONS AASC-T4-D19..D22); CI timeout margin documented (docs/CI_TIMEOUT_NOTE.md, owner decision).
+- [ ] Targeted independent re-review; owner decides on merge and on the CI timeout. Tranche V NOT started.
