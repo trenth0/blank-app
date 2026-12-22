@@ -359,6 +359,8 @@ def attribute_structures(run, ledger, baseline, base_contract, groups, settings,
             raise AascCreditError(f'{metric}: Shapley efficiency fails (relative error {worst})')
         total = math.fsum(per_sub[full]) / n - math.fsum(per_sub[empty]) / n
         res[metric] = dict(
+            reference_value=math.fsum(per_sub[empty]) / n,
+            target_value=math.fsum(per_sub[full]) / n,
             total_change=total,
             contributions={names[k]: math.fsum(phi[k]) / n for k in range(K)},
             one_at_a_time={names[k]: math.fsum(per_sub[(k,)]) / n - math.fsum(per_sub[empty]) / n

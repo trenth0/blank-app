@@ -21,9 +21,11 @@ from credit_engine.aasc.drivers import DRIVERS
 from . import deals
 from . import forecast as fc
 
-PACKAGE_FORMAT = 'AASC-WORKSPACE-PACKAGE-4'
+PACKAGE_FORMAT = 'AASC-WORKSPACE-PACKAGE-5'
+PACKAGE_FORMAT_V4 = 'AASC-WORKSPACE-PACKAGE-4'
 PACKAGE_FORMAT_V3 = 'AASC-WORKSPACE-PACKAGE-3'
 PACKAGE_FORMAT_V2 = 'AASC-WORKSPACE-PACKAGE-2'
+MAX_SAVED_EVALUATIONS = 6    # contractual evaluation records saved in a package (each holds all paths)
 MAX_KEPT_RUNS = 4             # joint runs kept in memory (paths are regenerable from records)
 BINDING_KEYS = ('kind', 'filename', 'file_sha256', 'mapping', 'deal_id', 'target_version',
                 'target_fingerprint', 'target_deal', 'points', 'problems', 'warnings', 'status',
@@ -48,11 +50,13 @@ class AascWorkspace:
         self.dep_draft = None                 # UNSAVED dependence working specification
         self.runs = []                        # JointRun objects in memory (most recent last)
         self.run_records = []                 # recorded run metadata (persisted, no paths)
+        self.evaluations = []                 # saved contractual EvaluationRecords (Tranche V-A)
 
     def _set_ledger(self, led):
         self.ledger, self.anchors = led, AnchorLedger(led)
         self.dependence = J.DependenceLedger(self.anchors)
         self.dep_draft, self.runs, self.run_records = None, [], []
+        self.evaluations = []
         self.discard_preview()
 
     # ---- creation ---------------------------------------------------------------------
@@ -503,28 +507,110 @@ class AascWorkspace:
     def run_status(self, run):
         return J.run_status(run, self.dependence)
 
+    # ---- saved contractual evaluations (Tranche V-A) --------------------------------------
+    @staticmethod
+    def _evaluation_problems(content, run_records, ledger):
+        """A saved evaluation belongs to this workspace: its source run is one of the recorded
+        runs (same run id and path digest) and its bound forecast version exists in the ledger
+        with the recorded fingerprint."""
+        m = content['manifest']
+        src = m['source_run']
+        p = []
+        if not any(r['run_id'] == src['run_id'] and r['path_digest'] == src['path_digest']
+                   for r in run_records):
+            p.append(f'its source run {src["run_id"]} is not a recorded run of this workspace')
+        b = m['baseline']
+        try:
+            snap = ledger.snapshot(b['forecast_version'])
+        except Exception:                            # noqa: BLE001 - reported
+            snap = None
+        if snap is None or snap.fingerprint != b['forecast_fingerprint']:
+            p.append(f'its bound forecast version {b["forecast_version"]} is not in this '
+                     'workspace with the recorded fingerprint')
+        if m['deal_id'] != ledger.deal_id:
+            p.append('it belongs to another deal')
+        return p
+
+    def save_evaluation(self, record):
+        """Add a contractual EvaluationRecord to the workspace (saved in the package). Only
+        records of this workspace's recorded runs and forecast versions; idempotent by
+        evaluation id."""
+        from credit_engine.aasc.contractual import EvaluationRecord
+        self.require_ledger()
+        if not isinstance(record, EvaluationRecord):
+            raise AascError('only evaluation records produced by evaluate() or restore_record() '
+                            'can be saved')
+        if any(r.evaluation_id == record.evaluation_id for r in self.evaluations):
+            return record
+        p = self._evaluation_problems(record.content, self.run_records, self.ledger)
+        if p:
+            raise AascError('the evaluation cannot be saved in this workspace: ' + '; '.join(p))
+        if len(self.evaluations) >= MAX_SAVED_EVALUATIONS:
+            raise AascError(f'at most {MAX_SAVED_EVALUATIONS} saved evaluations per workspace '
+                            '(each holds every path); remove one first')
+        self.evaluations = self.evaluations + [record]
+        return record
+
+    def remove_evaluation(self, evaluation_id):
+        self.evaluations = [r for r in self.evaluations if r.evaluation_id != evaluation_id]
+
     # ---- persistence ------------------------------------------------------------------
     def to_document(self):
         led = self.require_ledger()
         body = dict(format=PACKAGE_FORMAT, ledger=led.to_document(),
                     anchors=self.anchors.to_document(),
                     dependence=self.dependence.to_document(),
-                    joint_runs=[json.loads(json.dumps(r)) for r in self.run_records])
+                    joint_runs=[json.loads(json.dumps(r)) for r in self.run_records],
+                    contractual_evaluations=[json.loads(r.to_json()) for r in self.evaluations])
         return dict(body, fingerprint=fingerprint(body),
                     note='Forecast versions, approvals and probability anchors (no workbook '
                          'contents beyond cell references and values). Self-consistent file: '
                          'the fingerprint detects accidental changes but does not authenticate '
                          'the author.')
 
+    def _restore_evaluations(self, docs, led, runs):
+        """Every saved evaluation is restored ONLY through restore_record (structural,
+        manifest and provenance validation, then full deterministic replay; identical content
+        required) and must belong to this package (its run and forecast version). Any failure
+        refuses the whole package."""
+        from credit_engine.aasc.contractual import AascCreditError, restore_record
+        if not isinstance(docs, list):
+            raise AascError('contractual evaluations must be a list')
+        if len(docs) > MAX_SAVED_EVALUATIONS:
+            raise AascError(f'more than {MAX_SAVED_EVALUATIONS} saved evaluations')
+        out, seen = [], set()
+        for i, d in enumerate(docs):
+            try:
+                rec = restore_record(json.dumps(d))
+            except AascCreditError as exc:
+                raise AascError(f'saved evaluation {i + 1} failed restoration (nothing restored): '
+                                f'{exc}')
+            if rec.evaluation_id in seen:
+                raise AascError(f'saved evaluation {i + 1} is a duplicate')
+            seen.add(rec.evaluation_id)
+            p = self._evaluation_problems(rec.content, runs, led)
+            if p:
+                raise AascError(f'saved evaluation {i + 1} does not belong to this package: '
+                                + '; '.join(p))
+            out.append(rec)
+        return out
+
     def restore(self, doc):
         """Atomic: nothing changes unless the whole package is valid."""
         notes = []
         try:
             if not isinstance(doc, dict) or doc.get('format') not in (
-                    PACKAGE_FORMAT, PACKAGE_FORMAT_V3, PACKAGE_FORMAT_V2):
+                    PACKAGE_FORMAT, PACKAGE_FORMAT_V4, PACKAGE_FORMAT_V3, PACKAGE_FORMAT_V2):
+                if isinstance(doc, dict) and str(doc.get('format', '')).startswith(
+                        'AASC-WORKSPACE-PACKAGE-'):
+                    raise AascError(f'unsupported package format {doc["format"]!r} (this version '
+                                    f'reads formats 2 to 5; a newer package is refused, never '
+                                    'down-converted)')
                 raise AascError('not an AASC workspace package')
+            fmt = doc['format']
             keys = ('format', 'ledger', 'anchors') + (
-                ('dependence', 'joint_runs') if doc['format'] == PACKAGE_FORMAT else ())
+                ('dependence', 'joint_runs') if fmt in (PACKAGE_FORMAT, PACKAGE_FORMAT_V4)
+                else ()) + (('contractual_evaluations',) if fmt == PACKAGE_FORMAT else ())
             body = {k: doc[k] for k in keys}
             if fingerprint(body) != doc.get('fingerprint'):
                 raise AascError('the package fingerprint does not match its content')
@@ -535,24 +621,36 @@ class AascWorkspace:
                 notes.append(f'UPGRADED: this Tranche I package (format 2) was upgraded '
                              f'explicitly: {len(anchors["events"])} anchor event(s) kept in order '
                              'with their approvals and rationales and given the specification '
-                             'they had (piecewise normal v1, unbounded). Saving writes format 4.')
+                             'they had (piecewise normal v1, unbounded). Saving writes format 5.')
             anc = AnchorLedger.from_document(anchors, led)
-            if doc['format'] == PACKAGE_FORMAT:
+            if fmt in (PACKAGE_FORMAT, PACKAGE_FORMAT_V4):
                 dep = J.DependenceLedger.from_document(doc['dependence'], anc)
                 if not isinstance(doc['joint_runs'], list):
                     raise AascError('joint run records must be a list')
                 runs = [J.validate_run_record(r, dep) for r in doc['joint_runs']]
             else:
                 dep, runs = J.DependenceLedger(anc), []
-                notes.append(f'UPGRADED: a format {doc["format"][-1]} package has no dependence '
+                notes.append(f'UPGRADED: a format {fmt[-1]} package has no dependence '
                              'specification or joint runs; an empty dependence history was '
-                             'created (nothing was inferred). Saving writes format 4.')
+                             'created (nothing was inferred). Saving writes format 5.')
+            evaluations = []
+            if fmt == PACKAGE_FORMAT:
+                evaluations = self._restore_evaluations(doc['contractual_evaluations'], led,
+                                                        runs)
+            else:
+                notes.append(f'UPGRADED: a format {fmt[-1]} package has no saved contractual '
+                             'evaluations; none were created. Saving writes format 5.')
         except AascError:
             raise
         except (KeyError, TypeError, ValueError) as e:
             raise AascError(f'malformed package: {type(e).__name__}: {e}')
         self.ledger, self.anchors = led, anc
         self.dependence, self.run_records, self.runs, self.dep_draft = dep, runs, [], None
+        self.evaluations = evaluations
+        if evaluations:
+            notes.append(f'{len(evaluations)} saved contractual evaluation(s) restored by full '
+                         'deterministic replay; restored evaluations are HISTORICAL (never '
+                         'current): re-run the evaluation for a current result.')
         self.discard_preview()
         self.workbook, self.mapping_rows = None, []
         self.sensitivities = {}

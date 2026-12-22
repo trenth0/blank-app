@@ -61,6 +61,7 @@ def _pct(x):
 
 
 def credit_tab(s, a):
+    st.session_state['aasc_t5_ctx'] = None          # context shared with the dashboard tab
     if a.ledger is None:
         st.info('Load or import a forecast, approve marginals and generate an approved joint run '
                 'first (Joint dependence preview tab).')
@@ -155,6 +156,9 @@ def credit_tab(s, a):
     settings = dict(terminal_claims=term, discount_rate=float(d) if use_d else None,
                     hurdle_rate=float(h) if use_h else None,
                     risk=dict(bootstrap_resamples=200))
+    if not probs:
+        st.session_state['aasc_t5_ctx'] = dict(run=run, b=b, cv=cv, label=label,
+                                                settings=settings, H=H)
     other = [x for x in STRUCTURES if x != label][0]
     c1, c2 = st.columns(2)
     go = c1.button('Run contractual evaluation', key=_k('go'),

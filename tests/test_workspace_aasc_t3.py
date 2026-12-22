@@ -61,7 +61,9 @@ class TestPackage(unittest.TestCase):
     def test_round_trip_and_reproducibility_after_restore(self):
         w, spec, run = workspace_with_run()
         doc = json.loads(json.dumps(w.to_document()))
-        self.assertEqual(doc['format'], 'AASC-WORKSPACE-PACKAGE-4')
+        # current format (Tranche V-A raised it from 4 to 5; format 4 restore is covered by
+        # tests/test_workspace_aasc_t5a.py with a fixture written by the Tranche IV code)
+        self.assertEqual(doc['format'], 'AASC-WORKSPACE-PACKAGE-5')
         self.assertEqual(len(doc['joint_runs']), 2)
         self.assertNotIn('values', json.dumps(doc['joint_runs'][0])[:0] or '')   # no paths
         w2 = AascWorkspace()
@@ -108,7 +110,7 @@ class TestPackage(unittest.TestCase):
         # the upgraded calibrations are usable as marginals (identities preserved)
         g = J.gate(w.anchors, ['revenue_growth', 'ebitda_margin', 'reference_rate'], [1, 2])
         self.assertTrue(g['ok'], g['problems'])
-        self.assertEqual(w.to_document()['format'], 'AASC-WORKSPACE-PACKAGE-4')
+        self.assertEqual(w.to_document()['format'], 'AASC-WORKSPACE-PACKAGE-5')   # current
 
     def test_predecessor_format_2_packages_still_restore(self):
         for f in sorted(FIX.glob('aasc_v2_*.json')):
