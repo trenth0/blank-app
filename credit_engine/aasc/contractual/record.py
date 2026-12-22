@@ -19,7 +19,7 @@ recomputes the results from the stored per-path data and requires equality).
 """
 import json
 
-from ..contracts.hashing import canonical_json, sha256
+from ...contracts.hashing import canonical_json, sha256
 from .baseline import AascCreditError, baseline_fingerprint
 
 RECORD_FORMAT = 'AASC-EVAL-RECORD-1'
@@ -96,7 +96,7 @@ class EvaluationRecord:
 
     def status(self, run, ledger, baseline, contract_version):
         """'current' or 'historical' with reasons (see module doc)."""
-        from ..aasc import joint as J
+        from .. import joint as J
         reasons = []
         if self._origin == 'restored':
             reasons.append('restored record: restoring never makes a record current; re-run the '
@@ -148,10 +148,10 @@ def build_record(manifest, paths, validation, results):
 
 def recompute_results(content):
     """Population results recomputed from the stored per-path data with the same functions."""
-    from ..risk.outcomes import outcome_from_record
-    from ..risk.uncertainty import z_value
+    from ...risk.outcomes import outcome_from_record
+    from ...risk.uncertainty import z_value
     from .evaluate import _Adapter, adapter_metadata
-    from ..risk.aggregate import aggregate
+    from ...risk.aggregate import aggregate
     from .lender import return_summary
     m = content['manifest']
     s = m['settings']
@@ -171,8 +171,8 @@ def outcome_semantic_problems(content):
     recovery / loss reconciliation, facility totals, waterfall allocation) and the lender-ledger
     sums, applied to the stored paths."""
     import math
-    from ..risk.outcome_set import _path_problems, _set_problems
-    from ..risk.outcomes import outcome_from_record
+    from ...risk.outcome_set import _path_problems, _set_problems
+    from ...risk.outcomes import outcome_from_record
     from .evaluate import adapter_metadata
     from .lender import CASH_COMPONENTS
     m = content['manifest']
@@ -193,6 +193,11 @@ def outcome_semantic_problems(content):
                     abs(fac - L['flows'][t]) > 1e-9 * max(1.0, abs(fac)):
                 probs.append(f'{p["path_id"]} period {t}: lender flows do not equal their '
                              'components or facilities')
+            for fid, f in L['facilities'].items():
+                want = f['lender_share'] * f['facility_total_flows'][t]
+                if abs(f['flows'][t] - want) > 1e-9 * max(1.0, abs(want)):
+                    probs.append(f'{p["path_id"]} {fid} period {t}: lender position is not '
+                                 'lender share x facility total')
     return probs
 
 
@@ -234,7 +239,7 @@ def restore_record(text):
 
 def reproduce(record, run, ledger, baseline, contract_version, acknowledge_unexecuted_covenants=None):
     """Re-run the evaluation from live inputs. Returns (new_record, reproduced: bool)."""
-    from ..contracts.adapter import PARTIAL
+    from ...contracts.adapter import PARTIAL
     from .evaluate import evaluate
     m = record.manifest
     ack = (m['contract']['evaluation_scope'] == PARTIAL and

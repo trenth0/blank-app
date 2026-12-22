@@ -33,8 +33,8 @@ dropped silently.
 import math
 from fractions import Fraction
 
-from ..risk.aggregate import quantile, undefined, value
-from ..waterfall import PRINCIPAL_RECEIVED
+from ...risk.aggregate import quantile, undefined, value
+from ...waterfall import PRINCIPAL_RECEIVED
 from .baseline import AascCreditError
 
 LENDER_METHODOLOGY_VERSION = 'AASC-LENDER-1'
@@ -59,7 +59,7 @@ def validate_return_settings(settings):
     hurdle_rate are optional; when absent the dependent metrics are 'not_requested'. risk: the
     V0.5 risk settings (confidence, bootstrap, ...). parity_audit: 'all' or an integer >= 1 (the
     first k paths are re-run through the unchanged public forecast_contract entry point)."""
-    from ..risk.uncertainty import RiskSettingsError, validate_settings
+    from ...risk.uncertainty import RiskSettingsError, validate_settings
     s = dict(settings or {})
     unknown = set(s) - set(SETTINGS_KEYS)
     if unknown:
@@ -403,7 +403,7 @@ def _dist(vals, z):
 
 
 def _prop(k, n, z, det):
-    from ..risk.uncertainty import frequency
+    from ...risk.uncertainty import frequency
     if n == 0:
         return undefined('no_paths_in_denominator')
     return value(frequency(k, n, z, det, 10))

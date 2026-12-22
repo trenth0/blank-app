@@ -8,8 +8,8 @@ import unittest
 
 import numpy as np
 
-from credit_engine.aasc_credit import AascCreditError, evaluate, irr, npv
-from credit_engine.aasc_credit.lender import return_summary, validate_return_settings
+from credit_engine.aasc.contractual import AascCreditError, evaluate, irr, npv
+from credit_engine.aasc.contractual.lender import return_summary, validate_return_settings
 from tests.test_aasc_t4_credit import (ASSUMPTIONS, H, SETTINGS, Fixture, contract, copy,
                                        financing_to_contract, tl)
 
@@ -133,6 +133,10 @@ class TestLedger(Fixture, unittest.TestCase):
                 self.assertAlmostEqual(led['flows'][t], sum(f['flows'][t] for f in
                                                             led['facilities'].values()), places=9)
                 self.assertLessEqual(comp['additional_funding'][t], 0.0)
+                for f in led['facilities'].values():         # perspectives
+                    self.assertAlmostEqual(f['flows'][t],
+                                           f['lender_share'] * f['facility_total_flows'][t],
+                                           places=9)
             self.assertAlmostEqual(comp['initial_funding'][0], -0.1 * 200.0, places=12)
             if any(x < 0 for x in comp['additional_funding']):
                 drew += 1

@@ -20,10 +20,10 @@ import copy
 import json
 import math
 
-from ..aasc import joint as J
-from ..aasc.drivers import DRIVERS, driver_ids
-from ..aasc.scenarios import projected_periods, scenario_series
-from ..contracts.hashing import canonical_json, sha256
+from .. import joint as J
+from ..drivers import DRIVERS, driver_ids
+from ..scenarios import projected_periods, scenario_series
+from ...contracts.hashing import canonical_json, sha256
 
 BASELINE_FORMAT = 'AASC-BASELINE-1'
 MANIFEST_FORMAT = 'AASC-EVAL-MANIFEST-1'
@@ -82,7 +82,7 @@ def baseline_from_assumptions(assumptions, scenario_name, snapshot, horizon=None
     balances and tax-loss convention, refinancing market, recovery) copied from scenario
     ``scenario_name`` of a production assumptions document. The production scenario's operating
     and reference-rate inputs are NOT used (the forecast snapshot is the only operating source)."""
-    from .. import prepare_assumptions
+    from ... import prepare_assumptions
     a = prepare_assumptions(copy.deepcopy(assumptions))
     if scenario_name not in a['scenarios']:
         raise AascCreditError(f'unknown production scenario "{scenario_name}"')
@@ -112,7 +112,7 @@ def baseline_from_assumptions(assumptions, scenario_name, snapshot, horizon=None
 
 
 def _accounting(company):
-    from ..taxes import tax_loss_mode
+    from ...taxes import tax_loss_mode
     return dict(ACCOUNTING, tax_loss_mode=tax_loss_mode(company))
 
 
@@ -128,7 +128,7 @@ def _snapshot_deal(snapshot):
 def baseline_problems(baseline, snapshot=None):
     """Every reason the baseline cannot be used (empty list = usable). With ``snapshot``, also
     its binding to that forecast snapshot (identity, every operating value, derived levels)."""
-    from ..validation import validate_company, validate_scenario
+    from ...validation import validate_company, validate_scenario
     b = baseline
     if not isinstance(b, dict):
         return ['the baseline must be an object']
@@ -248,7 +248,7 @@ def scenario_document(baseline, operating):
 def assumptions_document(baseline, operating, financing, scenario_name='aasc_path'):
     """Complete canonical assumptions document for one path (used by the parity audit through
     the unchanged public entry point credit_engine.contracts.adapter.forecast_contract)."""
-    from ..validation import SCHEMA_VERSION
+    from ...validation import SCHEMA_VERSION
     return dict(schema_version=SCHEMA_VERSION, forecast_years=baseline['horizon_years'],
                 company=copy.deepcopy(baseline['company']),
                 scenarios={scenario_name: scenario_document(baseline, operating)},
@@ -274,10 +274,10 @@ def evaluation_manifest(run, ledger, baseline, contract_version, settings,
        an excluded extension driver; each selected cell's base equals the baseline value;
     4. the contract passes the canonical execution gate (unsupported terms refused; covenants
        only with the explicit acknowledgement; economic dependencies never acknowledged)."""
-    from .. import MODEL_VERSION
-    from ..contracts.adapter import UnsupportedContractError, contract_to_financing, evaluation_trace
-    from ..contracts.version import ContractVersion
-    from ..risk.decisions import RISK_METHODOLOGY_VERSION
+    from ... import MODEL_VERSION
+    from ...contracts.adapter import UnsupportedContractError, contract_to_financing, evaluation_trace
+    from ...contracts.version import ContractVersion
+    from ...risk.decisions import RISK_METHODOLOGY_VERSION
     from .lender import LENDER_METHODOLOGY_VERSION, validate_return_settings
     from .mapping import MAPPING_VERSION, mapping_table
     if type(acknowledge_unexecuted_covenants) is not bool:

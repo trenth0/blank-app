@@ -24,7 +24,7 @@ import math
 from fractions import Fraction
 from itertools import combinations
 
-from ..risk.outcomes import outcome_from_record
+from ...risk.outcomes import outcome_from_record
 from .baseline import AascCreditError
 from .evaluate import _Adapter, adapter_metadata
 from .lender import DEFINED, npv
@@ -60,8 +60,8 @@ def _adapter(rec):
 
 def compare_records(a, b, labels=('baseline', 'alternative')):
     """Paired same-path comparison of two evaluation records (b relative to a)."""
-    from ..comparison.paired import paired_metrics
-    from ..comparison.uncertainty import difference_stats, paired_frequency, paired_mean
+    from ...comparison.paired import paired_metrics
+    from ...comparison.uncertainty import difference_stats, paired_frequency, paired_mean
     probs = pairing_problems(a, b)
     if probs:
         raise AascCreditError(probs)
@@ -125,7 +125,7 @@ def compare_records(a, b, labels=('baseline', 'alternative')):
 
 
 def _table(a, b):
-    from ..comparison.paired import migration_table
+    from ...comparison.paired import migration_table
     return migration_table(a, b)
 
 
@@ -148,7 +148,7 @@ def attribute_structures(run, ledger, baseline, base_contract, groups, settings,
     """Exact Shapley attribution of the change base_contract -> base_contract + all groups over
     the identical AASC paths (see module doc). Returns a JSON-able dict; status 'complete' or
     'partial (no complete decomposition)' with every infeasible coalition and its reason."""
-    from ..comparison.attribution import AttributionError, _build, _conflicts, _validate_groups
+    from ...comparison.attribution import AttributionError, _build, _conflicts, _validate_groups
     from .evaluate import evaluate
     groups = list(groups)
     reasons = _validate_groups(groups) + _conflicts(base_contract, groups)

@@ -57,7 +57,7 @@ class TestCreditTab(unittest.TestCase):
         self.assertEqual(rec.manifest['source_run']['run_id'], run.run_id)
         # restore the exported record: shown as HISTORICAL
         doc = rec.to_json()
-        from credit_engine.aasc_credit import restore_record
+        from credit_engine.aasc.contractual import restore_record
         self.assertEqual(restore_record(doc).origin, 'restored')
         self.assertEqual(json.loads(doc)['evaluation_id'], rec.evaluation_id)
 

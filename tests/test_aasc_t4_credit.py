@@ -12,10 +12,10 @@ from pathlib import Path
 
 from credit_engine.aasc import AnchorLedger, ForecastLedger, examples
 from credit_engine.aasc import joint as J
-from credit_engine.aasc_credit import (AascCreditError, baseline_from_assumptions,
+from credit_engine.aasc.contractual import (AascCreditError, baseline_from_assumptions,
                                        baseline_problems, evaluate)
-from credit_engine.aasc_credit.baseline import evaluation_manifest
-from credit_engine.aasc_credit.mapping import PathMapper
+from credit_engine.aasc.contractual.baseline import evaluation_manifest
+from credit_engine.aasc.contractual.mapping import PathMapper
 from credit_engine.contracts.adapter import financing_to_contract
 from tests.test_aasc_t3_joint import PERS, PROV, SPECS
 
@@ -296,7 +296,7 @@ class TestHandReferences(Fixture, unittest.TestCase):
             k = p['run_path_index']
             hand = -80.0 + sum(80.0 * (max(self.jr.value(k, 'reference_rate', t), 0.0) + 0.03)
                                / 1.08 ** t for t in range(1, H + 1)) + 80.0 / 1.08 ** H
-            from credit_engine.aasc_credit import npv
+            from credit_engine.aasc.contractual import npv
             self.assertAlmostEqual(npv(p['lender']['flows'], 0.08), hand, places=9)
             tot += hand
         self.assertAlmostEqual(rec.results['returns']['npv']['value']['distribution']['value']['mean'],
@@ -418,15 +418,17 @@ class TestRefusedPaths(unittest.TestCase):
 class TestLegacyIsolation(unittest.TestCase):
     def test_no_production_module_imports_the_adapter(self):
         hits = []
-        for f in list((ROOT / 'credit_engine').rglob('*.py')) + [ROOT / 'model.py']:
-            if 'aasc_credit' in f.parts:
+        for f in list((ROOT / 'credit_engine').rglob('*.py')) + [ROOT / 'model.py',
+                                                              ROOT / 'simulate.py']:
+            if 'contractual' in f.parts:
                 continue
-            if 'aasc_credit' in f.read_text():
+            txt = f.read_text()
+            if 'aasc.contractual' in txt or 'aasc import contractual' in txt:
                 hits.append(str(f.relative_to(ROOT)))
         self.assertEqual(hits, [])
         out = subprocess.run([sys.executable, '-c', 'import credit_engine, credit_engine.aasc, '
                               'credit_engine.paths, credit_engine.risk, sys; '
-                              'print("credit_engine.aasc_credit" in sys.modules)'],
+                              'print("credit_engine.aasc.contractual" in sys.modules)'],
                              cwd=ROOT, capture_output=True, text=True, check=True)
         self.assertEqual(out.stdout.strip(), 'False')
 

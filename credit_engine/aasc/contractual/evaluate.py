@@ -23,17 +23,17 @@ credit and return outputs are then refused (never computed on a silently reduced
 import copy
 import math
 
-from .. import MODEL_VERSION
-from ..aasc.scenarios import operating_years
-from ..inputs import build_financing, build_scenario, company_from_block
-from ..reconciliation import reconciliation_errors
-from ..risk.aggregate import aggregate, quantile, undefined, value
-from ..risk.outcomes import extract_outcome, outcome_record
-from ..risk.uncertainty import uncertainty, z_value
-from ..validation import SCHEMA_VERSION, validate_scenario
-from ..waterfall import run_structure
+from ... import MODEL_VERSION
+from ..scenarios import operating_years
+from ...inputs import build_financing, build_scenario, company_from_block
+from ...reconciliation import reconciliation_errors
+from ...risk.aggregate import aggregate, quantile, undefined, value
+from ...risk.outcomes import extract_outcome, outcome_record
+from ...risk.uncertainty import uncertainty, z_value
+from ...validation import SCHEMA_VERSION, validate_scenario
+from ...waterfall import run_structure
 from .baseline import AascCreditError, assumptions_document, evaluation_manifest, scenario_document
-from .lender import lender_ledger, return_summary
+from .lender import CASH_COMPONENTS, lender_ledger, return_summary
 from .mapping import MAPPING, PathMapper, path_id
 
 # per-comparison tolerances of the deterministic reconciliation (relative to max(1, |x|))
@@ -118,7 +118,7 @@ def echo_problems(result, operating, baseline):
 def deterministic_reconciliation(baseline, snapshot, financing, company, structure,
                                  contract_version, ack_cov):
     """Adapter baseline vs the canonical deterministic contract forecast of the same snapshot."""
-    from ..contracts.adapter import forecast_contract
+    from ...contracts.adapter import forecast_contract
     H = baseline['horizon_years']
     adapter_result, errs = run_operating(baseline, baseline['operating'], company, structure)
     checks, problems = [], list(errs)
@@ -167,7 +167,7 @@ def deterministic_reconciliation(baseline, snapshot, financing, company, structu
 
 
 def _parity(baseline, operating, financing, contract_version, ack_cov, result, outcome, pid, H):
-    from ..contracts.adapter import forecast_contract
+    from ...contracts.adapter import forecast_contract
     doc = assumptions_document(baseline, operating, financing)
     ref, _ = forecast_contract(doc, 'aasc_path', contract_version, ack_cov, False)
     same = (ref.rows == result.rows and ref.facility_rows == result.facility_rows and
@@ -238,7 +238,7 @@ def credit_outputs(outcomes, rows_by_path, manifest, deterministic):
             per.append(dict(year=t, reached=sum(1 for rows in rows_by_path if len(rows) >= t),
                             undefined=undef, stats=_qs(vals)))
         traj[k] = per
-    from ..risk.uncertainty import frequency
+    from ...risk.uncertainty import frequency
     return dict(
         label=manifest['label'],
         default_definition=manifest['baseline']['accounting']['default_definition'],
@@ -284,7 +284,7 @@ def credit_outputs(outcomes, rows_by_path, manifest, deterministic):
 def evaluate(run, ledger, baseline, contract_version, settings,
              acknowledge_unexecuted_covenants=False, progress=None):
     """Evaluate every path of an approved, current AASC run under one contract. Returns an
-    EvaluationRecord (credit_engine.aasc_credit.record). Raises AascCreditError if any gate,
+    EvaluationRecord (credit_engine.aasc.contractual.record). Raises AascCreditError if any gate,
     the deterministic reconciliation or the same-path parity fails."""
     from .record import build_record
     manifest, financing = evaluation_manifest(run, ledger, baseline, contract_version, settings,
@@ -334,6 +334,10 @@ def evaluate(run, ledger, baseline, contract_version, settings,
                                  facilities={f: dict(lender_share=v['lender_share'],
                                                      cohort=v['cohort'],
                                                      created_year=v['created_year'],
+                                                     facility_total_flows=[
+                                                         math.fsum(v['total'][c][t] for c in
+                                                                   CASH_COMPONENTS)
+                                                         for t in range(H + 1)],
                                                      flows=[math.fsum(v['lender'][c][t] for c in
                                                                       ('initial_funding',
                                                                        'additional_funding',

@@ -19,7 +19,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')
 
 
 def main(counts=(500, 1000, 2000)):
-    from credit_engine.aasc_credit import baseline_from_assumptions, evaluate
+    from credit_engine.aasc.contractual import baseline_from_assumptions, evaluate
     from credit_engine.contracts.adapter import financing_to_contract
     from tests.test_aasc_t4_credit import ASSUMPTIONS, TRIO, make
     out = []

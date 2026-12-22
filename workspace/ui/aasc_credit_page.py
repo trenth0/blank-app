@@ -2,7 +2,7 @@
 
 Distinct from the legacy stochastic workflow (the Simulation pages, V0.4 path sets): this tab
 evaluates the paths of an approved, CURRENT AASC joint run through the canonical contractual
-engine via credit_engine.aasc_credit. Steps: 1 select a current approved run; 2 inspect the
+engine via credit_engine.aasc.contractual. Steps: 1 select a current approved run; 2 inspect the
 mapping; 3 see excluded drivers and baseline problems; 4 select and review the contract; 5 review
 the complete financial baseline; 6 run; 7 credit outputs; 8 lender cash flows and returns;
 9 compare two structures on identical paths. Records export as JSON; a restored record is
@@ -15,10 +15,10 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-from credit_engine.aasc_credit import (AascCreditError, baseline_from_assumptions,
+from credit_engine.aasc.contractual import (AascCreditError, baseline_from_assumptions,
                                        baseline_problems, mapping_table, restore_record)
-from credit_engine.aasc_credit.compare import compare_records
-from credit_engine.aasc_credit.evaluate import evaluate
+from credit_engine.aasc.contractual.compare import compare_records
+from credit_engine.aasc.contractual.evaluate import evaluate
 from credit_engine.contracts.adapter import financing_to_contract
 
 ROOT = Path(__file__).resolve().parents[2]

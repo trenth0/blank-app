@@ -1106,7 +1106,7 @@ downstream consumer must separately bind the complete financial baseline.
 ## 26. Analyst-anchored calibration, Tranche IV: contractual credit engine integration (AASC-08; opt-in)
 
 Full specification: [docs/AASC_TRANCHE_IV.md](AASC_TRANCHE_IV.md); decisions AASC-T4-D1..D12. A separate, explicitly opt-in adapter
-(`credit_engine/aasc_credit`) evaluates the paths of an approved, CURRENT AASC joint run through the canonical V0.3 contractual engine.
+(`credit_engine/aasc/contractual`) evaluates the paths of an approved, CURRENT AASC joint run through the canonical V0.3 contractual engine.
 Nothing in the default production workflow, the V0.4 path generator, the contract semantics, the unsupported-clause refusals, the V0.5 /
 V0.6 metric definitions or the reviewed AASC Tranche I–III methodology changes.
 

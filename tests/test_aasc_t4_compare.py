@@ -8,10 +8,10 @@ import pickle
 import unittest
 from unittest import mock
 
-from credit_engine.aasc_credit import (AascCreditError, attribute_structures,
+from credit_engine.aasc.contractual import (AascCreditError, attribute_structures,
                                        compare_structures, evaluate, npv, restore_record)
-from credit_engine.aasc_credit.compare import compare_records
-from credit_engine.aasc_credit.record import reproduce
+from credit_engine.aasc.contractual.compare import compare_records
+from credit_engine.aasc.contractual.record import reproduce
 from credit_engine.comparison.attribution import ChangeGroup
 from credit_engine.contracts.changes import ChangeRequest
 from tests.test_aasc_t4_credit import (SETTINGS, Fixture, baseline, contract, make,
@@ -105,7 +105,7 @@ class TestAttribution(Fixture, unittest.TestCase):
         groups = [ChangeGroup('spread', (ch('tl', 'interest/cash_spread', 0.07),)),
                   ChangeGroup('amort', (ch('tl', 'amortization/pct_of_original_per_year', 0.05),))]
         import sys
-        E = sys.modules['credit_engine.aasc_credit.evaluate']
+        E = sys.modules['credit_engine.aasc.contractual.evaluate']
         real = E.evaluate
         calls = []
 
@@ -155,7 +155,7 @@ class TestRecords(Fixture, unittest.TestCase):
         with self.assertRaises(AascCreditError) as cm:
             restore_record(json.dumps(doc))
         self.assertIn('evaluation id does not match', str(cm.exception))
-        from credit_engine.aasc_credit.record import EvaluationRecord
+        from credit_engine.aasc.contractual.record import EvaluationRecord
         doc = json.loads(self.rec.to_json())
         doc['paths'][0]['outcome']['claim_loss'] += 5.0           # rewritten, id recomputed
         body = {k: v for k, v in doc.items() if k != 'evaluation_id'}

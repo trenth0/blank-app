@@ -27,7 +27,7 @@ calibrated probability of default, a rating, a forecast or investment advice.
 | Default / shortfall definitions | Proxy default = first payment default or maturity default; the path stops | Unchanged; covenant breach is not default |
 | Recovery waterfall | EV = max(0, EBITDA) × multiple. Distributable = EV(1 − cost) + cash above minimum − priority claims. Absolute priority, pro rata within a rank. Received in the default year, undiscounted (F6) | Unchanged |
 | PD / LGD / EAD / EL aggregation | V0.5 `extract_outcome`, `aggregate`, `uncertainty` (Wilson, MC SE, bootstrap, convergence) | Reused unchanged on an outcome **adapter** (the same pattern the dated engine uses, METHODOLOGY §18.3) |
-| Lender IRR | **Did not exist** (METHODOLOGY lists it as not modelled). The facility rows carry lender amounts funded, interest received and principal received | New read-only ledger and IRR / NPV in `credit_engine/aasc_credit/lender.py` |
+| Lender IRR | **Did not exist** (METHODOLOGY lists it as not modelled). The facility rows carry lender amounts funded, interest received and principal received | New read-only ledger and IRR / NPV in `credit_engine/aasc/contractual/lender.py` |
 | Paired comparison | V0.6 `paired_metrics`, `paired_mean`, `paired_frequency`, `difference_stats` (need same path arrays) | Reused on adapters. Pairing is enforced by the record identities |
 | Shapley | V0.6 exact Shapley over contract change groups (K ≤ 6) on a PathSet; `_build` change machinery | Change machinery reused; coalitions evaluated on the same AASC paths |
 | Covenants / interventions | V0.7 observational covenants over the **dated** engine only; no enforcement, cures or interventions | Not available for annual AASC paths (refused output, disclosed) |
@@ -41,8 +41,12 @@ operating / dependence attribution.
 
 ## 3. Architecture (AASC-T4-D1)
 
-The new package is `credit_engine/aasc_credit/`, a separate, explicitly opt-in adapter. No production module imports it (a test checks
+The new package is `credit_engine/aasc/contractual/`, a separate, explicitly opt-in adapter. No production module imports it (a test checks
 this); only the new workspace tab does.
+
+It is a subpackage of the AASC package, so the existing AASC isolation tests (no production module imports `credit_engine.aasc`) cover
+it. `import credit_engine.aasc` does not load it: the Tranche I–III modules stay standard-library only, while the contractual subpackage
+depends on the engine and, through the V0.5 risk modules, on NumPy.
 
 ```
 AASC JointRun (approved, current) ──require_current──┐
@@ -176,9 +180,11 @@ The ledger is read from the engine facility rows and never changes a cash flow. 
 period 0 at closing.
 
 Perspectives:
-- `facility_total[f]`: 100% of the facility;
-- `lender_facility[f]`: lender share × total;
-- `lender_total`: the sum over facilities.
+- tranche / facility: `facility_total[f]`, 100% of the facility (all holders);
+- individual lender position: `lender_facility[f]`, lender share × total;
+- aggregate lender package: `lender_total`, the modelled lender across all its positions (the sum over facilities).
+
+Records store all three per path.
 
 Original and replacement facilities are separate positions.
 
@@ -355,10 +361,10 @@ drivers plus 1 fixed, 5 periods, the shipped synthetic financing, and full same-
 
 | Paths | AASC run (s) | Evaluation, full parity (s) | Evaluation, parity on 10 paths (s) | Peak Python allocation (MiB) | Record JSON (MiB) |
 |---|---|---|---|---|---|
-| 500 | 0.75 | 1.53 | 1.03 | 27.6 | 2.58 |
-| 1000 | 0.81 | 2.84 | 1.72 | 55.5 | 5.08 |
-| 2000 | 0.87 | 4.75 | 2.52 | 110.8 | 10.11 |
-| 5000 | 1.23 | 12.44 | 5.52 | 246.2 | 25.19 |
+| 500 | 0.96 | 1.73 | 1.00 | 28.1 | 2.76 |
+| 1000 | 1.20 | 2.99 | 2.12 | 56.3 | 5.46 |
+| 2000 | 1.06 | 6.78 | 3.57 | 112.6 | 10.87 |
+| 5000 | 0.87 | 13.31 | 6.24 | 254.1 | 27.09 |
 
 (2026-12-22, Python 3.13, 2 cores, default risk settings with 1000 bootstrap resamples; the peak allocation is measured in a separate
 tracemalloc pass because tracing slows execution. The browser check evaluated 500 paths under two structures, comparison included, in
