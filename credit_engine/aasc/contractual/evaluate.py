@@ -16,7 +16,10 @@ Order (nothing is published unless every step passes):
      contracts.adapter.forecast_contract on a complete assumptions document and must be
      bit-identical (rows, facility rows and outcome);
   5. credit outputs from the UNCHANGED V0.5 functions (risk.aggregate, risk.uncertainty) on an
-     adapter, plus distributions, timing, liquidity and trajectories; lender returns.
+     adapter, plus distributions, timing, liquidity and trajectories; lender returns;
+  6. publication re-validation (AASC-IV-R02): run, approval, forecast, owned inputs and contract
+     re-checked after the last path; any change refuses publication.
+Steps 2-5 are the deterministic core ``execute``, which restore_record replays (AASC-IV-R01).
 Any path refused by the engine's domain validation is reported with its reason; population
 credit and return outputs are then refused (never computed on a silently reduced population).
 """

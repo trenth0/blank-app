@@ -219,7 +219,8 @@ def main(outdir='/tmp/aasc_t4_browser', chrome='/usr/bin/google-chrome'):
             say(f'C6 evaluation + same-path comparison rendered in {time.time() - t0:.1f} s: '
                 + str(all(x in t for x in ('CURRENT evaluation', '7. Credit outputs',
                                            '8. Lender cash flows', 'IRR of the mean cash flows',
-                                           'Expected NPV', 'P(IRR < hurdle', '9. Two structures'))))
+                                           'Expected NPV', 'P(IRR < hurdle', '9. Two structures',
+                                           'CURRENT comparison', 'UNCONDITIONAL return'))))
             say(f'C7 validation caption (reconciliation passed, parity identical) = '
                 f'{"Deterministic reconciliation: passed" in t and "paths identical" in t}; '
                 f'exceptions {exceptions()}')
@@ -240,6 +241,31 @@ def main(outdir='/tmp/aasc_t4_browser', chrome='/usr/bin/google-chrome'):
             say(f'C8 record downloaded: id {doc["evaluation_id"][:16]}, paths {len(doc["paths"])}, '
                 f'status {doc["results"]["status"]}, synthetic notice = '
                 f'{"SYNTHETIC" in doc["notice"]}')
+            def fill_exact(k, value):
+                el = pg.locator(f'.st-key-{k} input').first
+                el.fill(value)
+                pg.keyboard.press('Enter')
+                idle()
+            fill_exact('aasc_t4_d', '0.05')
+            t = text()
+            say(f'C8b after changing the displayed discount rate the shown evaluation and the '
+                f'comparison are HISTORICAL = {"HISTORICAL evaluation" in t and "HISTORICAL comparison" in t and "settings" in t}')
+            shot('C8b_settings_changed_historical')
+            fill_exact('aasc_t4_d', '0.08')
+            t = text()
+            say(f'C8c restoring the evaluated settings makes them CURRENT again = '
+                f'{"CURRENT evaluation" in t and "CURRENT comparison" in t}')
+            pg.get_by_text('unresolved', exact=True).first.click()
+            idle()
+            click('aasc_t4_go')
+            idle(300000)
+            t = text()
+            say(f'C8d unresolved terminal treatment: CONDITIONAL return statistics labelled, '
+                f'unavailable figures explained = {"CONDITIONAL return statistics" in t}; '
+                f'exceptions {exceptions()}')
+            pg.get_by_text('CONDITIONAL return statistics').first.scroll_into_view_if_needed()
+            pg.wait_for_timeout(700)
+            shot('C8d_conditional_returns')
             tab('Forecast')
             pg.locator('details').filter(has_text='Edit one value').first.locator(
                 'summary').click()
@@ -267,7 +293,8 @@ def main(outdir='/tmp/aasc_t4_browser', chrome='/usr/bin/google-chrome'):
                 rec_path)
             idle()
             t = text()
-            say(f'C11 restored record shown as HISTORICAL = {"HISTORICAL record" in t}')
+            say(f'C11 restored record validated by replay and shown as HISTORICAL = '
+                f'{"HISTORICAL record" in t and "Validated by replaying" in t}')
             pg.get_by_text('HISTORICAL record').first.scroll_into_view_if_needed()
             pg.wait_for_timeout(600)
             shot('C11_restored')

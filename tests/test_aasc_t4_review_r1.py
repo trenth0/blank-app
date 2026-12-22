@@ -386,3 +386,64 @@ class TestR06Attribution(Fixture, unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+# ------------------------------------------------------------------ additional regression tests
+class TestR01Additional(_Rec, unittest.TestCase):
+    def test_restored_record_with_refused_paths_round_trips(self):
+        edits = [dict(scenario_id='bear', driver_id='working_capital_pct_incremental_revenue',
+                      period_index=t, value=0.9) for t in range(1, H + 1)]
+        led, a, dl, run = make(drivers=('revenue_growth', 'working_capital_pct_incremental_revenue'),
+                               matrix=[[1.0, 0.0], [0.0, 1.0]], n=40, edits=edits)
+        rec = evaluate(run, dl, baseline(a), contract(tl()), SETTINGS)
+        self.assertEqual(rec.results['status'], 'refused_paths')
+        r = restore_record(rec.to_json())
+        self.assertEqual(r.evaluation_id, rec.evaluation_id)
+        d = json.loads(rec.to_json())
+        d['results']['refused_paths'] = d['results']['refused_paths'][1:]
+        with self.assertRaises(AascCreditError):
+            restore_record(rehash(d))
+
+    def test_comparison_status_and_authority(self):
+        from credit_engine.aasc.contractual.compare import comparison_status
+        cv2 = contract(tl(P=150.0))
+        b2 = evaluate(self.jr, self.dl, self.b, cv2, SETTINGS)
+        c = compare_records(self.rec, b2)
+        st = comparison_status(c, self.rec, b2, self.jr, self.dl, self.b, self.cv, cv2, SETTINGS)
+        self.assertEqual(st['status'], 'current')
+        st = comparison_status(c, self.rec, b2, self.jr, self.dl, self.b, self.cv, cv2,
+                               dict(SETTINGS, hurdle_rate=0.12))
+        self.assertEqual(st['status'], 'historical')
+        st = comparison_status(c, b2, self.rec, self.jr, self.dl, self.b, cv2, self.cv, SETTINGS)
+        self.assertEqual(st['status'], 'historical')        # not built from these two records
+        r = restore_record(self.rec.to_json())
+        c2 = compare_records(r, b2)
+        st = comparison_status(c2, r, b2, self.jr, self.dl, self.b, self.cv, cv2, SETTINGS)
+        self.assertEqual(st['status'], 'historical')
+
+    def test_older_record_formats_are_refused(self):
+        d = self.edited()
+        d['format'] = 'AASC-EVAL-RECORD-1'
+        with self.assertRaises(AascCreditError) as cm:
+            restore_record(rehash(d))
+        self.assertIn('unsupported record format', str(cm.exception))
+
+
+class TestR04Additional(Fixture, unittest.TestCase):
+    def test_zero_participation_is_no_position_not_a_multiple(self):
+        rec = evaluate(self.jr, self.dl, self.b, contract(tl(P=50.0, share=0.0)), SETTINGS)
+        ret = rec.results['returns']
+        self.assertEqual(ret['status_counts'], {'no_position': self.jr.n})
+        self.assertIsNone(ret['gross_multiple_receipts_to_horizon']['value'])
+        self.assertTrue(ret['gross_multiple_receipts_to_horizon']['conditional'])
+        for p in rec.paths:
+            self.assertIsNone(p['lender']['gross_multiple']['receipts_to_horizon'])
+
+    def test_book_mark_is_not_a_receipt(self):
+        rec = evaluate(self.jr, self.dl, self.b, contract(tl(P=40.0, spread=0.02, floor=0.10)),
+                       SETTINGS)
+        g = rec.paths[0]['lender']['gross_multiple']
+        self.assertAlmostEqual(g['receipts_to_horizon'], 40.0 * 0.12 * H / 40.0, places=12)
+        self.assertAlmostEqual(g['with_terminal_mark'], (40.0 * 0.12 * H + 40.0) / 40.0,
+                               places=12)
+        self.assertAlmostEqual(g['terminal_book_mark'], 40.0, places=12)

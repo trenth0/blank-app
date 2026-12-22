@@ -236,7 +236,7 @@ Not authorized: Tranche III (cross-driver correlation and temporal shock depende
 
 ## AASC — Tranche IV: contractual credit engine integration (AASC-08)
 
-Status: **implemented, awaiting independent review** — authorized by the owner on 2026-12-21 after PR #23 was cleared READY_FOR_OWNER_REVIEW at 8d6ca4c and merged (main 6d45156). One PR from dev/aasc-tranche-4; do not merge; Tranche V not authorized.
+Status: **review corrections AASC-IV-R01..R06 complete, awaiting independent re-review** (PR #24; review on d1381ae) — authorized by the owner on 2026-12-21 after PR #23 was cleared READY_FOR_OWNER_REVIEW at 8d6ca4c and merged (main 6d45156). One PR from dev/aasc-tranche-4; do not merge; Tranche V not authorized.
 Documentation: docs/AASC_TRANCHE_IV.md, METHODOLOGY section 26, DECISIONS AASC-T4-D1..D12.
 Scope: opt-in adapter credit_engine/aasc/contractual feeding approved, current AASC operating paths into the canonical V0.3 contractual engine with complete baseline binding, reconciliation and parity gates, canonical credit outputs, lender cash-flow ledger with IRR / NPV, same-path term-sheet comparison, financing-structure attribution, immutable records and a minimal workspace tab. Default production behaviour, V0.4 paths, contract semantics and metric definitions unchanged.
 Not authorized: Tranche V (comprehensive dashboard, operating-risk / dependence / path attribution, dated AASC evaluation, revenue build-up, OID / fee economics).

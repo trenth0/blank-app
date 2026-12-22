@@ -1139,4 +1139,13 @@ V0.6 metric definitions or the reviewed AASC Tranche I–III methodology changes
   re-checked (canonical outcome semantics, ledger sums, recomputed results). Fingerprints are not authentication.
 - **Workspace.** AASC page tab "Contractual evaluation (opt-in)": run selection, mapping, exclusions, contract, baseline, explicit
   terminal treatment, credit outputs, lender returns, path trace, record download / historical restore, two-structure comparison.
+- **Review corrections (AASC-IV-R01..R06, decisions AASC-T4-D13..D18).** Records are created only by `evaluate` or a validated
+  `restore_record`; restore replays the deterministic core through the canonical engine from the recorded inputs and requires identical
+  content (malformed input refused); comparisons accept only genuine records and carry live / historical authority and their own status.
+  Evaluations use only owned copies of the baseline, settings and financing and re-validate every authority at publication. IRR:
+  log-space bisection with exact Sturm classification and a scaled residual check (1e-9) on every reported rate, numerical_failure
+  otherwise; complete loss only with no receipt at all. Gross cash multiples from component totals (book mark separately labelled).
+  Return statistics name their population and are labelled CONDITIONAL below N; status is bound to the displayed settings. Exact
+  attribution has an explicit path-evaluation budget and releases records per coalition; parity coverage states the actual tested
+  population.
 All results are model-implied for a synthetic borrower: not calibrated probabilities, ratings, forecasts or investment advice.

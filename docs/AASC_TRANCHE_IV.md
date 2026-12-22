@@ -1,6 +1,7 @@
 # AASC Tranche IV — Contractual Credit Engine Integration (AASC-08)
 
-Status: implemented on `dev/aasc-tranche-4` and awaiting independent review. One PR; not merged; Tranche V not started.
+Status: implemented on `dev/aasc-tranche-4`; independent review corrections AASC-IV-R01..R06 complete (§19), awaiting independent
+re-review. One PR (#24); not merged; Tranche V not started.
 Authorization: owner, 2026-12-21. Starting main: `6d45156a3ba3a1d2330da749e6fd1eac0dde5292`, the merge of PR #23. Its tree is identical to
 the independently cleared head `8d6ca4c`. Synthetic data only. Every output is **model-implied** for a synthetic borrower: none is a
 calibrated probability of default, a rating, a forecast or investment advice.
@@ -153,8 +154,14 @@ Nothing is published unless all three checks pass.
 - **Input echo, on every path.** Hand-computed operating identities of the mapped inputs must equal the engine rows within 1e-12
   relative: compounded revenue, EBITDA, maintenance and growth capex, working capital, tax D&A, other costs and reference rate. Engine
   `reconciliation_errors` must be empty.
-- **Same-path parity**, on every path by default (`parity_audit='all'`, or the first k). The path is re-run through the unchanged
-  public `forecast_contract` on a complete assumptions document. Rows, facility rows and the extracted outcome must be bit-identical.
+- **Same-path parity**, on every evaluated path by default (`parity_audit='all'`; an explicit integer k audits the first k evaluated
+  paths). The path is re-run through the unchanged public `forecast_contract` on a complete assumptions document. Rows, facility rows
+  and the extracted outcome must be bit-identical. The record states the actual tested population (`audited_paths`,
+  `evaluated_paths`, `all_evaluated_paths`, `coverage`); refused paths are never executed and are never counted as audited (R06).
+- **Publication re-validation (R02).** After all paths, `require_current`, the current forecast snapshot, the owned baseline and
+  manifest fingerprints, the contract version fingerprint and the contract's execution to the recorded financing are checked again;
+  any change during the run refuses publication. Throughout the run only the manifest's owned deep copies of the baseline, settings
+  and financing are used, so the caller's objects (or a progress callback) cannot change the economics.
 
 ## 7. Credit outputs (attachment §10; AASC-T4-D6)
 
@@ -194,7 +201,7 @@ Components:
 - cash interest and fees **received** (due minus unpaid);
 - principal received (amortisation, revolver paydown, sweep, maturity repayment from cash or by refinancing at par);
 - recovery (default year);
-- terminal claim value (only under `book_value_at_horizon`).
+- terminal BOOK MARK (only under `book_value_at_horizon`): a valuation convention, never a repayment or receipt.
 
 Memo lines: PIK capitalised (non-cash; received only through later principal or recovery), cash interest due, fees due, unpaid.
 **OID and upfront fees are not supported by the contract engine** (refused at the gate), so no such line is assumed.
@@ -205,7 +212,11 @@ Identities, checked on every path:
 - principal roll-forward of each position;
 - initial funding = lender opening exposure.
 
-Restored records re-check that flows equal the sums of their components and facilities.
+Period flows within the engine's own tolerance (1e-9 USD m) of zero are netting noise; they are set to zero and disclosed
+(`noise_zeroed`). **Gross cash multiples (R04)** come from the reconciled component totals, not from netted period flows:
+`receipts_to_horizon` = (cash interest and fees + principal + recovery) / (initial + additional funding), defined for every funded
+position (an unconditional statistic that excludes claims still outstanding), and `with_terminal_mark`, which adds the terminal book
+mark and is defined only for resolved positions. A position with no funding is `no_position` (no multiple).
 
 **Terminal claims** are an explicit required setting with no default.
 - `unresolved`: claims outstanding at the horizon leave the path without IRR, NPV or net cash. It is counted as
@@ -222,22 +233,30 @@ applied. With v = 1/(1 + r) the equation is a polynomial in v > 0. The statuses 
 
 | Status | Condition | IRR |
 |---|---|---|
-| `unique` | exactly one sign change (Descartes: exactly one root) | float bisection |
-| `unique_nonconventional` | two or more sign changes and **exactly one** distinct positive root, counted exactly by a **Sturm sequence in rational arithmetic** | root isolated by exact Sturm counting |
+| `unique` | exactly one sign change (Descartes: exactly one root) | sign bisection in u = ln v with log-space scaling, r = expm1(−u), residual-validated |
+| `unique_nonconventional` | two or more sign changes and **exactly one** distinct positive root, counted exactly by a **Sturm sequence in rational arithmetic** | isolated by exact counting, refined by log-space bisection (odd multiplicity) or exact counting (even), residual-validated |
 | `multiple_roots` | two or more sign changes and two or more roots | undefined; roots listed |
 | `no_root` | two or more sign changes and no root | undefined |
-| `complete_loss` | outflows with no inflow | −100%, by convention |
+| `complete_loss` | outflows with **no receipt at all** | −100%, by convention |
 | `no_position` | no outflow | undefined |
 | `unresolved_terminal_claim` | claim outstanding at the horizon under `unresolved` | undefined |
-| `solver_failure` | a non-finite flow, or bisection fails to converge | undefined |
+| `numerical_failure` | a non-finite or out-of-envelope flow (|c| > 1e15 USD m), or a root whose float rate fails the residual check | undefined, counted |
 
-Flows below 1e-12 × the largest flow are treated as float noise.
+**Numerical envelope (R03).** Inside `irr()` only exact zeros are zero: tiny real receipts are kept. Every reported rate must satisfy the
+scaled residual check |Σ c_t (1+r)^−t| ≤ 1e-9 × Σ |c_t| (1+r)^−t evaluated in log space (no overflow or underflow). Roots whose float
+representation fails the check (in practice 1 + r below about 1e-7) are `numerical_failure`, never `complete_loss` or `no_root`. `npv`
+is evaluated in log space and raises rather than returning a non-finite value; population NPV statistics are unavailable, with the
+count, if any path NPV is not representable.
 
 Population statistics:
 - Over paths with a defined IRR (denominator stated): mean (with SE), median, P5 and P95 (with distribution-free order-statistic
   intervals), P(IRR < 0) and P(IRR < hurdle) (Wilson).
 - Over resolved paths: P(NPV at hurdle < 0), defined even where the IRR is not (equivalent to IRR < hurdle for conventional flows);
-  P(net cash < 0); net cash and cash-multiple distributions; expected NPV at an **explicitly entered** rate.
+  P(net cash < 0); net cash and gross-multiple-with-mark distributions; expected NPV at an **explicitly entered** rate.
+- Over every funded position (unconditional): the gross receipts-to-horizon multiple.
+- **Conditional labelling (R05).** Every statistic carries its population (`denominator`) and is labelled `CONDITIONAL on k of N paths`
+  whenever k < N; with no resolved path the NPV, hurdle-NPV and IRR-of-mean statistics are `unavailable` with the reason, never a
+  value.
 - The **IRR of the mean cash flows** is reported next to the mean of the path IRRs, which is a different quantity.
 - Excluded paths are counted by reason.
 
@@ -280,13 +299,19 @@ reconciliation, parity) on the **same** AASC paths.
 
 Any infeasible coalition makes the result `partial (no complete decomposition)`, with the reasons.
 
+**Resources (R06).** The 2^K × N path-evaluation budget (`max_path_evaluations`, default 128,000, raised only explicitly) is checked
+**before** any evaluation. Each coalition's full record is released as soon as its per-path value vectors and identities are extracted,
+so at most one full record is alive at a time (peak memory does not grow with K; see §15). Every coalition must share the basis of the
+first one (baseline, run, mapping, settings, ordered path inputs). The result lists each coalition's evaluation id, contract version
+fingerprint and actual parity coverage, the path count over which efficiency was checked and the maximum efficiency error.
+
 **Deferred to Tranche V:** attribution of operating-risk assumptions, dependence changes and realised path outcomes. These need
 coherent correlated counterfactuals and a reference population that have not been validated.
 
 ## 12. Evaluation records (attachment §14; AASC-T4-D12)
 
-An `EvaluationRecord` (`AASC-EVAL-RECORD-1`) is immutable: no attribute setting, copies return the same object, and pickling is
-refused. It holds:
+An `EvaluationRecord` (`AASC-EVAL-RECORD-2`; format 1 records are refused) is immutable: no attribute setting, copies return the
+same object, and pickling is refused. It holds:
 - the manifest;
 - every path: run path index, input fingerprint, stochastic inputs, canonical outcome, lender ledger and yearly lines;
 - validation evidence, including the mapped path-set fingerprint;
@@ -294,17 +319,30 @@ refused. It holds:
 
 The evaluation id is the SHA-256 of the canonical content, so identical inputs give the identical id (tested).
 
+Only `evaluate` and `restore_record` can create records (the constructor refuses any other caller, R01).
+
 Status:
-- **current** only while the run is current, the forecast is unchanged, and the supplied baseline and contract are the bound ones;
+- **current** only while the run is current, the forecast is unchanged, and the supplied baseline, contract **and displayed settings**
+  are the bound ones (R05);
 - otherwise **historical**, with reasons;
 - a **restored** record is always historical. `reproduce` re-runs the evaluation and reports whether the id is reproduced.
 
-On restore, the following checks apply:
-- id = content;
-- baseline and manifest fingerprints;
-- the canonical V0.5 per-path and per-set semantic checks (`risk.outcome_set._path_problems`, `_set_problems`);
-- the lender-ledger sums;
-- the results are recomputed from the stored paths and must be equal.
+On restore (R01), the following checks apply, and any failure (including malformed input) is an `AascCreditError`:
+- exact top-level structure, supported format, id = content;
+- manifest structure, manifest and baseline fingerprints, complete baseline validation, current methodology / format versions,
+  settings in validated canonical form, the mapping split implied by the source run, valid executed financing, contract trace present;
+- exactly `n_paths` path entries in order with well-formed stochastic inputs for exactly the mapped stochastic drivers;
+- **full replay**: the deterministic core `evaluate.execute` is re-run from the recorded baseline, financing and per-path inputs through
+  the canonical engine (validation, `run_structure`, reconciliation, input echo, outcome extraction, lender ledger, IRR, every credit
+  and return summary, the deterministic reconciliation and same-path parity against the public `forecast` with the recorded
+  financing), and the rebuilt content must be **identical** to the stored content (first difference reported).
+
+Not re-established by restore (needs the live objects; checked by `status` and `reproduce`): the source run's values and approvals, the
+dependence and anchor ledgers, and the contract-gate step from the contract version to the recorded financing.
+
+**Comparison authority (R01).** `compare_records` accepts only genuine records. Two records from `evaluate` give a `live` comparison whose
+currency is checked by `comparison_status` (both records current for the run, ledger, baseline, both contracts and the displayed
+settings); any restored record gives a `historical` comparison.
 
 `trace(path_id)` links an outcome to its run path index, its stochastic and deterministic inputs, the baseline and the contract.
 Fingerprints detect accidental change and inconsistency. They do not authenticate the author.
@@ -352,6 +390,10 @@ Tests use hand-calculable synthetic references, not only self-validation:
 - `tests/test_workspace_aasc_t4.py` (3 tests): AppTest workflow, the strict-policy block after an unselected-driver edit, and the no-current-run state.
 - Browser: `examples/aasc_t4_browser_check.py` (real Streamlit + Chrome). Evidence is in `docs/screenshots/aasc_t4/`, with the log in
   `docs/screenshots/aasc_t4/browser_log.txt`.
+- Review corrections: `tests/test_aasc_t4_review_r1.py` (34 tests: record integrity and replay, tamper cases, refusal states,
+  constructor, comparison authority and status, baseline binding under callbacks and mid-run authority changes, IRR numerics with
+  residual checks and scaled analytic cases, gross multiples, conditional returns, settings-bound status, attribution budget and record
+  release, parity coverage) and `tests/test_workspace_aasc_t4_review_r1.py` (5 AppTest tests). See §19.
 - Benchmark: `examples/aasc_t4_benchmark.py`; results in §15.
 - Full regression with the CI command (`python3 -m unittest`) at the final code: 1696 tests, OK (49 new). A clean install of
   `.[dashboard]` into a fresh virtual environment, followed by the Tranche IV tests in it: 49 tests, OK. Browser check at the final code:
@@ -365,18 +407,33 @@ Tests use hand-calculable synthetic references, not only self-validation:
 Measured with `examples/aasc_t4_benchmark.py` on the development container (2 CPU cores, single process). The setup is 3 stochastic
 drivers plus 1 fixed, 5 periods, the shipped synthetic financing, and full same-path parity unless stated.
 
-| Paths | AASC run (s) | Evaluation, full parity (s) | Evaluation, parity on 10 paths (s) | Peak Python allocation (MiB) | Record JSON (MiB) |
-|---|---|---|---|---|---|
-| 500 | 0.96 | 1.73 | 1.00 | 28.1 | 2.76 |
-| 1000 | 1.20 | 2.99 | 2.12 | 56.3 | 5.46 |
-| 2000 | 1.06 | 6.78 | 3.57 | 112.6 | 10.87 |
-| 5000 | 0.87 | 13.31 | 6.24 | 254.1 | 27.09 |
+After the review corrections (R01–R06):
+
+| Paths | AASC run (s) | Evaluation, full parity (s) | Evaluation, parity on 10 paths (s) | Restore (validation + full replay) (s) | Peak Python allocation (MiB) | Record JSON (MiB) |
+|---|---|---|---|---|---|---|
+| 500 | 1.22 | 2.63 | 1.93 | 0.93 | 28.5 | 2.89 |
+| 1000 | 0.91 | 4.73 | 2.89 | 1.59 | 56.7 | 5.71 |
+| 2000 | 1.09 | 7.22 | 4.59 | 4.64 | 113.9 | 11.36 |
+| 5000 | 1.05 | 18.06 | 8.45 | 9.23 | 238.1 | 28.32 |
+
+Exact financing-structure attribution (`python examples/aasc_t4_benchmark.py --attribution`):
+
+| Groups K | Coalitions | Paths | Path evaluations | Time (s) | s per path evaluation | Peak Python allocation (MiB) | Max efficiency error |
+|---|---|---|---|---|---|---|---|
+| 2 | 4 | 500 | 2,000 | 8.6 | 0.0043 | 21.5 | 1.8e-15 |
+| 3 | 8 | 500 | 4,000 | 17.8 | 0.0045 | 21.6 | 1.8e-15 |
+| 3 | 8 | 1000 | 8,000 | 25.4 | 0.0032 | 43.5 | 1.8e-15 |
+
+Peak memory depends on N (one record alive at a time), not on K. At about 3–4.5 ms per path evaluation (full parity), the default
+budget of 128,000 path evaluations corresponds to roughly 7–10 minutes on this container (for example K = 6 with 2,000 paths);
+larger problems must raise `max_path_evaluations` explicitly.
 
 (2026-12-22, Python 3.13, 2 cores, default risk settings with 1000 bootstrap resamples; the peak allocation is measured in a separate
-tracemalloc pass because tracing slows execution. The browser check evaluated 500 paths under two structures, comparison included, in
-about 9–11 s end to end.)
+tracemalloc pass because tracing slows execution. Before the corrections: 1.73 / 2.99 / 6.78 / 13.31 s full parity and 27.1 MiB record at
+5,000 paths; the evaluation is now somewhat slower mainly because of the log-space, residual-validated IRR solver.)
 
-The cost is linear in paths. Full parity roughly doubles engine time; `parity_audit=k` audits the first k paths. The record holds every
+The cost is linear in paths. Full parity roughly doubles engine time; `parity_audit=k` audits the first k evaluated paths and the record
+states the reduced coverage. The record holds every
 path (ledger and outcome), so its size grows linearly.
 
 ## 16. Legacy preservation
@@ -401,11 +458,13 @@ The full regression suite runs with the same command as CI, and CI configuration
 4. **Covenant observation** is not available for annual AASC paths (dated engine only).
 5. **Population completeness.** A single engine-refused path suppresses population outputs. A domain-truncated AASC calibration may be
    needed for unbounded working-capital tails.
-6. **IRR conventions.** Complete loss counts as −100%. Book-value terminal valuation is a convention and is labelled as one.
+6. **IRR conventions.** Complete loss (no receipt at all) counts as −100%. Book-value terminal valuation is a convention and is labelled
+   as one; it is never presented as a repayment. Rates outside the numerical envelope are `numerical_failure` (§9).
 7. **Quantile intervals** use the normal approximation to the binomial.
 8. **Record size** grows with the path count; records are not stored in the workspace package.
-9. **Fingerprints are not authentication.** A deliberate rewrite that preserves every identity and recomputes all checks is not
-   detectable.
+9. **Fingerprints are not authentication.** Restore replays every published figure from the recorded inputs, but fabricated
+   self-consistent inputs (stochastic values, manifest identities) are detectable only by `reproduce` against the live run and ledgers.
+11. **Restore cost.** Restore replays every path through the engine (§15), so it costs about as much as an evaluation.
 10. Workspace contracts are limited to the two shipped synthetic V0.3 structures. Mapping workspace deal documents (dated contracts)
     into V0.3 contracts is not part of this tranche.
 
@@ -417,3 +476,34 @@ The full regression suite runs with the same command as CI, and CI configuration
 - Optional dated evaluation of AASC paths (needs a validated intra-year allocation) and therefore covenant observation.
 - Revenue build-up mapping for extension drivers.
 - Lender economics needing contract support (OID, fees, call protection), each only after its own methodology decision.
+
+## 19. Independent review corrections AASC-IV-R01..R06 (review comment 7938727766 on `d1381ae`)
+
+Authorised 2026-12-21 / 22. Reproduction tests were written first (`tests/test_aasc_t4_review_r1.py`,
+`tests/test_workspace_aasc_t4_review_r1.py`).
+- First run, on the reviewed code plus the lock file: 18 failures and 12 errors out of 36 tests.
+- The final 39 tests against a clean worktree of `d1381ae`: 22 failures and 14 errors. The three passes are the legitimate round trip
+  and two numerical guard tests. Log: `docs/screenshots/aasc_t4/review_r1_reproduction_on_d1381ae.log`.
+- After the corrections, all 39 pass. Full regression: 1735 tests OK. Browser check: 15 of 15 True (C8b–C8d and C11 are new). Accepted methodology is unchanged:
+- fail-closed population on any refused path;
+- all-path parity by default;
+- the explicit terminal treatment, with the book mark labelled as a valuation convention;
+- the canonical V0.5 / V0.6 metrics;
+- financing-only attribution.
+
+There is no OID, covenant enforcement, dated AASC integration, new distribution family, copula or operating-risk attribution.
+
+| Finding | Correction | Decision |
+|---|---|---|
+| R01 record integrity, restore validation, comparison authority | Private constructor (only `evaluate` / `restore_record`). Restore = exact structural and manifest validation plus **full deterministic replay** of `evaluate.execute` through the canonical engine; rebuilt content must equal the stored content. Malformed input gives `AascCreditError`. `compare_records` accepts only genuine records and reports `authority` live / historical; `comparison_status` binds both records, both contracts and the displayed settings. Record format 2 | AASC-T4-D13 |
+| R02 immutable baseline binding | Only the manifest's owned deep copies (baseline, settings, financing) are used after the manifest. Publication re-validation (run, forecast, fingerprints, contract version and execution) refuses any change made during the run | AASC-T4-D14 |
+| R03 IRR numerical validity | Only exact zeros inside `irr()`. Log-space bisection in u = ln v (relative precision), `r = expm1(−u)`. Exact Sturm classification kept. Every reported rate passes the scaled residual check (1e-9), otherwise `numerical_failure` (counted). Log-space `npv` never returns a non-finite value. Ledger netting noise (≤ 1e-9 USD m, the engine tolerance) is zeroed and disclosed. AASC-LENDER-2 | AASC-T4-D15 |
+| R04 gross multiple | `gross_multiples` from reconciled component totals: `receipts_to_horizon` (every funded position) and `with_terminal_mark` (resolved positions, book mark labelled); `no_position` without funding | AASC-T4-D16 |
+| R05 dashboard | Unavailable statistics rendered with their reasons and denominators. CONDITIONAL / UNCONDITIONAL labels on every return statistic. Record status bound to the displayed settings. The comparison has its own CURRENT / HISTORICAL status. A previous result stays visible as HISTORICAL when the run stops being current. A restored record is rendered in full as HISTORICAL | AASC-T4-D17 |
+| R06 attribution resources and parity evidence | Budget preflight before any evaluation; records released per coalition (at most one alive); shared-basis check; per-coalition identities and parity coverage; efficiency path count. Parity coverage states the actual tested population; refused paths are never counted as audited | AASC-T4-D18 |
+
+Remaining limitations:
+- restore cannot authenticate fabricated but self-consistent inputs (only `reproduce` against the live run can);
+- the default attribution budget is a policy choice for owner confirmation;
+- the 5-year illustrative horizon keeps CONDITIONAL return figures under `unresolved` (owner methodology note: decision use later
+  needs mature or resolved claims or a separately justified valuation, including replacement facilities).
