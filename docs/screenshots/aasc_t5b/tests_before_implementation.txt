@@ -1,0 +1,87 @@
+# AASC Tranche V-B tests run BEFORE the implementation, on main e7ff2b2 code (branch b95084d: lock + methodology doc only;
+# the only code change is a backward-compatible seed parameter in the test fixture workspace_with_run).
+# Command: python3 -m unittest -v tests.test_aasc_t5b_attribution tests.test_workspace_aasc_t5b
+
+test_identity_rule_reproduces_the_reference_factor_exactly (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_identity_rule_reproduces_the_reference_factor_exactly) ... ERROR
+test_invalid_alternative_is_refused_not_repaired (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_invalid_alternative_is_refused_not_repaired) ... ERROR
+test_invariance_to_the_square_root_of_the_alternative (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_invariance_to_the_square_root_of_the_alternative) ... ERROR
+test_near_reference_continuity (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_near_reference_continuity) ... ERROR
+test_reconstruction_optimality_and_bures_distance (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_reconstruction_optimality_and_bures_distance) ... ERROR
+test_singular_reference_and_singular_alternative (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_singular_reference_and_singular_alternative) ... ERROR
+setUpClass (tests.test_aasc_t5b_attribution.TestComprehensive) ... ERROR
+test_generator_reproduces_the_approved_run_digest (tests.test_aasc_t5b_attribution.TestCounterfactualGeneration.test_generator_reproduces_the_approved_run_digest) ... ERROR
+test_one_path_by_hand_with_alternative_phi_matrix_and_marginal (tests.test_aasc_t5b_attribution.TestCounterfactualGeneration.test_one_path_by_hand_with_alternative_phi_matrix_and_marginal) ... ERROR
+test_paired_and_independent_standard_errors (tests.test_aasc_t5b_attribution.TestCrnStudy.test_paired_and_independent_standard_errors) ... ERROR
+test_identical_alternatives_contribute_exactly_zero (tests.test_aasc_t5b_attribution.TestDummyPlayers.test_identical_alternatives_contribute_exactly_zero) ... ERROR
+test_reconciles_to_tranche_iv_attribution (tests.test_aasc_t5b_attribution.TestFinancingOnlyParity.test_reconciles_to_tranche_iv_attribution) ... ERROR
+test_authority_of_the_reference (tests.test_aasc_t5b_attribution.TestInfeasibleAndBudget.test_authority_of_the_reference) ... ERROR
+test_budget_and_limits_refused_before_any_evaluation (tests.test_aasc_t5b_attribution.TestInfeasibleAndBudget.test_budget_and_limits_refused_before_any_evaluation) ... ERROR
+test_infeasible_coalitions_are_listed_and_no_shapley_is_published (tests.test_aasc_t5b_attribution.TestInfeasibleAndBudget.test_infeasible_coalitions_are_listed_and_no_shapley_is_published) ... ERROR
+test_unresolved_population_gives_no_npv_attribution (tests.test_aasc_t5b_attribution.TestNpvAvailability.test_unresolved_population_gives_no_npv_attribution) ... ERROR
+test_seven_players_exact (tests.test_aasc_t5b_attribution.TestSevenPlayers.test_seven_players_exact) ... ERROR
+test_efficiency_symmetry_dummy_additivity_per_path (tests.test_aasc_t5b_attribution.TestShapleyCore.test_efficiency_symmetry_dummy_additivity_per_path) ... ERROR
+test_hand_tables (tests.test_aasc_t5b_attribution.TestShapleyCore.test_hand_tables) ... ERROR
+test_uncertainty_from_per_path_contributions (tests.test_aasc_t5b_attribution.TestShapleyCore.test_uncertainty_from_per_path_contributions) ... ERROR
+test_marginal_rules (tests.test_aasc_t5b_attribution.TestSpecification.test_marginal_rules) ... ERROR
+test_refusals (tests.test_aasc_t5b_attribution.TestSpecification.test_refusals) ... ERROR
+test_spec_is_labelled_and_never_approved (tests.test_aasc_t5b_attribution.TestSpecification.test_spec_is_labelled_and_never_approved) ... ERROR
+test_earlier_comparison_is_historical_after_the_edits_change (tests.test_workspace_aasc_t5b.TestComparisonAfterEditChange.test_earlier_comparison_is_historical_after_the_edits_change) ... 2026-12-23 17:02:49.872 WARNING streamlit.runtime.scriptrunner_utils.script_run_context: Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+test_opt_in_run_status_and_staleness (tests.test_workspace_aasc_t5b.TestComprehensiveSection.test_opt_in_run_status_and_staleness) ... 2026-12-23 17:03:09.577 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+test_same_count_replacement_refreshes_the_display (tests.test_workspace_aasc_t5b.TestPackageSizeDisplay.test_same_count_replacement_refreshes_the_display) ... 2026-12-23 17:03:15.417 Thread 'MainThread': missing ScriptRunContext! This warning can be ignored when running in bare mode.
+test_key_follows_workspace_identity_and_content (tests.test_workspace_aasc_t5b.TestPackageSizeKey.test_key_follows_workspace_identity_and_content) ... ERROR
+Ran 26 tests in 45.206s
+FAILED (failures=3, errors=24)
+ERROR: test_identity_rule_reproduces_the_reference_factor_exactly (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_identity_rule_reproduces_the
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_invalid_alternative_is_refused_not_repaired (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_invalid_alternative_is_refused_not_rep
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_invariance_to_the_square_root_of_the_alternative (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_invariance_to_the_square_root_of_
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_near_reference_continuity (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_near_reference_continuity)
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_reconstruction_optimality_and_bures_distance (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_reconstruction_optimality_and_bures_d
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_singular_reference_and_singular_alternative (tests.test_aasc_t5b_attribution.TestAlignedFactor.test_singular_reference_and_singular_altern
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: setUpClass (tests.test_aasc_t5b_attribution.TestComprehensive)
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_generator_reproduces_the_approved_run_digest (tests.test_aasc_t5b_attribution.TestCounterfactualGeneration.test_generator_reproduces_the_a
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_one_path_by_hand_with_alternative_phi_matrix_and_marginal (tests.test_aasc_t5b_attribution.TestCounterfactualGeneration.test_one_path_by_h
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_paired_and_independent_standard_errors (tests.test_aasc_t5b_attribution.TestCrnStudy.test_paired_and_independent_standard_errors)
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_identical_alternatives_contribute_exactly_zero (tests.test_aasc_t5b_attribution.TestDummyPlayers.test_identical_alternatives_contribute_ex
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_reconciles_to_tranche_iv_attribution (tests.test_aasc_t5b_attribution.TestFinancingOnlyParity.test_reconciles_to_tranche_iv_attribution)
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_authority_of_the_reference (tests.test_aasc_t5b_attribution.TestInfeasibleAndBudget.test_authority_of_the_reference)
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_budget_and_limits_refused_before_any_evaluation (tests.test_aasc_t5b_attribution.TestInfeasibleAndBudget.test_budget_and_limits_refused_be
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_infeasible_coalitions_are_listed_and_no_shapley_is_published (tests.test_aasc_t5b_attribution.TestInfeasibleAndBudget.test_infeasible_coal
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_unresolved_population_gives_no_npv_attribution (tests.test_aasc_t5b_attribution.TestNpvAvailability.test_unresolved_population_gives_no_np
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_seven_players_exact (tests.test_aasc_t5b_attribution.TestSevenPlayers.test_seven_players_exact)
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_efficiency_symmetry_dummy_additivity_per_path (tests.test_aasc_t5b_attribution.TestShapleyCore.test_efficiency_symmetry_dummy_additivity_p
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_hand_tables (tests.test_aasc_t5b_attribution.TestShapleyCore.test_hand_tables)
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_uncertainty_from_per_path_contributions (tests.test_aasc_t5b_attribution.TestShapleyCore.test_uncertainty_from_per_path_contributions)
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_marginal_rules (tests.test_aasc_t5b_attribution.TestSpecification.test_marginal_rules)
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_refusals (tests.test_aasc_t5b_attribution.TestSpecification.test_refusals)
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_spec_is_labelled_and_never_approved (tests.test_aasc_t5b_attribution.TestSpecification.test_spec_is_labelled_and_never_approved)
+    -> ImportError: cannot import name 'comprehensive' from 'credit_engine.aasc.contractual' (/home/claude/blank-app/credit_engine/aasc/contractual/__init__.py)
+ERROR: test_key_follows_workspace_identity_and_content (tests.test_workspace_aasc_t5b.TestPackageSizeKey.test_key_follows_workspace_identity_and_conte
+    -> ImportError: cannot import name 'package_size_key' from 'workspace.ui.aasc_dashboard_page' (/home/claude/blank-app/workspace/ui/aasc_dashboard_page.py)
+FAIL: test_earlier_comparison_is_historical_after_the_edits_change (tests.test_workspace_aasc_t5b.TestComparisonAfterEditChange.test_earlier_compariso
+    -> AssertionError: 'HISTORICAL comparison' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.5rem !i
+FAIL: test_opt_in_run_status_and_staleness (tests.test_workspace_aasc_t5b.TestComprehensiveSection.test_opt_in_run_status_and_staleness)
+    -> AssertionError: '9. Comprehensive attribution' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.
+FAIL: test_same_count_replacement_refreshes_the_display (tests.test_workspace_aasc_t5b.TestPackageSizeDisplay.test_same_count_replacement_refreshes_th
+    -> AssertionError: 'current package 0.18 MiB (189,737 bytes)' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {f
