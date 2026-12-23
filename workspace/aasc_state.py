@@ -21,9 +21,26 @@ from credit_engine.aasc.drivers import DRIVERS
 from . import deals
 from . import forecast as fc
 
-PACKAGE_FORMAT = 'AASC-WORKSPACE-PACKAGE-4'
+PACKAGE_FORMAT = 'AASC-WORKSPACE-PACKAGE-5'
+PACKAGE_FORMAT_V4 = 'AASC-WORKSPACE-PACKAGE-4'
 PACKAGE_FORMAT_V3 = 'AASC-WORKSPACE-PACKAGE-3'
 PACKAGE_FORMAT_V2 = 'AASC-WORKSPACE-PACKAGE-2'
+MAX_SAVED_EVALUATIONS = 6    # contractual evaluation records saved in a package (each holds all paths)
+# AASC-VA-R03: a package must be restorable through the app's own uploader. Streamlit's
+# server.maxUploadSize (.streamlit/config.toml, 20) is in megabytes of 1024 x 1024 bytes; the
+# package as serialised by package_text() may not exceed it. Nothing is truncated: a save that
+# would exceed it is refused with the sizes and the alternatives; a larger limit needs a separate,
+# measured proposal (memory, replay time) and owner approval.
+UPLOAD_LIMIT_BYTES = 20 * 1024 * 1024
+
+
+def package_text(doc):
+    """The exact serialisation of a workspace package used for download and size checks."""
+    return json.dumps(doc, indent=1)
+
+
+def _mib(n):
+    return f'{n / 2 ** 20:.2f} MiB ({n:,} bytes)'
 MAX_KEPT_RUNS = 4             # joint runs kept in memory (paths are regenerable from records)
 BINDING_KEYS = ('kind', 'filename', 'file_sha256', 'mapping', 'deal_id', 'target_version',
                 'target_fingerprint', 'target_deal', 'points', 'problems', 'warnings', 'status',
@@ -48,11 +65,13 @@ class AascWorkspace:
         self.dep_draft = None                 # UNSAVED dependence working specification
         self.runs = []                        # JointRun objects in memory (most recent last)
         self.run_records = []                 # recorded run metadata (persisted, no paths)
+        self.evaluations = []                 # saved contractual EvaluationRecords (Tranche V-A)
 
     def _set_ledger(self, led):
         self.ledger, self.anchors = led, AnchorLedger(led)
         self.dependence = J.DependenceLedger(self.anchors)
         self.dep_draft, self.runs, self.run_records = None, [], []
+        self.evaluations = []
         self.discard_preview()
 
     # ---- creation ---------------------------------------------------------------------
@@ -503,28 +522,212 @@ class AascWorkspace:
     def run_status(self, run):
         return J.run_status(run, self.dependence)
 
+    # ---- saved contractual evaluations (Tranche V-A) --------------------------------------
+    max_package_bytes = UPLOAD_LIMIT_BYTES
+
+    @staticmethod
+    def _evaluation_problems(content, run_records, ledger, dependence, regenerated=None,
+                             live_runs=()):
+        """Package membership of a saved evaluation (AASC-VA-R02). The record's claims are checked
+        against what the package ACTUALLY holds, never against copied identifiers alone:
+
+        1. its source run is a recorded (validated) run of the package and EVERY source-run
+           identity field (seed, path count, driver layout, periods, forecast, marginal
+           calibrations, dependence specification and approval, event counts, persistence) equals
+           that run's record;
+        2. its dependence approval identity is the package's dependence history entry and its
+           marginal approvals are the run's governing calibrations;
+        3. its bound baseline is bound to the package's forecast snapshot of the run's version
+           (every operating value and the derived levels; strict policy) and the run's base
+           values of the selected drivers equal the baseline;
+        4. the run is REGENERATED from its own recorded calibrations, specification, seed and
+           path count (joint.verify_run; digest must match), and every recorded path's index, id,
+           mapped stochastic inputs and inputs fingerprint equal the regenerated path's, in
+           order, with the deterministic and fixed drivers taken from the bound baseline.
+
+        This is package CONSISTENCY, not authorship authentication, and it never makes a record
+        current: restored records stay historical. ``regenerated`` caches reproduced runs by run
+        id (one regeneration per run); ``live_runs`` are in-memory runs that may be used instead
+        when their record equals the recorded run and their integrity holds."""
+        from credit_engine.aasc.contractual.baseline import _approval_identity, baseline_problems
+        from credit_engine.aasc.contractual.mapping import PathMapper, path_id
+        from credit_engine.aasc.contractual.record import SOURCE_RUN_KEYS
+        m = content['manifest']
+        sr = m['source_run']
+        rr = next((r for r in run_records if r['run_id'] == sr['run_id']), None)
+        if rr is None:
+            return [f'its source run {sr["run_id"]} is not a recorded run of this workspace']
+        p = [f'source_run.{k} {sr[k]!r} contradicts the recorded run ({rr[k]!r})'
+             for k in SOURCE_RUN_KEYS if sr[k] != rr[k]]
+        if m['deal_id'] != ledger.deal_id:
+            p.append('it belongs to another deal')
+        if m['approvals']['dependence'] != _approval_identity(dependence, rr['approval_seq']):
+            p.append('its dependence approval identity is not the approval in this package\'s '
+                     'dependence history')
+        if m['approvals']['marginals'] != [dict(driver_id=c['driver_id'],
+                                                period_index=c['period_index'],
+                                                anchor_seq=c['anchor_seq'])
+                                           for c in rr['marginal_calibrations']]:
+            p.append('its marginal approval identities are not the recorded run\'s governing '
+                     'calibrations')
+        B = m['baseline']
+        try:
+            snap = ledger.snapshot(B['forecast_version'])
+        except Exception:                            # noqa: BLE001 - reported
+            snap = None
+        if snap is None:
+            p.append(f'its bound forecast version {B["forecast_version"]} is not in this '
+                     'workspace')
+        else:
+            p += ['bound baseline: ' + x for x in baseline_problems(B, snap)]
+        if p:
+            return p                                 # no regeneration for a contradicted claim
+        cache = regenerated if regenerated is not None else {}
+        jr = cache.get(rr['run_id'])
+        if jr is None:
+            jr = next((r for r in live_runs if r.record == rr and
+                       not J.integrity_problems(r)), None)
+        if jr is None:
+            try:
+                ok, jr = J.verify_run(dependence.anchors, rr, dependence)
+            except AascError as e:
+                return [f'its source run could not be regenerated: {e}']
+            if not ok:
+                return ['the regenerated source run does not reproduce its recorded path digest']
+        cache[rr['run_id']] = jr
+        for d in jr.drivers + jr.fixed_drivers:
+            if DRIVERS[d]['engine_key'] is None:
+                continue
+            for t in jr.periods:
+                if jr.cell(d, t)['values']['base'] != B['operating'][d][t - 1]:
+                    return [f'run base of {d} period {t} differs from the bound baseline']
+        mapper = PathMapper(jr, B)
+        stoch = m['mapping']['stochastic']
+        paths = content['paths']
+        if len(paths) != jr.n:
+            return [f'{len(paths)} recorded paths, the regenerated run has {jr.n}']
+        for k, e in enumerate(paths):
+            ops = mapper.inputs(k)
+            if e['run_path_index'] != k or e['path_id'] != path_id(k) or \
+                    e['stochastic_inputs'] != {d: ops[d] for d in stoch} or \
+                    e['inputs_fingerprint'] != mapper.path_fingerprint(k):
+                return [f'path {path_id(k)}: the recorded mapped inputs differ from the '
+                        'regenerated operating path (in path order)']
+        if content['validation'].get('mapped_path_set_fingerprint') != \
+                mapper.mapped_set_fingerprint():
+            return ['the recorded mapped path-set fingerprint differs from the regenerated run']
+        return []
+
+    def package_bytes(self, extra=None):
+        """Size in bytes of this workspace's package as package_text() serialises it, with the
+        evaluation records ``extra`` added (not saved)."""
+        return len(package_text(self.to_document(extra or [])).encode('utf-8'))
+
+    def package_size_problems(self):
+        n = self.package_bytes()
+        if n > self.max_package_bytes:
+            return [f'the package is {_mib(n)}, above the upload limit {_mib(self.max_package_bytes)}'
+                    ': it could not be restored through the app; remove a saved evaluation']
+        return []
+
+    def save_evaluation(self, record):
+        """Add a contractual EvaluationRecord to the workspace (saved in the package). Only
+        records of this workspace's recorded runs and forecast versions; idempotent by
+        evaluation id."""
+        from credit_engine.aasc.contractual import EvaluationRecord
+        self.require_ledger()
+        if not isinstance(record, EvaluationRecord):
+            raise AascError('only evaluation records produced by evaluate() or restore_record() '
+                            'can be saved')
+        if any(r.evaluation_id == record.evaluation_id for r in self.evaluations):
+            return record
+        if len(self.evaluations) >= MAX_SAVED_EVALUATIONS:
+            raise AascError(f'at most {MAX_SAVED_EVALUATIONS} saved evaluations per workspace '
+                            '(each holds every path); remove one first')
+        p = self._evaluation_problems(record.content, self.run_records, self.ledger,
+                                      self.dependence, live_runs=self.runs)
+        if p:
+            raise AascError('the evaluation cannot be saved in this workspace: ' + '; '.join(p))
+        need = self.package_bytes(extra=[record])
+        if need > self.max_package_bytes:
+            agg = (f' (aggregate with {len(self.evaluations)} saved evaluation(s))'
+                   if self.evaluations else '')
+            raise AascError(
+                f'not saved: the workspace package would be {_mib(need)}{agg}, above the app '
+                f'upload limit {_mib(self.max_package_bytes)}, so it could not be restored. '
+                f'This record alone is {_mib(len(record.to_json().encode("utf-8")))}. '
+                'Alternatives: evaluate with fewer paths, remove a saved evaluation, or keep the '
+                'evaluation as its own record download (re-uploading a record is subject to the '
+                'same limit). Nothing was truncated or saved.')
+        self.evaluations = self.evaluations + [record]
+        return record
+
+    def remove_evaluation(self, evaluation_id):
+        self.evaluations = [r for r in self.evaluations if r.evaluation_id != evaluation_id]
+
     # ---- persistence ------------------------------------------------------------------
-    def to_document(self):
+    def to_document(self, extra_evaluations=()):
         led = self.require_ledger()
+        evs = list(self.evaluations) + list(extra_evaluations)
         body = dict(format=PACKAGE_FORMAT, ledger=led.to_document(),
                     anchors=self.anchors.to_document(),
                     dependence=self.dependence.to_document(),
-                    joint_runs=[json.loads(json.dumps(r)) for r in self.run_records])
+                    joint_runs=[json.loads(json.dumps(r)) for r in self.run_records],
+                    contractual_evaluations=[json.loads(r.to_json()) for r in evs])
         return dict(body, fingerprint=fingerprint(body),
                     note='Forecast versions, approvals and probability anchors (no workbook '
                          'contents beyond cell references and values). Self-consistent file: '
                          'the fingerprint detects accidental changes but does not authenticate '
                          'the author.')
 
+    def _restore_evaluations(self, docs, led, runs, dep):
+        """Every saved evaluation is restored ONLY through restore_record (structural,
+        manifest and provenance validation, then full deterministic replay; identical content
+        required) and must belong to this package (its run and forecast version). Any failure
+        refuses the whole package."""
+        from credit_engine.aasc.contractual import AascCreditError, restore_record
+        if not isinstance(docs, list):
+            raise AascError('contractual evaluations must be a list')
+        if len(docs) > MAX_SAVED_EVALUATIONS:
+            raise AascError(f'more than {MAX_SAVED_EVALUATIONS} saved evaluations')
+        out, seen, regenerated = [], set(), {}
+        for i, d in enumerate(docs):
+            try:
+                rec = restore_record(json.dumps(d))
+            except AascCreditError as exc:
+                raise AascError(f'saved evaluation {i + 1} failed restoration (nothing restored): '
+                                f'{exc}')
+            if rec.evaluation_id in seen:
+                raise AascError(f'saved evaluation {i + 1} is a duplicate')
+            seen.add(rec.evaluation_id)
+            p = self._evaluation_problems(rec.content, runs, led, dep, regenerated)
+            if p:
+                raise AascError(f'saved evaluation {i + 1} does not belong to this package: '
+                                + '; '.join(p))
+            out.append(rec)
+        return out
+
     def restore(self, doc):
         """Atomic: nothing changes unless the whole package is valid."""
         notes = []
         try:
             if not isinstance(doc, dict) or doc.get('format') not in (
-                    PACKAGE_FORMAT, PACKAGE_FORMAT_V3, PACKAGE_FORMAT_V2):
+                    PACKAGE_FORMAT, PACKAGE_FORMAT_V4, PACKAGE_FORMAT_V3, PACKAGE_FORMAT_V2):
+                if isinstance(doc, dict) and str(doc.get('format', '')).startswith(
+                        'AASC-WORKSPACE-PACKAGE-'):
+                    raise AascError(f'unsupported package format {doc["format"]!r} (this version '
+                                    f'reads formats 2 to 5; a newer package is refused, never '
+                                    'down-converted)')
                 raise AascError('not an AASC workspace package')
+            size = len(package_text(doc).encode('utf-8'))
+            if size > self.max_package_bytes:
+                raise AascError(f'the package is {_mib(size)}, above the app upload limit '
+                                f'{_mib(self.max_package_bytes)}; it is refused before any '
+                                'validation or replay (nothing restored)')
+            fmt = doc['format']
             keys = ('format', 'ledger', 'anchors') + (
-                ('dependence', 'joint_runs') if doc['format'] == PACKAGE_FORMAT else ())
+                ('dependence', 'joint_runs') if fmt in (PACKAGE_FORMAT, PACKAGE_FORMAT_V4)
+                else ()) + (('contractual_evaluations',) if fmt == PACKAGE_FORMAT else ())
             body = {k: doc[k] for k in keys}
             if fingerprint(body) != doc.get('fingerprint'):
                 raise AascError('the package fingerprint does not match its content')
@@ -535,24 +738,36 @@ class AascWorkspace:
                 notes.append(f'UPGRADED: this Tranche I package (format 2) was upgraded '
                              f'explicitly: {len(anchors["events"])} anchor event(s) kept in order '
                              'with their approvals and rationales and given the specification '
-                             'they had (piecewise normal v1, unbounded). Saving writes format 4.')
+                             'they had (piecewise normal v1, unbounded). Saving writes format 5.')
             anc = AnchorLedger.from_document(anchors, led)
-            if doc['format'] == PACKAGE_FORMAT:
+            if fmt in (PACKAGE_FORMAT, PACKAGE_FORMAT_V4):
                 dep = J.DependenceLedger.from_document(doc['dependence'], anc)
                 if not isinstance(doc['joint_runs'], list):
                     raise AascError('joint run records must be a list')
                 runs = [J.validate_run_record(r, dep) for r in doc['joint_runs']]
             else:
                 dep, runs = J.DependenceLedger(anc), []
-                notes.append(f'UPGRADED: a format {doc["format"][-1]} package has no dependence '
+                notes.append(f'UPGRADED: a format {fmt[-1]} package has no dependence '
                              'specification or joint runs; an empty dependence history was '
-                             'created (nothing was inferred). Saving writes format 4.')
+                             'created (nothing was inferred). Saving writes format 5.')
+            evaluations = []
+            if fmt == PACKAGE_FORMAT:
+                evaluations = self._restore_evaluations(doc['contractual_evaluations'], led,
+                                                        runs, dep)
+            else:
+                notes.append(f'UPGRADED: a format {fmt[-1]} package has no saved contractual '
+                             'evaluations; none were created. Saving writes format 5.')
         except AascError:
             raise
         except (KeyError, TypeError, ValueError) as e:
             raise AascError(f'malformed package: {type(e).__name__}: {e}')
         self.ledger, self.anchors = led, anc
         self.dependence, self.run_records, self.runs, self.dep_draft = dep, runs, [], None
+        self.evaluations = evaluations
+        if evaluations:
+            notes.append(f'{len(evaluations)} saved contractual evaluation(s) restored by full '
+                         'deterministic replay; restored evaluations are HISTORICAL (never '
+                         'current): re-run the evaluation for a current result.')
         self.discard_preview()
         self.workbook, self.mapping_rows = None, []
         self.sensitivities = {}

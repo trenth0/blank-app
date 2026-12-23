@@ -343,6 +343,23 @@ def publication_problems(run, ledger, manifest, contract_version, ack, B, fin):
         raise AascCreditError(['nothing is published'] + p)
 
 
+def lender_entry(led, H):
+    """The per-path lender entry stored in an evaluation record (shared by execute and by the
+    Tranche V-A path inspection replay, so both build it identically)."""
+    return dict(flows=led['flows'], components=led['components'], resolved=led['resolved'],
+                irr=led['irr'], gross_multiple=led['gross_multiple'],
+                noise_zeroed=led['noise_zeroed'],
+                terminal_claim_outstanding=led['terminal_claim_outstanding'],
+                facilities={f: dict(lender_share=v['lender_share'], cohort=v['cohort'],
+                                    created_year=v['created_year'],
+                                    facility_total_flows=[
+                                        math.fsum(v['total'][c][t] for c in CASH_COMPONENTS)
+                                        for t in range(H + 1)],
+                                    flows=[math.fsum(v['lender'][c][t] for c in CASH_COMPONENTS)
+                                           for t in range(H + 1)])
+                            for f, v in led['facilities'].items()})
+
+
 def execute(manifest, B, fin, inputs_of, n, years, canonical, progress=None):
     """Deterministic core shared by evaluate and by restore_record's replay: (paths, validation,
     results) as a pure function of the manifest, the owned baseline / financing, the mapped
@@ -388,22 +405,7 @@ def execute(manifest, B, fin, inputs_of, n, years, canonical, progress=None):
             parity_ok += 1
         led = lender_ledger(result, outcome, H, s['terminal_claims'])
         entry.update(status='evaluated', outcome=outcome_record(outcome),
-                     lender=dict(flows=led['flows'], components=led['components'],
-                                 resolved=led['resolved'], irr=led['irr'],
-                                 gross_multiple=led['gross_multiple'],
-                                 noise_zeroed=led['noise_zeroed'],
-                                 terminal_claim_outstanding=led['terminal_claim_outstanding'],
-                                 facilities={f: dict(lender_share=v['lender_share'],
-                                                     cohort=v['cohort'],
-                                                     created_year=v['created_year'],
-                                                     facility_total_flows=[
-                                                         math.fsum(v['total'][c][t] for c in
-                                                                   CASH_COMPONENTS)
-                                                         for t in range(H + 1)],
-                                                     flows=[math.fsum(v['lender'][c][t] for c in
-                                                                      CASH_COMPONENTS)
-                                                            for t in range(H + 1)])
-                                             for f, v in led['facilities'].items()}),
+                     lender=lender_entry(led, H),
                      years=[{k2: r[k2] for k2 in ('year', 'status', 'revenue', 'ebitda', 'debt',
                                                    'cash', 'cfads')} for r in result.rows])
         paths.append(entry)
@@ -454,5 +456,5 @@ def execute(manifest, B, fin, inputs_of, n, years, canonical, progress=None):
     return paths, validation, results
 
 
-__all__ = ['evaluate', 'execute', 'publication_problems', 'deterministic_reconciliation', 'echo_problems', 'run_operating',
+__all__ = ['evaluate', 'execute', 'lender_entry', 'publication_problems', 'deterministic_reconciliation', 'echo_problems', 'run_operating',
            'credit_outputs', 'adapter_metadata', 'MODEL_VERSION', 'MAPPING']

@@ -61,6 +61,7 @@ def _pct(x):
 
 
 def credit_tab(s, a):
+    st.session_state['aasc_t5_ctx'] = None          # context shared with the dashboard tab
     if a.ledger is None:
         st.info('Load or import a forecast, approve marginals and generate an approved joint run '
                 'first (Joint dependence preview tab).')
@@ -155,6 +156,9 @@ def credit_tab(s, a):
     settings = dict(terminal_claims=term, discount_rate=float(d) if use_d else None,
                     hurdle_rate=float(h) if use_h else None,
                     risk=dict(bootstrap_resamples=200))
+    if not probs:
+        st.session_state['aasc_t5_ctx'] = dict(run=run, b=b, cv=cv, label=label,
+                                                settings=settings, H=H)
     other = [x for x in STRUCTURES if x != label][0]
     c1, c2 = st.columns(2)
     go = c1.button('Run contractual evaluation', key=_k('go'),
@@ -245,7 +249,10 @@ def show_record(rec, stt, key_prefix=''):
                 f'({_pct(u["lender_expected_loss_pct_opening"]["value"])} of opening exposure). '
                 + u['el_note'])
     if c['zero_default_note']:
-        st.info(c['zero_default_note'])
+        # presentation note (AASC-VA-R05): the stored text is kept in the immutable record; the
+        # note shown never cites an interval a deterministic sample does not have
+        from credit_engine.aasc.contractual.analytics import zero_default_note
+        st.info(zero_default_note(rec) or c['zero_default_note'])
     od = c['conditional']['on_default']
     st.caption(f'Conditional on default ({od["count"]} paths): ' + od['note'])
     st.dataframe(pd.DataFrame([dict(measure=k, **(od[k]['value'] or {}))
@@ -328,9 +335,17 @@ def show_record(rec, stt, key_prefix=''):
                f'{p["outcome"]["default_year"]}, IRR status {p["lender"]["irr"]["status"]}')
     comp = p['lender']['components']
     st.dataframe(pd.DataFrame({k: v for k, v in comp.items()}).rename_axis('period'))
-    st.download_button('Download evaluation record (JSON)', rec.to_json(),
+    text = rec.to_json()
+    st.download_button('Download evaluation record (JSON)', text,
                        file_name=f'aasc_evaluation_{rec.evaluation_id[:12]}.json',
                        key=_k(key_prefix + 'dl'))
+    from workspace.aasc_state import UPLOAD_LIMIT_BYTES, _mib
+    size = len(text.encode('utf-8'))
+    (st.warning if size > UPLOAD_LIMIT_BYTES else st.caption)(
+        f'Record file {_mib(size)}; the app upload limit is {_mib(UPLOAD_LIMIT_BYTES)}'
+        + (': this record is too large to be re-uploaded through the app (the download is kept '
+           'as an archive; evaluate with fewer paths for a restorable record).'
+           if size > UPLOAD_LIMIT_BYTES else '.'))
     with st.expander('Refused outputs and limitations'):
         st.json(r['refused_outputs'])
 

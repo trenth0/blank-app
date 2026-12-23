@@ -1156,3 +1156,46 @@ V0.6 metric definitions or the reviewed AASC Tranche I–III methodology changes
   no_position decided from gross components; netted no_net_inflow / no_net_outflow are not losses; terminal-mark multiple over funded and
   resolved positions.
 All results are model-implied for a synthetic borrower: not calibrated probabilities, ratings, forecasts or investment advice.
+
+## 27. Analyst-anchored calibration, Tranche V-A: integrated analytics, underwriting dashboard and explainability (opt-in)
+
+Full specification: [docs/AASC_TRANCHE_VA.md](AASC_TRANCHE_VA.md); decisions AASC-T5A-D1..D10. No canonical financial calculation,
+contract semantic, V0.5 / V0.6 metric definition or Tranche I–IV methodology changes; every Tranche V-A number is either a stored
+per-path value of an evaluation record or a count, mean or interval over those values.
+
+- **Path inspection.** One recorded path is replayed through the canonical engine (`run_operating` with the recorded bound baseline,
+  executed financing and stochastic inputs); the inputs fingerprint, outcome and lender entry must equal the record exactly, else
+  nothing is shown. All yearly operating, liquidity, leverage, interest, PIK, default, refinancing and recovery lines and the facility
+  rows are returned; debt service = cash interest + commitment fees + amortization paid.
+- **Populations.** Cumulative default frequency over all N paths with Wilson score intervals (sampling only; none for deterministic
+  samples); EAD / LGD / default year CONDITIONAL on default (LGD where EAD > 0); EL over all N; IRR over defined-IRR paths with status
+  counts; NPV over resolved paths or unavailable with reason; multiples over funded (and resolved) positions; hurdle curve counts
+  below / AT / above under the reviewed boundary policy.
+- **Term sheets.** Edits are canonical `set_facility_term` change requests on five executed fields (cash spread, rate floor,
+  amortization, maturity, lender participation), validated by the canonical contract gate; the edited version is evaluated on the same
+  approved run and paired with `compare_records`.
+- **Waterfall.** The existing exact financing-only Shapley result (now also reporting its empty- and full-coalition levels) is shown as
+  reference -> contribution steps -> target with one-at-a-time and interaction terms and a reconciliation check (1e-9 relative).
+- **Packages.** Workspace package format 5 stores exported evaluation records; restore goes only through `restore_record` (full
+  replay), requires the record's run and forecast version to belong to the package, and is atomic; restored evaluations are
+  historical; formats 2–4 upgrade explicitly, newer formats are refused.
+- **Legacy comparison.** Population-level comparison of an AASC evaluation with a V0.4 path set under the identical contract version:
+  independent samples, common horizon min(H_AASC, H_legacy) (engine causality tested), cumulative default frequency with Wilson
+  intervals and the Newcombe method-10 difference interval, EL with Welch standard errors, operating marginals; lender returns not
+  compared (horizon-dependent terminal valuation).
+- **Expanded attribution** of operating assumptions, correlations, persistence and combined financing changes: proposal only
+  (docs/AASC_TRANCHE_VA_SHAPLEY_PROPOSAL.md), not implemented.
+All results are model-implied for a synthetic borrower: not calibrated probabilities, ratings, forecasts or investment advice.
+
+**Review corrections AASC-VA-R01..R05 (PR #26, comment 7967994722; docs/AASC_TRANCHE_VA.md section 14; DECISIONS AASC-T5A-D11..D15).**
+
+- **Record binding.** Dashboard attributions, comparisons and legacy comparisons are bound to their evaluation and basis and carry
+  their own CURRENT / HISTORICAL status. Cached views hold numbers only.
+- **Package membership.** A saved evaluation must match the package's recorded run (every identity field), its approvals, its
+  forecast snapshot binding and the regenerated operating paths, path by path.
+- **Package size.** The serialised package size is bounded by the app's 20 MiB upload limit (refused, never truncated).
+- **Legacy binding.** Legacy outcome sets must match the supplied path set's actual seed, count, horizon, input fingerprint,
+  methodology and path order, and the record's contract scope.
+- **Presentation.** Populations come from the canonical return summary. NPV-at-hurdle counts are shown without a defined IRR. A loss
+  distribution covers all N paths. Zero-default notes cite only intervals that exist.
+- No calculation or metric definition changed.

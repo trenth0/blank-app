@@ -1,0 +1,15 @@
+R01a attribution of the latest evaluation A: CURRENT = True; reconciliation passed = True; exceptions 0
+R01b saved evaluation B shown: A's waterfall hidden = True; explained = True; exceptions 0
+R01c discount rate changed: attribution HISTORICAL = True; still under its basis = True; exceptions 0
+R04a legacy comparison CURRENT = True; basis shown = True
+R04b legacy seed changed: HISTORICAL = True; actual basis kept = True; exceptions 0
+R05 NPV at each hurdle shown = True; loss distribution over ALL paths = True
+R02a second evaluation saved = True; latest path view authority LIVE before restore (warm cache) = True
+R02b package: format AASC-WORKSPACE-PACKAGE-5, 2 saved evaluations, 6.63 MiB
+R02c restored through the uploader with replay and run regeneration in 12.4 s; note = True; exceptions 0
+R01d restored copy of A (same id as the cached live A): authority HISTORICAL = True; status HISTORICAL = True
+R03a 2,000-path evaluation with 2 saved: save refused (aggregate above the upload limit) = True; sizes and alternatives shown = True
+R03b after removing both: 2,000-path evaluation saved = True (24.9 s)
+R03c largest representative package: 13.80 MiB (14,465,946 bytes) <= 20 MiB = True; evaluations 1, paths 2000
+R03d restored through the uploader in 19.0 s = True; exceptions 0
+R03e restored 2,000-path evaluation HISTORICAL = True; exceptions 0

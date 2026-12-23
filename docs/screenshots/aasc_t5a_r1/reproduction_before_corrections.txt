@@ -1,0 +1,141 @@
+# AASC Tranche V-A review corrections: reproduction tests run BEFORE the corrections, on the reviewed code
+# (branch d7c9377 = reviewed head 4812c9e + execution lock only; no code change).
+# Run 1: python3 -m unittest -v tests.test_aasc_t5a_review_r1 tests.test_workspace_aasc_t5a_review_r1
+# Run 2: tests.test_aasc_t5a_review_r1.TestR05Analytics re-run after two R05 tests were corrected (their first
+#        versions read the NPV summary at the wrong nesting level and fed flows outside the validated envelope).
+# Guard tests that pass before the corrections (expected): genuine restore, forge helper identity,
+#        no live authority after restore, outcomes of another path set refused.
+
+===== va_r1_before.log
+test_forge_helper_reproduces_a_genuine_record_exactly (tests.test_aasc_t5a_review_r1.TestR02Membership.test_forge_helper_reproduces_a_genuine_record_exactly) ... ok
+test_genuine_record_restores_historical (tests.test_aasc_t5a_review_r1.TestR02Membership.test_genuine_record_restores_historical) ... ok
+test_membership_does_not_grant_live_authority (tests.test_aasc_t5a_review_r1.TestR02Membership.test_membership_does_not_grant_live_authority) ... ok
+test_substitute_approval_identity_is_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_approval_identity_is_refused) ... FAIL
+test_substitute_baseline_operating_value_is_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_baseline_operating_value_is_refused) ... FAIL
+test_substitute_marginal_provenance_is_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_marginal_provenance_is_refused) ... FAIL
+test_substitute_path_count_is_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_path_count_is_refused) ... FAIL
+test_substitute_seed_is_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_seed_is_refused) ... FAIL
+test_substitute_stochastic_inputs_are_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_stochastic_inputs_are_refused) ... FAIL
+test_substituted_record_cannot_be_saved_either (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substituted_record_cannot_be_saved_either) ... FAIL
+test_boundary_and_aggregate_limits_on_save (tests.test_aasc_t5a_review_r1.TestR03PackageSize.test_boundary_and_aggregate_limits_on_save) ... ERROR
+test_limit_equals_the_app_upload_limit (tests.test_aasc_t5a_review_r1.TestR03PackageSize.test_limit_equals_the_app_upload_limit) ... ERROR
+test_oversized_package_is_refused_on_restore_and_reported_for_download (tests.test_aasc_t5a_review_r1.TestR03PackageSize.test_oversized_package_is_refused_on_restore_and_reported_for_download) ... ERROR
+test_package_text_is_the_measured_serialisation (tests.test_aasc_t5a_review_r1.TestR03PackageSize.test_package_text_is_the_measured_serialisation) ... ERROR
+test_actual_basis_is_recorded (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_actual_basis_is_recorded) ... ERROR
+test_contradictory_horizon (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_contradictory_horizon) ... FAIL
+test_contradictory_input_fingerprint (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_contradictory_input_fingerprint) ... FAIL
+test_contradictory_methodology (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_contradictory_methodology) ... FAIL
+test_contradictory_path_count (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_contradictory_path_count) ... FAIL
+test_contradictory_seed (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_contradictory_seed) ... FAIL
+test_outcomes_of_another_path_set (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_outcomes_of_another_path_set) ... ok
+test_outcomes_out_of_path_order (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_outcomes_out_of_path_order) ... FAIL
+test_loss_distribution_over_all_paths (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_loss_distribution_over_all_paths) ... ERROR
+test_npv_population_comes_from_the_canonical_summary (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_npv_population_comes_from_the_canonical_summary) ... ERROR
+test_numerical_failure_npv_is_explained (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_numerical_failure_npv_is_explained) ... ERROR
+test_zero_default_notes_do_not_cite_a_nonexistent_interval (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_zero_default_notes_do_not_cite_a_nonexistent_interval) ... FAIL
+test_zero_defined_irr_still_gives_npv_hurdle_counts (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_zero_defined_irr_still_gives_npv_hurdle_counts) ... ERROR
+test_changed_edits_mark_the_attribution_historical (tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_changed_edits_mark_the_attribution_historical) ... 
+test_restored_copy_with_same_id_is_not_shown_with_live_authority (tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_restored_copy_with_same_id_is_not_shown_with_live_authority) ... 
+test_settings_change_marks_the_attribution_historical (tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_settings_change_marks_the_attribution_historical) ... 
+test_switching_to_another_saved_evaluation_hides_the_attribution (tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_switching_to_another_saved_evaluation_hides_the_attribution) ... 
+test_withdrawn_approval_marks_the_attribution_historical (tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_withdrawn_approval_marks_the_attribution_historical) ... 
+test_save_refused_with_sizes_when_over_the_package_limit (tests.test_workspace_aasc_t5a_review_r1.TestR03SaveRefusal.test_save_refused_with_sizes_when_over_the_package_limit) ... 
+test_changed_seed_marks_the_comparison_historical_with_its_basis (tests.test_workspace_aasc_t5a_review_r1.TestR04LegacyBinding.test_changed_seed_marks_the_comparison_historical_with_its_basis) ... 
+test_failed_regeneration_keeps_the_previous_result_historical (tests.test_workspace_aasc_t5a_review_r1.TestR04LegacyBinding.test_failed_regeneration_keeps_the_previous_result_historical) ... 
+test_historical_record_cannot_start_a_live_comparison (tests.test_workspace_aasc_t5a_review_r1.TestR04LegacyBinding.test_historical_record_cannot_start_a_live_comparison) ... 
+test_conditional_npv_population_is_labelled (tests.test_workspace_aasc_t5a_review_r1.TestR05Presentation.test_conditional_npv_population_is_labelled) ... 
+test_deterministic_zero_default_note (tests.test_workspace_aasc_t5a_review_r1.TestR05Presentation.test_deterministic_zero_default_note) ... 
+test_loss_distribution_over_all_paths (tests.test_workspace_aasc_t5a_review_r1.TestR05Presentation.test_loss_distribution_over_all_paths) ... 
+test_zero_defined_irr_shows_npv_hurdle_counts (tests.test_workspace_aasc_t5a_review_r1.TestR05Presentation.test_zero_defined_irr_shows_npv_hurdle_counts) ... 
+Ran 40 tests in 236.878s
+FAILED (failures=26, errors=10)
+ERROR: test_boundary_and_aggregate_limits_on_save (tests.test_aasc_t5a_review_r1.TestR03PackageSize.test_boundary_and_aggregate_limits_on_save)
+    -> AttributeError: 'AascWorkspace' object has no attribute 'package_bytes'
+ERROR: test_limit_equals_the_app_upload_limit (tests.test_aasc_t5a_review_r1.TestR03PackageSize.test_limit_equals_the_app_upload_limit)
+    -> ImportError: cannot import name 'UPLOAD_LIMIT_BYTES' from 'workspace.aasc_state' (/home/claude/blank-app/workspace/aasc_state.py)
+ERROR: test_oversized_package_is_refused_on_restore_and_reported_for_download (tests.test_aasc_t5a_review_r1.TestR03PackageSize.test_oversized_package
+    -> AttributeError: 'AascWorkspace' object has no attribute 'package_bytes'
+ERROR: test_package_text_is_the_measured_serialisation (tests.test_aasc_t5a_review_r1.TestR03PackageSize.test_package_text_is_the_measured_serialisati
+    -> ImportError: cannot import name 'package_text' from 'workspace.aasc_state' (/home/claude/blank-app/workspace/aasc_state.py)
+ERROR: test_actual_basis_is_recorded (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_actual_basis_is_recorded)
+    -> KeyError: 'horizon'
+ERROR: test_loss_distribution_over_all_paths (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_loss_distribution_over_all_paths)
+    -> KeyError: 'zero_loss_paths'
+ERROR: test_npv_population_comes_from_the_canonical_summary (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_npv_population_comes_from_the_canonic
+    -> KeyError: 'label'
+ERROR: test_numerical_failure_npv_is_explained (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_numerical_failure_npv_is_explained)
+    -> OverflowError: intermediate overflow in fsum
+ERROR: test_zero_defined_irr_still_gives_npv_hurdle_counts (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_zero_defined_irr_still_gives_npv_hurdl
+    -> KeyError: 'irr_unavailable'
+ERROR: test_save_refused_with_sizes_when_over_the_package_limit (tests.test_workspace_aasc_t5a_review_r1.TestR03SaveRefusal.test_save_refused_with_siz
+    -> AttributeError: 'AascWorkspace' object has no attribute 'package_bytes'
+FAIL: test_substitute_approval_identity_is_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_approval_identity_is_refused)
+    -> AssertionError: AascError not raised
+FAIL: test_substitute_baseline_operating_value_is_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_baseline_operating_value_is
+    -> AssertionError: AascError not raised
+FAIL: test_substitute_marginal_provenance_is_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_marginal_provenance_is_refused)
+    -> AssertionError: AascError not raised
+FAIL: test_substitute_path_count_is_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_path_count_is_refused)
+    -> AssertionError: AascError not raised
+FAIL: test_substitute_seed_is_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_seed_is_refused)
+    -> AssertionError: AascError not raised
+FAIL: test_substitute_stochastic_inputs_are_refused (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substitute_stochastic_inputs_are_refused)
+    -> AssertionError: AascError not raised
+FAIL: test_substituted_record_cannot_be_saved_either (tests.test_aasc_t5a_review_r1.TestR02Membership.test_substituted_record_cannot_be_saved_either)
+    -> AssertionError: AascError not raised
+FAIL: test_contradictory_horizon (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_contradictory_horizon)
+    -> AssertionError: AascCreditError not raised
+FAIL: test_contradictory_input_fingerprint (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_contradictory_input_fingerprint)
+    -> AssertionError: AascCreditError not raised
+FAIL: test_contradictory_methodology (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_contradictory_methodology)
+    -> AssertionError: AascCreditError not raised
+FAIL: test_contradictory_path_count (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_contradictory_path_count)
+    -> AssertionError: AascCreditError not raised
+FAIL: test_contradictory_seed (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_contradictory_seed)
+    -> AssertionError: AascCreditError not raised
+FAIL: test_outcomes_out_of_path_order (tests.test_aasc_t5a_review_r1.TestR04LegacyBinding.test_outcomes_out_of_path_order)
+    -> AssertionError: AascCreditError not raised
+FAIL: test_zero_default_notes_do_not_cite_a_nonexistent_interval (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_zero_default_notes_do_not_cite_a
+    -> AssertionError: '1.26%' not found in 'zero observed defaults is not proof of zero risk: see the interval upper bound'
+FAIL: test_changed_edits_mark_the_attribution_historical (tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_changed_edits_mark_th
+    -> AssertionError: 'Attribution status: HISTORICAL' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.5rem !important; f
+FAIL: test_restored_copy_with_same_id_is_not_shown_with_live_authority (tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_restore
+    -> AssertionError: 'authority HISTORICAL' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.5rem !important; font-weight
+FAIL: test_settings_change_marks_the_attribution_historical (tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_settings_change_ma
+    -> AssertionError: 'Attribution status: HISTORICAL' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.5rem !important; f
+FAIL: test_switching_to_another_saved_evaluation_hides_the_attribution (tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_switchi
+    -> AssertionError: 'Attribution status: CURRENT' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.5rem !important; font
+FAIL: test_withdrawn_approval_marks_the_attribution_historical (tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_withdrawn_appro
+    -> AssertionError: 'Attribution status: HISTORICAL' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.5rem !important; f
+FAIL: test_changed_seed_marks_the_comparison_historical_with_its_basis (tests.test_workspace_aasc_t5a_review_r1.TestR04LegacyBinding.test_changed_seed
+    -> AssertionError: 'Legacy comparison status: CURRENT' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.5rem !important
+FAIL: test_failed_regeneration_keeps_the_previous_result_historical (tests.test_workspace_aasc_t5a_review_r1.TestR04LegacyBinding.test_failed_regenera
+    -> AssertionError: 'Legacy comparison status: CURRENT' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.5rem !important
+FAIL: test_historical_record_cannot_start_a_live_comparison (tests.test_workspace_aasc_t5a_review_r1.TestR04LegacyBinding.test_historical_record_canno
+    -> AssertionError: 'Legacy comparison status: CURRENT' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.5rem !important
+FAIL: test_conditional_npv_population_is_labelled (tests.test_workspace_aasc_t5a_review_r1.TestR05Presentation.test_conditional_npv_population_is_labe
+    -> AssertionError: 'Lender NPV at 8.00% (CONDITIONAL on' not found in "**CONDITIONAL on borrower default within the horizon (1 of 300 paths)** Expected loss over ALL 300 paths: borrower **0.6043**, lende
+FAIL: test_deterministic_zero_default_note (tests.test_workspace_aasc_t5a_review_r1.TestR05Presentation.test_deterministic_zero_default_note)
+    -> AssertionError: 'deterministic' not found in '**CONDITIONAL on borrower default within the horizon (0 of 300 paths)** Expected loss over ALL 300 paths: borrower **0.0000**, lender **0.0000** USD m (me
+FAIL: test_loss_distribution_over_all_paths (tests.test_workspace_aasc_t5a_review_r1.TestR05Presentation.test_loss_distribution_over_all_paths)
+    -> AssertionError: 'Loss per path over ALL' not found in '**CONDITIONAL on borrower default within the horizon (1 of 300 paths)** Expected loss over ALL 300 paths: borrower **0.6043**, lender **0.0383** 
+FAIL: test_zero_defined_irr_shows_npv_hurdle_counts (tests.test_workspace_aasc_t5a_review_r1.TestR05Presentation.test_zero_defined_irr_shows_npv_hurdl
+    -> AssertionError: 'IRR hurdle curve unavailable: no path has a defined IRR' not found in '**CONDITIONAL on borrower default within the horizon (1 of 300 paths)** Expected loss over ALL 300 paths: borrow
+===== va_r1_before_r05.log
+test_loss_distribution_over_all_paths (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_loss_distribution_over_all_paths) ... ERROR
+test_npv_population_comes_from_the_canonical_summary (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_npv_population_comes_from_the_canonical_summary) ... ERROR
+The canonical summary reports numerical_failure when a path NPV is not representable ... FAIL
+test_zero_default_notes_do_not_cite_a_nonexistent_interval (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_zero_default_notes_do_not_cite_a_nonexistent_interval) ... FAIL
+test_zero_defined_irr_still_gives_npv_hurdle_counts (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_zero_defined_irr_still_gives_npv_hurdle_counts) ... ERROR
+Ran 5 tests in 5.991s
+FAILED (failures=2, errors=3)
+ERROR: test_loss_distribution_over_all_paths (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_loss_distribution_over_all_paths)
+    -> KeyError: 'zero_loss_paths'
+ERROR: test_npv_population_comes_from_the_canonical_summary (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_npv_population_comes_from_the_canonic
+    -> KeyError: 'label'
+ERROR: test_zero_defined_irr_still_gives_npv_hurdle_counts (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_zero_defined_irr_still_gives_npv_hurdl
+    -> KeyError: 'irr_unavailable'
+FAIL: test_numerical_failure_npv_is_explained (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_numerical_failure_npv_is_explained)
+    -> AssertionError: [0.06661057867432141, 0.51106878612561, 0.11308239232746353, 0.25118214937743977, 0.5401659809324393, 0.4345872437507379, 0.1586652777290405, 0.14051440442669838, 0.36467171412078514, 
+FAIL: test_zero_default_notes_do_not_cite_a_nonexistent_interval (tests.test_aasc_t5a_review_r1.TestR05Analytics.test_zero_default_notes_do_not_cite_a
+    -> AssertionError: '1.26%' not found in 'zero observed defaults is not proof of zero risk: see the interval upper bound'

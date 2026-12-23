@@ -23,7 +23,10 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def repackage(doc):
-    body = {k: doc[k] for k in ('format', 'ledger', 'anchors', 'dependence', 'joint_runs')}
+    # a self-consistent forgery of the CURRENT package format: every body key is fingerprinted
+    # (format 5 added contractual_evaluations in Tranche V-A), so the refusal comes from the check
+    # under test and not from a fingerprint mismatch
+    body = {k: doc[k] for k in doc if k not in ('fingerprint', 'note')}
     doc['fingerprint'] = fingerprint(body)
     return doc
 
