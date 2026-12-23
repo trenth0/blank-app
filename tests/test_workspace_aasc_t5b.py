@@ -70,7 +70,7 @@ class TestPackageSizeKey(unittest.TestCase):
     def test_key_follows_workspace_identity_and_content(self):
         from workspace.ui.aasc_dashboard_page import package_size_key
         w1, _, _ = workspace_with_run()
-        w2, _, _ = workspace_with_run(seed=4)
+        w2, _, _ = workspace_with_run(seed=123456789)
         self.assertEqual((len(w1.run_records), len(w1.evaluations)),
                          (len(w2.run_records), len(w2.evaluations)))
         self.assertNotEqual(package_size_key(w1), package_size_key(w2))
@@ -84,9 +84,13 @@ class TestPackageSizeDisplay(_Dash):
         at, w, run = self.app()
         self.evaluate(at)
         self.assertIn(f'current package {_mib(w.package_bytes())}', self.text(at))
-        w2, _, _ = workspace_with_run(seed=4)
+        w2, _, _ = workspace_with_run(seed=123456789)      # same counts, different content
+        self.assertEqual((len(w.run_records), len(w.evaluations)),
+                         (len(w2.run_records), len(w2.evaluations)))
+        self.assertNotEqual(w.package_bytes(), w2.package_bytes())   # observable refresh
+        # the latest evaluation stays selected, so section 7 (the display under test) is drawn
+        # for the replaced workspace
         at.session_state['ws'].aasc = w2
-        at.session_state['aasc_t4_rec'] = None
         at.run()
         self.ok(at)
         txt = self.text(at)

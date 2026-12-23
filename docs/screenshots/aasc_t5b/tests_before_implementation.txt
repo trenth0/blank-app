@@ -85,3 +85,19 @@ FAIL: test_opt_in_run_status_and_staleness (tests.test_workspace_aasc_t5b.TestCo
     -> AssertionError: '9. Comprehensive attribution' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {font-size: 1.
 FAIL: test_same_count_replacement_refreshes_the_display (tests.test_workspace_aasc_t5b.TestPackageSizeDisplay.test_same_count_replacement_refreshes_th
     -> AssertionError: 'current package 0.18 MiB (189,737 bytes)' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {f
+
+Corrections to the pre-written tests made during implementation (none loosens a check):
+1. TestSpecification.test_marginal_rules (layout case): the deterministic alternative kept the
+   bounded support of the reference spec, so it was refused earlier as an invalid specification
+   ("deterministic has unbounded support") and the stochastic/fixed LAYOUT rule was never
+   reached. The test now gives the deterministic spec a consistent (unbounded) support; it is
+   still refused, now by the layout rule it was written to exercise.
+2. TestPackageSizeDisplay: (a) the replacement cleared the latest evaluation, which makes the
+   dashboard return before section 7 (the display under test), so the refresh could not be
+   observed; the latest evaluation now stays selected. (b) seed 4 and seed 9 workspaces have the
+   same serialized size (189,737 bytes), so stale and fresh displays were indistinguishable; the
+   replacement now uses seed 123456789 (same counts, 189,753 bytes) and asserts the sizes
+   differ. This explains why the test failed only at its first assertion before implementation
+   (an unrelated ordering of the session cache) and passed on the old dashboard after (a).
+   Verified: the corrected test FAILS on main's dashboard (stale 189,737 shown) and passes on
+   the fix; TestComparisonAfterEditChange FAILS on main's dashboard and passes on the fix.

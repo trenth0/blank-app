@@ -7,7 +7,8 @@ one path); 3 credit risk (default frequency with Wilson intervals, EAD / LGD on 
 EL); 4 lender economics (IRR, NPV, multiples, hurdle achievement); 5 term-sheet editor with a
 same-path comparison; 6 financing-only Shapley waterfall; 7 saved evaluations (workspace
 package, CURRENT / HISTORICAL); 8 population-level comparison with the legacy stochastic (V0.4)
-pathway. Every chart has a text alternative (data table) and names its population.
+pathway; 9 opt-in comprehensive (marginal, dependence, persistence and financing) exact Shapley
+attribution of SENSITIVITY COUNTERFACTUALS (Tranche V-B). Every chart has a text alternative (data table) and names its population.
 Synthetic data only; model-implied results; nothing here changes a calculation.
 """
 import copy
@@ -22,6 +23,7 @@ from credit_engine.aasc.contractual import AascCreditError, attribute_structures
 from credit_engine.aasc.contractual.analytics import (SYNTHETIC, authority, credit_chart_data,
                                                       hurdle_curve, inspect_path,
                                                       return_chart_data, waterfall)
+from credit_engine.aasc.contractual import comprehensive as CMP
 from credit_engine.aasc.contractual.compare import compare_records, comparison_status
 from credit_engine.aasc.contractual.evaluate import evaluate
 from credit_engine.aasc.contractual.legacy import legacy_comparison
@@ -151,6 +153,7 @@ def dashboard_tab(s, a):
     _attribution(rec, stt, ctx)
     _saved(rec, ctx, a)
     _legacy(rec, stt, ctx)
+    _comprehensive(rec, stt, ctx, a)
 
 
 # ------------------------------------------------------------------ 1 workflow
@@ -491,9 +494,10 @@ def _editor(rec, stt, ctx, a):
                    f'fingerprint `{res["cmp"]["basis"]["mapped_path_set_fingerprint"][:16]}`, '
                    f'{res["cmp"]["basis"]["paths"]} paths): differences isolate the financing '
                    'terms.')
-        show_comparison(res['cmp'], comparison_status(
+        cst = comparison_status(
             res['cmp'], rec, res['rec2'], ctx['run'], a.dependence, ctx['b'], ctx['cv'],
-            res['alt'], ctx['settings']))
+            res['alt'], ctx['settings'])
+        show_comparison(res['cmp'], edited_comparison_status(cst, res['edits'], edits))
         if st.button('Save the edited evaluation to the workspace', key=_k('save_alt')):
             try:
                 a.save_evaluation(res['rec2'])
@@ -594,10 +598,31 @@ def _saved_rerun():
     st.rerun()
 
 
+def edited_comparison_status(cst, compared_edits, current_edits):
+    """The comparison's display status after the term-sheet edits changed: HISTORICAL with the
+    reason (it compares the earlier edits), in addition to any record reasons. Display only:
+    the records keep their own authority (V-A review comment 7996745711)."""
+    if compared_edits == current_edits:
+        return cst
+    return dict(status='historical',
+                reasons=['the term-sheet edits changed since this comparison (it compares the '
+                         'earlier edits; evaluate again for the new edits)'] + list(cst['reasons']))
+
+
+def package_size_key(a):
+    """Cache key of the informational package-size display: the workspace object's identity
+    and its content (evaluation ids, run ids, ledger versions, anchor and dependence events), so
+    a same-count workspace replacement refreshes it. The export/save cap is computed
+    independently and stays authoritative (V-A review comment 7996745711)."""
+    return (id(a), tuple(r.evaluation_id for r in a.evaluations),
+            tuple(r.get('run_id') for r in a.run_records),
+            tuple(v.fingerprint for v in a.ledger.versions), a.anchors.event_count(),
+            len(a.dependence.history()))
+
+
 def _package_size(a):
-    """Serialized package size, cached on what it is built from."""
-    key = (tuple(r.evaluation_id for r in a.evaluations), len(a.run_records),
-           len(a.ledger.versions), a.anchors.event_count(), len(a.dependence.history()))
+    """Serialized package size, cached on the workspace identity and content."""
+    key = package_size_key(a)
     c = st.session_state.get(_k('pkg_size'))
     if not c or c[0] != key:
         c = (key, a.package_bytes())
@@ -768,3 +793,214 @@ def _legacy(rec, stt, ctx):
 
 
 __all__ = ['dashboard_tab', 'SYNTHETIC']
+
+
+# ------------------------------------------------------------------ 9 comprehensive (V-B)
+def _k5b(name):
+    return f'aasc_t5b_{name}'
+
+
+def _toward_median(p):
+    """Default alternative percentile: halfway from the reference percentile to 0.5."""
+    return round(0.5 + (p - 0.5) / 2.0, 4)
+
+
+def _cf_inputs(rec, ctx, a):
+    """Draw the counterfactual inputs and return (spec doc or None, problems, groups, edits)."""
+    run = ctx['run']
+    who = st.session_state.get('analyst') or 'analyst'
+    marginals, problems = {}, []
+    st.markdown('**Marginal distributions** (one player per driver, all periods; the approved '
+                'forecast values, anchors and stochastic/fixed layout are kept; only the '
+                'percentile assignment changes)')
+    for d in run.drivers:
+        ref = run.cell(d, run.periods[0])['percentiles']
+        if not st.checkbox(f'{d}: alternative percentile assignment', key=_k5b(f'm_{d}')):
+            continue
+        if not ref:
+            problems.append(f'{d}: the reference calibration has no percentiles to change')
+            continue
+        cols = st.columns(3)
+        pct = {sc: float(cols[i].number_input(
+            f'{d} {sc} percentile (reference {ref[sc]})', min_value=0.001, max_value=0.999,
+            value=_toward_median(ref[sc]), step=0.01, format='%.3f', key=_k5b(f'p_{d}_{sc}')))
+            for i, sc in enumerate(('bear', 'base', 'bull'))}
+        try:
+            marginals[d] = CMP.uniform_marginal(run, a.dependence, d, percentiles=pct)
+        except AascCreditError as e:
+            problems += e.problems if hasattr(e, 'problems') else [str(e)]
+    phi0 = run.spec['persistence']['phi']
+    c1, c2 = st.columns(2)
+    use_phi = c1.checkbox(f'Alternative common persistence (reference phi {phi0})',
+                          key=_k5b('use_phi'))
+    phi = c2.number_input('Alternative phi, in [0, 1)', min_value=0.0, max_value=0.99,
+                          value=float(phi0), step=0.05, format='%.3f', key=_k5b('phi'))
+    mtxt = st.text_area('Alternative correlation matrix (JSON list of rows, driver order '
+                        f'{", ".join(run.drivers)}; empty = unchanged). The whole matrix is one '
+                        'player and is validated without repair.', value='', key=_k5b('matrix'))
+    matrix = None
+    if mtxt.strip():
+        try:
+            matrix = json.loads(mtxt)
+        except ValueError as exc:
+            problems.append(f'the matrix is not valid JSON ({exc})')
+    use_fin = st.checkbox('Include the section 5 term-sheet edits (one financing player per '
+                          'edit)', key=_k5b('use_fin'))
+    edits = copy.deepcopy(st.session_state.get(_k('edits'), [])) if use_fin else []
+    groups = []
+    try:
+        groups = _financing_players(edits, who)
+    except AascCreditError as e:
+        problems += e.problems if hasattr(e, 'problems') else [str(e)]
+    doc = None
+    if not problems:
+        try:
+            doc = CMP.counterfactual_spec(run, a.dependence, who, 'dashboard sensitivity '
+                                          'counterfactual', marginals=marginals or None,
+                                          matrix=matrix,
+                                          persistence_phi=float(phi) if use_phi else None)
+        except AascCreditError as e:
+            problems += e.problems if hasattr(e, 'problems') else [str(e)]
+    return doc, problems, groups, edits
+
+
+def _financing_players(edits, who):
+    """One financing player per section 5 edit (the Tranche IV edit groups, validated)."""
+    return [CMP.financing_group(f'f{i}', f'{e["facility_id"]} {e["field"]} = {e["value"]}',
+                                [e], who, 'dashboard comprehensive attribution')
+            for i, e in enumerate(edits, 1)]
+
+
+def _comprehensive(rec, stt, ctx, a):
+    st.subheader('9. Comprehensive attribution (sensitivity counterfactuals, opt-in)')
+    st.caption(CMP.NOTICE + ' Exact Shapley over every coalition of the chosen players on the '
+               'identical random innovations (at most 7 players, 128 coalitions, 128,000 path '
+               'evaluations, enforced before computing). Alternatives are SENSITIVITY '
+               'COUNTERFACTUALS: never calibrations, never approvals, never written to a ledger.')
+    if ctx is None or stt['status'] != 'current' or \
+            st.session_state.get('aasc_t4_rec') is not rec:
+        st.info('Show the CURRENT latest evaluation to attribute sensitivity counterfactuals '
+                'against it (saved and restored evaluations are read-only).')
+        return
+    optin = st.checkbox('I understand: the alternatives are sensitivity counterfactuals, not '
+                        'calibrations or approvals, and the results are model-implied, not '
+                        'causal', key=_k5b('optin'))
+    doc, problems, groups, edits = _cf_inputs(rec, ctx, a)
+    if problems:
+        _problems(AascCreditError(['the counterfactual inputs are refused'] + problems))
+    if st.button('Run the comprehensive attribution', key=_k5b('run'),
+                 disabled=not optin or doc is None):
+        try:
+            with st.spinner('Evaluating every coalition on the identical innovations...'):
+                att = CMP.attribute_comprehensive(
+                    rec, ctx['run'], a.dependence, ctx['b'], ctx['cv'], doc, groups,
+                    ctx['settings'], acknowledge_sensitivity_counterfactual=True)
+            st.session_state[_k5b('att')] = dict(record_id=rec.evaluation_id, att=att,
+                                                 edits=edits)
+        except AascCreditError as e:
+            _problems(e)
+    held = st.session_state.get(_k5b('att'))
+    if not held:
+        return
+    if held['record_id'] != rec.evaluation_id:
+        st.info(f'A comprehensive attribution exists for evaluation {held["record_id"][:12]}, '
+                'not the evaluation shown: it is not displayed.')
+        return
+    att = held['att']
+    cst = CMP.attribution_status(att, rec, ctx['run'], a.dependence, ctx['b'], ctx['cv'],
+                                 ctx['settings'], doc, groups)
+    if cst['status'] == 'current':
+        st.success('Comprehensive attribution status: CURRENT (reference evaluation current; '
+                   'counterfactual specification, financing players and methodology unchanged).')
+    else:
+        st.error('Comprehensive attribution status: HISTORICAL: ' + '; '.join(cst['reasons'])
+                 + '. Shown under its original basis.')
+    st.warning(f'{att["label"]}: {att["notice"]}')
+    b = att['basis']
+    st.caption(f'Basis: reference evaluation {b["reference_evaluation_id"][:12]} (= the empty '
+               f'coalition, bit-for-bit), run {b["run_id"][:12]}, seed {b["seed"]}, '
+               f'{b["n_paths"]} paths, generator {b["rng"]}, counterfactual specification '
+               f'{b["counterfactual_spec_fingerprint"][:12]}, coupling '
+               f'{b["methodology"]["coupling"]}. {att["scope"]}.')
+    st.dataframe(pd.DataFrame([{k: (json.dumps(v) if isinstance(v, (dict, list)) else v)
+                                for k, v in r.items()} for r in att['players']]),
+                 hide_index=True)
+    st.markdown('**Coalition feasibility** '
+                f'({att["coalitions_feasible"]} of {att["coalitions_total"]} feasible; '
+                f'{att["budget"]["path_evaluations"]} path evaluations of at most '
+                f'{att["budget"]["max_path_evaluations"]})')
+    st.dataframe(pd.DataFrame([dict(coalition=' + '.join(c['coalition']) or '(reference)',
+                                    status=c['status'], route=c.get('route'),
+                                    evaluation_id=(c.get('evaluation_id') or '')[:12],
+                                    reason=c.get('reason') or '')
+                               for c in att['coalitions']]), hide_index=True)
+    if att['status'] != 'complete':
+        st.error('No exact Shapley attribution (no partial results): ' + '; '.join(
+            f'{" + ".join(x["coalition"]) or "(reference)"}: {x["reason"]}'
+            for x in att['infeasible']))
+        return
+    z_note = f'{att["confidence"]:.0%} intervals'
+    for metric, r in att['shapley'].items():
+        if r.get('value', 0) is None:
+            st.caption(f'{metric}: unavailable: {r["reason"]}')
+            continue
+        players = list(r['contributions'])
+        rows, level = [], r['reference_value']
+        rows.append(dict(step='reference', level_from=0.0, level_to=level,
+                         contribution=level, standard_error=None, lower=None, upper=None,
+                         one_at_a_time=None, interaction=None, bar='level'))
+        for pid in players:
+            c, u = r['contributions'][pid], r['uncertainty'][pid]
+            rows.append(dict(step=pid, level_from=level, level_to=level + c, contribution=c,
+                             standard_error=u['standard_error'], lower=u['lower'],
+                             upper=u['upper'], one_at_a_time=r['one_at_a_time'][pid],
+                             interaction=r['interactions'][pid],
+                             bar='increase' if c >= 0 else 'decrease'))
+            level += c
+        tu = r['total_uncertainty']
+        rows.append(dict(step='target', level_from=0.0, level_to=r['target_value'],
+                         contribution=r['target_value'], standard_error=tu['standard_error'],
+                         lower=None, upper=None, one_at_a_time=None, interaction=None,
+                         bar='level'))
+        D = pd.DataFrame(rows)
+        chart = alt.Chart(D).mark_bar().encode(
+            y=alt.Y('step:N', sort=list(D['step']), title=None, axis=alt.Axis(labelLimit=420)),
+            x=alt.X('level_from:Q', title=r['label']), x2='level_to:Q',
+            color=alt.Color('bar:N', title=None,
+                            scale=alt.Scale(domain=['level', 'increase', 'decrease'],
+                                            range=['#8b93a7', '#4f9dff', '#f2b84b'])),
+            tooltip=['step', alt.Tooltip('contribution:Q', format='.5f'),
+                     alt.Tooltip('standard_error:Q', format='.5f')]).properties(
+            title=f'{r["label"]}: contribution waterfall', height=48 * len(D) + 120)
+        _chart(chart, D, f'{r["label"]}: from the reference level {r["reference_value"]:.5f} '
+                         f'through {len(players)} player(s) to the target '
+                         f'{r["target_value"]:.5f}; contributions with standard error and '
+                         f'{z_note}, one-at-a-time effects and interactions (Shapley minus '
+                         'one-at-a-time)')
+        ok = abs(r['residual']) <= 1e-9 * max(1.0, abs(r['target_value'])) and \
+            r['efficiency_max_relative_error'] <= CMP.EFFICIENCY_TOL
+        (st.success if ok else st.error)(
+            f'Reconciliation {"passed" if ok else "FAILED"}: reference + sum of contributions - '
+            f'target = {r["residual"]:.3e}; per-path efficiency max relative error '
+            f'{r["efficiency_max_relative_error"]:.2e} over {r["efficiency_paths_checked"]} '
+            f'paths. Total change {r["total_change"]:.6g} (standard error '
+            f'{tu["standard_error"]:.3g}).')
+    st.caption('Sampling uncertainty: each contribution is the mean of per-path Shapley values '
+               'on common random numbers; the standard error and interval describe Monte Carlo '
+               'sampling only, not model or parameter uncertainty. "one-at-a-time" is the '
+               'change from adding the player alone to the reference; the interaction column is '
+               'the Shapley contribution minus it.')
+    ret = att['returns']
+
+    def _irr(x):
+        v = ((x or {}).get('irr') or {})
+        if v.get('value') is None:
+            return f'unavailable ({v.get("reason") or "not computed"})'
+        return (f'mean {v["value"]["mean"]:.4%}, median {v["value"]["median"]:.4%} over '
+                f'{v.get("denominator")} paths ({v.get("label")})')
+    st.caption(f'Lender path IRR (shown separately, NOT attributed): reference '
+               f'{_irr(ret["reference"])}; target {_irr(ret["target"])}. {ret["note"]}.')
+    st.download_button('Download the attribution (JSON)',
+                       json.dumps(att, sort_keys=True, indent=1, default=str),
+                       file_name=f'aasc_comprehensive_{b["reference_evaluation_id"][:12]}.json',
+                       mime='application/json', key=_k5b('download'))

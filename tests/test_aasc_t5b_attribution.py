@@ -245,7 +245,9 @@ class TestSpecification(_Small, unittest.TestCase):
         with self.assertRaises(AascCreditError) as cm:                   # layout change
             self.spec(marginals=dict(revenue_growth=C().uniform_marginal(
                 self.jr, self.dl, 'revenue_growth', percentiles=None,
-                spec_changes=dict(method='deterministic', kernel=None))))
+                spec_changes=dict(method='deterministic', kernel=None,
+                                  support=dict(kind='unbounded', lower=None, upper=None,
+                                               basis=None)))))
         self.assertIn('layout', str(cm.exception))
         with self.assertRaises(AascCreditError) as cm:                   # economically ineligible
             self.spec(marginals=dict(revenue_growth=C().uniform_marginal(
