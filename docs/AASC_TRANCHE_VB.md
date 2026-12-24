@@ -291,8 +291,9 @@ After implementation: full regression, exact-head CI, a real-browser check and b
 
 ## 10. Implementation and validation evidence
 
-**Tests.** tests/test_aasc_t5b_attribution.py (20 tests, V1–V16) and tests/test_workspace_aasc_t5b.py (4 tests, V17–V18) were
-written first and all failed on the pre-implementation code (docs/screenshots/aasc_t5b/tests_before_implementation.txt, which
+**Tests.** tests/test_aasc_t5b_attribution.py (28 tests, V1–V16) and tests/test_workspace_aasc_t5b.py (4 tests, V17–V18) were
+written first and none passed on the pre-implementation code (the runner reported 26 results because a setUpClass error counts once
+for its class) (docs/screenshots/aasc_t5b/tests_before_implementation.txt, which
 also records three corrections to the pre-written tests; none loosens a check). All pass. Both V-A presentation regression tests
 fail on main's dashboard and pass on the fix. Full regression: **1847 tests, OK** (19.4 min, Python 3.13); the new and changed files
 compile under Python 3.10 (the CI version). The full regression ran before two final presentation-only dashboard edits (the
@@ -347,6 +348,17 @@ and screenshots):
   standard errors, one-at-a-time effects and the not-causal notice; the downloaded JSON is complete with both gates true; changing phi
   makes it HISTORICAL, naming the counterfactual specification.
 - Not tested: other browsers, mobile layouts, screen readers.
+
+**Python 3.10 finding (exact-head CI on 4d03ee7).** The reported reference and target levels are the correctly rounded means
+(math.fsum / N) of the coalition records' per-path values, the convention of the approved Tranche IV `attribute_structures` (which
+the financing-only parity tests require). The canonical credit aggregate reduces the same per-path values with builtin sum(), whose
+float rounding depends on the Python version (compensated from 3.12, naive on 3.10). On 3.10 the reference lender EL level therefore
+differed from the canonical aggregate by 1 ulp (0.5846986380204289 vs …288), reproduced locally. The empty coalition is still the
+reference evaluation bit-for-bit (same record, same per-path values, same evaluation id; both gates true); the test that asserted the
+level equals the canonical aggregate exactly was restated as: the level equals fsum of the reference record's per-path values / N
+exactly, and agrees with the canonical aggregate within 4 ulp. Default frequencies (integer counts / N) remain exact. No calculation
+changed. Separately, a dashboard test that imports the dashboard module (altair) was missing the skip guard the other UI tests use in
+the CI test jobs; it now has it and still runs in the CI workspace job.
 
 **Not changed.** Canonical financial calculations, contract semantics, metric definitions, distribution families, the copula, package
 formats and limits, CI configuration.

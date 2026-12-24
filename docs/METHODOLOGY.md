@@ -1202,7 +1202,7 @@ All results are model-implied for a synthetic borrower: not calibrated probabili
 
 ## 28. Analyst-anchored calibration, Tranche V-B: comprehensive operating, dependence and financing attribution (opt-in sensitivity counterfactuals)
 
-Full specification and validation: [docs/AASC_TRANCHE_VB.md](AASC_TRANCHE_VB.md); decisions AASC-T5B-D1..D10. No canonical financial
+Full specification and validation: [docs/AASC_TRANCHE_VB.md](AASC_TRANCHE_VB.md); decisions AASC-T5B-D1..D11. No canonical financial
 calculation, contract semantic, metric definition, distribution family, copula, package limit or Tranche I–V-A methodology changes.
 
 - **Question.** How much of the change from the approved reference evaluation to a stated set of alternatives is attributable to
@@ -1227,7 +1227,8 @@ calculation, contract semantic, metric definition, distribution family, copula, 
   Shapley values use the exact combinatorial weights (fractions, converted once to floating point, as in Tranche IV) with per-path
   efficiency checked (<= 1e-9 relative) and a reconciliation residual;
   one-at-a-time effects v({i}) - v({}) and interactions (Shapley minus one-at-a-time) are reported; standard errors and intervals
-  describe Monte Carlo sampling only. Common-random-number variance reduction is measured per run (paired vs independent-seed
+  describe Monte Carlo sampling only. Levels are correctly rounded means (fsum / N, the Tranche IV convention); on Python 3.10 they
+  can differ from the canonical credit aggregate (builtin sum) by a few ulp. Common-random-number variance reduction is measured per run (paired vs independent-seed
   standard errors), not assumed.
 - **Governance.** Opt-in route (comprehensive.py; dashboard section 9) requiring acknowledgement; alternatives are SENSITIVITY
   COUNTERFACTUAL documents, never calibrations, approvals or ledger entries; the reference must be issued live and CURRENT. The

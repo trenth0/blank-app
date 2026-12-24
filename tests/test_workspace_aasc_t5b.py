@@ -66,6 +66,8 @@ class TestComparisonAfterEditChange(_Dash):
         self.assertNotIn('CURRENT comparison', txt)
 
 
+@unittest.skipIf(AppTest is None, 'streamlit / dashboard stack unavailable (the dashboard module '
+                 'imports altair); run in the CI workspace job')
 class TestPackageSizeKey(unittest.TestCase):
     def test_key_follows_workspace_identity_and_content(self):
         from workspace.ui.aasc_dashboard_page import package_size_key

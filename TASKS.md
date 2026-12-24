@@ -521,7 +521,7 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Comprehensive exact Shapley route (credit_engine/aasc/contractual/comprehensive.py): counterfactual specification, Procrustes-aligned factor, shared-innovation generation, coalition evaluation with full parity, budget, infeasibility, uncertainty, binding, status, CRN study.
 - [x] Dashboard section 9 (opt-in) with status, players, coalition feasibility, waterfalls, uncertainty, one-at-a-time / interactions, reconciliation, IRR shown not attributed, JSON download.
 - [x] V-A presentation corrections (comment 7996745711): HISTORICAL comparison after edit changes; package-size display keyed on workspace identity and content.
-- [x] Docs: docs/AASC_TRANCHE_VB.md, METHODOLOGY section 28, DECISIONS AASC-T5B-D1..D10, DEVELOPMENT_QUEUE, HANDOFF, README.
+- [x] Docs: docs/AASC_TRANCHE_VB.md, METHODOLOGY section 28, DECISIONS AASC-T5B-D1..D11, DEVELOPMENT_QUEUE, HANDOFF, README.
 - [x] Full regression (1847 tests OK), Python 3.10 compile, real-browser check (examples/aasc_t5b_browser_check.py), benchmark with empirical CRN study (examples/aasc_t5b_benchmark.py); evidence in docs/AASC_TRANCHE_VB.md section 10 and docs/screenshots/aasc_t5b.
 - [ ] Exact-head CI on the final head.
 - [ ] Independent review of the exact final head; the owner decides on merge. No further tranche started.

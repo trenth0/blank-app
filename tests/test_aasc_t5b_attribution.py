@@ -303,8 +303,15 @@ class TestComprehensive(_Small, unittest.TestCase):
         self.assertTrue(a['gates']['generator_equivalence'])
         self.assertTrue(a['gates']['empty_coalition_identity'])
         r = a['shapley']['lender_expected_loss']
-        self.assertEqual(r['reference_value'],
-                         self.ref.results['credit']['unconditional']['lender_expected_loss'])
+        # the reference level is EXACTLY the correctly rounded mean (math.fsum / N, the Tranche IV
+        # attribute_structures convention) of the reference record's own per-path values
+        per_path = [p['outcome']['lender_claim_loss'] for p in self.ref.paths]
+        self.assertEqual(r['reference_value'], math.fsum(per_path) / len(per_path))
+        # the canonical aggregate reduces the same per-path values with builtin sum(), whose
+        # float rounding is Python-version dependent (compensated from 3.12, naive on 3.10): it
+        # agrees to a few ulp, not necessarily bit for bit (CI on 3.10 showed a 1-ulp difference)
+        canon = self.ref.results['credit']['unconditional']['lender_expected_loss']
+        self.assertLessEqual(abs(r['reference_value'] - canon), 4 * math.ulp(canon))
 
     def test_efficiency_reconciliation_and_explainability_fields(self):
         for metric in ('horizon_default_frequency', 'borrower_expected_loss',

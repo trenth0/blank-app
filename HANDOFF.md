@@ -20,7 +20,7 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-AASC Tranche V-B (docs/AASC_TRANCHE_VB.md; DECISIONS AASC-T5B-D1..D10; METHODOLOGY section 28): opt-in route
+AASC Tranche V-B (docs/AASC_TRANCHE_VB.md; DECISIONS AASC-T5B-D1..D11; METHODOLOGY section 28): opt-in route
 credit_engine/aasc/contractual/comprehensive.py and dashboard section 9. Players: one marginal per stochastic driver (alternative
 calibration specification / percentiles on the unchanged forecast values), the whole correlation matrix, common persistence, and
 supported financing groups (K <= 7, 2^K x N <= 128,000 path evaluations, checked before computing). Shared innovations with the

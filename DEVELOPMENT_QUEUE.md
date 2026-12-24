@@ -251,6 +251,6 @@ Not authorized at the time: expanded Shapley implementation (authorized later as
 ## AASC — Tranche V-B: comprehensive operating, dependence and financing attribution
 
 Status: **implementation complete, awaiting independent review** (dev/aasc-tranche-5b) — authorized by the owner on 2026-12-23 after PR #26 was cleared READY_FOR_OWNER_REVIEW at 30bfd00 (comment 7996745711) and merged (main e7ff2b2). Do not merge; no further tranche authorized.
-Documentation: docs/AASC_TRANCHE_VB.md, METHODOLOGY section 28, DECISIONS AASC-T5B-D1..D10.
+Documentation: docs/AASC_TRANCHE_VB.md, METHODOLOGY section 28, DECISIONS AASC-T5B-D1..D11.
 Scope: exact Shapley attribution (K <= 7, 128 coalitions, 128,000 path evaluations) of marginal-distribution, whole-correlation-matrix, common-persistence and supported financing players on the identical innovations (Procrustes-aligned factor coupling); horizon default frequency, borrower / lender EL, lender NPV when fully resolved; IRR shown, not attributed; sampling uncertainty, one-at-a-time effects, interactions, coalition feasibility, reconciliation, empirical CRN study; opt-in dashboard section 9; the two V-A presentation corrections (comment 7996745711).
 Not authorized: approximate Shapley, Student-t copulas, new distribution families, unsupported financing clauses, expanded package limits, dated covenant execution, changes to canonical financial calculations, any later tranche.

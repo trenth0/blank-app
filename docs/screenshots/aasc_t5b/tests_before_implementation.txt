@@ -86,7 +86,8 @@ FAIL: test_opt_in_run_status_and_staleness (tests.test_workspace_aasc_t5b.TestCo
 FAIL: test_same_count_replacement_refreshes_the_display (tests.test_workspace_aasc_t5b.TestPackageSizeDisplay.test_same_count_replacement_refreshes_th
     -> AssertionError: 'current package 0.18 MiB (189,737 bytes)' not found in '<style>\n.block-container {padding-top: 1.1rem !important; padding-bottom: 2rem; max-width: 1560px;}\nh1 {f
 
-Corrections to the pre-written tests made during implementation (none loosens a check):
+Corrections to the pre-written tests made during implementation (items 1, 2 and 4 loosen no
+check; item 3 replaces one exact comparison with a 4-ulp bound and adds a stricter exact one):
 1. TestSpecification.test_marginal_rules (layout case): the deterministic alternative kept the
    bounded support of the reference spec, so it was refused earlier as an invalid specification
    ("deterministic has unbounded support") and the stochastic/fixed LAYOUT rule was never
@@ -102,3 +103,14 @@ Corrections to the pre-written tests made during implementation (none loosens a 
    failure of the first assertion.
    Verified: the corrected test FAILS on main's dashboard (stale 189,737 shown) and passes on
    the fix; TestComparisonAfterEditChange FAILS on main's dashboard and passes on the fix.
+3. TestComprehensive.test_empty_coalition_is_the_reference_bit_for_bit (after exact-head CI on
+   4d03ee7, Python 3.10): the level assertion compared the attribution's fsum mean with the
+   canonical aggregate (builtin sum, version-dependent rounding) for exact equality, which failed
+   by 1 ulp on 3.10. Restated as exact equality with fsum of the reference record's own per-path
+   values / N (the bit-for-bit property) plus agreement with the canonical aggregate within 4 ulp;
+   the evaluation-id identity, both gates and the exact default-frequency check are unchanged.
+4. TestPackageSizeKey: given the same skip guard as the other dashboard tests (the CI test jobs do
+   not install the dashboard stack); it runs in the CI workspace job.
+
+Counts: tests/test_aasc_t5b_attribution.py has 28 tests, tests/test_workspace_aasc_t5b.py has 4;
+none passed above (26 results reported because the TestComprehensive setUpClass error counts once).
