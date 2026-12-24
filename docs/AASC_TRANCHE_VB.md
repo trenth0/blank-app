@@ -99,9 +99,18 @@ innovations exist even when r0 < N; the reference ignores the extra ones. Then:
 
 - C1a = C1p Q*, where Q* = argmin over orthogonal Q of ||C1p Q − C0p||_F (orthogonal Procrustes).
 - Q* = U V' from the singular value decomposition C1p' C0p = U Σ V'.
-- U and V come from the Jacobi eigen decomposition of M'M (M = C1p' C0p), which is deterministic.
-- **Singular values ≤ SIGMA_TOL · max(1, σ_max)** (SIGMA_TOL = 1e-12) are treated as zero. The missing columns of U are completed
-  deterministically by Gram–Schmidt over the standard basis vectors, in index order.
+- U, Σ and V come from a deterministic **one-sided (Hestenes) Jacobi SVD** of M = C1p' C0p (`svd_jacobi`, pure Python, fixed
+  sweep order). The singular values come directly from the orthogonalised columns, not from the eigenvalues of M'M.
+- **Singular values ≤ SIGMA_TOL · max(1, σ_max)** (SIGMA_TOL = 1e-10) are treated as zero. Their columns of U are replaced
+  deterministically by Gram–Schmidt completion over the standard basis vectors, in index order; the retained columns are
+  re-orthonormalised. The rotation is accepted only if max |Q'Q − I| ≤ ORTHO_TOL (1e-12).
+
+*Implementation note (changed from the first draft of this document).* The first draft took U and V from the eigen decomposition of
+M'M with the tolerance applied to σ = √eigenvalue. That squares the condition number: for a **singular alternative** (R1 → Rs) the
+null eigenvalue of M'M came out as 1.15e-16 (rounding), so σ ≈ 1.07e-8 exceeded the tolerance, u = M v / σ amplified rounding, Q was
+not orthogonal and the reconstruction error was 0.988 (test V6 caught it). The one-sided Jacobi SVD returns the null singular
+value at rounding level (≈ 1e-16 · σ_max), so it is classified as zero. SIGMA_TOL is 1e-10 to sit at the existing factor
+tolerance (FACTOR_TOL, EIG_TOL = 1e-10) rather than below it.
 
 **Properties (each tested, section 8):**
 
@@ -279,3 +288,68 @@ After implementation: full regression, exact-head CI, a real-browser check and b
 - **Route split:** financing-only coalitions use the Tranche IV route literally; operating coalitions use the shared deterministic
   core with full parity.
 - **Package scope:** attribution artifacts are not saved in packages, which keeps the package limit unchanged.
+
+## 10. Implementation and validation evidence
+
+**Tests.** tests/test_aasc_t5b_attribution.py (20 tests, V1–V16) and tests/test_workspace_aasc_t5b.py (4 tests, V17–V18) were
+written first and all failed on the pre-implementation code (docs/screenshots/aasc_t5b/tests_before_implementation.txt, which
+also records three corrections to the pre-written tests; none loosens a check). All pass. Both V-A presentation regression tests
+fail on main's dashboard and pass on the fix. Full regression: **1847 tests, OK** (19.4 min, Python 3.13); the new and changed files
+compile under Python 3.10 (the CI version). The full regression ran before two final presentation-only dashboard edits (the
+section 6 caption and a de-duplicated section 9 label); the dashboard suites (tests/test_workspace_aasc_t5b.py,
+tests/test_workspace_aasc_t5a.py) were re-run after them, and CI runs the full suite on the exact final head.
+
+Highlights verified by the tests:
+- the empty coalition is the reference evaluation (same evaluation id), and the reference EL and horizon default frequency are
+  reproduced exactly;
+- financing-only coalitions give the same coalition evaluation ids and the same contributions as Tranche IV `attribute_structures`;
+- identical marginal, matrix and phi players contribute exactly 0.0 with standard error 0.0;
+- a singular alternative matrix, a singular reference and near-reference matrices give valid, continuous factors (reconstruction
+  ≤ 1e-10; Procrustes distance equals the numpy Bures–Wasserstein distance);
+- an engine-refused coalition (extreme reference-rate percentiles) makes the result partial with no Shapley values and every
+  infeasible coalition listed with its reason;
+- budget, K, parity reduction, missing acknowledgement, restored and historical references are refused before any coalition is
+  evaluated; conflicting financing groups (two edits of the same term) are refused with the reason.
+
+**Benchmark** (examples/aasc_t5b_benchmark.py; docs/screenshots/aasc_t5b/benchmark.txt; one case per process on a 2-core
+workspace; full parity on every path of every coalition; spread edit 6% and amortization 3% as financing players):
+
+| K | paths N | coalitions | path evaluations | attribution (s) | s / path evaluation | peak RSS (MiB) | lender EL residual | max per-path efficiency error |
+|---|---|---|---|---|---|---|---|---|
+| 3 | 1,000 | 8 | 8,000 | 21.5 | 0.0027 | 117 | 2.2e-16 | 4.4e-16 |
+| 5 | 500 | 32 | 16,000 | 45.9 | 0.0029 | 82 | 0.0 | 1.7e-15 |
+| 7 | 200 | 128 | 25,600 | 98.0 | 0.0038 | 61 | −8.9e-16 | 2.7e-15 |
+| 7 | 1,000 | 128 | 128,000 (the ceiling) | 317.6 | 0.0025 | 126 | 0.0 | 5.8e-15 |
+
+Run time is linear in path evaluations (about 2.5–4 ms each, parity included); memory stays small because one coalition's record
+is held at a time.
+
+**Empirical common-random-number study** (full coalition vs reference; ratio = paired SE / independent-seed SE; < 1 means CRN
+reduced the variance of the difference in this run):
+
+| case | horizon default frequency | borrower EL | lender EL | lender NPV |
+|---|---|---|---|---|
+| K 3, N 1,000 | 0.43 | 0.55 | 0.64 | 0.64 |
+| K 5, N 500 | 0.40 | 0.72 | 0.81 | 0.84 |
+| K 7, N 200 | 0.50 | 0.73 | 0.80 | 0.82 |
+| K 7, N 1,000 | 0.53 | 0.74 | 0.81 | 0.83 |
+
+In every case here CRN reduced the standard error of the difference, by roughly 15–60%. This is an observation for these synthetic
+runs, not a guarantee; the study is available per attribution (`crn_variance_study`).
+
+**Real-browser check** (examples/aasc_t5b_browser_check.py, Streamlit + headless Chrome; docs/screenshots/aasc_t5b/browser_log.txt
+and screenshots):
+- correction (a): after the term-sheet edits change, the earlier comparison is shown HISTORICAL with "term-sheet edits changed";
+- correction (b): the section 7 package size equals the Provenance package size before and after a save (the same-count replacement
+  case is covered by AppTest, not the browser);
+- section 9: the run button is disabled before the opt-in; a 2,000-path, 3-player attribution (revenue_growth marginal, phi 0.7,
+  one spread edit; 8 coalitions, 16,000 path evaluations) shows CURRENT status, coalition feasibility, waterfalls, reconciliation,
+  standard errors, one-at-a-time effects and the not-causal notice; the downloaded JSON is complete with both gates true; changing phi
+  makes it HISTORICAL, naming the counterfactual specification.
+- Not tested: other browsers, mobile layouts, screen readers.
+
+**Not changed.** Canonical financial calculations, contract semantics, metric definitions, distribution families, the copula, package
+formats and limits, CI configuration.
+
+**Observation outside this tranche (not changed).** The AASC page expander "What is implemented (Tranches I-III) and what is not"
+still lists attribution among later tranches; it is explicitly scoped to Tranches I-III and predates Tranches IV and V-A.

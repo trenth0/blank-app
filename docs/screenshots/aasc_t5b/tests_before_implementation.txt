@@ -97,7 +97,8 @@ Corrections to the pre-written tests made during implementation (none loosens a 
    observed; the latest evaluation now stays selected. (b) seed 4 and seed 9 workspaces have the
    same serialized size (189,737 bytes), so stale and fresh displays were indistinguishable; the
    replacement now uses seed 123456789 (same counts, 189,753 bytes) and asserts the sizes
-   differ. This explains why the test failed only at its first assertion before implementation
-   (an unrelated ordering of the session cache) and passed on the old dashboard after (a).
+   differ. The pre-implementation failure above ("189,737 bytes not found") was the SECOND
+   assertion (both workspaces are 189,737 bytes and section 7 was hidden by (a)); it was not a
+   failure of the first assertion.
    Verified: the corrected test FAILS on main's dashboard (stale 189,737 shown) and passes on
    the fix; TestComparisonAfterEditChange FAILS on main's dashboard and passes on the fix.

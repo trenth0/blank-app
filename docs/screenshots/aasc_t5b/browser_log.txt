@@ -1,0 +1,9 @@
+A1 comparison after compare: CURRENT = True; exceptions 0
+A2 after the edits changed: HISTORICAL = True; reason "term-sheet edits changed" = True; no CURRENT comparison = True; exceptions 0
+B1 section 7 current package 214,694 bytes; Provenance package 214,694 bytes; equal = True
+B2 after saving: section 7 14,424,931 bytes; Provenance 14,424,931 bytes; equal = True; changed = True
+C1 run button disabled before opt-in = True
+C2 comprehensive attribution in 43.7 s: Comprehensive attribution status: CURRENT = True, SENSITIVITY COUNTERFACTUAL = True, Coalition feasibility = True, Reconciliation passed = True, standard error = True, one-at-a-time = True, not causal = True, NOT attributed = True; exceptions 0
+C2 refusal / failure banners: none
+C3 JSON: format AASC-ATTRIBUTION-2, label SENSITIVITY COUNTERFACTUAL, status complete, players ['marginal:revenue_growth', 'persistence:phi', 'financing:f1'], coalitions 8/8, path evaluations 16000, lender EL 0.525415 -> 2.410904, residual -4.44e-16, efficiency 6.46e-16; gates {'empty_coalition_identity': True, 'generator_equivalence': True}
+C4 after phi changed: HISTORICAL = True; names the counterfactual specification = True; exceptions 0

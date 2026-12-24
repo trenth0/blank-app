@@ -1,9 +1,9 @@
 # Development handoff
 
-Updated: 2026-12-22 (UTC), AASC Tranche V-A
+Updated: 2026-12-23 (UTC), AASC Tranche V-B
 Repository: trenth0/blank-app
-Last merged: CI timeouts PR #25 (main 7049814); AASC Tranche IV PR #24 (db7f92f); AASC Tranche III PR #23 (6d45156); AASC Tranche II PR #22 (3b0937a); AASC Tranche I PR #21 (3023a84); V0.7 covenant workspace PR #20 (e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
-Current task: AASC Tranche V-A review corrections AASC-VA-R01..R05 (PR #26, review comment 7967994722 on 4812c9e) on dev/aasc-tranche-5a, owner-authorized 2026-12-22; corrections complete, awaiting independent re-review; do not merge. Tranche V-B and the expanded attribution NOT authorized.
+Last merged: AASC Tranche V-A PR #26 (main e7ff2b2, tree identical to the cleared head 30bfd00); CI timeouts PR #25 (7049814); AASC Tranche IV PR #24 (db7f92f); AASC Tranche III PR #23 (6d45156); AASC Tranche II PR #22 (3b0937a); AASC Tranche I PR #21 (3023a84); V0.7 covenant workspace PR #20 (e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
+Current task: AASC Tranche V-B (comprehensive operating, dependence and financing exact Shapley attribution of SENSITIVITY COUNTERFACTUALS, plus the two V-A presentation corrections from comment 7996745711) on dev/aasc-tranche-5b, owner-authorized 2026-12-23 after PR #26 was cleared (comment 7996745711 at 30bfd00) and merged; implementation complete, awaiting independent review; do not merge. No further tranche authorized.
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -19,6 +19,23 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 - A ChatGPT reviewer may suggest corrections; review comments alone are not approval for material methodology changes.
 
 ## Latest checkpoint
+
+AASC Tranche V-B (docs/AASC_TRANCHE_VB.md; DECISIONS AASC-T5B-D1..D10; METHODOLOGY section 28): opt-in route
+credit_engine/aasc/contractual/comprehensive.py and dashboard section 9. Players: one marginal per stochastic driver (alternative
+calibration specification / percentiles on the unchanged forecast values), the whole correlation matrix, common persistence, and
+supported financing groups (K <= 7, 2^K x N <= 128,000 path evaluations, checked before computing). Shared innovations with the
+reference factor (identity rule) or a Procrustes-aligned factor (one-sided Jacobi SVD); empty and financing-only coalitions through the
+Tranche IV route (bit-for-bit reference, attribute_structures parity); full parity on every path of every coalition; infeasible
+coalitions listed, no partial Shapley. Metrics: horizon default frequency, borrower and lender EL, lender NPV only when fully
+resolved; IRR shown, not attributed. Per-path exact Shapley with efficiency, one-at-a-time, interactions, sampling standard errors,
+empirical CRN study. Artifact AASC-ATTRIBUTION-2 bound to every input identity with CURRENT / HISTORICAL status (session-only, JSON
+download). V-A corrections: earlier comparison HISTORICAL after the edits change; package-size display keyed on workspace identity and
+content. Tests first: tests/test_aasc_t5b_attribution.py, tests/test_workspace_aasc_t5b.py
+(docs/screenshots/aasc_t5b/tests_before_implementation.txt). Browser check examples/aasc_t5b_browser_check.py
+(docs/screenshots/aasc_t5b); benchmark examples/aasc_t5b_benchmark.py. Next action: independent review of the V-B PR at its exact
+final head; the owner decides on merge. Do not start another tranche.
+
+Previous checkpoint (Tranche V-A review corrections, merged in PR #26):
 
 AASC Tranche V-A review corrections (docs/AASC_TRANCHE_VA.md section 14; DECISIONS AASC-T5A-D11..D15): R01 dashboard attribution,
 comparison and cache bound to the selected evaluation with their own status; R02 package membership checked against the recorded

@@ -8,7 +8,8 @@ EL); 4 lender economics (IRR, NPV, multiples, hurdle achievement); 5 term-sheet 
 same-path comparison; 6 financing-only Shapley waterfall; 7 saved evaluations (workspace
 package, CURRENT / HISTORICAL); 8 population-level comparison with the legacy stochastic (V0.4)
 pathway; 9 opt-in comprehensive (marginal, dependence, persistence and financing) exact Shapley
-attribution of SENSITIVITY COUNTERFACTUALS (Tranche V-B). Every chart has a text alternative (data table) and names its population.
+attribution of SENSITIVITY COUNTERFACTUALS (Tranche V-B). Every chart has a text alternative (data
+table) and names its population.
 Synthetic data only; model-implied results; nothing here changes a calculation.
 """
 import copy
@@ -515,9 +516,10 @@ def _attribution(rec, stt, ctx):
     st.subheader('6. Financing attribution (exact Shapley, financing terms only)')
     at = st.session_state.get(_k('att'))
     if not at:
-        st.caption('Add edits in section 5 and press "Attribute the change". Attribution of '
-                   'operating assumptions, correlations and persistence is NOT implemented '
-                   '(see the methodology proposal, docs/AASC_TRANCHE_VA_SHAPLEY_PROPOSAL.md).')
+        st.caption('Add edits in section 5 and press "Attribute the change". This section '
+                   'attributes financing terms only; attribution of operating assumptions, the '
+                   'correlation matrix and persistence (as sensitivity counterfactuals) is in the '
+                   'opt-in section 9 (docs/AASC_TRANCHE_VB.md).')
         return
     if at['record_id'] != rec.evaluation_id:
         st.info(f'An attribution exists, but it belongs to evaluation {at["record_id"][:12]}, '
@@ -915,13 +917,13 @@ def _comprehensive(rec, stt, ctx, a):
     else:
         st.error('Comprehensive attribution status: HISTORICAL: ' + '; '.join(cst['reasons'])
                  + '. Shown under its original basis.')
-    st.warning(f'{att["label"]}: {att["notice"]}')
+    st.warning(att['notice'])                     # the notice opens with the label
     b = att['basis']
     st.caption(f'Basis: reference evaluation {b["reference_evaluation_id"][:12]} (= the empty '
                f'coalition, bit-for-bit), run {b["run_id"][:12]}, seed {b["seed"]}, '
                f'{b["n_paths"]} paths, generator {b["rng"]}, counterfactual specification '
                f'{b["counterfactual_spec_fingerprint"][:12]}, coupling '
-               f'{b["methodology"]["coupling"]}. {att["scope"]}.')
+               f'{b["methodology"]["coupling"]}. Scope: {att["scope"]}.')
     st.dataframe(pd.DataFrame([{k: (json.dumps(v) if isinstance(v, (dict, list)) else v)
                                 for k, v in r.items()} for r in att['players']]),
                  hide_index=True)

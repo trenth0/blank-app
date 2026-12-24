@@ -484,7 +484,7 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Independent re-review (comment 7954325484, CHANGES_REQUESTED on 2ca713e): AASC-IV-R07..R10 corrected with reproduction tests first (docs/AASC_TRANCHE_IV.md section 20; DECISIONS AASC-T4-D19..D22); CI timeout margin documented (docs/CI_TIMEOUT_NOTE.md, owner decision).
 - [x] Targeted independent re-review: cleared READY_FOR_OWNER_REVIEW (comment 7958291785); merged by the owner (PR #24, main db7f92f). CI timeouts raised 15 -> 25 min in the separate infrastructure PR #25 (cleared at 93b73dc, comment 7960624826; merged, main 7049814).
 
-## AASC Tranche V-A (Ready for Review, dev/aasc-tranche-5a): integrated analytics, underwriting dashboard and explainability
+## AASC Tranche V-A (merged, PR #26, main e7ff2b2): integrated analytics, underwriting dashboard and explainability
 
 - [x] Preflight: PR #25 cleared READY_FOR_OWNER_REVIEW at exact head 93b73dc (comment 7960624826) and merged by the owner (main 7049814); main contains Tranches I–IV and the CI update; no lock, no open PR, no Tranche V branch; methodology, queue, handoff and review findings read; lock acquired (2923e59).
 - [x] Tests written first and shown failing before implementation (docs/screenshots/aasc_t5a/tests_before_implementation.txt): tests/test_aasc_t5a_analytics.py, tests/test_workspace_aasc_t5a.py.
@@ -511,4 +511,17 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] R05 canonical populations, NPV hurdle counts without defined IRRs, unavailable reasons, loss distribution over all paths, zero-default notes.
 - [x] Proposal: persistence domain corrected to [0, 1); reviewer's V-B notes recorded (not implemented).
 - [x] Full regression, real-browser review check (examples/aasc_t5a_review_browser_check.py), resource benchmark (examples/aasc_t5a_review_benchmark.py), docs.
-- [ ] Independent re-review; the owner decides on merge. Tranche V-B and the expanded attribution NOT started.
+- [x] Independent re-review: cleared READY_FOR_OWNER_REVIEW at 30bfd00 (comment 7996745711, two non-blocking presentation notes); merged by the owner (PR #26, main e7ff2b2).
+
+## AASC Tranche V-B (Ready for Review, dev/aasc-tranche-5b): comprehensive operating, dependence and financing attribution
+
+- [x] Preflight: PR #26 cleared at 30bfd00 (comment 7996745711) and merged by the owner (main e7ff2b2, tree identical); main contains Tranches I–IV, the CI update and V-A; no lock, no open PR, no V-B branch; proposal (incl. section 10), methodology and review findings read; lock acquired (f76484f).
+- [x] Methodology and validation plan written before any code (docs/AASC_TRANCHE_VB.md, b95084d); no material conflict found.
+- [x] Tests written first and shown failing (docs/screenshots/aasc_t5b/tests_before_implementation.txt): tests/test_aasc_t5b_attribution.py, tests/test_workspace_aasc_t5b.py.
+- [x] Comprehensive exact Shapley route (credit_engine/aasc/contractual/comprehensive.py): counterfactual specification, Procrustes-aligned factor, shared-innovation generation, coalition evaluation with full parity, budget, infeasibility, uncertainty, binding, status, CRN study.
+- [x] Dashboard section 9 (opt-in) with status, players, coalition feasibility, waterfalls, uncertainty, one-at-a-time / interactions, reconciliation, IRR shown not attributed, JSON download.
+- [x] V-A presentation corrections (comment 7996745711): HISTORICAL comparison after edit changes; package-size display keyed on workspace identity and content.
+- [x] Docs: docs/AASC_TRANCHE_VB.md, METHODOLOGY section 28, DECISIONS AASC-T5B-D1..D10, DEVELOPMENT_QUEUE, HANDOFF, README.
+- [x] Full regression (1847 tests OK), Python 3.10 compile, real-browser check (examples/aasc_t5b_browser_check.py), benchmark with empirical CRN study (examples/aasc_t5b_benchmark.py); evidence in docs/AASC_TRANCHE_VB.md section 10 and docs/screenshots/aasc_t5b.
+- [ ] Exact-head CI on the final head.
+- [ ] Independent review of the exact final head; the owner decides on merge. No further tranche started.

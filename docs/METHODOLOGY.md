@@ -1199,3 +1199,38 @@ All results are model-implied for a synthetic borrower: not calibrated probabili
 - **Presentation.** Populations come from the canonical return summary. NPV-at-hurdle counts are shown without a defined IRR. A loss
   distribution covers all N paths. Zero-default notes cite only intervals that exist.
 - No calculation or metric definition changed.
+
+## 28. Analyst-anchored calibration, Tranche V-B: comprehensive operating, dependence and financing attribution (opt-in sensitivity counterfactuals)
+
+Full specification and validation: [docs/AASC_TRANCHE_VB.md](AASC_TRANCHE_VB.md); decisions AASC-T5B-D1..D10. No canonical financial
+calculation, contract semantic, metric definition, distribution family, copula, package limit or Tranche I–V-A methodology changes.
+
+- **Question.** How much of the change from the approved reference evaluation to a stated set of alternatives is attributable to
+  each alternative, measured as exact Shapley values on the identical random innovations. Results are model-implied sensitivity
+  estimates for a synthetic borrower: population contributions, not causal explanations, not calibrated default probabilities.
+- **Players** (at most 7): one marginal player per stochastic driver (alternative calibration specification / percentile assignment
+  in every period on the unchanged approved forecast values, anchors and stochastic/fixed layout); the whole latent correlation
+  matrix (one player); common persistence phi in [0, 1) (one player); each supported financing change group (one player each).
+- **Common random numbers.** Every coalition reuses the reference run's innovations e (same seed and draw order) through the existing
+  recursion Z_1 = F e_1, Z_t = phi Z_(t-1) + sqrt(1 - phi^2) F e_t and the existing marginal maps; F is the reference pivoted-Cholesky
+  factor for the reference matrix (exactly) and, for an alternative matrix, its pivoted-Cholesky factor rotated by the orthogonal
+  Procrustes solution towards the zero-padded reference factor (deterministic one-sided Jacobi SVD; singular values <= 1e-10 x
+  max(1, s_max) are zero; |Q'Q - I| <= 1e-12). Valid for singular matrices and rank changes; continuous as the alternative matrix
+  approaches the reference.
+- **Evaluation.** The empty coalition and financing-only coalitions go through the Tranche IV route unchanged (the empty coalition is
+  the reference evaluation bit-for-bit; financing-only coalitions reconcile to attribute_structures). Other coalitions regenerate paths
+  and run the Tranche IV deterministic core with full canonical parity and input validation on every path. Any refusal makes the
+  coalition infeasible with its reason, and then no Shapley result is published.
+- **Metrics.** Cumulative horizon default frequency, borrower EL and lender EL over all N paths; lender expected NPV only when every
+  path of every coalition is resolved and representable. Lender IRR is shown for the reference and the target, not attributed.
+- **Shapley.** v(S) is evaluated for all 2^K coalitions (2^K x N <= 128,000 path evaluations, enforced before computing); per-path
+  Shapley values use the exact combinatorial weights (fractions, converted once to floating point, as in Tranche IV) with per-path
+  efficiency checked (<= 1e-9 relative) and a reconciliation residual;
+  one-at-a-time effects v({i}) - v({}) and interactions (Shapley minus one-at-a-time) are reported; standard errors and intervals
+  describe Monte Carlo sampling only. Common-random-number variance reduction is measured per run (paired vs independent-seed
+  standard errors), not assumed.
+- **Governance.** Opt-in route (comprehensive.py; dashboard section 9) requiring acknowledgement; alternatives are SENSITIVITY
+  COUNTERFACTUAL documents, never calibrations, approvals or ledger entries; the reference must be issued live and CURRENT. The
+  attribution artifact binds every input identity and carries CURRENT / HISTORICAL status; it is session-only (JSON download).
+- **V-A presentation corrections (comment 7996745711).** A same-path comparison is shown HISTORICAL after the term-sheet edits change;
+  the package-size display refreshes on workspace identity and content. Presentation only.
