@@ -513,7 +513,7 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Full regression, real-browser review check (examples/aasc_t5a_review_browser_check.py), resource benchmark (examples/aasc_t5a_review_benchmark.py), docs.
 - [x] Independent re-review: cleared READY_FOR_OWNER_REVIEW at 30bfd00 (comment 7996745711, two non-blocking presentation notes); merged by the owner (PR #26, main e7ff2b2).
 
-## AASC Tranche V-B (Ready for Review, dev/aasc-tranche-5b): comprehensive operating, dependence and financing attribution
+## AASC Tranche V-B (review corrections, Ready for Re-review, PR #27): comprehensive operating, dependence and financing attribution
 
 - [x] Preflight: PR #26 cleared at 30bfd00 (comment 7996745711) and merged by the owner (main e7ff2b2, tree identical); main contains Tranches I–IV, the CI update and V-A; no lock, no open PR, no V-B branch; proposal (incl. section 10), methodology and review findings read; lock acquired (f76484f).
 - [x] Methodology and validation plan written before any code (docs/AASC_TRANCHE_VB.md, b95084d); no material conflict found.
@@ -521,7 +521,16 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Comprehensive exact Shapley route (credit_engine/aasc/contractual/comprehensive.py): counterfactual specification, Procrustes-aligned factor, shared-innovation generation, coalition evaluation with full parity, budget, infeasibility, uncertainty, binding, status, CRN study.
 - [x] Dashboard section 9 (opt-in) with status, players, coalition feasibility, waterfalls, uncertainty, one-at-a-time / interactions, reconciliation, IRR shown not attributed, JSON download.
 - [x] V-A presentation corrections (comment 7996745711): HISTORICAL comparison after edit changes; package-size display keyed on workspace identity and content.
-- [x] Docs: docs/AASC_TRANCHE_VB.md, METHODOLOGY section 28, DECISIONS AASC-T5B-D1..D11, DEVELOPMENT_QUEUE, HANDOFF, README.
+- [x] Docs: docs/AASC_TRANCHE_VB.md, METHODOLOGY section 28, DECISIONS AASC-T5B-D1..D17, DEVELOPMENT_QUEUE, HANDOFF, README.
 - [x] Full regression (1847 tests OK), Python 3.10 compile, real-browser check (examples/aasc_t5b_browser_check.py), benchmark with empirical CRN study (examples/aasc_t5b_benchmark.py); evidence in docs/AASC_TRANCHE_VB.md section 10 and docs/screenshots/aasc_t5b.
-- [ ] Exact-head CI on the final head.
-- [ ] Independent review of the exact final head; the owner decides on merge. No further tranche started.
+- [x] Exact-head CI on fea520c: all five jobs passed.
+- [x] Independent review: CHANGES_REQUESTED at fea520c (comment 8017470168, AASC-VB-R01..R05).
+
+### V-B review corrections (owner-authorized 2026-12-24)
+
+- [x] Preflight: PR #27 open and unmerged at fea520c; main unchanged (e7ff2b2) with Tranches I-IV and V-A; no lock; lock acquired (a19d253).
+- [x] Reproduction tests first (tests/test_aasc_t5b_review.py, tests/test_workspace_aasc_t5b_review.py); every defect test fails at fea520c (docs/screenshots/aasc_t5b_review/tests_before_corrections.txt).
+- [x] R01 scale-safe numerics and aggregate reconciliation; R02 private copies, authority guards, artifact integrity; R03 typed input validation and normalised settings; R04 five-field financing scope; R05 historical display and partial export.
+- [x] Docs: docs/AASC_TRANCHE_VB.md section 11, METHODOLOGY section 28, DECISIONS AASC-T5B-D12..D17, HANDOFF, DEVELOPMENT_QUEUE.
+- [ ] Full regression, real Chrome validation, benchmarks, exact-head CI on the final head.
+- [ ] Independent re-review of the exact final head; the owner decides on merge. No further tranche started.

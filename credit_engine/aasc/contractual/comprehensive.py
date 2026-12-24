@@ -780,17 +780,14 @@ def _fingerprints(ctx):
 
 def _authority_problems(ctx):
     """Live authority and owned-input integrity (AASC-VB-R02): the run is current (approvals,
-    ledgers), the reference evaluation is CURRENT for the live run and ledger with the owned
+    ledgers; J.require_current inside both checks below), the reference evaluation is CURRENT for the live run and ledger with the owned
     baseline, contract and settings, the Tranche IV publication guard passes for the reference
     (forecast snapshot, bound baseline, manifest, contract version and contract execution), and
     the private copies are unchanged."""
     E = _E()
     run, ledger, ref = ctx['run'], ctx['ledger'], ctx['reference']
     p = []
-    try:
-        J.require_current(run, ledger)
-    except Exception as exc:                               # noqa: BLE001 - reported
-        p.append(f'the AASC run is no longer current: {exc}')
+    # J.require_current is applied by both ref.status and the publication guard below
     try:
         st = ref.status(run, ledger, ctx['baseline'], ctx['contract'], ctx['settings'])
     except Exception as exc:                               # noqa: BLE001 - reported

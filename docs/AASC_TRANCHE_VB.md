@@ -182,7 +182,7 @@ phi_{k,i} = Σ_{S ∌ k} w(|S|) [m_i(S ∪ k) − m_i(S)],  and  phi_k = mean_i 
 | One-at-a-time effects | mean m({k}) − mean m(∅) |
 | Interaction differences | phi_k − one-at-a-time_k |
 | Efficiency (per path) | \|Σ_k phi_{k,i} − (m_i(all) − m_i(∅))\| ≤ 1e-9 relative on every path, else refused |
-| Efficiency (aggregate) | reference + Σ phi_k = target (residual reported) |
+| Efficiency (aggregate) | \|reference + Σ phi_k − target\| ≤ 1e-9 × max(1, \|total change\|), else refused (checked before publication; AASC-VB-R01, section 11) |
 
 **Sampling uncertainty.**
 - Paths are independent, so phi_{k,i} is i.i.d. over i. Each contribution and the total change are reported with:
@@ -250,7 +250,9 @@ The artifact (`AASC-ATTRIBUTION-2`) binds:
 - the methodology versions are unchanged.
 
 Otherwise it is **HISTORICAL**, with every reason. Artifacts are session-only, with a JSON download; they are not added to packages,
-whose limits are not expanded.
+whose limits are not expanded. Since the review corrections (section 11), an artifact that fails its integrity or structure check is
+**INVALID**: never CURRENT, not displayed and not exported; the specification is compared by recomputing its fingerprint from the
+live contents, not by trusting a copied fingerprint string.
 
 ## 8. Validation plan (tests written before the implementation)
 
@@ -365,3 +367,128 @@ formats and limits, CI configuration.
 
 **Observation outside this tranche (not changed).** The AASC page expander "What is implemented (Tranches I-III) and what is not"
 still lists attribution among later tranches; it is explicitly scoped to Tranches I-III and predates Tranches IV and V-A.
+
+## 11. Independent review corrections AASC-VB-R01..R05 (review comment 8017470168 on fea520c)
+
+Reproduction tests were written first and run against the reviewed head (docs/screenshots/aasc_t5b_review/tests_before_corrections.txt):
+every defect test failed there; five positive or preservation controls passed. The corrections add no methodology, budget, IRR
+attribution, distribution family or financing clause and do not touch Tranche IV, V-A, production or legacy calculations.
+
+### R01: numerical stability
+
+- **Uncertainty.** `uncertainty` uses the scale-safe rule already used for Tranche IV distribution summaries (AASC-IV-R09):
+  - values with |x| ≤ 1e150 use the original direct formulas (bit-identical; a test checks this);
+  - larger finite values are divided by the largest magnitude first, so no square is formed outside [0, 4];
+  - a mean, standard error or interval that is still not representable is None, with a typed `reason`;
+  - nothing raises, and no NaN or infinity is returned. The review's example (NPVs 1.757e161 and 3.515e161) now gives the exact
+    standard error |b − a| / 2.
+- **Shapley aggregation (per metric).**
+  - When every per-path value is ≤ 1e150 in magnitude, the arithmetic is unchanged.
+  - Otherwise, per-path values are divided by a per-path scale s_i = max_S |v_S,i| for the Shapley values. The efficiency check then
+    uses the floor 1/s_i, which is **the same criterion in the original units**.
+  - Means and standard errors are computed relative to the global scale G = max_i s_i.
+- **Reconciliation before publication.** Both the per-path efficiency and the **aggregate reconciliation** (|reference + Σ
+  contributions − target| ≤ 1e-9 × max(1, |total change|)) must pass, or the whole attribution is refused, as per-path failures
+  already were. No tolerance changed.
+- **Metric-level unavailability.** A metric whose mean, contribution or total change is not representable is unavailable with a
+  `numerical_failure` reason; the other metrics are still published. The artifact is checked to be finite canonical JSON before
+  publication.
+- **CRN study.** It uses the same scale-safe rule. The independent standard error sqrt(var_c/N + var_a/N) is formed in scaled units,
+  and quantities that are not representable are None with the reason.
+- **Reach of the real engine.** The Tranche IV fixture has a 5-year horizon, so real-engine NPVs reach at most about 1e95 even at
+  the smallest permitted discount rate (nextafter(−1, 0)). A real-engine test at that rate (NPVs about 1e80) checks a complete,
+  reconciled attribution and CRN study. The cases above 1e154 feed the review's real `npv` values through the real aggregation, with
+  expected values from exact rational arithmetic.
+
+### R02: ownership, authority and integrity
+
+- **Private canonical copies.** Every caller-supplied input is copied before computation, and only the copies are used:
+  - the return settings, normalised once by `validate_return_settings`;
+  - the full baseline (deep copy; it must match the reference's bound baseline fingerprint);
+  - the specification (canonical JSON round trip; the fingerprint is recomputed from the contents);
+  - the financing groups (rebuilt from scope-checked scalar fields).
+
+  The contract version is already immutable.
+- **Authority checks.**
+  - **Before computation and immediately before publication** (complete and partial results, and the CRN study), the full check
+    runs:
+    - `require_current`;
+    - the reference evaluation CURRENT for the owned baseline, contract and settings;
+    - the Tranche IV publication guard applied to the reference (forecast snapshot, bound baseline, manifest, contract version
+      and contract execution);
+    - the integrity of the private copies.
+  - **Before each coalition:** the run integrity check and the private-copy fingerprints always run, and the full check runs again
+    whenever a ledger token changes. The token covers the run record and the heads of the dependence, anchor and forecast ledgers,
+    which are append-only, so an unchanged token means `require_current` cannot have changed. Each counterfactual coalition also
+    runs `require_current` inside `evaluation_manifest` before execution, as before.
+  - **After each counterfactual execution:** `_publication_guard`, the documented equivalent of the Tranche IV guard:
+    - if the token changed or run integrity fails, `evaluate.publication_problems` runs **verbatim**;
+    - otherwise the same checks run without `require_current` (forecast snapshot, bound baseline, manifest fingerprint, contract
+      version, contract execution).
+
+    A test confirms the equivalent refuses exactly when the verbatim guard refuses, for each condition, a forecast edit and a
+    withdrawal. The equivalent exists for cost: the verbatim guard calls `require_current` (about 0.57 s) once more per coalition,
+    which nearly doubled small-N attribution time (171 s against 85 s for the 7-player test).
+- **What a refusal means.** An authority change raises `AascCreditError`: nothing is published, not even a partial result. It is
+  never reported as an infeasible coalition.
+- **Artifact integrity.**
+  - The artifact is returned as a private canonical copy carrying an integrity digest (sha256 of its canonical JSON), registered
+    as issued in this process.
+  - `artifact_problems` checks:
+    - the digest;
+    - that it was issued here;
+    - its structure;
+    - that the embedded specification matches its own fingerprint and the basis.
+  - `attribution_status` returns **INVALID** for any such failure. For a valid artifact it recomputes the live specification's
+    fingerprint from its contents.
+  - This detects alteration only. It is not a signature and makes no authorship claim.
+
+### R03: input validation and optional settings
+
+- **Typed checks before conversion.** The matrix, marginals and persistence are checked for shape and type **before any
+  conversion**, in `counterfactual_spec` and again in `spec_problems` for directly supplied documents:
+  - the matrix must be N rows of N finite real numbers; booleans, strings, None and nested objects are refused, never coerced;
+  - the marginal containers, period entries, specs and percentiles are checked the same way;
+  - phi must be a real number in [0, 1).
+
+  Malformed inputs raise `AascCreditError` with clear reasons. In the dashboard, explicit JSON `null` in the matrix box is refused
+  ("leave the box empty to keep the reference matrix").
+- **Normalised settings.** The normalised settings are used on every coalition route. With the discount and hurdle rates omitted, the
+  credit metrics are attributed and NPV is "not requested".
+
+### R04: financing scope
+
+`financing_scope_problems` runs in the public backend before any coalition work, however the groups were constructed. Every change must
+be:
+- an origination `set_facility_term` `ChangeRequest`;
+- on one of the five `terms.EDITABLE_FIELDS`;
+- with the editor's value checks (`terms._check`);
+- on an existing facility;
+- with `requested_by` and `reason`;
+- with no `covenant_id`, `payload` or `dependency_id`.
+
+Other operations, fields, amendment contexts and non-`ChangeRequest` payloads are refused. The generic group and contract validation
+(`_validate_groups`, `_conflicts`) still follows. `financing_group` now requires the requester and a reason. Valid multi-edit groups
+built directly from `ChangeGroup` are accepted.
+
+### R05: historical results
+
+- **Inspection is separate from computation.** Dashboard section 9 separates eligibility to compute (a CURRENT latest evaluation)
+  from eligibility to inspect.
+- **A matching held attribution:**
+  - is shown read-only, with its real status and original basis, after approval withdrawal, settings, contract or baseline
+    changes, selection of a saved copy, or workspace replacement;
+  - has new calculations disabled, with the reason stated;
+  - is never shown under another evaluation.
+- **Partial results.** The feasibility evidence is shown without Shapley values, and the issued artifact (complete or partial) can be
+  downloaded as JSON.
+- **Inputs after switching back.** Section 9's inputs are not drawn while new calculations are disabled, so Streamlit drops their
+  state. After switching back, the held result shows HISTORICAL against the reset inputs, and CURRENT again once the same inputs are
+  re-entered (tested).
+
+### Tests changed
+
+- The existing V-B tests were not modified for these corrections.
+- `tests/test_workspace_aasc_t5b_review.py::test_workspace_replacement_and_switching_back` was restated before any correction was
+  implemented. Its reviewed-head failure, at the first assertion, is unchanged. The original expectation (CURRENT straight after
+  switching back) was replaced by the stricter sequence described under R05.

@@ -1202,7 +1202,7 @@ All results are model-implied for a synthetic borrower: not calibrated probabili
 
 ## 28. Analyst-anchored calibration, Tranche V-B: comprehensive operating, dependence and financing attribution (opt-in sensitivity counterfactuals)
 
-Full specification and validation: [docs/AASC_TRANCHE_VB.md](AASC_TRANCHE_VB.md); decisions AASC-T5B-D1..D11. No canonical financial
+Full specification and validation: [docs/AASC_TRANCHE_VB.md](AASC_TRANCHE_VB.md); decisions AASC-T5B-D1..D17. No canonical financial
 calculation, contract semantic, metric definition, distribution family, copula, package limit or Tranche I–V-A methodology changes.
 
 - **Question.** How much of the change from the approved reference evaluation to a stated set of alternatives is attributable to
@@ -1235,3 +1235,18 @@ calculation, contract semantic, metric definition, distribution family, copula, 
   attribution artifact binds every input identity and carries CURRENT / HISTORICAL status; it is session-only (JSON download).
 - **V-A presentation corrections (comment 7996745711).** A same-path comparison is shown HISTORICAL after the term-sheet edits change;
   the package-size display refreshes on workspace identity and content. Presentation only.
+- **Review corrections AASC-VB-R01..R05 (comment 8017470168; docs/AASC_TRANCHE_VB.md section 11; DECISIONS AASC-T5B-D12..D17).**
+  - **R01: numerics.** Uncertainty, Shapley aggregation and the CRN study use the IV-R09 scale-safe rule. Values up to 1e150 use the
+    unchanged direct arithmetic; larger ones are normalised. Non-representable quantities are unavailable with a reason, and the
+    other metrics are kept. The aggregate reconciliation is checked before publication.
+  - **R02: ownership and authority.** Settings, baseline, specification and groups are used only as private canonical copies.
+    Authority is re-checked before computation, before each coalition (token-gated), after each counterfactual execution (the
+    Tranche IV publication guard, or its documented equivalent) and immediately before publication. Changes refuse publication,
+    including partial results and CRN studies. Artifacts carry an integrity digest registered as issued: altered artifacts are
+    INVALID, and status recomputes the live specification fingerprint.
+  - **R03: input validation.** Malformed matrix, marginal and persistence inputs are refused with typed reasons before conversion.
+    Normalised settings are used on every route, so omitted discount and hurdle rates keep the credit attribution.
+  - **R04: financing scope.** Only origination `set_facility_term` changes on the five editable fields, with provenance, are
+    accepted in the backend, before any coalition work.
+  - **R05: historical results.** Computing and inspecting are separated in the dashboard. Matching results remain visible read-only
+    with their status; partial evidence is shown and exportable without Shapley values.

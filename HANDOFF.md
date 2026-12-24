@@ -1,9 +1,9 @@
 # Development handoff
 
-Updated: 2026-12-23 (UTC), AASC Tranche V-B
+Updated: 2026-12-24 (UTC), AASC Tranche V-B review corrections
 Repository: trenth0/blank-app
 Last merged: AASC Tranche V-A PR #26 (main e7ff2b2, tree identical to the cleared head 30bfd00); CI timeouts PR #25 (7049814); AASC Tranche IV PR #24 (db7f92f); AASC Tranche III PR #23 (6d45156); AASC Tranche II PR #22 (3b0937a); AASC Tranche I PR #21 (3023a84); V0.7 covenant workspace PR #20 (e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
-Current task: AASC Tranche V-B (comprehensive operating, dependence and financing exact Shapley attribution of SENSITIVITY COUNTERFACTUALS, plus the two V-A presentation corrections from comment 7996745711) on dev/aasc-tranche-5b, owner-authorized 2026-12-23 after PR #26 was cleared (comment 7996745711 at 30bfd00) and merged; implementation complete, awaiting independent review; do not merge. No further tranche authorized.
+Current task: AASC Tranche V-B independent review corrections AASC-VB-R01..R05 (review comment 8017470168, CHANGES_REQUESTED at fea520c) on dev/aasc-tranche-5b / PR #27, owner-authorized 2026-12-24; corrections complete, awaiting independent re-review; do not merge. No further tranche authorized.
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -20,7 +20,19 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-AASC Tranche V-B (docs/AASC_TRANCHE_VB.md; DECISIONS AASC-T5B-D1..D11; METHODOLOGY section 28): opt-in route
+AASC Tranche V-B review corrections (docs/AASC_TRANCHE_VB.md section 11; DECISIONS AASC-T5B-D12..D17): R01 scale-safe uncertainty,
+Shapley aggregation and CRN (IV-R09 rule; aggregate reconciliation checked before publication; non-representable metrics unavailable
+with reasons); R02 private canonical copies of settings, baseline, specification and groups, authority re-checked before computation,
+before each coalition (token-gated), after each counterfactual execution (IV publication guard or its tested equivalent) and
+immediately before publication (complete, partial, CRN); integrity-digested artifacts, INVALID when altered; R03 typed input
+validation before conversion and normalised settings on every route; R04 five-field financing scope enforced in the backend; R05
+dashboard shows matching results read-only with their status, partial evidence exportable. Reproduction tests first:
+tests/test_aasc_t5b_review.py, tests/test_workspace_aasc_t5b_review.py (docs/screenshots/aasc_t5b_review/
+tests_before_corrections.txt). Next action: independent re-review of PR #27 at its exact final head; the owner decides on merge.
+
+Previous checkpoint (Tranche V-B implementation, reviewed at fea520c):
+
+AASC Tranche V-B (docs/AASC_TRANCHE_VB.md; DECISIONS AASC-T5B-D1..D17; METHODOLOGY section 28): opt-in route
 credit_engine/aasc/contractual/comprehensive.py and dashboard section 9. Players: one marginal per stochastic driver (alternative
 calibration specification / percentiles on the unchanged forecast values), the whole correlation matrix, common persistence, and
 supported financing groups (K <= 7, 2^K x N <= 128,000 path evaluations, checked before computing). Shared innovations with the

@@ -245,15 +245,19 @@ class TestR01RealEngineHighMagnitude(unittest.TestCase):
 
 
 # ================================================================== R02 ownership / authority
+def _fixture(o, n=24):
+    o.led, o.a, o.dl, o.jr = make(n=n)
+    o.b, o.cv = baseline(o.a), shipped_contract()
+    o.s = dict(SETTINGS)
+    o.ref = evaluate(o.jr, o.dl, o.b, o.cv, o.s)
+    o.spec = C().counterfactual_spec(o.jr, o.dl, 'Ana', 'review', persistence_phi=0.6)
+
+
 class _Fresh(unittest.TestCase):
     """A fresh fixture per test (the tests withdraw approvals and edit forecasts)."""
 
     def setUp(self):
-        self.led, self.a, self.dl, self.jr = make(n=24)
-        self.b, self.cv = baseline(self.a), shipped_contract()
-        self.s = dict(SETTINGS)
-        self.ref = evaluate(self.jr, self.dl, self.b, self.cv, self.s)
-        self.spec = C().counterfactual_spec(self.jr, self.dl, 'Ana', 'review', persistence_phi=0.6)
+        _fixture(self)
 
     def attribute(self, spec=None, b=None, s=None, groups=()):
         return C().attribute_comprehensive(self.ref, self.jr, self.dl, b or self.b, self.cv,
@@ -321,7 +325,18 @@ class TestR02LateAuthorityChanges(_Fresh):
                                             self.s, acknowledge_sensitivity_counterfactual=True)
 
 
-class TestR02Ownership(_Fresh):
+class _Shared(_Fresh):
+    """One fixture per class for tests that never change the ledgers (attributions do not)."""
+
+    @classmethod
+    def setUpClass(cls):
+        _fixture(cls)
+
+    def setUp(self):
+        pass
+
+
+class TestR02Ownership(_Shared):
     def test_spec_mutation_during_the_run_has_no_effect(self):
         clean = self.attribute(copy.deepcopy(self.spec))
         doc = copy.deepcopy(self.spec)
@@ -359,7 +374,7 @@ class TestR02Ownership(_Fresh):
         self.assertEqual(st, dict(status='current', reasons=[]))
 
 
-class TestR02StatusIntegrity(_Fresh):
+class TestR02StatusIntegrity(_Shared):
     def status(self, att, doc=None):
         return C().attribution_status(att, self.ref, self.jr, self.dl, self.b, self.cv, self.s,
                                       self.spec if doc is None else doc, [])
