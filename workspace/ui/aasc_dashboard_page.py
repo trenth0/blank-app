@@ -846,6 +846,10 @@ def _cf_inputs(rec, ctx, a):
             matrix = json.loads(mtxt)
         except ValueError as exc:
             problems.append(f'the matrix is not valid JSON ({exc})')
+        else:
+            if matrix is None:
+                problems.append('the matrix JSON is null: leave the box empty to keep the '
+                                'reference matrix (null is not read as "unchanged")')
     use_fin = st.checkbox('Include the section 5 term-sheet edits (one financing player per '
                           'edit)', key=_k5b('use_fin'))
     edits = copy.deepcopy(st.session_state.get(_k('edits'), [])) if use_fin else []
@@ -873,50 +877,79 @@ def _financing_players(edits, who):
             for i, e in enumerate(edits, 1)]
 
 
+def _comprehensive_status(att, held, rec, ctx, a, doc, groups, can_compute):
+    """Display status of a held attribution (AASC-VB-R05): computed by attribution_status against
+    the live context (live inputs when new calculations are possible, otherwise the attribution's
+    own specification and groups); HISTORICAL with the reasons when there is no live context;
+    'invalid' when the artifact fails its integrity checks."""
+    bad = CMP.artifact_problems(att)
+    if bad:
+        return dict(status='invalid', reasons=bad)
+    if ctx is None:
+        return dict(status='historical', reasons=list(_status(rec, ctx, a)['reasons']))
+    if not can_compute:
+        doc, groups = att['counterfactual_spec'], held.get('groups', [])
+    return CMP.attribution_status(att, rec, ctx['run'], a.dependence, ctx['b'], ctx['cv'],
+                                  ctx['settings'], doc, groups)
+
+
 def _comprehensive(rec, stt, ctx, a):
     st.subheader('9. Comprehensive attribution (sensitivity counterfactuals, opt-in)')
     st.caption(CMP.NOTICE + ' Exact Shapley over every coalition of the chosen players on the '
                'identical random innovations (at most 7 players, 128 coalitions, 128,000 path '
                'evaluations, enforced before computing). Alternatives are SENSITIVITY '
                'COUNTERFACTUALS: never calibrations, never approvals, never written to a ledger.')
-    if ctx is None or stt['status'] != 'current' or \
-            st.session_state.get('aasc_t4_rec') is not rec:
-        st.info('Show the CURRENT latest evaluation to attribute sensitivity counterfactuals '
-                'against it (saved and restored evaluations are read-only).')
-        return
-    optin = st.checkbox('I understand: the alternatives are sensitivity counterfactuals, not '
-                        'calibrations or approvals, and the results are model-implied, not '
-                        'causal', key=_k5b('optin'))
-    doc, problems, groups, edits = _cf_inputs(rec, ctx, a)
-    if problems:
-        _problems(AascCreditError(['the counterfactual inputs are refused'] + problems))
-    if st.button('Run the comprehensive attribution', key=_k5b('run'),
-                 disabled=not optin or doc is None):
-        try:
-            with st.spinner('Evaluating every coalition on the identical innovations...'):
-                att = CMP.attribute_comprehensive(
-                    rec, ctx['run'], a.dependence, ctx['b'], ctx['cv'], doc, groups,
-                    ctx['settings'], acknowledge_sensitivity_counterfactual=True)
-            st.session_state[_k5b('att')] = dict(record_id=rec.evaluation_id, att=att,
-                                                 edits=edits)
-        except AascCreditError as e:
-            _problems(e)
+    # AASC-VB-R05: eligibility to COMPUTE is separate from eligibility to INSPECT
+    can_compute = ctx is not None and stt['status'] == 'current' and \
+        st.session_state.get('aasc_t4_rec') is rec
+    doc, groups = None, []
+    if can_compute:
+        optin = st.checkbox('I understand: the alternatives are sensitivity counterfactuals, not '
+                            'calibrations or approvals, and the results are model-implied, not '
+                            'causal', key=_k5b('optin'))
+        doc, problems, groups, edits = _cf_inputs(rec, ctx, a)
+        if problems:
+            _problems(AascCreditError(['the counterfactual inputs are refused'] + problems))
+        if st.button('Run the comprehensive attribution', key=_k5b('run'),
+                     disabled=not optin or doc is None):
+            try:
+                with st.spinner('Evaluating every coalition on the identical innovations...'):
+                    att = CMP.attribute_comprehensive(
+                        rec, ctx['run'], a.dependence, ctx['b'], ctx['cv'], doc, groups,
+                        ctx['settings'], acknowledge_sensitivity_counterfactual=True)
+                st.session_state[_k5b('att')] = dict(record_id=rec.evaluation_id, att=att,
+                                                     edits=edits, groups=list(groups))
+            except AascCreditError as e:
+                _problems(e)
+    else:
+        why = ('no current approved run, baseline and contract are selected in the Contractual '
+               'evaluation tab' if ctx is None else
+               'the evaluation shown is not CURRENT' if stt['status'] != 'current' else
+               'only the latest evaluation of the Contractual evaluation tab can be the '
+               'reference (saved and restored evaluations are read-only)')
+        st.info(f'New comprehensive attributions are disabled: {why}. An existing attribution of '
+                'this evaluation is still shown below, read-only, with its status.')
     held = st.session_state.get(_k5b('att'))
     if not held:
         return
-    if held['record_id'] != rec.evaluation_id:
-        st.info(f'A comprehensive attribution exists for evaluation {held["record_id"][:12]}, '
-                'not the evaluation shown: it is not displayed.')
-        return
     att = held['att']
-    cst = CMP.attribution_status(att, rec, ctx['run'], a.dependence, ctx['b'], ctx['cv'],
-                                 ctx['settings'], doc, groups)
+    basis = att.get('basis') if isinstance(att, dict) else None
+    ref_id = basis.get('reference_evaluation_id') if isinstance(basis, dict) else None
+    if held['record_id'] != rec.evaluation_id or ref_id != rec.evaluation_id:
+        st.info(f'A comprehensive attribution exists for evaluation {held["record_id"][:12]}, '
+                'not the evaluation shown: it is not displayed under this evaluation.')
+        return
+    cst = _comprehensive_status(att, held, rec, ctx, a, doc, groups, can_compute)
+    if cst['status'] == 'invalid':
+        st.error('Comprehensive attribution status: INVALID (nothing is displayed or exported): '
+                 + '; '.join(cst['reasons']))
+        return
     if cst['status'] == 'current':
         st.success('Comprehensive attribution status: CURRENT (reference evaluation current; '
                    'counterfactual specification, financing players and methodology unchanged).')
     else:
         st.error('Comprehensive attribution status: HISTORICAL: ' + '; '.join(cst['reasons'])
-                 + '. Shown under its original basis.')
+                 + '. Shown read-only under its original basis.')
     st.warning(att['notice'])                     # the notice opens with the label
     b = att['basis']
     st.caption(f'Basis: reference evaluation {b["reference_evaluation_id"][:12]} (= the empty '
@@ -936,6 +969,11 @@ def _comprehensive(rec, stt, ctx, a):
                                     evaluation_id=(c.get('evaluation_id') or '')[:12],
                                     reason=c.get('reason') or '')
                                for c in att['coalitions']]), hide_index=True)
+    st.download_button(f'Download the attribution evidence (JSON; issued artifact, status '
+                       f'{cst["status"].upper()} as shown)',
+                       json.dumps(att, sort_keys=True, indent=1, allow_nan=False),
+                       file_name=f'aasc_comprehensive_{b["reference_evaluation_id"][:12]}.json',
+                       mime='application/json', key=_k5b('download'))
     if att['status'] != 'complete':
         st.error('No exact Shapley attribution (no partial results): ' + '; '.join(
             f'{" + ".join(x["coalition"]) or "(reference)"}: {x["reason"]}'
@@ -986,7 +1024,8 @@ def _comprehensive(rec, stt, ctx, a):
             f'target = {r["residual"]:.3e}; per-path efficiency max relative error '
             f'{r["efficiency_max_relative_error"]:.2e} over {r["efficiency_paths_checked"]} '
             f'paths. Total change {r["total_change"]:.6g} (standard error '
-            f'{tu["standard_error"]:.3g}).')
+            + (f'{tu["standard_error"]:.3g}' if tu['standard_error'] is not None else
+               f'unavailable: {tu["reason"]}') + ').')
     st.caption('Sampling uncertainty: each contribution is the mean of per-path Shapley values '
                'on common random numbers; the standard error and interval describe Monte Carlo '
                'sampling only, not model or parameter uncertainty. "one-at-a-time" is the '
@@ -1002,7 +1041,3 @@ def _comprehensive(rec, stt, ctx, a):
                 f'{v.get("denominator")} paths ({v.get("label")})')
     st.caption(f'Lender path IRR (shown separately, NOT attributed): reference '
                f'{_irr(ret["reference"])}; target {_irr(ret["target"])}. {ret["note"]}.')
-    st.download_button('Download the attribution (JSON)',
-                       json.dumps(att, sort_keys=True, indent=1, default=str),
-                       file_name=f'aasc_comprehensive_{b["reference_evaluation_id"][:12]}.json',
-                       mime='application/json', key=_k5b('download'))

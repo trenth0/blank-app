@@ -104,6 +104,13 @@ class TestR05HistoricalDisplay(_Comp):
         self.run_disabled(at)
         at.session_state['ws'].aasc = w
         at.run()
+        # the section 9 inputs were not drawn while the reference was historical, so Streamlit
+        # dropped their state: the held result is shown again, HISTORICAL against the (reset)
+        # live inputs, and becomes CURRENT only when the same inputs are entered again
+        self.shown_historical(at, 'counterfactual specification')
+        at.checkbox(key='aasc_t5b_optin').check().run()
+        at.checkbox(key='aasc_t5b_use_phi').check()
+        at.number_input(key='aasc_t5b_phi').set_value(0.7).run()
         self.ok(at)
         self.assertIn('Comprehensive attribution status: CURRENT', self.text(at))
 

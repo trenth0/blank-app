@@ -400,6 +400,61 @@ class TestR02StatusIntegrity(_Fresh):
         self.assertNotEqual(self.status(bad, bad['counterfactual_spec'])['status'], 'current')
 
 
+class TestR02PublicationGuardEquivalence(_Fresh):
+    """Added with the correction (not a reproduction): the counterfactual post-execution guard
+    refuses exactly when the verbatim Tranche IV guard (evaluate.publication_problems) refuses."""
+
+    def setUp(self):
+        super().setUp()
+        from credit_engine.aasc.contractual.baseline import evaluation_manifest
+        self.ctx = C()._prepare(self.ref, self.jr, self.dl, self.b, self.cv, self.spec, [],
+                                self.s, True, C().MAX_PATH_EVALUATIONS)
+        self.m, _ = evaluation_manifest(self.jr, self.dl, copy.deepcopy(self.b), self.cv,
+                                        self.ctx['settings'], False)
+
+    def both(self, m, B, fin, version=None):
+        v = version or self.cv
+        out = []
+        for f in (lambda: _emod().publication_problems(self.jr, self.dl, m, v, False, B, fin),
+                  lambda: C()._publication_guard(self.ctx, m, v, False, B, fin)):
+            try:
+                f()
+                out.append('ok')
+            except AascCreditError:
+                out.append('refused')
+        return out
+
+    def parts(self):
+        return copy.deepcopy(self.m), copy.deepcopy(self.m['baseline']), \
+            copy.deepcopy(self.m['financing'])
+
+    def test_unchanged_passes_both(self):
+        self.assertEqual(self.both(*self.parts()), ['ok', 'ok'])
+
+    def test_each_publication_condition_refuses_both(self):
+        from credit_engine.aasc.contractual.terms import edit_contract
+        m, B, fin = self.parts()
+        B['recovery']['multiple'] = 1.0
+        self.assertEqual(self.both(m, B, fin), ['refused', 'refused'])
+        m, B, fin = self.parts()
+        m['label'] = 'changed'
+        self.assertEqual(self.both(m, B, fin), ['refused', 'refused'])
+        m, B, fin = self.parts()
+        fin['facilities'][0]['cash_spread'] = 0.5
+        self.assertEqual(self.both(m, B, fin), ['refused', 'refused'])
+        other, _ = edit_contract(self.cv, [SPREAD], 'Ana', 'other version')
+        self.assertEqual(self.both(*self.parts(), version=other), ['refused', 'refused'])
+
+    def test_ledger_changes_refuse_both(self):
+        self.led.edit([dict(scenario_id='base', driver_id='tax_da_pct', period_index=2,
+                            value=0.06)], 'Ana', 'edit')
+        self.assertEqual(self.both(*self.parts()), ['refused', 'refused'])
+
+    def test_withdrawal_refuses_both(self):
+        self.dl.withdraw('Ana')
+        self.assertEqual(self.both(*self.parts()), ['refused', 'refused'])
+
+
 # ================================================================== R03 malformed inputs
 class TestR03MalformedSpec(_Small, unittest.TestCase):
     N = 24
