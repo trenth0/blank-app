@@ -492,3 +492,48 @@ built directly from `ChangeGroup` are accepted.
 - `tests/test_workspace_aasc_t5b_review.py::test_workspace_replacement_and_switching_back` was restated before any correction was
   implemented. Its reviewed-head failure, at the first assertion, is unchanged. The original expectation (CURRENT straight after
   switching back) was replaced by the stricter sequence described under R05.
+
+### Validation evidence for the corrections
+
+- **Reproduction.** tests/test_aasc_t5b_review.py (35 tests, including 4 guard-equivalence tests added with the correction) and
+  tests/test_workspace_aasc_t5b_review.py (6 AppTest tests). Every defect test failed at fea520c; all pass now
+  (docs/screenshots/aasc_t5b_review/tests_before_corrections.txt).
+- **Full regression: 1888 tests OK.** Two later changes followed it:
+  - dropping a duplicate `require_current` call from the full authority check (`ref.status` and the publication guard both still
+    apply it);
+  - sharing class fixtures for review tests that never change ledgers.
+
+  The V-B backend files were re-run after these: 63 tests OK, and on Python 3.10 69 tests OK (6 UI skipped). CI runs the full suite
+  on the exact final head.
+- **Test time.** The CI test jobs gain about 2–3 minutes: the V-B backend files take 280 s locally in total. The CI workspace job,
+  run locally with its exact command, takes 880 s for 290 tests (CI previously 891 s). Both stay inside the unchanged 25-minute
+  limits.
+- **Benchmark** (docs/screenshots/aasc_t5b_review/benchmark.txt; the reviewed head was run in the same session for comparison):
+
+| K | N | path evaluations | corrected (s) | reviewed head fea520c (s) | peak RSS (MiB) | lender EL residual | max per-path efficiency error |
+|---|---|---|---|---|---|---|---|
+| 3 | 1,000 | 8,000 | 33.9 | (21.5 in the 2026-12-23 session) | 118 | 2.2e-16 | 4.4e-16 |
+| 5 | 500 | 16,000 | 50.0 | (45.9 in the 2026-12-23 session) | 82 | 0.0 | 1.7e-15 |
+| 7 | 200 | 25,600 | 130.0 | 118.4 | 62 | −8.9e-16 | 2.7e-15 |
+| 7 | 1,000 | 128,000 (ceiling) | 396.9 | 450.3 | 126 | 0.0 | 5.8e-15 |
+
+  - **Numbers.** Every reported value (residuals, efficiency errors, CRN ratios) is identical between the corrected and reviewed
+    code. The ordinary-magnitude arithmetic is unchanged.
+  - **Timing.** Timings vary about ±15% between runs on this shared 2-core workspace, so the corrected code being faster at the
+    ceiling is noise. The measured guard overhead is about 10% at small N (K = 7, N = 200) and within noise at the maximum budget.
+  - **Memory.** Unchanged.
+- **Real Chrome** (examples/aasc_t5b_review_browser_check.py; docs/screenshots/aasc_t5b_review/browser_log.txt and screenshots).
+  All steps passed with no exceptions:
+  - **Malformed matrix text.** Seven cases (scalar, string, object, numeric strings, booleans, explicit null, invalid JSON) were each
+    refused with a typed reason and the run button disabled.
+  - **Settings change.** The result stayed shown, HISTORICAL with the settings reason, and new calculations were disabled. After
+    switching back it was HISTORICAL (inputs reset), then CURRENT once the same inputs were re-entered.
+  - **Save and re-evaluate.** The attribution was not shown under the new evaluation, and was shown HISTORICAL when the saved copy
+    was selected.
+  - **Extreme reference-rate percentiles.** Partial evidence was shown with no Shapley values, and the JSON export carried the
+    integrity digest.
+  - **Discount rate −0.9999.** The attribution completed and the JSON passed strict parsing (no NaN or infinity). The UI's most
+    extreme rate gives NPVs of about 2e13, on the direct path; the scaled path above 1e150 is covered by the API tests.
+  - **Workspace restore.** The result was shown HISTORICAL, with new calculations disabled.
+  - **Not tested in Chrome.** Approval withdrawal has no UI control (covered by AppTest and API tests). Other browsers, mobile
+    layouts and screen readers were not tested.

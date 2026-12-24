@@ -532,5 +532,6 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Reproduction tests first (tests/test_aasc_t5b_review.py, tests/test_workspace_aasc_t5b_review.py); every defect test fails at fea520c (docs/screenshots/aasc_t5b_review/tests_before_corrections.txt).
 - [x] R01 scale-safe numerics and aggregate reconciliation; R02 private copies, authority guards, artifact integrity; R03 typed input validation and normalised settings; R04 five-field financing scope; R05 historical display and partial export.
 - [x] Docs: docs/AASC_TRANCHE_VB.md section 11, METHODOLOGY section 28, DECISIONS AASC-T5B-D12..D17, HANDOFF, DEVELOPMENT_QUEUE.
-- [ ] Full regression, real Chrome validation, benchmarks, exact-head CI on the final head.
+- [x] Full regression (1888 tests OK; V-B files re-run after the last changes, also on Python 3.10), real Chrome validation (malformed inputs, extreme inputs, historical transitions), representative and maximum-budget benchmarks with the reviewed head in the same session (docs/AASC_TRANCHE_VB.md section 11).
+- [ ] Exact-head CI on the final head.
 - [ ] Independent re-review of the exact final head; the owner decides on merge. No further tranche started.
