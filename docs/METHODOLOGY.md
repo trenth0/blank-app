@@ -1202,7 +1202,7 @@ All results are model-implied for a synthetic borrower: not calibrated probabili
 
 ## 28. Analyst-anchored calibration, Tranche V-B: comprehensive operating, dependence and financing attribution (opt-in sensitivity counterfactuals)
 
-Full specification and validation: [docs/AASC_TRANCHE_VB.md](AASC_TRANCHE_VB.md); decisions AASC-T5B-D1..D17. No canonical financial
+Full specification and validation: [docs/AASC_TRANCHE_VB.md](AASC_TRANCHE_VB.md); decisions AASC-T5B-D1..D22. No canonical financial
 calculation, contract semantic, metric definition, distribution family, copula, package limit or Tranche I–V-A methodology changes.
 
 - **Question.** How much of the change from the approved reference evaluation to a stated set of alternatives is attributable to
@@ -1250,3 +1250,16 @@ calculation, contract semantic, metric definition, distribution family, copula, 
     accepted in the backend, before any coalition work.
   - **R05: historical results.** Computing and inspecting are separated in the dashboard. Matching results remain visible read-only
     with their status; partial evidence is shown and exportable without Shapley values.
+- **Second review corrections AASC-VB-R06..R08 (comment 8048956974; docs/AASC_TRANCHE_VB.md section 12; DECISIONS AASC-T5B-D18..D22).**
+  - **R06: precision.** Values above 1e150 are scaled by an exact power of two, so differences are preserved, rather than divided by
+    the largest magnitude.
+    - Per-path efficiency, an exact internal aggregate and reconciliation of the published numbers are all checked. Published numbers
+      that cannot reconcile at 1e-9 × max(1, |total change|) make the metric unavailable (`numerical_limitation`).
+    - Mean differences are single exact sums, and variances use the corrected two-pass formula when it is material.
+    - The dashboard uses the backend criterion, and ordinary results are unchanged.
+  - **R07: authority and status.**
+    - A complete reference evaluation is required before any work.
+    - Status validates the live groups' scope and full identity.
+    - The shortcut token binds the ledger objects and full history contents.
+  - **R08: typed refusals.** Oversized integers, nested calibration-spec types and ChangeRequest field types get typed refusals before
+    any conversion.

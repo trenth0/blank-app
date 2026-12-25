@@ -21,7 +21,7 @@ from tests.test_aasc_t3_joint import SPECS
 from tests.test_aasc_t4_credit import (H, SETTINGS, baseline, contract, make, shipped_contract,
                                        tl)
 from tests.test_aasc_t5b_attribution import AMORT, SPREAD, C, _Small
-from tests.test_aasc_t5b_review import _Fresh, _Shared, _emod, req
+from tests.test_aasc_t5b_review import _Shared, _emod, req
 
 R = math.nextafter(-1.0, 0.0)
 HUGE = 10 ** 400
@@ -221,25 +221,8 @@ class TestR06CrnAndMeans(unittest.TestCase):
                              1e-12)
 
 
-class TestR06Dashboard(unittest.TestCase):
-    """The dashboard uses the backend reconciliation criterion and shows uncertainty reasons."""
-
-    def test_dashboard_reconciliation_uses_the_backend_total_change_criterion(self):
-        from workspace.ui import aasc_dashboard_page as P
-        r = dict(reference_value=1000.0, target_value=1000.001, total_change=0.001,
-                 contributions=dict(p=0.0005), residual=-0.0005,
-                 efficiency_max_relative_error=0.0)
-        ok, residual = P.reconciliation_check(r)
-        self.assertFalse(ok)               # 5e-4 > 1e-9 x max(1, 1e-3), though < 1e-9 x 1000
-        self.assertEqual(residual, C().published_residual(r))
-        r2 = dict(r, contributions=dict(p=0.001), residual=0.0)
-        self.assertEqual(P.reconciliation_check(r2)[0],
-                         C().reconciliation_passes(r2))
-
-    def test_uncertainty_reason_is_displayed(self):
-        from workspace.ui import aasc_dashboard_page as P
-        cell = P.uncertainty_note(dict(standard_error=None, reason='numerical_failure: x'))
-        self.assertIn('numerical_failure', cell)
+# TestR06Dashboard lives in tests/test_workspace_aasc_t5b_review2.py (it needs the dashboard
+# stack, which only the CI workspace job installs).
 
 
 class TestR06RealEngineCrn(_Shared):
@@ -370,14 +353,17 @@ def same_count_other_history(led):
     return a2
 
 
-class TestR07LedgerIdentity(_Fresh):
-    def setUp(self):
-        super().setUp()
+class TestR07LedgerIdentity(_Shared):
+    """One fixture for the class: each test restores the binding it changes (finally)."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
         from credit_engine.aasc.contractual.baseline import evaluation_manifest
-        self.ctx = C()._prepare(self.ref, self.jr, self.dl, self.b, self.cv, self.spec, [],
-                                self.s, True, C().MAX_PATH_EVALUATIONS)
-        self.m, _ = evaluation_manifest(self.jr, self.dl, copy.deepcopy(self.b), self.cv,
-                                        self.ctx['settings'], False)
+        cls.ctx = C()._prepare(cls.ref, cls.jr, cls.dl, cls.b, cls.cv, cls.spec, [], cls.s,
+                               True, C().MAX_PATH_EVALUATIONS)
+        cls.m, _ = evaluation_manifest(cls.jr, cls.dl, copy.deepcopy(cls.b), cls.cv,
+                                       cls.ctx['settings'], False)
 
     def both(self):
         m, B, fin = (copy.deepcopy(self.m), copy.deepcopy(self.m['baseline']),
@@ -403,16 +389,28 @@ class TestR07LedgerIdentity(_Fresh):
             self.assertNotEqual(C()._ledger_token(self.jr, self.dl), t1)
         finally:
             self.dl.anchors = self.a
+        self.assertEqual(C()._ledger_token(self.jr, self.dl), t1)
 
     def test_rebinding_the_anchor_ledger_refuses_both(self):
         self.dl.anchors = same_count_other_history(self.led)
-        self.assertEqual(self.both(), ['refused', 'refused'])
+        try:
+            self.assertEqual(self.both(), ['refused', 'refused'])
+        finally:
+            self.dl.anchors = self.a
 
     def test_rebinding_the_forecast_ledger_refuses_both(self):
-        led2, _, _, _ = make(n=6, edits=[dict(scenario_id='base', driver_id='tax_da_pct',
-                                                period_index=2, value=0.06)])
+        from credit_engine.aasc import examples
+        from credit_engine.aasc.versions import ForecastLedger
+        led2 = ForecastLedger(examples.DEAL_ID)
+        led2.import_original(examples.synthetic_points(), 'Ana', 'synthetic',
+                             kind='synthetic_example')
+        led2.edit([dict(scenario_id='base', driver_id='tax_da_pct', period_index=2,
+                        value=0.06)], 'Ana', 'other forecast history')
         self.a.forecast = led2
-        self.assertEqual(self.both(), ['refused', 'refused'])
+        try:
+            self.assertEqual(self.both(), ['refused', 'refused'])
+        finally:
+            self.a.forecast = self.led
 
     def test_unchanged_still_passes_both(self):
         self.assertEqual(self.both(), ['ok', 'ok'])

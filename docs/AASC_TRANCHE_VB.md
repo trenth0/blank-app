@@ -376,6 +376,9 @@ attribution, distribution family or financing clause and do not touch Tranche IV
 
 ### R01: numerical stability
 
+*Superseded in part by section 12 (AASC-VB-R06): division by the largest magnitude was replaced by binary-exact power-of-two scaling, and
+the aggregate check is now made on the published numbers.*
+
 - **Uncertainty.** `uncertainty` uses the scale-safe rule already used for Tranche IV distribution summaries (AASC-IV-R09):
   - values with |x| ≤ 1e150 use the original direct formulas (bit-identical; a test checks this);
   - larger finite values are divided by the largest magnitude first, so no square is formed outside [0, 4];
@@ -537,3 +540,118 @@ built directly from `ChangeGroup` are accepted.
   - **Workspace restore.** The result was shown HISTORICAL, with new calculations disabled.
   - **Not tested in Chrome.** Approval withdrawal has no UI control (covered by AppTest and API tests). Other browsers, mobile
     layouts and screen readers were not tested.
+
+## 12. Second independent review corrections AASC-VB-R06..R08 (review comment 8048956974 on 977c988)
+
+Reproduction tests were written first and run against the reviewed head (docs/screenshots/aasc_t5b_review2/tests_before_corrections.txt):
+every defect test failed there; the positive and preservation controls passed. Expected values come from exact rational arithmetic
+(`fractions.Fraction`) on the actual float inputs. No methodology, budget, scope, financing clause, CI limit or Tranche IV / V-A /
+production / legacy calculation changed.
+
+### R06: precision and reconciliation
+
+- **Cause.** Dividing by the largest magnitude G, which is not a power of two, rounded every value before the subtraction. The reviewer's
+  nearby NPVs (from the real `npv` at r = nextafter(−1, 0)) lost about 22% of their difference while the residual, computed on the
+  normalised intermediates, read 0.
+- **Binary-exact scaling (`_p2`, `_down`, `_up`).**
+  - Values above 1e150 in magnitude are multiplied by 2^−k, k the binary exponent of G. This is exact in binary floating point absent
+    underflow, which can only affect components smaller than about 2^−1021 of G.
+  - Every scaled sum, difference, product, quotient and square root therefore equals the unscaled float operation times 2^−k:
+    representable differences are kept exactly as direct arithmetic would give them, and nothing overflows.
+  - Values up to 1e150 use the direct arithmetic unchanged.
+- **Three checks before publication** (`_metric_result`):
+  - **per-path efficiency**: Tranche IV criterion; in scaled units the floor is 2^−k, which is the same criterion;
+  - **internal aggregate efficiency**: one exact `fsum` over the unrounded per-path quantities, |Σ_i(Σ_k φ_k,i − total_i)|/n ≤ 1e-9 ×
+    max(1, |total change|). Failing either of these indicates a computation error and refuses the whole attribution, as before;
+  - **published reconciliation**: `published_residual` recomputes reference + Σ contributions − target exactly from the **published**
+    numbers (`fsum`, overflow-safe), checked by `reconciliation_passes` against the same criterion. If it fails because the published
+    levels cannot carry the change at that precision, the metric is **unavailable** with a `numerical_limitation` reason and is not
+    claimed exact. Example: seven paths of adjacent values near 1e151, where fsum([y]×7)/7 ≠ y.
+  - Unrepresentable values remain `numerical_failure`. The published `residual` is the exact residual of the published numbers.
+- **Means and variances.**
+  - **Partial totals and CRN mean differences** are a single exact sum divided by n: Σb − Σa, or Σ(b − a) for paired paths. No rounded
+    means are subtracted.
+  - **Variances** (uncertainty and CRN) use the corrected two-pass formula, Σ(x−m)² − (Σ(x−m))²/n with Σ(x−m) computed exactly.
+    - It removes the bias of a rounded mean, which made the plain formula off by 41–100% for adjacent large values.
+    - The correction is applied only when it changes Σ(x−m)² by more than 2^−30 relative, the tolerance scale. In 44,028 random samples
+      with σ/|mean| > 1e-6, including 0/1 vectors, the result was bit-identical to the original formula. Only near-degenerate samples,
+      where the plain formula was more than about 1e-9 off, change.
+- **Dashboard.** It uses the backend criterion (`reconciliation_check` calls `reconciliation_passes` and `published_residual`), replacing
+  the previous target-level criterion, and shows the reason when a standard error is unavailable (`uncertainty_note`).
+- **Ordinary results.** Levels, contributions, one-at-a-time effects, interactions, total changes and standard errors are unchanged
+  (tested; the benchmark reports identical numbers). Only the residual diagnostic changed method, to exact on published numbers.
+
+### R07: authority and status
+
+- **Complete reference required.** `_prepare` refuses a reference whose results status is not `complete` (for example `refused_paths`),
+  with a typed reason, before any generator, coalition or CRN work. Tested with a real, current, issued `refused_paths` evaluation.
+- **Full identity and scope in status.** `attribution_status` first checks the live groups' shape and full scope
+  (`financing_scope_problems`), then compares the **full identity**: every ChangeGroup field and every ChangeRequest field (operation,
+  facility, field, value, context, effective year, covenant id, payload, dependency id, requester, reason). The basis records the same
+  full identity. An alternate payload, amendment context, covenant or dependency id, or effective year is never CURRENT.
+- **Ledger token** (`_ledger_token`, used by the shortcut). It binds:
+  - the governing ledger objects themselves: the dependence ledger, its bound anchor ledger and that ledger's bound forecast ledger,
+    held by the token so that identity comparison is sound;
+  - the full contents of every dependence event;
+  - `AnchorLedger.fingerprint()`, covering every calibration event;
+  - the fingerprints of every forecast snapshot;
+  - the run record.
+
+  A same-count history with different contents and any rebinding change the token, so the verbatim Tranche IV guard runs and
+  refuses. Tested with equivalence cases (verbatim and shortcut both refuse) for a rebound anchor ledger with the same event count but
+  different calibration events, and for a rebound forecast ledger. No claim is made against hostile arbitrary in-process mutation.
+
+### R08: typed refusals
+
+- **Numbers.** `_finite` and `_num_problem` compare integers with the float range exactly, without conversion. A 400-digit integer in a
+  matrix, persistence, percentile, support bound, stress value, `nu` or edit value gets a typed refusal ("outside the float range")
+  instead of `OverflowError`.
+- **Nested calibration specs.** `calibration_spec_type_problems` type-checks every nested field before the calibration methods hash
+  or convert them (method, kernel, nu, support kind and bounds, basis, interpretation, parameter sources, stress). The methods' own
+  validation still follows. `_alt_cell` also converts any residual `TypeError`, `ValueError` or `OverflowError` from the methods
+  into a typed refusal.
+- **ChangeRequests.** `change_request_type_problems` and `edit_type_problems` check the ChangeRequest and edit field types before
+  `terms._check`, facility lookup or contract application, in `financing_scope_problems`, in `financing_group` and in status. An
+  in-range absurd maturity (10^300) still passes the type boundary and is refused, as before, by the contract validation as an
+  infeasible coalition with its reason (tested).
+- **Dashboard.** Matrix JSON with an oversized integer gets a typed refusal in AppTest and real Chrome.
+
+### Validation evidence
+
+- **Reproduction.** tests/test_aasc_t5b_review2.py (31 tests) and tests/test_workspace_aasc_t5b_review2.py (3 tests). Every defect test
+  failed at 977c988; all pass now.
+- **Test file placement.** `TestR06Dashboard` (dashboard reconciliation criterion and uncertainty notes) was moved unchanged from
+  the backend file to the workspace file. It imports the dashboard module (altair), which only the CI workspace job installs; in the
+  backend file it would have errored in the CI test jobs, and with only a skip guard it would never have run in CI.
+- **Full regression: 1922 tests OK.** The new files were re-run after the move and a fixture-sharing change (class-level fixture with
+  restored bindings; no assertion changed). They also pass on Python 3.10 without the dashboard stack (dashboard tests skipped, as in
+  the CI test jobs). The new backend file takes 52 s locally.
+- **Benchmark** (docs/screenshots/aasc_t5b_review2/benchmark.txt; the reviewed head was run in the same session):
+
+| K | N | path evaluations | corrected (s) | reviewed head 977c988 (s) | peak RSS (MiB) |
+|---|---|---|---|---|---|
+| 3 | 1,000 | 8,000 | 40.6 | — | 117 |
+| 5 | 500 | 16,000 | 74.9 | — | 82 |
+| 7 | 200 | 25,600 | 162.9 | 201.8 | 62 |
+| 7 | 1,000 | 128,000 (ceiling) | 689.9 | 683.1 | 126 |
+
+  - **Numbers.** Contributions, standard errors, levels and every CRN output are identical between the corrected and reviewed code.
+    The lender EL residual differs by design: it is now the exact residual of the published numbers.
+  - **Timing.** The machine ran about 30–70% slower than in earlier sessions; 977c988 took 397 s at the ceiling on 2026-12-24 and
+    683 s here. Same-session timings are equal within noise. The stronger ledger token costs about 1 ms per call.
+- **Real Chrome** (examples/aasc_t5b_review2_browser_check.py; docs/screenshots/aasc_t5b_review2). All steps passed with no exceptions:
+  - an oversized-integer matrix (positive and negative) was refused with "outside the float range" and the run button disabled;
+  - a CURRENT attribution with phi and one financing edit reconciled, with the line stating the exact published-number check. In the
+    downloaded JSON every residual equals the exact rational residual of the published numbers and passes;
+  - changing the financing edits made it HISTORICAL, naming the financing groups;
+  - at discount −0.9999 the attribution was CURRENT and reconciled, and the JSON was strict.
+  - Not tested: other browsers, mobile, screen readers. Nested calibration specs and malformed ChangeRequests have no UI input; they
+    are tested through the API.
+
+### Tests changed
+
+- No existing test was modified.
+- Three tests were added alongside the corrections, not as reproductions:
+  - the seven-path numerical-limitation case;
+  - the in-range maturity preservation case;
+  - a real-engine CRN study compared with exact rational statistics.
