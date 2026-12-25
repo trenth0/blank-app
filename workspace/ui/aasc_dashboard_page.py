@@ -14,6 +14,7 @@ Synthetic data only; model-implied results; nothing here changes a calculation.
 """
 import copy
 import json
+import math
 from pathlib import Path
 
 import altair as alt
@@ -877,6 +878,20 @@ def _financing_players(edits, who):
             for i, e in enumerate(edits, 1)]
 
 
+def reconciliation_check(r):
+    """(passed, published residual) with the BACKEND criterion (AASC-VB-R06): the residual is
+    recomputed exactly from the published numbers and compared with 1e-9 x max(1, |total
+    change|); per-path efficiency must also be within 1e-9."""
+    return CMP.reconciliation_passes(r), CMP.published_residual(r)
+
+
+def uncertainty_note(u):
+    """Text for a standard-error cell: the reason when it is unavailable."""
+    if u.get('standard_error') is None:
+        return f'standard error unavailable: {u.get("reason") or "not computed"}'
+    return u.get('reason') or ''
+
+
 def _comprehensive_status(att, held, rec, ctx, a, doc, groups, can_compute):
     """Display status of a held attribution (AASC-VB-R05): computed by attribution_status against
     the live context (live inputs when new calculations are possible, otherwise the attribution's
@@ -988,20 +1003,26 @@ def _comprehensive(rec, stt, ctx, a):
         rows, level = [], r['reference_value']
         rows.append(dict(step='reference', level_from=0.0, level_to=level,
                          contribution=level, standard_error=None, lower=None, upper=None,
-                         one_at_a_time=None, interaction=None, bar='level'))
+                         uncertainty_note='', one_at_a_time=None, interaction=None,
+                         bar='level'))
         for pid in players:
             c, u = r['contributions'][pid], r['uncertainty'][pid]
-            rows.append(dict(step=pid, level_from=level, level_to=level + c, contribution=c,
+            nxt = level + c if level is not None else None
+            nxt = nxt if nxt is not None and math.isfinite(nxt) else None
+            rows.append(dict(step=pid, level_from=level, level_to=nxt, contribution=c,
                              standard_error=u['standard_error'], lower=u['lower'],
-                             upper=u['upper'], one_at_a_time=r['one_at_a_time'][pid],
+                             upper=u['upper'], uncertainty_note=uncertainty_note(u),
+                             one_at_a_time=r['one_at_a_time'][pid],
                              interaction=r['interactions'][pid],
                              bar='increase' if c >= 0 else 'decrease'))
-            level += c
+            level = nxt
         tu = r['total_uncertainty']
         rows.append(dict(step='target', level_from=0.0, level_to=r['target_value'],
                          contribution=r['target_value'], standard_error=tu['standard_error'],
-                         lower=None, upper=None, one_at_a_time=None, interaction=None,
-                         bar='level'))
+                         lower=None, upper=None,
+                         uncertainty_note=('total change: ' + uncertainty_note(tu))
+                         if uncertainty_note(tu) else '',
+                         one_at_a_time=None, interaction=None, bar='level'))
         D = pd.DataFrame(rows)
         chart = alt.Chart(D).mark_bar().encode(
             y=alt.Y('step:N', sort=list(D['step']), title=None, axis=alt.Axis(labelLimit=420)),
@@ -1017,11 +1038,12 @@ def _comprehensive(rec, stt, ctx, a):
                          f'{r["target_value"]:.5f}; contributions with standard error and '
                          f'{z_note}, one-at-a-time effects and interactions (Shapley minus '
                          'one-at-a-time)')
-        ok = abs(r['residual']) <= 1e-9 * max(1.0, abs(r['target_value'])) and \
-            r['efficiency_max_relative_error'] <= CMP.EFFICIENCY_TOL
+        ok, res = reconciliation_check(r)
         (st.success if ok else st.error)(
             f'Reconciliation {"passed" if ok else "FAILED"}: reference + sum of contributions - '
-            f'target = {r["residual"]:.3e}; per-path efficiency max relative error '
+            f'target (published numbers, exact) = '
+            + (f'{res:.3e}' if res is not None else 'not representable')
+            + ' against 1e-9 x max(1, |total change|); per-path efficiency max relative error '
             f'{r["efficiency_max_relative_error"]:.2e} over {r["efficiency_paths_checked"]} '
             f'paths. Total change {r["total_change"]:.6g} (standard error '
             + (f'{tu["standard_error"]:.3g}' if tu['standard_error'] is not None else

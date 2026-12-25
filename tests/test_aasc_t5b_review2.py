@@ -171,6 +171,17 @@ class TestR06Precision(unittest.TestCase):
         self.assertEqual(r['one_at_a_time']['p1'], math.fsum(per[(1,)]) / 3 -
                          math.fsum(per[()]) / 3)
 
+    def test_levels_too_coarse_for_the_change_are_not_claimed_exact(self):
+        """Added with the correction: with 7 paths the published mean of [y]*7 rounds away from
+        y (fsum([y]*7)/7 != y), so the published levels cannot carry a one-ulp change; the
+        metric must be unavailable with a numerical_limitation reason, not claimed exact."""
+        x = 1e151
+        y = math.nextafter(x, math.inf)
+        self.assertNotEqual(math.fsum([y] * 7) / 7, y)
+        r = metric({(): [x] * 7, (0,): [y] * 7}, 1, 7)
+        self.assertIsNone(r['value'])
+        self.assertIn('numerical_limitation', r['reason'])
+
     def test_published_residual_is_the_published_numbers(self):
         a, b = review_pair()
         r = metric({(): [a, a], (0,): [b, b]}, 1, 2)
@@ -229,6 +240,26 @@ class TestR06Dashboard(unittest.TestCase):
         from workspace.ui import aasc_dashboard_page as P
         cell = P.uncertainty_note(dict(standard_error=None, reason='numerical_failure: x'))
         self.assertIn('numerical_failure', cell)
+
+
+class TestR06RealEngineCrn(_Shared):
+    """Added with the correction: a real-engine CRN study through the corrected arithmetic
+    agrees with exact rational statistics of its own returned vectors."""
+
+    def test_crn_matches_exact_statistics(self):
+        out = C().crn_variance_study(self.ref, self.jr, self.dl, self.b, self.cv, self.spec, [],
+                                     self.s, coalition=['persistence:phi'],
+                                     independent_seed=self.jr.record['seed'] + 1,
+                                     acknowledge_sensitivity_counterfactual=True)
+        for name, m in out['metrics'].items():
+            v = m['vectors']
+            d = [Fraction(x) - Fraction(y) for x, y in zip(v['alternative'], v['reference'])]
+            with self.subTest(metric=name):
+                self.assertLessEqual(abs(m['mean_difference_shared'] - float(sum(d) / len(d))),
+                                     1e-15 * max(1.0, abs(float(sum(d) / len(d)))))
+                want = exact_se(d)
+                if want:
+                    self.assertLessEqual(rel(m['paired_standard_error'], want), 1e-12)
 
 
 # ================================================================== R07 authority and status
@@ -464,6 +495,18 @@ class TestR08ChangeRequests(_Small, unittest.TestCase):
         for name, c in cases.items():
             with self.subTest(case=name):
                 self.refused_before_work((c,))
+
+    def test_in_range_absurd_maturity_keeps_the_contract_refusal(self):
+        """Added with the correction (preservation): an in-range whole-number maturity passes
+        the type boundary and is refused, as before, by the contract validation as an
+        infeasible coalition with its reason (no crash, no Shapley values)."""
+        g = C().financing_group('f', 'm', [dict(facility_id='first_lien_tl',
+                                               field='maturity_year', value=10 ** 300)],
+                                'Ana', 'r')
+        att = self.attribute(self.spec(persistence_phi=0.6), [g])
+        self.assertIsNone(att['shapley'])
+        self.assertTrue(any('invalid contract' in (c.get('reason') or '')
+                            for c in att['coalitions']))
 
     def test_helper_with_oversized_value(self):
         with self.assertRaises(AascCreditError):

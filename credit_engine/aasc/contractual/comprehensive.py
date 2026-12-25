@@ -30,6 +30,7 @@ import copy
 import importlib
 import json
 import math
+import sys
 from fractions import Fraction
 from itertools import combinations
 
@@ -121,34 +122,139 @@ def shapley(K, per_sub, floors=None):
 UNC_METHOD = 'normal approximation over i.i.d. per-path contributions (sampling only)'
 
 
+FLOAT_MAX = sys.float_info.max
+
+
 def _real(x):
     return isinstance(x, (int, float)) and not isinstance(x, bool)
 
 
 def _finite(x):
-    return _real(x) and math.isfinite(x)
+    """A finite real number representable as a float. Integers are compared with the float range
+    EXACTLY (int/float comparison is exact in Python), so an over-envelope integer is refused
+    without ever converting it (AASC-VB-R08)."""
+    if not _real(x):
+        return False
+    if isinstance(x, int):
+        return -FLOAT_MAX <= x <= FLOAT_MAX
+    return math.isfinite(x)
+
+
+def _num_problem(v):
+    """Why ``v`` is not a finite real number ('' if it is), without converting it."""
+    if not _real(v):
+        return (f'{v!r:.30} is not a real number ({_tname(v)}; strings and booleans are not '
+                'converted)')
+    if isinstance(v, int) and not _finite(v):
+        return (f'an integer of {len(str(abs(v)))} digits is outside the float range (|x| <= '
+                f'{FLOAT_MAX:.6g})')
+    if not math.isfinite(v):
+        return f'{v!r} is not finite'
+    return ''
+
+
+# ---- binary-exact scaling (AASC-VB-R06)
+def _p2(G):
+    """Scaling exponent k for values of largest magnitude G: 0 (the direct arithmetic, unchanged)
+    when G <= SAFE_DIRECT (1e150), else the binary exponent of G, so that G * 2^-k is in
+    [0.5, 1). Multiplying by 2^-k is EXACT in binary floating point (absent underflow below
+    2^-1022, i.e. for components smaller than ~2^-1021 of G), so every sum, difference, product,
+    quotient and square root of scaled values equals the corresponding unscaled float operation
+    times 2^-k: representable differences of nearby large values are preserved exactly as the
+    direct arithmetic would give them, and no intermediate overflows."""
+    return 0 if G <= SAFE_DIRECT else math.frexp(G)[1]
+
+
+def _down(xs, k):
+    return xs if k == 0 else [math.ldexp(x, -k) for x in xs]
+
+
+def _up(x, k):
+    """x * 2^k, or None when not representable as a finite float."""
+    if x is None:
+        return None
+    if k == 0:
+        return x if math.isfinite(x) else None
+    try:
+        v = math.ldexp(x, k)
+    except OverflowError:
+        return None
+    return v if math.isfinite(v) else None
+
+
+def _exact_sum(xs):
+    """Correctly rounded exact sum of finite floats (math.fsum), overflow-safe by binary-exact
+    scaling; None when the rounded result is not representable."""
+    xs = list(xs)
+    if not xs:
+        return 0.0
+    try:
+        return math.fsum(xs)
+    except OverflowError:
+        k = math.frexp(max(abs(x) for x in xs))[1]
+        return _up(math.fsum(math.ldexp(x, -k) for x in xs), k)
+
+
+def published_residual(r):
+    """reference_value + sum(contributions) - target_value of the PUBLISHED numbers, computed
+    exactly and rounded once (AASC-VB-R06); None when not representable."""
+    xs = [r['reference_value'], *r['contributions'].values(), -r['target_value']]
+    if not all(_finite(x) for x in xs):
+        return None
+    return _exact_sum(xs)
+
+
+def reconciliation_passes(r):
+    """The documented criterion on the PUBLISHED numbers, shared by the backend and the
+    dashboard: |reference + sum contributions - target| <= 1e-9 x max(1, |total change|), and
+    per-path efficiency <= 1e-9."""
+    res = published_residual(r)
+    tot = r.get('total_change')
+    return (res is not None and _finite(tot)
+            and abs(res) <= EFFICIENCY_TOL * max(1.0, abs(tot))
+            and r.get('efficiency_max_relative_error', 0.0) <= EFFICIENCY_TOL)
+
+
+VAR_CORRECTION_THRESHOLD = 2.0 ** -30
+
+
+def _var(y):
+    """Sample variance by the corrected two-pass algorithm (Bjorck): sum (x - m)^2 minus
+    (sum (x - m))^2 / n, with sum (x - m) computed exactly (fsum). The rounded mean m can be off
+    by up to half an ulp, which biases the plain two-pass formula; when the values differ only
+    at the rounding scale (e.g. adjacent large floats) that bias dominates (AASC-VB-R06). The
+    correction is applied when it changes sum (x - m)^2 by more than 2^-30 relative (~1e-9, the
+    attribution tolerance scale); below that the plain formula is kept, so results with ordinary
+    dispersion (sigma / |mean| > ~1e-6) are bit-identical to the original formula."""
+    n = len(y)
+    if n < 2:
+        return 0.0
+    m = math.fsum(y) / n
+    dev = [x - m for x in y]
+    sq = math.fsum(d ** 2 for d in dev)
+    c = math.fsum(dev)
+    corr = c * c / n
+    if corr > sq * VAR_CORRECTION_THRESHOLD:
+        sq = max(0.0, sq - corr)
+    return sq / (n - 1)
 
 
 def _moments(xs):
-    """(mean, standard error of the mean, scale) with the scale-safe rule of lender._dist
-    (AASC-IV-R09): |x| <= SAFE_DIRECT (1e150) uses the direct sums (bit-identical to the original
-    formulas); larger finite values are divided by the largest magnitude G first and the mean and
-    standard error are returned in units of G (scale = G), so no square is ever formed outside
-    [0, 4]. Values must be finite."""
+    """(mean, standard error of the mean, k) in units of 2^k (binary-exact scaling; k = 0 is
+    the direct arithmetic). Values must be finite."""
     n = len(xs)
-    G = max(abs(x) for x in xs)
-    y, scale = (xs, 1.0) if G <= SAFE_DIRECT else ([x / G for x in xs], G)
+    k = _p2(max(abs(x) for x in xs))
+    y = _down(xs, k)
     m = math.fsum(y) / n
-    var = math.fsum((x - m) ** 2 for x in y) / (n - 1) if n > 1 else 0.0
-    return m, math.sqrt(var / n), scale
+    return m, math.sqrt(_var(y) / n), k
 
 
 def uncertainty(xs, z):
     """Mean of i.i.d. per-path contributions with its standard error and a normal interval
-    (Monte Carlo sampling uncertainty only). Scale-safe (AASC-VB-R01): ordinary values use the
-    direct formulas unchanged; values above 1e150 in magnitude are normalised first. A quantity
-    that is still not representable as a float is None with ``reason``; nothing is raised and no
-    NaN or infinity is returned."""
+    (Monte Carlo sampling uncertainty only). Scale-safe and precision-preserving (AASC-VB-R01,
+    R06): ordinary values use the direct formulas unchanged; values above 1e150 in magnitude are
+    scaled by an exact power of two. A quantity that is not representable as a float is None
+    with ``reason``; nothing is raised and no NaN or infinity is returned."""
     n = len(xs)
     out = dict(estimate=None, standard_error=None, lower=None, upper=None, paths=n,
                distinguishable_from_zero=None, method=UNC_METHOD, reason=None)
@@ -159,20 +265,15 @@ def uncertainty(xs, z):
     if bad:
         out['reason'] = f'numerical_failure: {bad} of {n} values are not finite'
         return out
-    m, se, g = _moments(xs)
-    lo, hi = m - z * se, m + z * se
-    if g == 1.0:
-        est, sev, lov, hiv = m, se, lo, hi
-    else:
-        est, sev, lov, hiv = m * g, se * g, lo * g, hi * g
+    m, se, k = _moments(xs)
+    est, sev = _up(m, k), _up(se, k)
+    lov, hiv = _up(m - z * se, k), _up(m + z * se, k)
     why = []
-    if not math.isfinite(est):
-        est = None
+    if est is None:
         why.append('mean')
-    if not math.isfinite(sev):
-        sev = None
+    if sev is None:
         why.append('standard error')
-    if not (math.isfinite(lov) and math.isfinite(hiv)):
+    if lov is None or hiv is None:
         lov = hiv = None
         why.append('interval')
     out.update(estimate=est, standard_error=sev, lower=lov, upper=hiv,
@@ -357,7 +458,12 @@ def _alt_cell(run, driver, p, entry):
     """(dist, problems) for one alternative cell under the run's approved forecast values."""
     cell = run.cell(driver, p)
     vals, pct, spec = cell['values'], entry.get('percentiles'), entry.get('spec')
-    res = M.calibrate(driver, vals, pct, spec)
+    try:
+        res = M.calibrate(driver, vals, pct, spec)
+    except (TypeError, ValueError, OverflowError, KeyError, AttributeError) as exc:
+        # last-resort boundary (AASC-VB-R08): the typed checks above should already refuse
+        return None, [f'marginal:{driver} period {p}: malformed calibration input '
+                      f'({type(exc).__name__}: {exc})']
     if res['status'] != 'ok':
         return None, [f'marginal:{driver} period {p}: the alternative cannot be calibrated '
                       f'({res["status"]}): ' + '; '.join(res.get('problems', []))]
@@ -366,8 +472,12 @@ def _alt_cell(run, driver, p, entry):
         return None, [f'marginal:{driver} period {p}: the stochastic/fixed layout must be '
                       f'preserved (reference cell is '
                       f'{"deterministic" if cell["deterministic"] else "stochastic"})']
-    e = M.eligibility(driver, vals, pct, spec, approval='sensitivity counterfactual (never '
-                                                         'approved)')
+    try:
+        e = M.eligibility(driver, vals, pct, spec, approval='sensitivity counterfactual (never '
+                                                             'approved)')
+    except (TypeError, ValueError, OverflowError, KeyError, AttributeError) as exc:
+        return None, [f'marginal:{driver} period {p}: malformed calibration input '
+                      f'({type(exc).__name__}: {exc})']
     p_ = [f'marginal:{driver} period {p}: economic: {r}' for r in e['economic']['reasons']]
     p_ += [f'marginal:{driver} period {p}: numerical: {r}' for r in e['numerical']['reasons']]
     return (None if p_ else dist), p_
@@ -402,20 +512,19 @@ def matrix_input_problems(matrix, drivers):
                      f'{_tname(row)} {row!r:.40}')
             continue
         for j, v in enumerate(row):
-            if not _finite(v):
-                p.append(f'dependence:matrix row {i + 1}, column {j + 1}: {v!r:.30} is not a '
-                         f'finite real number ({_tname(v)}; strings and booleans are not '
-                         'converted)')
+            why = _num_problem(v)
+            if why:
+                p.append(f'dependence:matrix row {i + 1}, column {j + 1}: {why}')
     return p
 
 
 def persistence_input_problems(phi):
     if phi is None:
         return []
-    if not _real(phi):
-        return [f'persistence phi must be a real number in [0, 1), got {_tname(phi)} '
-                f'{phi!r:.30} (strings and booleans are not converted)']
-    if not (math.isfinite(phi) and 0.0 <= phi < 1.0):
+    why = _num_problem(phi)
+    if why:
+        return [f'persistence phi must be a real number in [0, 1): {why}']
+    if not 0.0 <= phi < 1.0:
         return [f'persistence phi must be a real number in [0, 1), got {phi!r}']
     return []
 
@@ -448,8 +557,7 @@ def marginals_input_problems(marginals, run):
                 p.append(f'{where}: an alternative is {{"percentiles", "spec"}}, got '
                          f'{_tname(e)} {e!r:.40}')
                 continue
-            if not isinstance(e['spec'], dict):
-                p.append(f'{where}: spec must be a mapping, got {_tname(e["spec"])}')
+            p += [f'{where}: {x}' for x in calibration_spec_type_problems(e['spec'])]
             pct = e.get('percentiles')
             if pct is None:
                 continue
@@ -458,9 +566,70 @@ def marginals_input_problems(marginals, run):
                          f'got {_tname(pct)} {pct!r:.40}')
                 continue
             for k, v in pct.items():
-                if not _finite(v):
-                    p.append(f'{where}: percentile {k} = {v!r:.20} is not a finite real number '
-                             f'({_tname(v)}; strings and booleans are not converted)')
+                why = _num_problem(v)
+                if why:
+                    p.append(f'{where}: percentile {k}: {why}')
+    return p
+
+
+def _opt(v, kind):
+    """'' when v is None or of the stated kind, else the reason (no conversion)."""
+    if v is None:
+        return ''
+    if kind == 'str':
+        return '' if isinstance(v, str) else f'must be text or null, got {_tname(v)}'
+    return _num_problem(v)
+
+
+def calibration_spec_type_problems(spec):
+    """Types of a raw calibration specification BEFORE it reaches the calibration methods
+    (AASC-VB-R08): the methods hash the method name and support kind and convert numbers, so
+    every nested field is type-checked here first: method / interpretation text, method_version
+    a whole number, kernel text or null, nu null or a finite number, support a mapping of kind
+    (text), lower / upper (null or finite number) and basis (text or null), parameter_sources a
+    mapping of text to text, stress a list of {label: text, value: finite number}. The methods'
+    own validation (supported names, versions, bounds) still follows unchanged."""
+    if not isinstance(spec, dict):
+        return [f'spec must be a mapping, got {_tname(spec)}']
+    if set(spec) != set(M.SPEC_KEYS):
+        return [f'spec needs exactly the fields {list(M.SPEC_KEYS)}, got '
+                f'{sorted(map(str, spec))}']
+    p = []
+    for k in ('method', 'interpretation'):
+        if not isinstance(spec[k], str):
+            p.append(f'spec.{k} must be text, got {_tname(spec[k])} {spec[k]!r:.30}')
+    if type(spec['method_version']) is not int:
+        p.append('spec.method_version must be a whole number, got '
+                 f'{_tname(spec["method_version"])}')
+    elif not _finite(spec['method_version']):
+        p.append(f'spec.method_version: {_num_problem(spec["method_version"])}')
+    for k, kind in (('kernel', 'str'), ('nu', 'num')):
+        why = _opt(spec[k], kind)
+        if why:
+            p.append(f'spec.{k}: {why}')
+    sup = spec['support']
+    if not isinstance(sup, dict) or set(sup) != {'kind', 'lower', 'upper', 'basis'}:
+        p.append(f'spec.support must be a mapping of kind, lower, upper, basis, got '
+                 f'{_tname(sup)} {sup!r:.40}')
+    else:
+        if not isinstance(sup['kind'], str):
+            p.append(f'spec.support.kind must be text, got {_tname(sup["kind"])}')
+        for k, kind in (('lower', 'num'), ('upper', 'num'), ('basis', 'str')):
+            why = _opt(sup[k], kind)
+            if why:
+                p.append(f'spec.support.{k}: {why}')
+    ps = spec['parameter_sources']
+    if not isinstance(ps, dict) or not all(isinstance(a, str) and isinstance(b, str)
+                                           for a, b in ps.items()):
+        p.append('spec.parameter_sources must map text to text')
+    st = spec['stress']
+    if not isinstance(st, list):
+        p.append(f'spec.stress must be a list, got {_tname(st)}')
+    else:
+        for i, x in enumerate(st, 1):
+            if not isinstance(x, dict) or set(x) != {'label', 'value'} or \
+                    not isinstance(x['label'], str) or _num_problem(x['value']):
+                p.append(f'spec.stress[{i}] must be {{label: text, value: finite number}}')
     return p
 
 
@@ -676,9 +845,46 @@ def financing_group(gid, label, edits, by, reason):
     if not edits:
         raise AascCreditError('a financing group needs at least one edit')
     for e in edits:
+        tp = edit_type_problems(e)
+        if tp:
+            raise AascCreditError(['financing edit refused'] + tp)
         _check(e)
     return ChangeGroup(id=gid, changes=tuple(_request(e, by, reason) for e in edits),
                        label=label, documentation=reason)
+
+
+def edit_type_problems(edit):
+    """Types of one term edit {facility_id, field, value} BEFORE terms._check (AASC-VB-R08):
+    facility_id and field text, value a finite number (integers compared with the float range
+    without conversion)."""
+    if not isinstance(edit, dict):
+        return [f'an edit is {{facility_id, field, value}}, got {_tname(edit)}']
+    p = []
+    for k in ('facility_id', 'field'):
+        if not isinstance(edit.get(k), str):
+            p.append(f'edit {k} must be text, got {_tname(edit.get(k))} {edit.get(k)!r:.30}')
+    why = _num_problem(edit.get('value'))
+    if why:
+        p.append(f'edit value: {why}')
+    return p
+
+
+def change_request_type_problems(c):
+    """Field types of a ChangeRequest before any hashing, lookup or conversion (AASC-VB-R08):
+    operation, facility_id, field, context, requested_by and reason text; effective_year null or
+    a whole number; value a finite number."""
+    p = []
+    for k in ('operation', 'facility_id', 'field', 'context', 'requested_by', 'reason'):
+        v = getattr(c, k)
+        if not isinstance(v, str):
+            p.append(f'{k} must be text, got {_tname(v)} {v!r:.30}')
+    ey = c.effective_year
+    if ey is not None and (type(ey) is not int or not _finite(ey)):
+        p.append(f'effective_year must be null or a whole number, got {_tname(ey)} {ey!r:.20}')
+    why = _num_problem(c.value)
+    if why:
+        p.append(f'value: {why}')
+    return p
 
 
 def financing_scope_problems(groups, contract):
@@ -712,6 +918,10 @@ def financing_scope_problems(groups, contract):
         for c in g.changes:
             if not isinstance(c, ChangeRequest):
                 p.append(f'group {gid}: {c!r:.60} is not a ChangeRequest')
+                continue
+            tp = change_request_type_problems(c)
+            if tp:
+                p += [f'group {gid}: {x}' for x in tp]
                 continue
             where = f'group {gid}: {c.operation} {c.facility_id}/{c.field}'
             if c.operation != 'set_facility_term':
@@ -751,11 +961,15 @@ def _own_groups(groups):
             for g in groups]
 
 
+CHANGE_FIELDS = ('operation', 'facility_id', 'field', 'value', 'context', 'effective_year',
+                 'covenant_id', 'payload', 'dependency_id', 'requested_by', 'reason')
+
+
 def _groups_identity(groups):
+    """FULL identity of financing groups: every ChangeGroup field and every ChangeRequest field
+    (AASC-VB-R07; no partial identity is used for authority)."""
     return [dict(id=g.id, label=g.label, documentation=g.documentation,
-                 changes=[dict(operation=c.operation, facility_id=c.facility_id,
-                               field=c.field, value=c.value, requested_by=c.requested_by,
-                               reason=c.reason) for c in g.changes])
+                 changes=[{f: getattr(c, f) for f in CHANGE_FIELDS} for c in g.changes])
             for g in groups]
 
 
@@ -780,8 +994,9 @@ def _fingerprints(ctx):
 
 def _authority_problems(ctx):
     """Live authority and owned-input integrity (AASC-VB-R02): the run is current (approvals,
-    ledgers; J.require_current inside both checks below), the reference evaluation is CURRENT for the live run and ledger with the owned
-    baseline, contract and settings, the Tranche IV publication guard passes for the reference
+    ledgers; J.require_current inside both checks below), the reference evaluation is CURRENT
+    for the live run and ledger with the owned baseline, contract and settings, the Tranche IV
+    publication guard passes for the reference
     (forecast snapshot, bound baseline, manifest, contract version and contract execution), and
     the private copies are unchanged."""
     E = _E()
@@ -810,14 +1025,19 @@ def _authority_problems(ctx):
 
 
 def _ledger_token(run, ledger):
-    """Identity of everything J.require_current derives authority from: the run record and the
-    heads of the append-only dependence, anchor and forecast ledgers. Unchanged token => the
-    ledger-derived part of the authority check cannot have changed."""
-    h = ledger.history()
-    snap = ledger.anchors.forecast.snapshot()
-    return (run.run_id, sha256(canonical_json(run.record)), len(h),
-            sha256(canonical_json(h[-1])) if h else None, ledger.anchors.event_count(),
-            snap.version, snap.fingerprint)
+    """Binding of everything J.require_current derives authority from (AASC-VB-R07): the
+    governing ledger OBJECTS themselves (dependence ledger, its bound anchor ledger and that
+    ledger's bound forecast ledger, compared by identity and kept alive by the token, so a
+    rebinding is always detected) and the full CONTENT of their histories (every dependence
+    event, AnchorLedger.fingerprint over every calibration event, the fingerprint of every
+    forecast snapshot), plus the run record. Two histories with the same event count but
+    different contents give different tokens. An unchanged token => require_current would see
+    exactly the same inputs."""
+    anchors = ledger.anchors
+    forecast = anchors.forecast
+    return (ledger, anchors, forecast, run.run_id, sha256(canonical_json(run.record)),
+            sha256(canonical_json(ledger.history())), anchors.fingerprint(),
+            tuple(v.fingerprint for v in forecast.versions))
 
 
 def _require_authority(ctx, when, full=True):
@@ -911,6 +1131,13 @@ def _prepare(reference, run, ledger, baseline, contract, doc, groups, settings, 
         raise AascCreditError('the reference evaluation must be an evaluation issued by '
                               'evaluate() in this session (a restored or foreign record has no '
                               'live authority)')
+    rs = reference.results.get('status')
+    if rs != 'complete':
+        raise AascCreditError(f'the reference evaluation is not complete (results status {rs!r}'
+                              + (f': {reference.results.get("reason")}'
+                                 if reference.results.get('reason') else '')
+                              + '): the attribution and the CRN study need a complete reference '
+                              'in which every path was evaluated (refused before any work)')
     if not isinstance(contract, ContractVersion):
         raise AascCreditError('the base contract must be a ContractVersion')
     if not isinstance(baseline, dict):
@@ -1070,32 +1297,31 @@ def _mean(v):
 
 
 def _mean_difference(b, a):
-    """mean(b) - mean(a), scale-safe; None when not representable."""
-    if not a or not b or not all(_finite(x) for x in a + b):
+    """mean(b) - mean(a) over the same paths as ONE exactly computed sum (sum b - sum a, rounded
+    once) divided by n: no rounded means are subtracted, so nearby large values keep their
+    representable difference (AASC-VB-R06); None when not representable."""
+    if not a or not b or len(a) != len(b) or not all(_finite(x) for x in a + b):
         return None
-    G = max(abs(x) for x in a + b)
-    if G <= SAFE_DIRECT:
-        return _mean(b) - _mean(a)
-    v = (_mean([x / G for x in b]) - _mean([x / G for x in a])) * G
-    return v if math.isfinite(v) else None
+    k = _p2(max(abs(x) for x in a + b))
+    tot = math.fsum(_down(b, k) + [-x for x in _down(a, k)])
+    return _up(tot / len(a), k)
 
 
 def _unavailable(reason):
     return dict(value=None, reason=reason)
 
 
-def _scaled_unc(col, G, z):
-    """uncertainty() of the column col * G, computed on col (|col| small) and scaled back."""
+def _scaled_unc(col, k, z):
+    """uncertainty() of the column col * 2^k, computed on col and scaled back exactly."""
     u = uncertainty(col, z)
-    if G == 1.0 or u['estimate'] is None:
+    if k == 0 or u['estimate'] is None:
         return u
     why = [u['reason']] if u['reason'] else []
-    for k in ('estimate', 'standard_error', 'lower', 'upper'):
-        if u[k] is not None:
-            v = u[k] * G
-            u[k] = v if math.isfinite(v) else None
-            if u[k] is None:
-                why.append(f'{k.replace("_", " ")} not representable as a float')
+    for f in ('estimate', 'standard_error', 'lower', 'upper'):
+        if u[f] is not None:
+            u[f] = _up(u[f], k)
+            if u[f] is None:
+                why.append(f'{f.replace("_", " ")} not representable as a float')
     if u['lower'] is None or u['upper'] is None:
         u['lower'] = u['upper'] = u['distinguishable_from_zero'] = None
     u['reason'] = ('numerical_failure: ' + '; '.join(w.replace('numerical_failure: ', '')
@@ -1104,14 +1330,25 @@ def _scaled_unc(col, G, z):
 
 
 def _metric_result(metric, per_sub, K, players, n, z):
-    """Exact Shapley result of one metric (AASC-VB-R01). Per-path values with |v| <= 1e150 use
-    the direct arithmetic (unchanged). Larger finite values are divided by a per-path scale
-    s_i = max_S |v_S,i| for the Shapley values and the per-path efficiency check (same criterion
-    in original units), and by the global scale G = max_i s_i for means and standard errors. Both
-    the per-path and the AGGREGATE reconciliation (|reference + sum contributions - target| <=
-    1e-9 x max(1, |target - reference|)) must pass before anything is published (else the whole
-    attribution is refused). A value that is not representable makes this metric unavailable
-    with the reason; the other metrics are unaffected."""
+    """Exact Shapley result of one metric (AASC-VB-R01, R06).
+
+    Arithmetic: per-path values with |v| <= 1e150 use the direct arithmetic (unchanged); larger
+    finite values are scaled by an exact power of two 2^-k (see _p2), so every intermediate
+    equals the unscaled float operation times 2^-k and nearby large values keep their exact
+    representable differences.
+
+    Checks before anything is published:
+    (1) per-path efficiency |sum_k phi_k,i - (v_all,i - v_{},i)| <= 1e-9 x max(1, |total_i|)
+        (Tranche IV criterion; in scaled units the floor is 2^-k);
+    (2) internal aggregate efficiency on the UNROUNDED per-path quantities, as one exact sum:
+        |sum_i (sum_k phi_k,i - total_i)| / n <= 1e-9 x max(1, |total change|);
+    (1) or (2) failing indicates a computation error: the whole attribution is refused;
+    (3) reconciliation of the PUBLISHED numbers (published_residual, exact), same criterion: when
+        it fails because the published levels cannot carry the change at that precision (their
+        rounding exceeds 1e-9 x the total change), the metric is unavailable with a
+        numerical_limitation reason instead of being claimed exact.
+    A published quantity that is not representable makes the metric unavailable with a
+    numerical_failure reason; the other metrics are unaffected."""
     subs = list(per_sub)
     full = tuple(range(K))
     allv = [x for s_ in subs for x in per_sub[s_]]
@@ -1119,61 +1356,59 @@ def _metric_result(metric, per_sub, K, players, n, z):
     if bad:
         return _unavailable(f'numerical_failure: {bad} per-path coalition value(s) are not '
                             'finite')
-    G = max((abs(x) for x in allv), default=0.0)
-    if G <= SAFE_DIRECT:
-        ys, floors, w, G = per_sub, None, None, 1.0
-    else:
-        si = [max(abs(per_sub[s_][i]) for s_ in subs) for i in range(n)]
-        ys = {s_: [per_sub[s_][i] / si[i] if si[i] > 0 else 0.0 for i in range(n)]
-              for s_ in subs}
-        floors = [1.0 / x if x > 0 else 1.0 for x in si]
-        w = [x / G for x in si]
-    sh = shapley(K, ys, floors)
+    big = max((abs(x) for x in allv), default=0.0)
+    k = _p2(big)
+    ys = per_sub if k == 0 else {s_: _down(per_sub[s_], k) for s_ in subs}
+    floor = math.ldexp(1.0, -k)
+    sh = shapley(K, ys, None if k == 0 else [floor] * n)
     if not sh['efficiency_max_relative_error'] <= EFFICIENCY_TOL:
         raise AascCreditError(f'{metric}: per-path Shapley efficiency (reconciliation) fails '
                               f'(relative error {sh["efficiency_max_relative_error"]:.3g}); '
                               'nothing is published')
-
-    def col(v):
-        return v if w is None else [v[i] * w[i] for i in range(n)]
-    ref_y, tgt_y = _mean(col(ys[()])), _mean(col(ys[full]))
-    con_y = {players[k]: _mean(col(sh['phi'][k])) for k in range(K)}
-    oat_y = {players[k]: _mean(col(ys[(k,)])) - ref_y for k in range(K)}
-    res_y = ref_y + math.fsum(con_y.values()) - tgt_y
-    floor = 1.0 / G
-    if not abs(res_y) <= EFFICIENCY_TOL * max(floor, abs(tgt_y - ref_y)):
-        raise AascCreditError(f'{metric}: aggregate reconciliation fails (reference + sum of '
-                              f'contributions - target = {res_y * G:.3g}, more than 1e-9 relative '
-                              'to the total change); nothing is published')
-    vals = dict(reference_value=ref_y, target_value=tgt_y, total_change=tgt_y - ref_y,
-                residual=res_y)
-    if G != 1.0:
-        vals = {k: v * G for k, v in vals.items()}
-        con_y = {k: v * G for k, v in con_y.items()}
-        oat_y = {k: v * G for k, v in oat_y.items()}
-    nums = list(vals.values()) + list(con_y.values()) + list(oat_y.values())
-    if not all(math.isfinite(x) for x in nums):
-        big = max(abs(x) for x in allv)
+    ref_y, tgt_y = _mean(ys[()]), _mean(ys[full])
+    con_y = {players[j]: _mean(sh['phi'][j]) for j in range(K)}
+    oat_y = {players[j]: _mean(ys[(j,)]) - ref_y for j in range(K)}
+    tot_y = tgt_y - ref_y
+    agg = math.fsum([x for j in range(K) for x in sh['phi'][j]] + [-x for x in ys[full]]
+                    + list(ys[()])) / n
+    if not abs(agg) <= EFFICIENCY_TOL * max(floor, abs(tot_y)):
+        raise AascCreditError(f'{metric}: aggregate reconciliation fails (sum over paths of '
+                              'contributions minus total change, per path, = '
+                              f'{_up(agg, k) if _up(agg, k) is not None else agg:.3g}, more than '
+                              '1e-9 relative to the total change); nothing is published')
+    pub = dict(reference_value=_up(ref_y, k), target_value=_up(tgt_y, k),
+               total_change=_up(tot_y, k))
+    con = {p_: _up(v, k) for p_, v in con_y.items()}
+    oat = {p_: _up(v, k) for p_, v in oat_y.items()}
+    inter = {p_: _up(con_y[p_] - oat_y[p_], k) for p_ in players}
+    if any(v is None for v in list(pub.values()) + list(con.values()) + list(oat.values())
+           + list(inter.values())):
         return _unavailable(f'numerical_failure: {METRIC_LABELS[metric]} values are finite per '
-                            'path but a mean, contribution or total change is not representable '
-                            f'as a float (largest |value| {big:.3g})')
-    inter = {p: con_y[p] - oat_y[p] for p in players}
-    if not all(math.isfinite(x) for x in inter.values()):
-        return _unavailable('numerical_failure: an interaction (contribution minus one-at-a-time '
-                            'effect) is not representable as a float')
-    totals = col([a - b for a, b in zip(ys[full], ys[()])])
-    return dict(
-        label=METRIC_LABELS[metric], reference_value=vals['reference_value'],
-        target_value=vals['target_value'], total_change=vals['total_change'],
-        total_uncertainty=_scaled_unc(totals, G, z), contributions=con_y,
-        uncertainty={players[k]: _scaled_unc(col(sh['phi'][k]), G, z) for k in range(K)},
-        one_at_a_time=oat_y, interactions=inter,
-        efficiency_max_relative_error=sh['efficiency_max_relative_error'],
-        efficiency_paths_checked=n, residual=vals['residual'],
-        aggregate_reconciliation='passed: |reference + sum of contributions - target| <= 1e-9 x '
-                                 'max(1, |total change|)',
-        scaling='direct' if G == 1.0 else f'normalised (largest |value| {G:.3g} > 1e150)',
+                            'path but a mean, contribution, one-at-a-time effect, interaction or '
+                            f'total change is not representable as a float (largest |value| '
+                            f'{big:.3g})')
+    out = dict(label=METRIC_LABELS[metric], **pub, contributions=con,
+               efficiency_max_relative_error=sh['efficiency_max_relative_error'])
+    res = published_residual(out)
+    if res is None or not reconciliation_passes(out):
+        lv = max(abs(pub['reference_value']), abs(pub['target_value']))
+        return _unavailable(
+            'numerical_limitation: the published numbers cannot reconcile to 1e-9 x max(1, '
+            f'|total change|) (published residual {res!r}; total change {pub["total_change"]!r};'
+            f' level rounding up to {math.ulp(lv):.3g} at level {lv:.3g}): the change is '
+            'smaller than the published levels can carry, so no exact result is claimed')
+    totals = [a - b for a, b in zip(ys[full], ys[()])]
+    out.update(
+        total_uncertainty=_scaled_unc(totals, k, z),
+        uncertainty={players[j]: _scaled_unc(sh['phi'][j], k, z) for j in range(K)},
+        one_at_a_time=oat, interactions=inter, efficiency_paths_checked=n, residual=res,
+        aggregate_reconciliation='passed: per-path efficiency, the exact aggregate over '
+                                 'unrounded per-path values and the published numbers all '
+                                 'within 1e-9 x max(1, |total change|)',
+        scaling='direct' if k == 0 else f'binary-exact 2^-{k} (largest |value| {big:.3g} > '
+                                        '1e150)',
         exact=True)
+    return out
 
 
 def attribute_comprehensive(reference, run, ledger, baseline, contract, counterfactual_spec_doc,
@@ -1385,12 +1620,20 @@ def attribution_status(att, reference, run, ledger, baseline, contract, settings
                            'match its fingerprint)')
         elif fp != b['counterfactual_spec_fingerprint']:
             reasons.append('the counterfactual specification changed since the attribution')
-    try:
-        same = _groups_identity(list(groups or [])) == b['financing_groups']
-    except Exception:                                      # noqa: BLE001 - reported
-        same = False
-    if not same:
-        reasons.append('the financing groups changed since the attribution')
+    live = list(groups) if isinstance(groups, (list, tuple)) else groups
+    scope = financing_scope_problems(live, contract) if live is not None else \
+        ['no financing groups supplied (None)']
+    if scope:
+        reasons.append('the live financing groups are outside the authorized scope: '
+                       + '; '.join(scope))
+    else:
+        try:
+            same = _groups_identity(live) == b['financing_groups']
+        except Exception:                                  # noqa: BLE001 - reported
+            same = False
+        if not same:
+            reasons.append('the financing groups changed since the attribution (full identity '
+                           'of every group and change request)')
     if b['methodology'] != methodology():
         reasons.append('the attribution methodology version changed')
     return dict(status='historical' if reasons else 'current', reasons=reasons)
@@ -1444,11 +1687,11 @@ def crn_variance_study(reference, run, ledger, baseline, contract, counterfactua
 
 
 def _crn_metric(a, b, c):
-    """Paired (b - a) and independent (c vs a) standard errors of a mean difference, scale-safe
-    (AASC-VB-R01): |values| <= 1e150 use the direct formulas unchanged; larger finite values are
-    divided by the largest magnitude G first (differences, variances and the combination
-    sqrt(var_c / n + var_a / n) are formed in units of G); a quantity that is not representable
-    is None with the reason."""
+    """Paired (b - a) and independent (c vs a) standard errors of a mean difference
+    (AASC-VB-R01, R06): binary-exact scaling (direct arithmetic unchanged for |values| <= 1e150);
+    per-path differences are formed before any averaging; the mean differences are one exactly
+    computed sum divided by n (no rounded means are subtracted); quantities that are not
+    representable are None with the reason."""
     n = len(a)
     vals = a + b + c
     if n < 2 or not all(_finite(x) for x in vals):
@@ -1457,35 +1700,30 @@ def _crn_metric(a, b, c):
                     reason='numerical_failure: fewer than 2 paths or non-finite values',
                     vectors=dict(reference=a, alternative=b, independent_alternative=c))
     G = max(abs(x) for x in vals)
-    g = 1.0 if G <= SAFE_DIRECT else G
-    ya, yb, yc = ([x / g for x in v] for v in (a, b, c)) if g != 1.0 else (a, b, c)
+    k = _p2(G)
+    ya, yb, yc = _down(a, k), _down(b, k), _down(c, k)
 
-    def var(v):
-        m = math.fsum(v) / n
-        return math.fsum((x - m) ** 2 for x in v) / (n - 1)
     d = [x - y for x, y in zip(yb, ya)]
-    paired_y = math.sqrt(var(d) / n)
-    ind_y = math.sqrt(var(yc) / n + var(ya) / n)
-    ms_y = math.fsum(yb) / n - math.fsum(ya) / n if g != 1.0 else _mean(b) - _mean(a)
-    mi_y = math.fsum(yc) / n - math.fsum(ya) / n if g != 1.0 else _mean(c) - _mean(a)
+    paired_y = math.sqrt(_var(d) / n)
+    ind_y = math.sqrt(_var(yc) / n + _var(ya) / n)
+    ms_y = math.fsum(d) / n
+    mi_y = math.fsum(yc + [-x for x in ya]) / n
     why = []
 
     def back(v, name):
-        x = v * g
-        if math.isfinite(x):
-            return x
-        why.append(name)
-        return None
-    out = dict(paired_standard_error=back(paired_y, 'paired standard error'),
-               independent_standard_error=back(ind_y, 'independent standard error'),
-               ratio=paired_y / ind_y if ind_y > 0 else None,
-               mean_difference_shared=back(ms_y, 'shared mean difference'),
-               mean_difference_independent=back(mi_y, 'independent mean difference'),
-               scaling='direct' if g == 1.0 else f'normalised (largest |value| {G:.3g})',
-               reason=('numerical_failure: ' + ', '.join(why) + ' not representable as a float')
-               if why else None,
-               vectors=dict(reference=a, alternative=b, independent_alternative=c))
-    return out
+        x = _up(v, k)
+        if x is None:
+            why.append(name)
+        return x
+    return dict(paired_standard_error=back(paired_y, 'paired standard error'),
+                independent_standard_error=back(ind_y, 'independent standard error'),
+                ratio=paired_y / ind_y if ind_y > 0 else None,
+                mean_difference_shared=back(ms_y, 'shared mean difference'),
+                mean_difference_independent=back(mi_y, 'independent mean difference'),
+                scaling='direct' if k == 0 else f'binary-exact 2^-{k} (largest |value| {G:.3g})',
+                reason=('numerical_failure: ' + ', '.join(why) + ' not representable as a '
+                        'float') if why else None,
+                vectors=dict(reference=a, alternative=b, independent_alternative=c))
 
 
 __all__ = ['attribute_comprehensive', 'attribution_status', 'counterfactual_spec',
@@ -1493,6 +1731,7 @@ __all__ = ['attribute_comprehensive', 'attribution_status', 'counterfactual_spec
            'shapley', 'uncertainty', 'generate', 'svd_jacobi', 'alternative_cells', 'spec_problems',
            'spec_fingerprint', 'crn_variance_study', 'players_of', 'methodology', 'METRICS',
            'artifact_problems', 'financing_scope_problems', 'matrix_input_problems',
+           'published_residual', 'reconciliation_passes',
            'marginals_input_problems', 'persistence_input_problems',
            'MAX_PLAYERS', 'MAX_PATH_EVALUATIONS', 'ATTRIBUTION_FORMAT', 'SPEC_FORMAT', 'LABEL',
            'COUPLING', 'NOTICE']
