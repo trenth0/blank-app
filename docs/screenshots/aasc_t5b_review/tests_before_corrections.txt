@@ -1,0 +1,102 @@
+AASC-VB review corrections: reproduction tests run against the REVIEWED HEAD code (fea520c; only the
+lock file differed), 2026-12-24T16:32Z, Python 3.13.18. Written before any correction.
+
+Positive / preservation controls expected to pass at the reviewed head (they guard against regressions):
+  TestR01RealEngineHighMagnitude, TestR01Uncertainty.test_ordinary_values_are_bit_identical..., 
+  TestR02LateAuthorityChanges.test_missing_or_foreign_reference_is_refused, TestR02Ownership.test_unchanged_basis..., 
+  TestR04FinancingScope.test_valid_generic_multi_edit_group_is_accepted
+
+== tests/test_aasc_t5b_review.py
+test_aggregate_reconciliation_is_checked_before_publication ... FAIL
+test_high_magnitude_npv_attribution_matches_exact_arithmetic ... ERROR
+test_unrepresentable_npv_metric_is_unavailable_and_credit_metrics_kept ... ERROR
+test_crn_with_high_magnitude_values_matches_exact_arithmetic ... ERROR
+test_attribution_and_crn_are_finite_and_reconcile ... ok
+test_ordinary_values_are_bit_identical_to_the_direct_formula ... ok
+test_review_example_does_not_overflow ... ERROR
+test_unrepresentable_interval_is_reported_not_raised ... ERROR
+test_forecast_edit_after_the_final_coalition_refuses_publication ... FAIL
+test_missing_or_foreign_reference_is_refused ... ok
+test_partial_result_is_also_guarded ... FAIL
+test_withdrawal_after_the_final_coalition_refuses_publication ... FAIL
+test_withdrawal_during_the_crn_study_refuses_publication ... FAIL
+test_baseline_mutation_during_the_run_has_no_effect ... FAIL
+test_settings_mutation_during_the_run_has_no_effect ... FAIL
+test_spec_mutation_during_the_run_has_no_effect ... FAIL
+test_unchanged_basis_reproduces_exactly_and_is_current ... ok
+test_artifact_spec_copy_must_match_its_fingerprint ... FAIL
+test_edited_artifact_cannot_stay_current ... FAIL
+test_forged_copied_spec_fingerprint_is_not_current ... FAIL
+test_re_hashed_forged_artifact_is_not_issued ... FAIL
+  test_malformed_documents_passed_directly (field='marginals') ... ERROR
+  test_malformed_marginals (marginals='5') ... ERROR
+  test_malformed_marginals (marginals="'revenue_growth'") ... ERROR
+  test_malformed_marginals (marginals="['revenue_growth']") ... ERROR
+  test_malformed_marginals (marginals="{'revenue_growth': {'1': 'x', '2': {'percentiles': {'bear': 0.25, 'base': 0.5, '") ... ERROR
+  test_malformed_marginals (marginals="{'revenue_growth': {'1': {'percentiles': 'wide', 'spec': {'interpretation': 'med") ... ERROR
+  test_malformed_matrices_get_typed_refusals (matrix='1') ... ERROR
+  test_malformed_matrices_get_typed_refusals (matrix="'x'") ... ERROR
+  test_malformed_matrices_get_typed_refusals (matrix='True') ... ERROR
+  test_malformed_matrices_get_typed_refusals (matrix="{'a': 1}") ... ERROR
+  test_malformed_matrices_get_typed_refusals (matrix='[1, 2, 3]') ... ERROR
+  test_malformed_matrices_get_typed_refusals (matrix="[[1.0, '0.8', -0.2], [0.8, 1.0, -0.1], [-0.2, -0.1, 1.0]]") ... FAIL
+  test_malformed_matrices_get_typed_refusals (matrix='[[True, 0.8, -0.2], [0.8, 1.0, -0.1], [-0.2, -0.1, 1.0]]') ... FAIL
+  test_malformed_matrices_get_typed_refusals (matrix='[[1.0, None, -0.2], [0.8, 1.0, -0.1], [-0.2, -0.1, 1.0]]') ... ERROR
+  test_malformed_matrices_get_typed_refusals (matrix="[[1.0, 0.8, -0.2], [0.8, 1.0, -0.1], 'row']") ... ERROR
+  test_malformed_persistence (phi="'0.5'") ... FAIL
+  test_malformed_persistence (phi='[0.5]') ... ERROR
+  test_malformed_persistence (phi="{'phi': 0.5}") ... ERROR
+test_numeric_strings_and_booleans_are_not_coerced ... FAIL
+test_omitted_discount_and_hurdle_rates_keep_credit_attribution ... ERROR
+  test_generic_groups_outside_the_five_fields_are_refused (case='unsupported field') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='pik field') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='other operation') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='replace structure') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='alternate payload') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='covenant id') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='dependency id') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='string value') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='boolean value') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='non-integer maturity') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='unknown facility') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='no reason') ... FAIL
+  test_generic_groups_outside_the_five_fields_are_refused (case='no requester') ... FAIL
+test_helper_requires_provenance ... FAIL
+test_non_change_request_payloads_are_refused ... ERROR
+test_valid_generic_multi_edit_group_is_accepted ... ok
+Ran 31 tests in 119.798s
+
+FAILED (failures=30, errors=22)
+
+First error lines (sample):
+     13 AssertionError: coalition work started
+     10 AssertionError: AascCreditError not raised
+      4 OverflowError: (34, 'Numerical result out of range')
+      4 AssertionError: 'current' == 'current'
+      3 TypeError: 'int' object is not iterable
+      2 AttributeError: 'str' object has no attribute 'get'
+      1 ValueError: could not convert string to float: 'x'
+      1 ValueError: could not convert string to float: 'r'
+      1 ValueError: could not convert string to float: 'a'
+      1 TypeError: string indices must be integers, not 'str'
+      1 TypeError: list indices must be integers or slices, not str
+      1 TypeError: float() argument must be a string or a real number, not 'list'
+      1 TypeError: float() argument must be a string or a real number, not 'dict'
+      1 TypeError: float() argument must be a string or a real number, not 'NoneType'
+      1 TypeError: 'bool' object is not iterable
+
+== tests/test_workspace_aasc_t5b_review.py
+FAIL: test_malformed_matrix_text_is_refused_without_an_exception (text='1')
+FAIL: test_malformed_matrix_text_is_refused_without_an_exception (text='"x"')
+FAIL: test_malformed_matrix_text_is_refused_without_an_exception (text='{"a": 1}')
+FAIL: test_malformed_matrix_text_is_refused_without_an_exception (text='[[1, "0.5", -0.2], [0.5, 1, 0], [-0.2, 0, 1]]')
+FAIL: test_malformed_matrix_text_is_refused_without_an_exception (text='[[true, 0.5, -0.2], [0.5, 1, 0], [-0.2, 0, 1]]')
+FAIL: test_malformed_matrix_text_is_refused_without_an_exception (text='null')
+FAIL: test_never_shown_under_another_evaluation_and_shown_again_when_selected
+FAIL: test_partial_evidence_is_shown_and_exportable_without_shapley_values
+FAIL: test_settings_change_keeps_the_result_visible_and_historical
+FAIL: test_withdrawal_keeps_the_result_visible_and_historical
+FAIL: test_workspace_replacement_and_switching_back
+Ran 6 tests in 159.630s
+
+FAILED (failures=11)

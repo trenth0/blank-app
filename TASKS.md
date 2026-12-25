@@ -484,7 +484,7 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Independent re-review (comment 7954325484, CHANGES_REQUESTED on 2ca713e): AASC-IV-R07..R10 corrected with reproduction tests first (docs/AASC_TRANCHE_IV.md section 20; DECISIONS AASC-T4-D19..D22); CI timeout margin documented (docs/CI_TIMEOUT_NOTE.md, owner decision).
 - [x] Targeted independent re-review: cleared READY_FOR_OWNER_REVIEW (comment 7958291785); merged by the owner (PR #24, main db7f92f). CI timeouts raised 15 -> 25 min in the separate infrastructure PR #25 (cleared at 93b73dc, comment 7960624826; merged, main 7049814).
 
-## AASC Tranche V-A (Ready for Review, dev/aasc-tranche-5a): integrated analytics, underwriting dashboard and explainability
+## AASC Tranche V-A (merged, PR #26, main e7ff2b2): integrated analytics, underwriting dashboard and explainability
 
 - [x] Preflight: PR #25 cleared READY_FOR_OWNER_REVIEW at exact head 93b73dc (comment 7960624826) and merged by the owner (main 7049814); main contains Tranches I–IV and the CI update; no lock, no open PR, no Tranche V branch; methodology, queue, handoff and review findings read; lock acquired (2923e59).
 - [x] Tests written first and shown failing before implementation (docs/screenshots/aasc_t5a/tests_before_implementation.txt): tests/test_aasc_t5a_analytics.py, tests/test_workspace_aasc_t5a.py.
@@ -511,4 +511,37 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] R05 canonical populations, NPV hurdle counts without defined IRRs, unavailable reasons, loss distribution over all paths, zero-default notes.
 - [x] Proposal: persistence domain corrected to [0, 1); reviewer's V-B notes recorded (not implemented).
 - [x] Full regression, real-browser review check (examples/aasc_t5a_review_browser_check.py), resource benchmark (examples/aasc_t5a_review_benchmark.py), docs.
-- [ ] Independent re-review; the owner decides on merge. Tranche V-B and the expanded attribution NOT started.
+- [x] Independent re-review: cleared READY_FOR_OWNER_REVIEW at 30bfd00 (comment 7996745711, two non-blocking presentation notes); merged by the owner (PR #26, main e7ff2b2).
+
+## AASC Tranche V-B (review corrections, Ready for Re-review, PR #27): comprehensive operating, dependence and financing attribution
+
+- [x] Preflight: PR #26 cleared at 30bfd00 (comment 7996745711) and merged by the owner (main e7ff2b2, tree identical); main contains Tranches I–IV, the CI update and V-A; no lock, no open PR, no V-B branch; proposal (incl. section 10), methodology and review findings read; lock acquired (f76484f).
+- [x] Methodology and validation plan written before any code (docs/AASC_TRANCHE_VB.md, b95084d); no material conflict found.
+- [x] Tests written first and shown failing (docs/screenshots/aasc_t5b/tests_before_implementation.txt): tests/test_aasc_t5b_attribution.py, tests/test_workspace_aasc_t5b.py.
+- [x] Comprehensive exact Shapley route (credit_engine/aasc/contractual/comprehensive.py): counterfactual specification, Procrustes-aligned factor, shared-innovation generation, coalition evaluation with full parity, budget, infeasibility, uncertainty, binding, status, CRN study.
+- [x] Dashboard section 9 (opt-in) with status, players, coalition feasibility, waterfalls, uncertainty, one-at-a-time / interactions, reconciliation, IRR shown not attributed, JSON download.
+- [x] V-A presentation corrections (comment 7996745711): HISTORICAL comparison after edit changes; package-size display keyed on workspace identity and content.
+- [x] Docs: docs/AASC_TRANCHE_VB.md, METHODOLOGY section 28, DECISIONS AASC-T5B-D1..D22, DEVELOPMENT_QUEUE, HANDOFF, README.
+- [x] Full regression (1847 tests OK), Python 3.10 compile, real-browser check (examples/aasc_t5b_browser_check.py), benchmark with empirical CRN study (examples/aasc_t5b_benchmark.py); evidence in docs/AASC_TRANCHE_VB.md section 10 and docs/screenshots/aasc_t5b.
+- [x] Exact-head CI on fea520c: all five jobs passed.
+- [x] Independent review: CHANGES_REQUESTED at fea520c (comment 8017470168, AASC-VB-R01..R05).
+
+### V-B review corrections (owner-authorized 2026-12-24)
+
+- [x] Preflight: PR #27 open and unmerged at fea520c; main unchanged (e7ff2b2) with Tranches I-IV and V-A; no lock; lock acquired (a19d253).
+- [x] Reproduction tests first (tests/test_aasc_t5b_review.py, tests/test_workspace_aasc_t5b_review.py); every defect test fails at fea520c (docs/screenshots/aasc_t5b_review/tests_before_corrections.txt).
+- [x] R01 scale-safe numerics and aggregate reconciliation; R02 private copies, authority guards, artifact integrity; R03 typed input validation and normalised settings; R04 five-field financing scope; R05 historical display and partial export.
+- [x] Docs: docs/AASC_TRANCHE_VB.md section 11, METHODOLOGY section 28, DECISIONS AASC-T5B-D12..D17, HANDOFF, DEVELOPMENT_QUEUE.
+- [x] Full regression (1888 tests OK; V-B files re-run after the last changes, also on Python 3.10), real Chrome validation (malformed inputs, extreme inputs, historical transitions), representative and maximum-budget benchmarks with the reviewed head in the same session (docs/AASC_TRANCHE_VB.md section 11).
+- [x] Exact-head CI on 977c988: all five jobs passed.
+- [x] Independent re-review: CHANGES_REQUESTED at 977c988 (comment 8048956974, AASC-VB-R06..R08).
+
+### V-B second review corrections (owner-authorized 2026-12-24)
+
+- [x] Preflight: PR #27 open and unmerged at 977c988; main unchanged (e7ff2b2); no lock; lock acquired (b68152b).
+- [x] Reproduction tests first (tests/test_aasc_t5b_review2.py, tests/test_workspace_aasc_t5b_review2.py); every defect test fails at 977c988 (docs/screenshots/aasc_t5b_review2/tests_before_corrections.txt).
+- [x] R06 binary-exact scaling, published-number reconciliation, exact-sum mean differences, corrected variance, dashboard criterion; R07 complete reference, full group identity and scope in status, ledger-object and history binding; R08 typed boundaries.
+- [x] Docs: docs/AASC_TRANCHE_VB.md section 12, METHODOLOGY section 28, DECISIONS AASC-T5B-D18..D22, HANDOFF, DEVELOPMENT_QUEUE.
+- [x] Full regression (1922 tests OK; new files re-run after the last test changes, also on Python 3.10), real Chrome (oversized-integer matrix, published-number reconciliation, financing status, extreme discount), benchmarks with the reviewed head in the same session (docs/AASC_TRANCHE_VB.md section 12).
+- [ ] Exact-head CI on the final head.
+- [ ] Independent re-review of the exact final head; the owner decides on merge. No further tranche started.

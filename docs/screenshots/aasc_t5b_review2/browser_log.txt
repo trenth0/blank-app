@@ -1,0 +1,8 @@
+R08 oversized-integer matrix ([[1, 1000000...): refused = True, "outside the float range" = True, run disabled = True, exceptions 0
+R08 oversized-integer matrix ([[1, 0, 0], ...): refused = True, "outside the float range" = True, run disabled = True, exceptions 0
+R06 attribution: status CURRENT; "Reconciliation passed" = True; states the exact published-number check = True; exceptions 0
+R06 players ['persistence:phi', 'financing:f1'], status complete
+R06 JSON: borrower_expected_loss: residual 8.881784197001252e-16 = exact 8.881784197001252e-16, passes = True; horizon_default_frequency: residual -1.214306433183765e-17 = exact -1.214306433183765e-17, passes = True; lender_expected_loss: residual 8.326672684688674e-17 = exact 8.326672684688674e-17, passes = True; lender_expected_npv: residual 2.0816681711721685e-17 = exact 2.0816681711721685e-17, passes = True
+R07 edits changed: status HISTORICAL; names the financing groups = True; exceptions 0
+R06 discount -0.9999: status CURRENT; "Reconciliation passed" = True; exceptions 0
+R06 discount -0.9999 JSON: borrower_expected_loss: residual 8.881784197001252e-16 = exact 8.881784197001252e-16, passes = True; horizon_default_frequency: residual 6.938893903907228e-18 = exact 6.938893903907228e-18, passes = True; lender_expected_loss: residual -2.7755575615628914e-17 = exact -2.7755575615628914e-17, passes = True; lender_expected_npv: residual 0.001220703125 = exact 0.001220703125, passes = True
