@@ -152,6 +152,7 @@ show('formula without cached value', lambda: imp(['=0.1*1', 0.09, 0.08]))
 show('text percentage', lambda: imp(['10%', 0.09, 0.08]))
 show('#REF! error value', lambda: imp(['#REF!', 0.09, 0.08]))
 show('percent typed as whole number (10 for 10%)', lambda: imp([10, 9, 8]))
+show('growth typed as 2 meaning 2%', lambda: imp([2.0, 2.0, 2.0]))
 show('money line in USD thousands declared as USD m', lambda: imp(
     [2500.0, 2600.0, 2700.0], 'other_operating_cash_costs', 'usd_m', 'USD'))
 show('revenue LEVEL (derived driver)', lambda: imp([110.0, 119.9, 129.5], 'revenue', 'usd_m',

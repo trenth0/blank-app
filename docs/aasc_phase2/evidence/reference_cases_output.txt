@@ -1,0 +1,40 @@
+RC-1 hand arithmetic versus the canonical annual engine
+ year 1
+  revenue                            550.000000
+  ebitda                             165.000000
+  capex                               16.500000
+  working_capital                      5.000000
+  cash_interest                       81.000000
+  cash_taxes                          15.500000
+  cfads                              128.000000
+  free_cash_flow                      47.000000
+  cash                                78.000000
+  debt                               891.000000
+ year 2
+  revenue                            605.000000
+  ebitda                             181.500000
+  capex                               18.150000
+  working_capital                      5.500000
+  cash_interest                       80.190000
+  cash_taxes                          19.277500
+  cfads                              138.572500
+  free_cash_flow                      58.382500
+  cash                               127.382500
+  debt                               882.000000
+  largest |hand - engine| = 0.0e+00
+RC-2 convention bridge: the source model charges interest on the AVERAGE balance (year 1)
+  source interest                     80.595000
+  engine interest                     81.000000
+  bridge, interest                    -0.405000
+  bridge, tax (-25%)                   0.101250
+  bridge, closing cash                 0.303750
+RC-3 PROPOSED scheduled PIK: half of the 5.00% margin paid in kind in years 1-2, then cash
+  year 1: cash interest 58.500000, PIK 22.500000, closing principal before repayment 922.500000
+  year 2: cash interest 59.962500, PIK 23.062500, closing principal before repayment 945.562500
+  year 3: cash interest 85.100625, PIK 0.000000, closing principal before repayment 945.562500
+  year 7: cash interest 85.100625, PIK 0.000000, closing principal before repayment 945.562500
+  IRR {'sign_changes': 1, 'status': 'unique', 'irr': 0.08999999999999994, 'roots': [0.08999999999999994], 'residual': 1.697407646538017e-16, 'reason': None} (PIK at the same total rate does not change the no-default yield)
+RC-4 PROPOSED lender upfront economics: 7-year bullet, 9.00% annual cash coupon, par 100
+  funded at 100.0: IRR {'sign_changes': 1, 'status': 'unique', 'irr': 0.08999999999999989, 'roots': [0.08999999999999989], 'residual': 2.664535259100375e-16, 'reason': None}; NPV at 9.00% -0.000000
+  funded at  99.5: IRR {'sign_changes': 1, 'status': 'unique', 'irr': 0.09099677769463572, 'roots': [0.09099677769463572], 'residual': 2.0977078254224065e-16, 'reason': None}; NPV at 9.00% 0.500000
+  funded at  98.0: IRR {'sign_changes': 1, 'status': 'unique', 'irr': 0.0940276711463262, 'roots': [0.0940276711463262], 'residual': 2.3563917257350253e-16, 'reason': None}; NPV at 9.00% 2.000000
