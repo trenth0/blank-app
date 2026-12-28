@@ -40,7 +40,8 @@ def approve_marginals(anchors, periods=(1, 2, 3), tax=False):
                         spec=M.default_spec('deterministic'))
 
 
-def workspace_with_run():
+def workspace_with_run(seed=9):
+    # seed: Tranche V-B adds the parameter (default unchanged) for same-count workspaces
     w = AascWorkspace()
     w.load_example('Ana')
     approve_marginals(w.anchors, (1, 2))
@@ -52,8 +53,8 @@ def workspace_with_run():
     spec['persistence'] = dict(method='common_ar1', version=1, phi=0.4,
                                source='analyst_judgment', rationale='synthetic')
     w.record_dependence(spec, 'Ana', 'synthetic approval', 'approved', J.spec_fingerprint(spec))
-    run = w.joint_run(spec, 9, 300, 'approved')
-    w.joint_run(spec, 9, 300, 'independence')
+    run = w.joint_run(spec, seed, 300, 'approved')
+    w.joint_run(spec, seed, 300, 'independence')
     return w, spec, run
 
 

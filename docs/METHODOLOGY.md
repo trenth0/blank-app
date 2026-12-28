@@ -1199,3 +1199,67 @@ All results are model-implied for a synthetic borrower: not calibrated probabili
 - **Presentation.** Populations come from the canonical return summary. NPV-at-hurdle counts are shown without a defined IRR. A loss
   distribution covers all N paths. Zero-default notes cite only intervals that exist.
 - No calculation or metric definition changed.
+
+## 28. Analyst-anchored calibration, Tranche V-B: comprehensive operating, dependence and financing attribution (opt-in sensitivity counterfactuals)
+
+Full specification and validation: [docs/AASC_TRANCHE_VB.md](AASC_TRANCHE_VB.md); decisions AASC-T5B-D1..D22. No canonical financial
+calculation, contract semantic, metric definition, distribution family, copula, package limit or Tranche I–V-A methodology changes.
+
+- **Question.** How much of the change from the approved reference evaluation to a stated set of alternatives is attributable to
+  each alternative, measured as exact Shapley values on the identical random innovations. Results are model-implied sensitivity
+  estimates for a synthetic borrower: population contributions, not causal explanations, not calibrated default probabilities.
+- **Players** (at most 7): one marginal player per stochastic driver (alternative calibration specification / percentile assignment
+  in every period on the unchanged approved forecast values, anchors and stochastic/fixed layout); the whole latent correlation
+  matrix (one player); common persistence phi in [0, 1) (one player); each supported financing change group (one player each).
+- **Common random numbers.** Every coalition reuses the reference run's innovations e (same seed and draw order) through the existing
+  recursion Z_1 = F e_1, Z_t = phi Z_(t-1) + sqrt(1 - phi^2) F e_t and the existing marginal maps; F is the reference pivoted-Cholesky
+  factor for the reference matrix (exactly) and, for an alternative matrix, its pivoted-Cholesky factor rotated by the orthogonal
+  Procrustes solution towards the zero-padded reference factor (deterministic one-sided Jacobi SVD; singular values <= 1e-10 x
+  max(1, s_max) are zero; |Q'Q - I| <= 1e-12). Valid for singular matrices and rank changes; continuous as the alternative matrix
+  approaches the reference.
+- **Evaluation.** The empty coalition and financing-only coalitions go through the Tranche IV route unchanged (the empty coalition is
+  the reference evaluation bit-for-bit; financing-only coalitions reconcile to attribute_structures). Other coalitions regenerate paths
+  and run the Tranche IV deterministic core with full canonical parity and input validation on every path. Any refusal makes the
+  coalition infeasible with its reason, and then no Shapley result is published.
+- **Metrics.** Cumulative horizon default frequency, borrower EL and lender EL over all N paths; lender expected NPV only when every
+  path of every coalition is resolved and representable. Lender IRR is shown for the reference and the target, not attributed.
+- **Shapley.** v(S) is evaluated for all 2^K coalitions (2^K x N <= 128,000 path evaluations, enforced before computing); per-path
+  Shapley values use the exact combinatorial weights (fractions, converted once to floating point, as in Tranche IV) with per-path
+  efficiency checked (<= 1e-9 relative) and a reconciliation residual;
+  one-at-a-time effects v({i}) - v({}) and interactions (Shapley minus one-at-a-time) are reported; standard errors and intervals
+  describe Monte Carlo sampling only. Levels are correctly rounded means (fsum / N, the Tranche IV convention); on Python 3.10 they
+  can differ from the canonical credit aggregate (builtin sum) by a few ulp. Common-random-number variance reduction is measured per run (paired vs independent-seed
+  standard errors), not assumed.
+- **Governance.** Opt-in route (comprehensive.py; dashboard section 9) requiring acknowledgement; alternatives are SENSITIVITY
+  COUNTERFACTUAL documents, never calibrations, approvals or ledger entries; the reference must be issued live and CURRENT. The
+  attribution artifact binds every input identity and carries CURRENT / HISTORICAL status; it is session-only (JSON download).
+- **V-A presentation corrections (comment 7996745711).** A same-path comparison is shown HISTORICAL after the term-sheet edits change;
+  the package-size display refreshes on workspace identity and content. Presentation only.
+- **Review corrections AASC-VB-R01..R05 (comment 8017470168; docs/AASC_TRANCHE_VB.md section 11; DECISIONS AASC-T5B-D12..D17).**
+  - **R01: numerics.** Uncertainty, Shapley aggregation and the CRN study use the IV-R09 scale-safe rule. Values up to 1e150 use the
+    unchanged direct arithmetic; larger ones are normalised. Non-representable quantities are unavailable with a reason, and the
+    other metrics are kept. The aggregate reconciliation is checked before publication.
+  - **R02: ownership and authority.** Settings, baseline, specification and groups are used only as private canonical copies.
+    Authority is re-checked before computation, before each coalition (token-gated), after each counterfactual execution (the
+    Tranche IV publication guard, or its documented equivalent) and immediately before publication. Changes refuse publication,
+    including partial results and CRN studies. Artifacts carry an integrity digest registered as issued: altered artifacts are
+    INVALID, and status recomputes the live specification fingerprint.
+  - **R03: input validation.** Malformed matrix, marginal and persistence inputs are refused with typed reasons before conversion.
+    Normalised settings are used on every route, so omitted discount and hurdle rates keep the credit attribution.
+  - **R04: financing scope.** Only origination `set_facility_term` changes on the five editable fields, with provenance, are
+    accepted in the backend, before any coalition work.
+  - **R05: historical results.** Computing and inspecting are separated in the dashboard. Matching results remain visible read-only
+    with their status; partial evidence is shown and exportable without Shapley values.
+- **Second review corrections AASC-VB-R06..R08 (comment 8048956974; docs/AASC_TRANCHE_VB.md section 12; DECISIONS AASC-T5B-D18..D22).**
+  - **R06: precision.** Values above 1e150 are scaled by an exact power of two, so differences are preserved, rather than divided by
+    the largest magnitude.
+    - Per-path efficiency, an exact internal aggregate and reconciliation of the published numbers are all checked. Published numbers
+      that cannot reconcile at 1e-9 × max(1, |total change|) make the metric unavailable (`numerical_limitation`).
+    - Mean differences are single exact sums, and variances use the corrected two-pass formula when it is material.
+    - The dashboard uses the backend criterion, and ordinary results are unchanged.
+  - **R07: authority and status.**
+    - A complete reference evaluation is required before any work.
+    - Status validates the live groups' scope and full identity.
+    - The shortcut token binds the ledger objects and full history contents.
+  - **R08: typed refusals.** Oversized integers, nested calibration-spec types and ChangeRequest field types get typed refusals before
+    any conversion.

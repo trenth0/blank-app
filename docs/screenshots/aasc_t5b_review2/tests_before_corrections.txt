@@ -1,0 +1,81 @@
+AASC-VB second review (R06-R08): reproduction tests run against the REVIEWED HEAD code (977c988; only
+the lock file differed), 2026-12-25T05:01Z, Python 3.13.18. Written before any correction.
+
+Positive / preservation controls (expected to pass at the reviewed head): test_ordinary_values_unchanged,
+test_zero_difference, test_unrepresentable_total_is_unavailable, test_unchanged_group_is_current,
+test_legitimate_multi_edit_group, test_non_group_live_inputs_are_not_current,
+test_the_fixture_is_a_current_issued_refused_paths_evaluation, test_unchanged_still_passes_both,
+test_rebinding_the_forecast_ledger_refuses_both (the old token already bound the forecast version),
+and the subTest cases of the malformed-spec test that the reviewed head already refused.
+
+== tests/test_aasc_t5b_review2.py
+test_crn_metric_nearby_large_values ... FAIL
+test_mean_difference_of_nearby_large_values ... FAIL
+test_uncertainty_of_nearby_large_values ... FAIL
+test_dashboard_reconciliation_uses_the_backend_total_change_criterion ... ERROR
+test_uncertainty_reason_is_displayed ... ERROR
+test_mixed_scales ... FAIL
+test_nearby_values_at_1e151 ... FAIL
+Direct-range results equal the original formulas exactly (levels, contributions, ... ok
+test_published_residual_is_the_published_numbers ... FAIL
+test_reviewer_reproduction_nearby_npvs ... FAIL
+test_signed_cancellation_two_players ... FAIL
+test_unrepresentable_total_is_unavailable ... ok
+test_zero_difference ... ok
+test_legitimate_multi_edit_group ... ok
+test_non_group_live_inputs_are_not_current ... ok
+  test_out_of_scope_variants_are_not_current (payload="{'x': 1}") ... FAIL
+  test_out_of_scope_variants_are_not_current (context='amendment', effective_year='2') ... FAIL
+  test_out_of_scope_variants_are_not_current (covenant_id='c1') ... FAIL
+  test_out_of_scope_variants_are_not_current (dependency_id='d1') ... FAIL
+  test_out_of_scope_variants_are_not_current (effective_year='1') ... FAIL
+test_unchanged_group_is_current ... ok
+test_attribution_refused_before_any_work ... FAIL
+test_crn_refused_before_any_work ... FAIL
+test_the_fixture_is_a_current_issued_refused_paths_evaluation ... ok
+test_rebinding_the_anchor_ledger_refuses_both ... FAIL
+test_rebinding_the_forecast_ledger_refuses_both ... ok
+test_same_count_different_history_is_distinguished ... FAIL
+test_unchanged_still_passes_both ... ok
+test_helper_with_oversized_value ... ERROR
+  test_malformed_change_request_fields (case='unhashable field') ... ERROR
+  test_malformed_change_request_fields (case='dict field') ... ERROR
+  test_malformed_change_request_fields (case='oversized value') ... ERROR
+  test_malformed_change_request_fields (case='oversized negative value') ... ERROR
+  test_malformed_change_request_fields (case='oversized maturity') ... FAIL
+  test_scope_problems_never_raise (c="ChangeRequest(operation='set_facility_term', reason='review'") ... ERROR
+  test_scope_problems_never_raise (c="ChangeRequest(operation='set_facility_term', reason='review'") ... ERROR
+test_helpers_do_not_raise ... ERROR
+  test_malformed_nested_calibration_specs (case="{'method': []}") ... ERROR
+  test_malformed_nested_calibration_specs (case="{'method': {}}") ... ERROR
+  test_malformed_nested_calibration_specs (case="{'stress': [{'label': 'x', 'value': 100000000000000000000000") ... ERROR
+  test_malformed_nested_calibration_specs (case="{'support': {'basis': 'theoretical', 'kind': 'lower', 'lower") ... ERROR
+test_oversized_integers ... ERROR
+Ran 30 tests in 59.729s
+
+FAILED (failures=18, errors=15)
+
+First error lines (counts):
+      8 OverflowError: int too large to convert to float
+      5 AssertionError: 'current' == 'current' : {'status': 'current', 'reasons': []}
+      3 TypeError: unhashable type: 'list'
+      2 TypeError: unhashable type: 'dict'
+      2 AssertionError: work started
+      1 AttributeError: module 'workspace.ui.aasc_dashboard_page' has no attribute 'uncertainty_note'
+      1 AttributeError: module 'workspace.ui.aasc_dashboard_page' has no attribute 'reconciliation_check'
+      1 AssertionError: coalition work started
+      1 AssertionError: Lists differ: ['refused', 'ok'] != ['refused', 'refused']
+      1 AssertionError: 1.9510928439474267e+145 != 2.497398840252794e+145
+      1 AssertionError: 0.4648437499999489 not less than or equal to 1e-14
+      1 AssertionError: 0.23957257935066956 not less than or equal to 1e-13 : ('total', 7.882583474838613e+234, 6.359114106063704e+234)
+      1 AssertionError: 0.2362659091250987 not less than or equal to 1e-14 : ('total', 1.1102230246251567e+135, 1.4536774485912138e+135)
+      1 AssertionError: 0.21875000000002742 not less than or equal to 1e-14 : ('total', 1.9510928439474267e+145, 2.497398840252794e+145)
+      1 AssertionError: 0.10485434560394184 not less than or equal to 1e-12
+
+== tests/test_workspace_aasc_t5b_review2.py
+FAIL: test_oversized_integer_matrix_is_refused_without_an_exception (text='[[1, 100000000000000')
+FAIL: test_oversized_integer_matrix_is_refused_without_an_exception (text='[[1, 0, 0], [0, 1, 0')
+Ran 1 test in 20.191s
+FAILED (failures=2)
+OverflowError: int too large to convert to float
+OverflowError: int too large to convert to float

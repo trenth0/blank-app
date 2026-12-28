@@ -1,0 +1,16 @@
+R03 matrix '1': refused = True, names "matrix" = True, run disabled = True, exceptions 0
+R03 matrix '"x"': refused = True, names "matrix" = True, run disabled = True, exceptions 0
+R03 matrix '{"a": 1}': refused = True, names "matrix" = True, run disabled = True, exceptions 0
+R03 matrix '[[1, "0.5", -0.2], [0.5, 1, 0], [-0.2, 0, 1]]': refused = True, names "real number" = True, run disabled = True, exceptions 0
+R03 matrix '[[true, 0.5, -0.2], [0.5, 1, 0], [-0.2, 0, 1]]': refused = True, names "matrix" = True, run disabled = True, exceptions 0
+R03 matrix 'null': refused = True, names "null" = True, run disabled = True, exceptions 0
+R03 matrix '[1, 2': refused = True, names "not valid JSON" = True, run disabled = True, exceptions 0
+R05 baseline: status CURRENT; reconciliation shown = True; exceptions 0
+R05 settings changed: status HISTORICAL; names settings = True; result still shown = True; new calculations disabled = True ("disabled" notice = True); exceptions 0
+R05 settings restored: status HISTORICAL (inputs were reset while not drawn; names the counterfactual specification = True)
+R05 same inputs re-entered: status CURRENT; exceptions 0
+R05 new latest evaluation: attribution not shown = True; "not displayed under this evaluation" = True
+R05 saved copy selected: status HISTORICAL; result shown = True; new calculations disabled = True; exceptions 0
+Partial: "No exact Shapley attribution" = True; reconciliation shown = False; JSON status partial (no exact Shapley), shapley None, infeasible 1/2, integrity digest 229f44352b44; exceptions 0
+R01 discount -0.9999: status CURRENT; JSON finite (strict parse) = True; NPV reference 20574730483150.277 target 20378303379045.61 residual 0.0 scaling 'direct' reason None; exceptions 0
+R05 after workspace restore: status HISTORICAL; result shown = True; new calculations disabled = True; exceptions 0
