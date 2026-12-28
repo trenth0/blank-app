@@ -1,6 +1,6 @@
 # 9. Prioritized implementation roadmap
 
-Status: **PROPOSED**. No tranche below is authorized. Each needs its own owner approval, branch, pull request and independent review.
+Status: **PROPOSED**, revision 2. No tranche below is authorized. Each needs its own owner approval, branch, pull request and independent review.
 
 ## 9.1 Two sequences
 
@@ -20,14 +20,14 @@ Status: **PROPOSED**. No tranche below is authorized. Each needs its own owner a
 |---|---|---|
 | Tranches before the first complete real case | Five, including it | About twelve, including it |
 | Engine and method changes before the first real case | One (P2-2) | Six (P2-2, P2-7 to P2-11) |
-| How complete are the terms? | Several named approximations and exclusions | Few |
+| How complete are the terms? | Limited: a real deal with other terms is refused, or run as a named hypothetical case | Broader |
 | Main danger | A polished demonstration is mistaken for a validated tool | Much is built before learning what users need |
 | Review load before feedback | Lower | High; several large tranches |
 | What it proves | That the method adds something to a real credit memo | That the engine is broad |
 
 **Recommendation (PROPOSED, AASC-P2-P10): Sequence A**, on two conditions:
 
-1. No real result is published until every condition in document 04, section 4.8 holds.
+1. No real result is published until every step in document 04, section 4.8 is complete.
 2. The convergence and sensitivity parts of P2-12 that need no data are included in P2-4.
 
 Sequence A finds out which missing terms matter in a real case before much effort goes into them. **Both sequences start with
@@ -38,8 +38,8 @@ the same three steps**, so the owner can authorize P2-0 and P2-1 now and choose 
 **P2-1, on synthetic data.** An analyst loads a complete deal from Excel and sees, line by line, whether the engine reproduces the model.
 It is useful without any simulation. It changes no approved financial method. Everything later depends on it.
 
-P2-0 should go first as a short infrastructure change. The slowest CI job took 21.3 of 25 minutes on the last cleared head, and 22.7
-once; earlier tranches added 2–3 minutes each.
+P2-0 should go first as a short infrastructure change. The slowest CI job took 22.8 of 25 minutes on the
+first proposal head; earlier tranches added 2–3 minutes each. The full specifications are in documents 14 (P2-0) and 15 (P2-1).
 
 ## 9.3 Deferred until after the first demonstration
 
@@ -55,32 +55,19 @@ Recorded here, not resolved.
 |---|---|---|---|---|
 | D-1 | Common-random-number mean difference: for paired values such as (1e151, 1) against (0, 1e151), the diagnostic reports 0.0 where the exact value is −0.5, because rounded differences are summed (clearance comment 8095656461) | Diagnostic only, at extreme sizes. No contribution or published total is affected | Low | A small numerical task with an exact sum over both vectors |
 | D-2 | Extreme scales: results that cannot be represented are withheld | None at realistic sizes; must stay explicit | Low | Keep |
-| D-3 | CI headroom: 21.3 to 22.7 of 25 minutes | May cancel checks on the next large tranche | **High** | P2-0 |
+| D-3 | CI headroom: slowest job 21.3 to 22.8 of 25 minutes | May cancel checks on the next large tranche | **High** | P2-0 |
 | D-4 | Unsupported contract terms | Blocks complete lender returns | **High** for OID and scheduled PIK; medium for the rest | P2-2, then P2-8 to P2-10 |
 | D-5 | No empirical default calibration | Results cannot be called PDs | High as disclosure; long term as work | P2-12 |
 | D-6 | No external model validation | Limits credibility | High after the demonstration | P2-6, P2-12 |
 | D-7 | Accessibility, mobile and other browsers untested | Unknown usability | Medium | P2-6 |
 | D-8 | Existing owner questions F3, F4, F5, F7, K1–K7, R1 | Conventions disclosed | As each tranche needs them | P2-2 (K1, K7); P2-9 |
-| D-9 | An "implemented" note in `workspace/ui/aasc_page.py` still says Tranches I–III | Confusing text | Low | P2-1 or P2-5 |
+| D-9 | Evaluation records carry fixed notices that say "SYNTHETIC". Correct today, wrong for a real deal; part of a cleared, versioned format | None while data is synthetic | **Before P2-3** | A small reviewed change at the start of P2-3 |
+| D-10 | An "implemented" note in `workspace/ui/aasc_page.py` still says Tranches I–III | Confusing text | Low | P2-1 or P2-5 |
 
 ## 9.5 Owner decisions
 
-All are **PROPOSED**. They are recorded in `DECISIONS.md` under the same numbers.
-
-| ID | Decision | Recommendation | Needed before |
-|---|---|---|---|
-| P1 | Import approach | Standard tabs inside the analyst's workbook, stored as JSON | P2-1 |
-| P2 | Real information in a public repository | Public filings only, with links; everything else stays local | P2-3 |
-| P3 | Timeline for a mid-year closing | Closing-anniversary years now; dated engine later | P2-3 |
-| P4 | Package states, and a gate placed before `evaluate` | As in document 02 | P2-1 |
-| P5 | Reconciliation method, tolerances, materiality and blocking rules | As in document 05 | P2-1 |
-| P6 | Treatment of unsupported terms | Register all; approximate only with approval by name | P2-1 |
-| P7 | EBITDA basis and cash paid on former stock awards | EBITDA before stock compensation, with cash awards as a separate cost; show both leverage figures | P2-1 (field), P2-3 (value) |
-| P8 | Attribution of returns | Keep IRR out; consider P(NPV at hurdle < 0) later | after P2-4 |
-| P9 | Scheduled margin and PIK by year; OID and fees at closing | As in P2-2 | P2-2 |
-| P10 | Sequence and first tranche | Sequence A; P2-0 then P2-1 | now |
-| P11 | Forecast must reach maturity for real lender returns | Yes; book value only as a labelled second view | P2-3 |
-| P12 | Rules for any pricing search | Stated objective, limits and full curve; never "optimal" | before any such work |
+Thirteen decisions, all **PROPOSED**, with alternatives, risks and what each blocks: document 16. P10 is needed for P2-0. P1, P4, P5, P6, P7, P10 and P13
+are needed for P2-1.
 
 ## 9.6 Dependencies
 
@@ -96,53 +83,17 @@ P2-12 (convergence, sensitivity: with P2-4; data study: later)      P2-13 (any t
 ## 9.7 Tranche specifications
 
 "Relative effort" compares tranches with one another. It is not a time estimate. "Modules" lists expected files, to be confirmed in each
-tranche. Reference cases marked RC are in documents 05 and `evidence/reference_cases.py`.
+tranche. Reference cases are in documents 11 (RC) and 12 (FX).
 
 ### P2-0 Test-time headroom (infrastructure)
 
-| | |
-|---|---|
-| **Objective** | Bring the slowest CI job well below the unchanged 25-minute limit |
-| **Business relevance** | Without it, any new tranche risks cancelled checks |
-| **Scope** | Share fixtures and repeated evaluations between test classes |
-| **Exclusions** | No assertion, tolerance, case or path count removed; no timeout or workflow change |
-| **Dependencies** | None |
-| **Owner decisions** | Authorize as a separate small PR |
-| **Modules and files** | `tests/` only |
-| **Financial methodology** | None |
-| **Implementation sequence** | 1. Time every test. 2. Share the slowest fixtures. 3. Compare assertion lists before and after |
-| **Acceptance criteria** | Same test names and assertion count; slowest job at or below 18 minutes on three consecutive runs |
-| **Numerical reference cases** | None |
-| **Regression tests** | Whole suite unchanged in outcome; a seeded fault is still caught in each changed module |
-| **Browser validation** | Not needed |
-| **Performance** | Before and after table of job times |
-| **Security and input validation** | Shared objects must be immutable, so tests cannot affect each other |
-| **Documentation** | `CI_TIMEOUT_NOTE.md` |
-| **Risks and limits** | Runner speed varies by about 40%; the target may need more than one pass |
-| **Relative effort** | Small |
+Full specification: **document 14**. Objective: a lower running time for the slowest CI job, with every test, assertion, tolerance, path count and time
+limit unchanged.
 
-### P2-1 Deal package, standard workbook and source reconciliation (synthetic)
+### P2-1 Synthetic transaction ingestion and deterministic reconciliation
 
-| | |
-|---|---|
-| **Objective** | Import a complete annual deal from Excel and show, line by line, whether the engine reproduces the analyst's model |
-| **Business relevance** | This is the first question any credit professional will ask. It is useful even without simulation |
-| **Scope** | `AASC-DEAL-1`; template tabs A–H and K–M; validation report; approvals; bear, base and bull deterministic cases; three-way reconciliation; unsupported-terms register; one synthetic deal end to end; plain pages for these steps |
-| **Exclusions** | Real data; new contract terms; simulation changes; tabs I–J (calibration import); mapping of whole existing workbooks; quarterly data; AI reading |
-| **Dependencies** | P2-0 recommended first |
-| **Owner decisions** | P1, P4, P5, P6, P7 |
-| **Modules and files** | New `credit_engine/aasc/deal/`; new `workspace/ui/deal_*.py`; a version increase of the workspace package. `waterfall.py`, `evaluate.py` and the existing importer keep their behaviour |
-| **Financial methodology** | No new financial method in the engine. The recalculation H follows METHODOLOGY 2–7. Debt-service coverage and headroom are report lines defined in document 05 |
-| **Implementation sequence** | 1. Schema. 2. Template and reader. 3. Safety checks. 4. Assembly to existing inputs. 5. Deterministic cases. 6. H. 7. Reconciliation and classes. 8. Pages. 9. Documents |
-| **Acceptance criteria** | The synthetic deal imports without retyping; every value traces to a cell; RC-1 matches; all injected defects are caught with the right class; no path sets `APPROVED` without a named action; a real-basis package cannot reach the simulation pages unless `RECONCILED` |
-| **Numerical reference cases** | RC-1, RC-2, RC-5 to RC-12 (document 05), plus a three-facility case with a revolver draw and a maturity, calculated by hand first |
-| **Regression tests** | All existing tests; the engine's results bit-identical; old packages still open; fuzzed workbooks; recalculation H proven to import no engine module |
-| **Browser validation** | Real Chrome: upload, blocked import, correction, approval, failed and passed reconciliation, keyboard use |
-| **Performance** | Import of the template under 3 s and reconciliation of three cases under 1 s on the test machine; at most 60 s added to the slowest CI job |
-| **Security and input validation** | Existing reader limits; escaped text; formulas never run; no path or macro access; content fingerprints |
-| **Documentation** | New METHODOLOGY section; user guide with the template; DECISIONS |
-| **Risks and limits** | H and E share one author and one document, so shared misreadings are possible; working-capital conversion may be refused for real models; names are not authenticated |
-| **Relative effort** | Medium to large. Can be reviewed in two checkpoints: import, then reconciliation |
+Full specification: **document 15**. Objective: one synthetic deal from Excel to attribution, through an enforceable reconciliation. No approved
+calculation changes.
 
 ### P2-2 Scheduled pricing and lender upfront economics
 
@@ -157,8 +108,8 @@ tranche. Reference cases marked RC are in documents 05 and `evidence/reference_c
 | **Modules and files** | `inputs.py`, `validation.py`, `waterfall.py`, `contracts/` (new schema version), `timing/` (refuse or support explicitly), `lender.py`, `terms.py` (only if approved) |
 | **Financial methodology** | Cash rate(t) = max(reference, floor) + spread(t). PIK(t) = opening principal × PIK rate(t). Lender period-0 flow = −principal × share × (1 − OID) + fee × share. **This changes the canonical engine and lender method** |
 | **Implementation sequence** | 1. Approve formulas. 2. Hand cases. 3. Engine. 4. Contract gate. 5. Ledger. 6. Attribution scope unchanged. 7. Recalculation H |
-| **Acceptance criteria** | A single value gives bit-identical results to today; a yearly list matches hand cases; OID never changes borrower default unless the sources and uses do |
-| **Numerical reference cases** | RC-3: principal 900, PIK 22.5 then 23.0625, closing 945.5625, IRR 9.00%. RC-4: 7-year 9.00% loan funded at 99.5 gives IRR 9.0997%, at 98 gives 9.4028% |
+| **Acceptance criteria** | A single value gives bit-identical results to today; a yearly list matches hand cases; OID changes no borrower cash flow except through closing sources and uses |
+| **Numerical reference cases** | FX-1 and FX-2 in document 12; RC-3 and RC-4 in `evidence/reference_cases.py` (a 7-year 9.00% loan funded at 99.5 returns 9.0997%, at 98 returns 9.4028%) |
 | **Regression tests** | Whole suite; dated and annual parity; restored older records still replay; refusal tests for lists elsewhere |
 | **Browser validation** | Term editing and lender page |
 | **Performance** | Under 5% slower per path |
@@ -173,14 +124,14 @@ tranche. Reference cases marked RC are in documents 05 and `evidence/reference_c
 |---|---|
 | **Objective** | Build and reconcile the Clearwater case without simulation |
 | **Business relevance** | Shows the method on a known transaction, and finds problems before any probability appears |
-| **Scope** | Public facts with links; analyst bear, base and bull to maturity; term-by-term treatment; reconciliation; a gap report |
+| **Scope** | Public facts with links; analyst bear, base and bull until the exposure is resolved; terms register; actual or named hypothetical basis; reconciliation; a gap report |
 | **Exclusions** | PD, expected loss, IRR distribution, attribution; any private information; code specific to Clearwater |
-| **Dependencies** | P2-1; P2-2 for OID and PIK; owner inputs in document 04, section 4.9 |
-| **Owner decisions** | P2, P3, P6, P7, P11, and each approximation |
-| **Modules and files** | A case-study folder with public data only; private files stay outside the repository |
+| **Dependencies** | P2-1; P2-2 for OID and PIK; owner inputs in document 04, section 4.9; the notice change D-9 |
+| **Owner decisions** | P2, P3, P6 (hypothetical route), P7, P11 |
+| **Modules and files** | Public facts in documents only. Workbook, package, results and screenshots stay outside the repository unless the owner decides otherwise (P2) |
 | **Financial methodology** | Existing methods. Fiscal-to-anniversary conversion under P3 |
 | **Implementation sequence** | 1. Verify facts against filings. 2. Owner supplies cases. 3. Import. 4. Reconcile. 5. Resolve. 6. Report |
-| **Acceptance criteria** | Sources equal uses; every value has a source and status; all three cases `RECONCILED`; every unsupported term listed with its effect |
+| **Acceptance criteria** | Sources equal uses; every value has a source and status; all three cases `RECONCILED`; every blocking term developed, inactive, or named in the title of a hypothetical case |
 | **Numerical reference cases** | Disclosed totals re-added by hand; the owner's workbook is the outside reference |
 | **Regression tests** | No code change expected; a needed change becomes its own task |
 | **Browser validation** | Full import and reconciliation on screen |
@@ -198,7 +149,7 @@ tranche. Reference cases marked RC are in documents 05 and `evidence/reference_c
 | **Business relevance** | Shows what the project adds to a traditional credit memo |
 | **Scope** | Approved calibration and correlation; 1,000–5,000 paths; model-implied risk and lender results; two alternative structures; one attribution; sensitivities to refinancing cap, recovery multiple, correlation and distribution |
 | **Exclusions** | New statistical methods; calibrated-PD language; "optimal" claims; larger limits |
-| **Dependencies** | P2-3 `RECONCILED`; all conditions in document 04, section 4.8 |
+| **Dependencies** | P2-3 with a current reconciliation authorization; all steps in document 04, section 4.8 |
 | **Owner decisions** | Approval of calibration and publication |
 | **Modules and files** | Configuration and documents only |
 | **Financial methodology** | Existing METHODOLOGY 23–28 |
@@ -296,7 +247,7 @@ tranche. Reference cases marked RC are in documents 05 and `evidence/reference_c
 | **Financial methodology** | Debt rises on the draw date; fee = rate × undrawn × time; lender funds its share then |
 | **Implementation sequence** | 1. Proposal. 2. Schema. 3. Engine. 4. Ledger |
 | **Acceptance criteria** | Cash, debt and lender funding reconcile on each draw |
-| **Numerical reference cases** | Draw 50 of 100 after one year with a 1% fee: fee 1.00 in year 1, 0.50 in year 2 |
+| **Numerical reference cases** | FX-4 |
 | **Regression tests** | Existing refusals still hold where not enabled |
 | **Browser validation** | Facility editor |
 | **Performance** | No material change |
@@ -319,7 +270,7 @@ tranche. Reference cases marked RC are in documents 05 and `evidence/reference_c
 | **Financial methodology** | Price for period t uses the last **known** ratio, never the current one. An election policy is an analyst assumption about behaviour |
 | **Implementation sequence** | 1. Reference cases. 2. Gate. 3. Engine. 4. Attribution scope decision |
 | **Acceptance criteria** | No look-ahead; unchanged results when a grid has one level |
-| **Numerical reference cases** | Leverage 7.6x then 7.4x: the lower margin applies only from the next period |
+| **Numerical reference cases** | FX-3, FX-5, FX-6 |
 | **Regression tests** | Refusals remain for terms not enabled |
 | **Browser validation** | Term editor with the schedule shown |
 | **Performance** | Under 10% slower |

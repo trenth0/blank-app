@@ -1,6 +1,6 @@
 # 4. Clearwater Analytics: compatibility and diligence matrix
 
-Status: **FEASIBILITY ASSESSMENT**. No transaction was modelled. **No lender IRR, probability of default or expected loss is given for
+Status: **ILLUSTRATIVE PUBLIC-SOURCE ASSESSMENT**, revision 2. Not verified in full, not reconciled, and no transaction was modelled. **No lender IRR, probability of default or expected loss is given for
 Clearwater**, and none should be until the conditions in section 4.8 are met.
 
 ## 4.1 What this is based on
@@ -18,7 +18,8 @@ assessment therefore uses public documents only, read on 2026-12-28 (UTC).
 | [PRESS] | Secondary reports | **Not relied on** |
 
 **Reading limits.** Long filings were read in part, with automated help. Every figure below must be checked against the filing, with a page
-reference, before it is typed into any model. The executed Credit Agreement was not filed with the 8-K.
+reference, before it is typed into any model. The executed Credit Agreement was not filed with the 8-K. This assessment stays illustrative until
+that is done **and** the owner supplies a workbook.
 
 **Evidence labels:** *Disclosed* (in a filing) · *Committed* (in the commitment letter, not confirmed at closing) · *Missing* (not found) ·
 *Assumption* (needs analyst judgment).
@@ -95,99 +96,120 @@ sources and uses must settle it.
 | Security | First-priority lien; the parent and certain domestic subsidiaries guarantee | Disclosed [8-K] |
 | Hedging, lender group, own share | – | Missing |
 
-## 4.5 Compatibility matrix
+## 4.5 Compatibility with P2-1 and later tranches
 
-**Classes:** **A** directly supported · **B** supported on a canonical route but not AASC · **C** only with a documented approximation ·
-**D** needs engineering · **E** needs diligence · **F** unsupported, must be refused.
+**P2-1 does not accept this deal**, by design: it is limited to synthetic deals with supported terms and exact anniversary dates.
 
-| Element | Class today | Treatment |
+**Classes:** **A** supported by the engine today · **B** on the dated route only, not AASC · **D** needs engine development · **E** needs diligence ·
+**R** refused until developed or shown to be inactive.
+
+| Element | Class | What is needed |
 |---|---|---|
-| Revenue, margin, capex, tax rate, reference rate by year | A | Annual inputs |
-| Working capital at 2% of revenue | C, E | Convert to % of revenue change once the definition is known |
-| Cash paid on former RSUs | C, E | `other_operating_cash_costs` by year. These costs stay outside EBITDA, so leverage, refinancing and recovery tests do not see them |
-| Tax attributes | C, E | NOL settings or `tax_da_pct`; ownership-change limits must be reflected by hand |
-| Interest-deduction limit | F, then D | No input exists |
-| Mid-year closing | C (AASC), B (dated) | Anniversary years (document 02, T1) |
-| Forecast to 2033 | E | Analyst extension |
+| Revenue, margin, capex, tax rate, reference rate by year | A | Values on the chosen period basis |
+| Working capital at 2% of revenue | E | Is it a balance or a change? Then the conversion rule of document 03 |
+| Cash paid on former RSUs | A, E | Cost by year, kept apart from EBITDA |
+| Tax attributes | E | Loss balances and limits after the ownership change |
+| Interest-deduction limit | R, D | Show that it does not bind, or develop P2-11 |
+| Mid-year closing, 25 June 2026 | E, B | Anniversary-year forecasts, or the dated engine |
+| Forecast to maturity in 2033 | E | Three more years than management published |
 | $2,700 million term loan, no amortization, 0.50% floor | A | – |
-| 7-year maturity | A | Year 7 under T1. Needs a 7-year forecast |
-| Fixed margin of 4.50% | A | Step-downs excluded: slightly overstates interest if leverage falls |
-| Margin step-down on leverage or IPO | F | Leverage part needs P2-9; the IPO event is outside the model |
-| PIK not elected | A | A stated case: borrower pays all interest in cash |
-| PIK elected for two years at a fixed share | F, then D | P2-2: analyst-scheduled margin and PIK by year |
-| PIK elected depending on liquidity | F | P2-9: needs an election policy |
-| OID and upfront fee | F, then D | P2-2 |
-| $325 million revolver, undrawn fee | A | Flat 0.50%; fee step-downs excluded |
-| Letters of credit and usage carve-outs | F | Not modelled |
-| Delayed-draw loan, undrawn | F, C if excluded | Excluding it is an approximation: omits ticking fees (lender income) and the acquired EBITDA |
-| Delayed-draw loan, drawn | F | P2-8. Moving it to closing would misstate early balances and interest: refuse |
-| Excess cash flow sweep with step-downs and minimum | F, E | A fixed percentage is possible (C) but needs the base rate. "No sweep" is a stated case |
-| Prepayment premium | F | Affects lender return only on early repayment, which the engine does not model |
-| Springing revolver covenant | B in part, F | The dated observer has springing tests, but not this usage measure. AASC: disclose as not executed |
-| Equity cure | F | Not modelled anywhere |
-| Refinancing in 2033 | C | Analyst market inputs. **Likely the most important assumption** (section 4.7) |
-| Recovery: one first-lien pool | A | Equal rank for term loan and revolver |
-| Guarantor and foreign-subsidiary leakage | F, E | `priority_claims` as a stated proxy at most |
-| Lender's own share | A, E | Any share works; the actual one is unknown |
+| Fixed 4.50% margin | A | Only as a named hypothetical, because the committed margin steps down |
+| Margin step-downs on leverage or IPO | R, D | P2-9. The IPO step is an event outside the model |
+| PIK election for two years | R, D | P2-2 for a fixed schedule, P2-9 for an election |
+| OID and upfront fee | R, D, E | P2-2, and the amounts |
+| $325 million revolver with a flat undrawn fee | A | Fee step-downs need P2-9 |
+| Letters of credit and usage carve-outs | R | – |
+| $500 million delayed-draw loan and ticking fee | R, D | P2-8 |
+| Excess cash flow sweep with steps and a minimum | R, D, E | P2-9, and the starting percentage |
+| Prepayment premium | R, D | P2-9 |
+| Springing revolver covenant | R, B | The usage measure is not available on any route; effects need P2-10 |
+| Equity cure | R | P2-10 |
+| Refinancing in 2033 | A, E | Assumptions with reasons, and a range |
+| One first-lien recovery pool | A | – |
+| Leakage to foreign or non-guarantor subsidiaries | E | Size first |
+| Lender's own share | A, E | The amount |
 
-## 4.6 What each unsupported feature would distort
+**Consequence.** With the committed terms as they are, an *actual-terms* case would be refused. Under document 05, section 5.9, the withheld results
+would include default frequency, EAD, LGD, expected loss, IRR and NPV. A **named hypothetical case** ("fixed 4.50% margin, interest in cash, no OID,
+delayed-draw loan not used, no sweep") is possible later, if the owner approves that route (P6) and the source model is run with exactly those terms.
 
-"–" means no direct effect. Directions assume the feature exists in the final agreement and is left out of the model.
+## 4.6 What each missing term touches
 
-| Feature left out | Operating forecast | Debt balance | Interest expense | Liquidity | Default | Recovery | Lender IRR | Expected loss |
+"●" means the term enters that calculation directly or through cash and debt. **No direction is claimed.** The size and sign depend on the deal, and
+should be calculated once the term is modelled.
+
+| Term left out | Operating forecast | Debt balance | Interest | Liquidity | Default | Recovery | Lender IRR | Expected loss |
 |---|---|---|---|---|---|---|---|---|
-| PIK election | – | Understated if used | Cash part overstated early; later interest understated | Understated in years 1–2 | Payment default overstated early; maturity default understated | Overstated: smaller claim | Small effect if the loan performs; larger if it defaults | Either direction |
-| Margin step-downs | – | – | Overstated once earned | Understated | Overstated slightly | – | Overstated | Overstated slightly |
-| OID and fees | – | – | – (non-cash to the borrower after closing) | Closing cash wrong if fees are omitted from uses | – | – | **Understated** | – in dollars |
-| Delayed-draw loan | Acquired EBITDA missing | Understated if drawn | Understated; ticking fee missing | Unclear | Usually understated if drawn | Usually overstated | Fee income missing | Usually understated |
-| ECF sweep and its thresholds | – | Overstated if none is modelled | Overstated | Overstated: cash is kept | Mixed | Mixed | Principal arrives later | Mixed |
-| Prepayment premium | – | – | – | – | – | – | Understated on early exit | – |
-| Springing covenant, cures | – | – | – | Overstated if draws would stop | Lender action missing | Timing missing | Mixed | Mixed |
-| Interest-deduction limit | Taxes understated | Understated through less cash | – | **Overstated** | Understated | Overstated slightly | Overstated slightly | Understated |
-| Letters of credit | – | – | Fee missing | Overstated | Understated | – | – | Understated slightly |
-| Subsidiary leakage | – | – | – | – | – | Overstated | Overstated in default | Understated |
-| Hedges | – | – | Rate exposure overstated | Mixed | Mixed | Termination claims missing | – | Mixed |
+| PIK election |  | ● | ● | ● | ● | ● | ● | ● |
+| Margin step-downs |  | ● | ● | ● | ● | ● | ● | ● |
+| OID and lender fees |  |  |  | ● if missing from uses |  |  | ● |  |
+| Delayed-draw loan | ● acquired business | ● | ● | ● | ● | ● | ● | ● |
+| Sweep steps and minimum |  | ● | ● | ● | ● | ● | ● | ● |
+| Prepayment premium |  |  |  | ● |  |  | ● |  |
+| Covenant with consequences, cures |  | ● | ● | ● | ● | ● | ● | ● |
+| Interest-deduction limit | ● taxes | ● | ● | ● | ● | ● | ● | ● |
+| Letters of credit |  |  | ● fee | ● | ● | ● | ● | ● |
+| Subsidiary leakage |  |  |  | ● |  | ● | ● | ● |
+| Hedges |  |  | ● | ● | ● | ● claims | ● | ● |
 
-## 4.7 Where the result would really come from
+## 4.7 Workstreams and readiness
 
-- **Refinancing at maturity.** The engine tests one leverage cap and one coverage floor in the maturity year. On a loan with no
-  amortization, the analyst's leverage cap largely decides whether year 7 is a maturity default. It is the same on every path today.
-  Results must be shown for several caps.
-- **EBITDA growth.** The disclosed plan roughly triples adjusted EBITDA from 2025 to 2030. The bear case and the revenue–margin
-  correlation matter more than the shape of the distribution.
-- **Recovery multiple.** It is a constant. LGD will look more certain than it is.
+**S** supportable by the current engine once inputs exist · **D** more diligence · **F** depends on future development.
 
-## 4.8 Conditions before any Clearwater lender IRR or PD is shown
+| # | Workstream | From the owner's workbook | From public filings | Independent assumption | Status |
+|---|---|---|---|---|---|
+| 1 | Transaction structure | Final sources and uses | [8-K], [PX] totals | – | D |
+| 2 | Historical reconciliation | Historical statements used | [10-K], Q1 results | – | D: tie each figure to a page |
+| 3 | Revenue and recurring revenue | Build-up by driver | Revenue, ARR | Growth by case | S for total growth; F for a driver build-up |
+| 4 | Retention and concentration | Customer analysis | 98% gross, 109% net; no customer above 10% | Downside retention | D; enters through growth |
+| 5 | Acquisition-related growth | Organic and acquired split | Enfusion acquired April 2025 | Organic growth rate | D |
+| 6 | Adjusted EBITDA quality | Adjustments, contract definition | Adjusted EBITDA before stock compensation | Which add-backs to accept | D |
+| 7 | Stock and cash compensation | Cash by year | RSUs became cash awards | Future plan | S once cash by year is known |
+| 8 | Cash conversion | Capex, working capital, tax | Operating cash flow, capex | – | D: working-capital method |
+| 9 | Debt and liquidity | Opening cash, drawn amounts, minimum cash | Commitments | Minimum cash | D |
+| 10 | Financing terms | Terms used in the model | [CL] only | Treatment of each missing term | F: P2-2, P2-8, P2-9 |
+| 11 | Refinancing | Exit or refinancing case | – | Leverage cap, coverage, spread in 2033 | S, with a range |
+| 12 | Downside recovery | Recovery case | – | Multiple, costs, claims | S, with a range |
+| 13 | Operating risk distributions | Bear and bull cases | Management case as one reference point | Percentiles and reasons | S after reconciliation |
+| 14 | Correlations | – | – | Matrix and persistence with reasons | S after reconciliation |
+| 15 | Lender returns | Position, OID, fees, required return | – | Required return | F: P2-2; needs a forecast to resolution |
 
-All must hold:
+**Where the result would really come from.** Refinancing in 2033: a loan with no amortization depends on one leverage cap in one year. EBITDA growth:
+management's plan roughly triples adjusted EBITDA from 2025 to 2030. The recovery multiple: one constant. These three deserve more time than the
+shape of the distributions.
 
-1. Final sources and uses balance, with funded amounts for each facility.
-2. The executed terms are confirmed, or the case is titled "committed terms, not confirmed".
-3. OID, fees and the PIK treatment are modelled, or shown as named exclusions with their direction.
-4. Analyst bear, base and bull forecasts reach maturity, with sources and rationale.
-5. The source reconciliation (document 05) passes for all three cases.
-6. Every approximation in the package is approved by name.
-7. Refinancing and recovery sensitivities are shown beside the result.
+## 4.8 Steps before any stochastic result
+
+1. **Permission.** The owner decides what may be used and where it is stored (document 02, section 2.7). Nothing private enters this repository.
+2. **Sources.** Each public figure is tied to a filing and page by a person.
+3. **Workbook.** The owner's model is copied, made macro-free, recalculated and saved. The template tabs are linked to it.
+4. **Period basis.** Anniversary-year forecasts with an approved conversion rule, or the dated engine.
+5. **Terms register.** Every known term listed, each supported, inactive, or blocking.
+6. **Case basis.** Actual terms if all blocking terms are developed. Otherwise a named hypothetical case, approved as such.
+7. **Tie-outs.** Sources = uses; debt = facilities; cash; history; EBITDA bridge.
+8. **Reconciliation.** Bear, base and bull each `RECONCILED`, on the analyst's own model run with the same terms.
+9. **Approval** of the reconciliation, then, separately, of calibration and correlations.
+10. **Horizon.** The forecast runs until the lender's exposure is resolved.
+11. **Simulation**, with sensitivities to refinancing, recovery and correlation beside every headline number.
+12. **Notices.** The "SYNTHETIC" labels in evaluation records are replaced through a reviewed change.
+
+Until all of these hold, no Clearwater default frequency, expected loss or lender IRR may be shown.
 
 ## 4.9 What the owner must supply
 
 **Essential**
 
-1. The underwriting workbook (macro-free `.xlsx`, saved after calculation), or confirmation that it does not exist.
+1. The underwriting workbook, or confirmation that it does not exist.
 2. Confirmation that **no confidential or employer material** is involved, and whether results may be public.
 3. Final sources and uses: funded amount of each facility, fees, OID, equity, opening cash.
-4. Bear, base and bull forecasts by period to June 2033, with percentile meaning, sources and reasons.
+4. Bear, base and bull forecasts to June 2033, with percentile meaning, sources and reasons.
 5. EBITDA definition, and cash paid on former RSUs by year.
 6. Working-capital method, tax assumptions and minimum cash.
 7. Refinancing and recovery assumptions with reasons.
-8. The lender's assumed position, and the required return used for NPV and the hurdle.
+8. The lender's assumed position, and the required return.
+9. A separate document for the four unit anchors.
 
-**Useful**
-
-9. Executed credit agreement terms, if obtainable from a public source.
-10. Quarterly forecasts for anniversary-year conversion.
-11. The planned use of the delayed-draw loan, and any hedges.
-12. Correlation views with reasons.
+**Useful:** executed agreement terms from a public source; quarterly forecasts; planned use of the delayed-draw loan; hedges; correlation views.
 
 **If no workbook exists**, the owner can build one from the public forecast. It must be labelled "analyst case built on public information", and
 management's numbers must not be presented as the analyst's base case.

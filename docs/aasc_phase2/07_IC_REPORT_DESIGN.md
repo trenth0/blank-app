@@ -1,6 +1,6 @@
 # 7. Investment committee report and attribution design
 
-Status: **PROPOSED** design. Not implemented.
+Status: **PROPOSED** design, revision 2. Not implemented. Document 13 lists the committee questions the report must answer.
 
 ## 7.1 Purpose
 
@@ -106,5 +106,10 @@ authorization and within the existing limits.
 
 ## 7.6 Format
 
-One self-contained HTML file for reading and printing, plus a JSON file with every number and its ID. A PDF is printed from the browser. The
-report is built only from CURRENT records and a `RECONCILED` package. A HISTORICAL result can be printed only with that word on every page.
+One self-contained HTML file for reading and printing, plus a JSON file with every number and its ID. A PDF is printed from the browser.
+
+- The report function accepts only **issued** transaction evaluations (document 02, section 2.5). An ordinary evaluation, a copied ID or a restored file
+  is refused.
+- The first page states the case basis: actual, hypothetical or synthetic. Withheld results appear as `WITHHELD: <term not modelled>`, never as a blank.
+- Counterfactual structures are printed in their own section, marked "not reconciled to the analyst's model".
+- A HISTORICAL result can be printed only with that word on every page.

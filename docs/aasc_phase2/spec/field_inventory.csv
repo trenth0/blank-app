@@ -1,0 +1,142 @@
+sheet,path,type,unit,requirement,status_p2_1,engine_target,validation,if_missing_or_invalid
+Control,package.template_version,text,-,required,supported,record only,exactly AASC-DEAL-TEMPLATE-1,E-CTL-01
+Control,package.transaction_basis,choice,-,required,supported,record only,synthetic | real; never relaxes a gate,E-CTL-02
+Control,package.case_basis,choice,-,required,conditional,record only,actual_terms | hypothetical_terms; P2-1 accepts actual_terms of a synthetic deal only,E-CTL-03
+Control,package.confidentiality,choice,-,required,supported,record only,public | restricted; restricted blocks export,E-CTL-04
+Control,package.money_unit,choice,-,required,supported,baseline.money_unit,USD | USD_THOUSANDS | USD_MILLIONS; exact factor,E-UNIT-01
+Control,package.rate_unit,choice,-,required,supported,baseline.rate_unit,DECIMAL,E-UNIT-02
+Control,package.currency,choice,-,required,supported,baseline.currency,USD; others refused,E-UNIT-03
+Control,package.frequency,choice,-,required,supported,baseline.period_frequency,ANNUAL; others refused,E-DATE-01
+Control,package.period_basis,choice,-,required,supported,baseline.period_convention,CLOSING_ANNIVERSARY; fiscal years refused,E-DATE-02
+Control,package.prepared_by,text,-,required,supported,record only,not blank,E-CTL-05
+Control,package.recalculated_attestation,text+date,-,required,supported,record only,"who recalculated and saved the workbook, and when",E-FRESH-01
+Transaction,transaction.deal_id,identifier,-,required,supported,baseline.deal_id; contract_id,letters digits . _ -,E-TXN-01
+Transaction,transaction.borrower,text,-,required,supported,borrower,not blank,E-TXN-02
+Transaction,transaction.industry,text,-,optional,supported,record only,-,shown as not provided
+Transaction,transaction.transaction_type,choice,-,required,supported,record only,closed list,E-TXN-03
+Transaction,transaction.ownership,text,-,optional,supported,record only,-,shown as not provided
+Transaction,transaction.closing_date,date,-,required,supported,period 0,a real date; 29 February refused,E-DATE-03
+Transaction,transaction.forecast_periods,integer,years,required,supported,forecast_years,1 to 10 (AASC run limit),E-DATE-04
+Transaction,transaction.period_end_dates[t],date,-,required,supported,periods,exactly closing date + t years,E-DATE-05
+Sources_Uses,sources_uses.sources[].amount,number,money,required,supported,check,">= 0; includes each facility funded, equity, cash used",E-SU-01
+Sources_Uses,sources_uses.uses[].amount,number,money,required,supported,check,">= 0; purchase price, debt repaid, fees, cash to balance sheet",E-SU-01
+Sources_Uses,sources_uses.sources[].facility_id,reference,-,conditional,supported,facilities.opening_principal,required for debt sources; equals the funded principal,E-SU-02
+Sources_Uses,sources_uses.uses[].fees,number,money,conditional,conditional,none (borrower side only),fees may be a use of cash paid to third parties; fees paid to lenders are refused,E-TERM-02
+Opening,opening.revenue,number,money,required,supported,company.opening_revenue,> 0; last 12 months to closing,E-OPEN-01
+Opening,opening.ebitda,number,money,required,supported,check,engine EBITDA definition,E-OPEN-02
+Opening,opening.cash,number,money,required,supported,company.opening_cash,>= 0; equals cash to balance sheet in uses,E-OPEN-03
+Opening,opening.minimum_cash,number,money,required,supported,company.minimum_cash,>= 0,E-OPEN-04
+Opening,opening.debt_total,number,money,required,supported,check,equals the sum of funded principals,E-OPEN-05
+Opening,opening.net_working_capital,number,money,conditional,supported,check,required when forecast.working_capital_basis = BALANCE; may be negative,E-WC-01
+Opening,tax.mode,choice,-,required,conditional,company.tax_loss_carryforward.mode,legacy_none | carryforward; never defaulted,E-TAX-01
+Opening,tax.opening_balance,number,money,conditional,conditional,company.tax_loss_carryforward.opening_balance,required for carryforward,E-TAX-02
+Opening,tax.utilization_cap_pct,number,decimal,conditional,conditional,company.tax_loss_carryforward.utilization_cap_pct,0 < cap <= 1,E-TAX-02
+Opening,tax.expiry_years,integer,years,optional,deferred,company.tax_loss_carryforward.expiry_years,P2-1 accepts blank (no expiry) only,E-TAX-03
+Opening,tax.opening_vintages[],table,money,optional,deferred,company.tax_loss_carryforward.opening_vintages,not read in P2-1,E-TAX-03
+Opening,tax.utilization_order,choice,-,optional,deferred,company.tax_loss_carryforward.utilization_order,applies to expiring losses only,E-TAX-03
+Opening,tax.interest_limitation,any,-,declaration,unsupported,none,must be declared NOT APPLICABLE; otherwise refused,E-TERM-08
+History,history.revenue[-n..0],number,money,optional,supported,historical forecast points,dated; period 0 ties to opening.revenue,W-HIST-01
+History,history.ebitda_reported[-n..0],number,money,optional,supported,check,bridge to adjusted EBITDA must add,E-EBITDA-02
+History,history.ebitda_adjustments[],table,money,optional,supported,check,each line named and sourced,E-EBITDA-02
+History,history.income_statement,table,money,optional,deferred,none,stored as a source document only,not read
+History,history.balance_sheet,table,money,optional,deferred,none,stored as a source document only,not read
+History,history.cash_flow_statement,table,money,optional,deferred,none,stored as a source document only,not read
+"Forecast (BEAR, BASE, BULL)",forecast.ebitda_definition,choice+text,-,required,supported,record only,ENGINE_EBITDA before cash compensation and other cash costs; text of what is added back,E-EBITDA-01
+"Forecast (BEAR, BASE, BULL)",forecast.revenue[t],number,money,required,supported,operating.revenue_growth,level read; growth derived and shown; level > 0,E-FCST-01
+"Forecast (BEAR, BASE, BULL)",forecast.revenue_growth[t],number,decimal,optional,supported,operating.revenue_growth,if given must agree with the levels,E-FCST-02
+"Forecast (BEAR, BASE, BULL)",forecast.ebitda[t],number,money,required,supported,operating.ebitda_margin,margin derived and shown; margin <= 1,E-FCST-01
+"Forecast (BEAR, BASE, BULL)",forecast.contract_ebitda[t],number,money,optional,conditional,none,recorded and bridged to engine EBITDA; drives nothing in P2-1,E-EBITDA-02
+"Forecast (BEAR, BASE, BULL)",forecast.other_operating_cash_costs[t],number,money,required,supported,operating.other_operating_cash_costs,>= 0; cash compensation and other costs below EBITDA; 0 must be typed,E-FCST-03
+"Forecast (BEAR, BASE, BULL)",forecast.maintenance_capex[t],number,money,required,supported,operating.maintenance_capex_pct,>= 0; percentage derived,E-FCST-04
+"Forecast (BEAR, BASE, BULL)",forecast.growth_capex[t],number,money,required,supported,operating.growth_capex_pct,>= 0; percentage derived,E-FCST-04
+"Forecast (BEAR, BASE, BULL)",forecast.growth_capex_reduction_pct[t],number,decimal,required,supported,operating.growth_capex_reduction_pct,0 to 1; 0 must be typed,E-FCST-04
+"Forecast (BEAR, BASE, BULL)",forecast.working_capital_basis,choice,-,required,supported,record only,CASH_FLOW | PCT_OF_REVENUE_CHANGE | BALANCE,E-WC-02
+"Forecast (BEAR, BASE, BULL)",forecast.working_capital[t],number,money or decimal,required,conditional,operating.working_capital_pct_incremental_revenue,converted ratio within -1 to 1 and revenue change not near zero,E-WC-03
+"Forecast (BEAR, BASE, BULL)",forecast.cash_tax_rate[t],number,decimal,required,supported,operating.cash_tax_rate,0 to 1,E-FCST-05
+"Forecast (BEAR, BASE, BULL)",forecast.tax_depreciation[t],number,money,required,supported,operating.tax_da_pct,>= 0; percentage derived,E-FCST-05
+"Forecast (BEAR, BASE, BULL)",forecast.reference_rate[t],number,decimal,required,supported,market.reference_rate,"one series for all facilities, the same in the three cases unless stated",E-RATE-01
+"Forecast (BEAR, BASE, BULL)",forecast.commentary,text,-,required,supported,commentary,what the case means; bear and bull need reasons,E-FCST-06
+"Forecast (BEAR, BASE, BULL)",forecast.recurring_revenue_drivers,table,-,optional,deferred,none (extension drivers),"retention, bookings, pricing: recorded as not used",labelled not used
+Facilities,facilities[].id,identifier,-,required,supported,facilities.id,unique; listed order is the draw order,E-FAC-01
+Facilities,facilities[].type,choice,-,required,supported,facilities.type,term_loan | revolver,E-FAC-02
+Facilities,facilities[].label,text,-,optional,supported,facilities.label,-,blank
+Facilities,facilities[].opening_principal,number,money,required,supported,facilities.opening_principal,>= 0,E-FAC-03
+Facilities,facilities[].commitment,number,money,conditional,supported,facilities.commitment,revolvers; >= principal,E-FAC-03
+Facilities,facilities[].cash_spread,number,decimal,required,supported,facilities.cash_spread,one value for life; 0 to below 1,E-FAC-04
+Facilities,facilities[].rate_floor,number,decimal,required,supported,facilities.rate_floor,0 must be typed,E-FAC-04
+Facilities,facilities[].pik_rate,number,decimal,required,conditional,facilities.pik_rate,one value for life; term loans only,E-TERM-03
+Facilities,facilities[].amortization_pct[t],number,decimal of original,required,supported,facilities.amortization_pct,term loans; each period; sum <= 1,E-FAC-05
+Facilities,facilities[].maturity_date,date,-,required,conditional,facilities.maturity_year,must be an exact anniversary of closing,E-DATE-06
+Facilities,facilities[].commitment_fee,number,decimal,conditional,supported,facilities.commitment_fee,revolvers; one value for life,E-FAC-04
+Facilities,facilities[].repayment_priority,integer,-,required,supported,facilities.repayment_priority,>= 1,E-FAC-06
+Facilities,facilities[].recovery_priority,integer,-,required,supported,facilities.recovery_priority,>= 1,E-FAC-06
+Facilities,facilities[].lender_share,number,decimal,required,supported,facilities.lender_share,0 to 1; at least one above 0,E-FAC-07
+Facilities,facilities[].sweep_eligible,yes/no,-,required,supported,facilities.sweep_eligible,stated,E-FAC-08
+Facilities,facilities[].availability.type,choice,-,conditional,conditional,facilities.availability.type,revolvers: full_commitment | limit_schedule in P2-1,E-TERM-05
+Facilities,facilities[].availability.limit[t],number,money,conditional,conditional,facilities.availability.limit,limit_schedule only,E-FAC-09
+Facilities,facilities[].availability.deficiency_treatment,choice,-,conditional,conditional,facilities.availability.deficiency_treatment,no_new_draws_only,E-TERM-05
+Facilities,facilities[].availability.draw_stop,table,-,optional,deferred,facilities.availability.condition; .observation; .first_year; .undefined_metric_treatment,the engine runs it; P2-1 refuses it,E-DEFER-01
+Facilities,facilities[].origination_fee_pct,number,decimal,required,unsupported,contract fees.origination_fee_pct (neutral 0),only 0 is accepted,E-TERM-02
+Facilities,facilities[].oid_pct,number,decimal,required,unsupported,none,only 0 is accepted,E-TERM-01
+Facilities,facilities[].amendment_fee_pct,number,decimal,required,unsupported,contract fees.amendment_fee_pct (neutral 0),only 0 is accepted,E-TERM-02
+Facilities,facilities[].margin_schedule,table,-,declaration,unsupported,none,"step-ups, step-downs or grids: must be NONE",E-TERM-04
+Facilities,facilities[].pik_terms,table,-,declaration,unsupported,contract interest.policy (toggle and within-commitment forms),elections or time limits: must be NONE,E-TERM-03
+Facilities,facilities[].delayed_draw,table,-,declaration,unsupported,none,must be NONE,E-TERM-06
+Facilities,facilities[].prepayment_premium,table,-,declaration,unsupported,none,must be NONE,E-TERM-07
+Facilities,facilities[].benchmark,choice,-,required,conditional,contract interest.reference_rate,the scenario reference rate only,E-RATE-01
+Facilities,facilities[].replacement.lender_share,number,decimal,required,deferred,facilities.replacement.lender_share,0 only in P2-1 (no retained exposure),E-HOR-02
+Facilities,facilities[].replacement.renewal,table,-,declaration,deferred,facilities.replacement.renew; .commitment; .spread; .commitment_fee; .term_years,revolver renewal: must be NO in P2-1,E-DEFER-02
+Structure,structure.cash_sweep.method,choice,-,required,supported,cash_sweep.method,excess_cash_flow | cash_balance | none,E-STR-01
+Structure,structure.cash_sweep.pct,number,decimal,required,supported,cash_sweep.pct,one value for life,E-STR-01
+Structure,structure.cash_sweep.step_downs,table,-,declaration,unsupported,contract cash_sweep.leverage_step_downs (neutral []),must be NONE; also minimum thresholds,E-TERM-04
+Structure,structure.repay_revolver_from_excess_cash,yes/no,-,required,supported,repay_revolver_from_excess_cash,"engine default is shown, never assumed",E-STR-02
+Structure,structure.maturity_funding.method,choice,-,required,conditional,maturity_funding.method,refinancing_first | cash_first in P2-1,E-DEFER-03
+Structure,structure.maturity_funding.cash_contribution[t],number,money,optional,deferred,maturity_funding.cash_contribution,only for specified_cash,E-DEFER-03
+Structure,structure.maturity_shortfall_treatment,choice,-,required,conditional,maturity_shortfall_treatment,all_or_nothing in P2-1; partial_closing deferred,E-DEFER-04
+Structure,structure.covenants,table,-,declaration,unsupported,none on the annual route,contractual covenants must be NONE in P2-1,E-TERM-09
+Structure,structure.hedges,table,-,declaration,unsupported,none,must be NONE,E-TERM-10
+Structure,structure.letters_of_credit,number,money,declaration,unsupported,none,must be 0,E-TERM-11
+Refi_Recovery,refinancing.available,yes/no,-,required,supported,refinancing.available,one set for the three cases in P2-1,E-REFI-01
+Refi_Recovery,refinancing.max_leverage,number,x,required,supported,refinancing.max_leverage,>= 0; reason required,E-REFI-01
+Refi_Recovery,refinancing.min_interest_coverage,number,x,required,supported,refinancing.min_interest_coverage,>= 0,E-REFI-01
+Refi_Recovery,refinancing.spread,number,decimal,required,supported,refinancing.spread,0 to below 1,E-REFI-01
+Refi_Recovery,refinancing.term_years,integer,years,required,supported,refinancing.term_years,1 to 30,E-REFI-01
+Refi_Recovery,recovery.method,choice,-,required,supported,recovery.method,default_year_ebitda | normalized_ebitda,E-REC-01
+Refi_Recovery,recovery.multiple,number,x,required,supported,recovery.multiple,>= 0; reason required,E-REC-01
+Refi_Recovery,recovery.normalized_ebitda,number,money,conditional,supported,recovery.normalized_ebitda,for the normalized method,E-REC-01
+Refi_Recovery,recovery.restructuring_cost_pct,number,decimal,required,supported,recovery.restructuring_cost_pct,0 to 1,E-REC-01
+Refi_Recovery,recovery.priority_claims,number,money,required,supported,recovery.priority_claims,0 must be typed,E-REC-01
+"Model_Outputs (BEAR, BASE, BULL)",model_outputs.<line>[t],number,money or x,required,supported,reconciliation only,"every required line of document 05, unrounded, saved results only",E-OUT-01
+"Model_Outputs (BEAR, BASE, BULL)",model_outputs.default_period,integer or NONE,-,required,supported,reconciliation only,NONE must be typed,E-OUT-02
+"Model_Outputs (BEAR, BASE, BULL)",model_outputs.default_type,choice,-,required,supported,reconciliation only,none | payment | maturity,E-OUT-02
+"Model_Outputs (BEAR, BASE, BULL)",model_outputs.method_flags,table,-,required,supported,reconciliation only,"interest basis, sweep basis, tax basis, principal timing",E-OUT-03
+"Model_Outputs (BEAR, BASE, BULL)",model_outputs.rounding[line],integer,decimals,optional,supported,reconciliation only,declared only if the source is rounded; checked,treated as unrounded
+Calibration (separate approval),calibration[].driver_id,choice,-,conditional,supported,anchor ledger,canonical drivers only,E-CAL-01
+Calibration (separate approval),calibration[].method,choice,-,conditional,supported,anchor ledger spec,the four registered methods,E-CAL-01
+Calibration (separate approval),calibration[].percentiles,numbers,probability,conditional,supported,anchor ledger percentiles,existing rules,E-CAL-01
+Calibration (separate approval),calibration[].parameters,numbers,-,conditional,supported,"anchor ledger spec (nu, bounds)",existing rules,E-CAL-01
+Calibration (separate approval),calibration[].rationale,text,-,conditional,supported,anchor ledger rationale,not blank,E-CAL-02
+Calibration (separate approval),dependence.matrix,table,-,conditional,supported,dependence spec matrix,symmetric; never repaired,E-DEP-01
+Calibration (separate approval),dependence.persistence,number,-,conditional,supported,dependence spec persistence,0 <= phi < 1; no default,E-DEP-01
+Calibration (separate approval),dependence.rationale,text,-,conditional,supported,dependence ledger rationale,one reason per pair,E-DEP-02
+Calibration (separate approval),run.seed,integer,-,conditional,supported,joint run seed,0 to 2^63 - 1,E-RUN-01
+Calibration (separate approval),run.n_paths,integer,paths,conditional,supported,joint run n_paths,"2 to 20,000; at most 600,000 cells",E-RUN-01
+Calibration (separate approval),returns.terminal_claims,choice,-,conditional,supported,return settings terminal_claims,unresolved | book_value_at_horizon; no default,E-RET-01
+Calibration (separate approval),returns.discount_rate,number,decimal,optional,supported,return settings discount_rate,> -1,NPV not available
+Calibration (separate approval),returns.hurdle_rate,number,decimal,optional,supported,return settings hurdle_rate,> -1,hurdle result not available
+"Anchors (typed in the app, not in the workbook)",anchors[].quantity,choice,-,required,supported,scale check,"at least opening revenue, opening EBITDA, opening debt, opening cash",E-UNIT-04
+"Anchors (typed in the app, not in the workbook)",anchors[].amount_and_unit,number+unit,stated,required,supported,scale check,agrees with the workbook after conversion,E-UNIT-05
+"Anchors (typed in the app, not in the workbook)",anchors[].source_document,reference,-,required,supported,scale check,a document other than the workbook,E-UNIT-06
+"Anchors (typed in the app, not in the workbook)",anchors[].confirmed_by,text,-,required,supported,scale check,not blank,E-UNIT-06
+Sources,sources[].source_id,identifier,-,required,supported,record only,unique; every input names one,E-SRC-01
+Sources,sources[].kind,choice,-,required,supported,record only,filing | management | analyst | lender_document | market_data | synthetic,E-SRC-02
+Sources,sources[].evidence_status,choice,-,required,supported,record only,DISCLOSED | COMMITTED | ESTIMATE | ASSUMPTION | SYNTHETIC,E-SRC-02
+Sources,sources[].sha256,digest,-,optional,supported,contract documents.sha256,for files held by the analyst,shown as not held
+Sources,terms_register[].term,text,-,required,supported,record only,every known contract term not entered elsewhere,E-REG-01
+Sources,terms_register[].class,system,-,system,supported,gate,"BLOCKING or DISCLOSURE, from a fixed list; unknown is BLOCKING",E-REG-02
+System records (written by the program only),artifact.sha256,digest,-,system,supported,transaction identity,digest of the file bytes,-
+System records (written by the program only),artifact.extraction_digest,digest,-,system,supported,transaction identity,"digest of every cell read, with address, type and formula text",-
+System records (written by the program only),artifact.mapping_digest,digest,-,system,supported,transaction identity,template version or confirmed mapping,-
+System records (written by the program only),artifact.reader_version,text,-,system,supported,transaction identity,reader and library versions,-
+System records (written by the program only),package.fingerprint,digest,-,system,supported,transaction identity,digest of the canonical package,-
+System records (written by the program only),events[],ledger,-,system,supported,workflow authority,"append-only, each event names the previous one",-

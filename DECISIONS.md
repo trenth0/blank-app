@@ -413,19 +413,21 @@ Owner-authorized 2026-12-21 (attachment "AASC Tranche IV — Contractual Credit 
 ### AASC Phase II — real-transaction underwriting architecture (PROPOSED 2026-12-28; NOT APPROVED)
 
 Every row is a proposal awaiting independent review and an explicit owner decision. None may be implemented or relied on yet. Details:
-docs/aasc_phase2/ (start with 00_EXECUTIVE_SUMMARY.md; decision table in 09_ROADMAP.md section 9.5).
+docs/aasc_phase2/16_DECISION_REGISTER.md (alternatives, implications, risks, what each blocks). Revised 2026-12-28 after independent review
+8160910176: P3, P4, P5, P6 and P11 changed in substance, P1 and P2 made stricter, P13 added.
 
 | ID | Topic | Status | Proposal |
 |---|---|---|---|
-| AASC-P2-P1 | Import approach | PROPOSED | Standard template tabs inside the analyst's own workbook; result stored as one canonical JSON deal package (AASC-DEAL-1); existing driver mapping kept |
-| AASC-P2-P2 | Real information in a public repository | PROPOSED | Only linked public-filing facts, in documentation or a case-study folder; analyst workbooks and private or confidential material never committed; CI and tests stay synthetic. Until decided, "Use synthetic data only" applies to all model inputs |
-| AASC-P2-P3 | Mid-year closing | PROPOSED | Closing-anniversary years on the annual engine, with a stated and approved conversion rule; dated engine integration later; fiscal-year-end start and full closing year refused for lender returns |
-| AASC-P2-P4 | Deal package states and gate | PROPOSED | DRAFT, VALIDATED, APPROVED, RECONCILED, SUPERSEDED; an import never approves; the gate sits before the unchanged `evaluate` function |
-| AASC-P2-P5 | Source reconciliation | PROPOSED | Three-way (source, engine, independent recalculation) over 26 lines and three cases; tolerance and materiality profile; exception classes R0 to R7; stated blocking rules; no balancing entries |
-| AASC-P2-P6 | Unsupported terms | PROPOSED | Every refused provision registered with its effect; blocked, or approximated only with approval by name |
-| AASC-P2-P7 | EBITDA basis | PROPOSED | EBITDA before stock compensation, with cash paid on former stock awards as a separate cost; definition recorded; both leverage figures shown |
-| AASC-P2-P8 | Attribution of returns | PROPOSED | IRR stays out of attribution; probability that NPV at the hurdle rate is negative considered later, within existing limits |
-| AASC-P2-P9 | Scheduled pricing and upfront economics | PROPOSED | Analyst-scheduled margin and PIK by year for term loans; OID and fees at closing in lender returns (tranche P2-2; changes the canonical engine, so separate review) |
-| AASC-P2-P10 | Sequence and first tranche | PROPOSED | Sequence A (demonstration-first); P2-0 test-time headroom, then P2-1 deal package and source reconciliation on synthetic data |
-| AASC-P2-P11 | Forecast horizon for real lender returns | PROPOSED | Forecast must reach the latest maturity; book value at the horizon only as a labelled second view |
-| AASC-P2-P12 | Pricing search | PROPOSED | Only with a stated objective, constraints, full curve and sampling error; never described as optimal |
+| AASC-P2-P1 | Import approach | PROPOSED | Standard tabs linked inside the analyst's workbook; stored as one canonical JSON package; at least four unit anchors typed from a separate document |
+| AASC-P2-P2 | Real information and this public repository | PROPOSED | Only linked public facts, in documents. Private workbooks, extracted values, results, screenshots, packages and logs never enter. "Synthetic data only" stays the rule for all model inputs until the owner decides otherwise |
+| AASC-P2-P3 | Period basis | PROPOSED | Exact closing anniversaries for P2-1. Fiscal-year conversion needs its own rules by kind of line. Dates are never rounded |
+| AASC-P2-P4 | Workflow states and authority | PROPOSED | Ten states; Python-level issued authorizations; approvals in the order inputs, reconciliation, calibration, simulation; restored work always historical; counterfactuals separate; the existing evaluation functions unchanged |
+| AASC-P2-P5 | Reconciliation method and tolerances | PROPOSED | Three calculations; 48 lines; profile RECON-TOL-2 (USD 0.001 million or 1e-6; ratios 0.0001); absolute totals; exact dates and events; no waiver |
+| AASC-P2-P6 | Terms the engine cannot model | PROPOSED | Fixed classes; blocking terms refuse the import; no analyst override. A named hypothetical case is a later, separate route with the same tolerances |
+| AASC-P2-P7 | EBITDA basis | PROPOSED | One engine EBITDA, before cash compensation and other cash costs, which are entered separately. Contract EBITDA is recorded and bridged but drives nothing |
+| AASC-P2-P8 | Attribution of returns | PROPOSED | Keep IRR and P(IRR below hurdle) out. Consider P(NPV at the hurdle below 0) later, within existing limits |
+| AASC-P2-P9 | Scheduled pricing, OID and lender fees | PROPOSED | Rates by period set in advance; OID and fee in the lender's period-0 flow; borrower side through sources and uses; tax effect left out and disclosed |
+| AASC-P2-P10 | Order of work | PROPOSED | Sequence A; P2-0, then P2-1 |
+| AASC-P2-P11 | Horizon for lender returns | PROPOSED | The forecast must run until the lender's exposure is resolved, including any share kept in a replacement loan. Book value is a separate, labelled valuation |
+| AASC-P2-P12 | Pricing and frontier analysis | PROPOSED | A grid of stated structures, limits set first, sampling error on differences, no "optimal" |
+| AASC-P2-P13 | Exact scope of P2-1 (new) | PROPOSED | Document 15, section 15.2. Six inputs that the engine supports are refused at first |

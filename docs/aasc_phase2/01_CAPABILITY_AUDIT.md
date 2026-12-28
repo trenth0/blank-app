@@ -1,6 +1,6 @@
 # 1. Engine capability audit
 
-Status: **PROPOSAL-ONLY AUDIT** at main `e3f0d95` (AASC Tranches I to V-B merged). No code changed.
+Status: **PROPOSAL-ONLY AUDIT**, revision 2, at main `e3f0d95` (AASC Tranches I to V-B merged). No code changed.
 
 ## 1.1 How the audit was done
 
@@ -12,7 +12,8 @@ A capability is called executable only if it ran. Three sources of evidence were
    completion for this audit.
 3. The regression tests named in the tables. They were not re-run one by one here; the full suite runs in CI on the exact head.
 
-`evidence/reference_cases.py` compares hand arithmetic with the annual engine (largest difference 0.0 over 20 values).
+The 15 hand-worked cases of document 11 were compared with the annual engine: 661 figures, largest difference 1.7e-13. A field-by-field comparison
+of the proposed package with every canonical input is in `spec/field_inventory.csv`.
 
 **Status codes**
 
@@ -48,9 +49,9 @@ AASC (`credit_engine/aasc/`; METHODOLOGY 23–28) uses **only the annual engine*
 4. **Prices cannot change over a facility's life.** `cash_spread` and `pik_rate` are single numbers. A list is refused. A two-year PIK
    period or a margin step-down cannot be represented.
 5. **Lender returns exclude OID and upfront fees**, which are refused at the contract gate.
-6. **Returns depend on the horizon.** If a facility matures after the forecast ends and claims are left `unresolved`, return metrics
-   exist only for defaulted paths: in the probe, 140 of 200 paths defaulted and returns were defined on exactly those 140. The program labels
-   the result conditional, which is correct, but it says nothing about the performing loan.
+6. **Returns depend on when the lender's exposure is resolved.** In the probe, a loan matured after the forecast ended and no path repaid it early. With
+   claims left `unresolved`, return metrics existed only for the 140 of 200 paths that defaulted. That is a feature of this example, not a
+   general rule: a loan repaid early is resolved inside the horizon (RC-A9). The program labels such results conditional, which is correct.
 7. **The dated engine and covenant observer are strong but separate.** Neither can be used with an AASC run.
 
 ## 1.3 Financial forecasting

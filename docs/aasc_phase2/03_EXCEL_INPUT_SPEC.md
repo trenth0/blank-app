@@ -1,226 +1,233 @@
 # 3. Standardized Excel input and mapping specification
 
-Status: **PROPOSED** format `AASC-DEAL-TEMPLATE-1`. Not implemented. Section 3.2 describes what exists today.
+Status: **PROPOSED** format `AASC-DEAL-TEMPLATE-1`, revision 2 (after review P2-R04 and P2-R05). Not implemented.
+
+**Machine-readable parts:** every field in `spec/field_inventory.csv`; a complete example layout in `spec/example_workbook_layout.csv`; the package it
+produces in `spec/example_deal_package.json`. Document 10 explains the package.
 
 ## 3.1 Three approaches compared
 
 | Criterion | 1. Standard template | 2. Mapping an existing workbook | 3. CSV / JSON interchange |
 |---|---|---|---|
-| Implementation complexity | Medium: fixed cells, existing reader | High for a whole deal; already built for operating drivers | Low |
-| Analyst convenience | Good if the tabs live **inside** the analyst's own workbook and link to it | Best at first use; the map must be redone when the model changes | Poor: analysts do not work in JSON |
-| Financial reliability | High: one meaning per cell, declared units | Medium: a wrong map can still look plausible | High once produced |
-| Auditability | High: link formula and source cell are both recorded | High per cell, but a reviewer must follow the map | Medium: the origin of the numbers is lost |
-| Formula compatibility | Any Excel formula, because only saved results are read | Same | None needed |
-| Reproducibility | High | Medium: depends on the model's layout | Highest |
-| Error detection | Best: checks can be designed into the tabs | Limited to generic checks | Schema checks only |
+| Implementation complexity | Medium: fixed cells, existing reader | High for a whole deal; exists for operating drivers | Low |
+| Analyst convenience | Good if the tabs live **inside** the analyst's workbook and link to it | Best at first use; redone when the model changes | Poor |
+| Financial reliability | High: one meaning per cell, declared units | Medium: a wrong map can look plausible | High once produced |
+| Auditability | High: link formula and source cell recorded | High per cell; the reviewer must follow the map | Medium |
+| Formula compatibility | Any formula, because only saved results are read | Same | None needed |
+| Reproducibility | High | Depends on the model's layout | Highest |
+| Error detection | Best: labels, dates and checks are designed in | Generic checks only | Schema checks only |
 | Scalability across deals | High | Low to medium | High |
-| Future AI-assisted reading | Good target format with human approval | Hard to verify | Best machine format |
+| Future AI-assisted reading | Good target, with human approval | Hard to verify | Best machine format |
 
-**Recommendation (PROPOSED, AASC-P2-P1): use approach 1 for the analyst, and store the result as approach 3.**
+**Recommendation (PROPOSED, decision P1): approach 1 for the analyst, stored as approach 3.** The analyst copies the template tabs into the
+existing model and links each cell. The importer writes one canonical JSON package, which becomes the approved record. Mapping whole existing
+workbooks waits until two or three real models show which layouts recur.
 
-- The analyst copies the template tabs into the existing model and links each cell to it with ordinary formulas. The numbers are not
-  retyped, and the model itself is untouched.
-- The importer reads the saved results and writes one canonical JSON package, `AASC-DEAL-1`. That package is the approved record.
-- The existing cell mapping (approach 2) stays for operating drivers. Extending it to a whole deal should wait until two or three real
-  models show which layouts recur.
+If the model has macros or exceeds the limits, the analyst saves a macro-free copy with the template tabs pasted as values. The links are then
+not available, and the package says so.
 
-If the model has macros or exceeds the size limits, the analyst saves a macro-free copy with the template tabs pasted as values. The
-package then records that the links were not available.
+## 3.2 Workbook structure
 
-## 3.2 What exists and is reused
+| Tab | Shape | Content | Needed |
+|---|---|---|---|
+| `A_Control` | list | Template version, basis flags, units, currency, frequency, period basis, preparer, recalculation statement | yes |
+| `B_Transaction` | list | Deal, borrower, type, closing date, every period end date | yes |
+| `C_SourcesUses` | list | Each source and use, with the facility it funds | yes |
+| `D_Opening` | list | Opening revenue, EBITDA, cash, minimum cash, debt, tax mode, working capital if needed | yes |
+| `E_Forecast_BEAR`, `_BASE`, `_BULL` | matrix | Operating lines F01 to F10 by period | yes, all three |
+| `E_Forecast_…_Notes` | list | EBITDA definition, working-capital basis, meaning of the case | yes |
+| `F_Facilities` | list per facility | Terms, amortization by period, and the declarations NONE or 0 for unsupported terms | yes |
+| `G_Structure` | list | Sweep, revolver cash rule, maturity funding, covenants, hedges, letters of credit | yes |
+| `H_RefiRecovery` | list | Refinancing and recovery assumptions, one set for all three cases | yes |
+| `I_Outputs_BEAR`, `_BASE`, `_BULL` | matrix | The analyst model's own results for the lines of document 05 | yes |
+| `I_Outputs_…_Event` | list | Default period and type, method flags, rounding if any | yes |
+| `J_Calibration`, `K_Dependence` | list, matrix | Proposed percentiles, distributions, correlations | optional; imports as **proposals** only |
+| `L_Sources` | list | One row per source, with evidence status | yes |
+| `M_TermsRegister` | list | Every known contract term not entered elsewhere | yes; "none" must be typed |
 
-| Existing | Where | Kept |
+**Cell rules.** List tabs hold label in A, value in B, unit in C, source in D, comment in E. Matrix tabs hold code in A, label in B, unit in C,
+source in D and periods from E onwards. Period end dates stand in row 2. The importer reads the **label, unit and date beside every value** and
+refuses the value if any of them is not what the template expects at that address.
+
+## 3.3 Units, signs and blanks
+
+- **Money:** one declared unit for the workbook: `USD`, `USD_THOUSANDS` or `USD_MILLIONS`. The conversion to USD millions is exact. The page
+  shows raw value, unit, factor and result together.
+- **Rates:** decimals only, `0.045` for 4.5%.
+- **Signs:** costs, capex, working-capital investment, taxes, interest, draws and repayments are positive in the direction their name states. A
+  **release** of working capital is a negative investment (RC-A2).
+- **Blank is not zero.** Blank, `N/A` and `0` are three different things. Zero must be typed. `N/A` is allowed only where the template offers it.
+- **No silent defaults.** The engine has defaults for several terms, such as the rate floor, sweep eligibility and use of excess cash for the
+  revolver. The importer never uses them: the workbook must state each one.
+
+## 3.4 Fields
+
+The inventory has 141 fields. It accounts for all 65 inputs that the canonical engine accepts (`evidence/check_field_inventory.py`). For each field
+it gives tab, type, unit, whether it is required, status, engine input, validation, and the code used when it is missing or invalid.
+
+| Status in P2-1 | Fields | Meaning |
 |---|---|---|
-| Safe `.xlsx` reading, limits, macro refusal, cached results only | `aasc/workbook.py` | as is |
-| Explicit cell mapping with preview and confirmation | `preview_mapping`, `confirm_import` | as is |
-| Forecast template (long format) | `aasc/template.py` | as is; the new operating tab produces the same points |
-| Point record with source, cell, formula status, workbook fingerprint | `aasc/schema.py` | reused for every imported field |
+| Supported | 103 | Read and used, or read and checked |
+| Conditional | 15 | Supported only for the stated values; otherwise refused |
+| Unsupported | 12 | Must be declared as none, zero or not applicable; anything else is refused |
+| Deferred | 11 | The engine could run it, or it could be stored; P2-1 refuses it or marks it not used |
 
-## 3.3 Conventions for every field
+**Conversions that need care**
 
-- **Money.** The workbook declares one scale: `USD`, `USD_THOUSANDS` or `USD_MILLIONS`. The importer converts to USD millions by an exact
-  factor and shows raw value, factor and result side by side. A single line may not override the scale.
-- **Rates.** Decimals only: `0.045` for 4.5%. A cell formatted as a percentage that shows 4.5% already holds `0.045`.
-- **Signs.** Costs, capex, working-capital investment, taxes, interest, repayments and draws are **positive** numbers in the direction
-  named by the field.
-- **Periods.** Columns are periods 1 to N, with period 0 for opening and −1, −2 for history. Each column carries a period end date.
-- **Blank is missing**, never zero. Zero must be typed.
-- **Every numeric field also records:** raw value, normalized value, sheet and cell, formula text, whether the result was typed or
-  calculated, source ID and comment.
-- **Behaviour codes** used below:
-  - `BLOCK`: the package stays `DRAFT`.
-  - `WARN`: shown; must be acknowledged one by one.
-  - `NOT AVAILABLE`: the dependent calculation is withheld with a reason.
+| Input | Converted to | Refused when | Note shown to the analyst |
+|---|---|---|---|
+| Revenue level | growth rate | the previous level is zero or negative | – |
+| Capex, tax D&A in dollars | % of that period's revenue | the result is outside 0 to 1 | In simulation these amounts will move with revenue |
+| Cash compensation, other costs | stays in dollars | negative | In simulation these amounts will **not** move with revenue |
+| Working capital: cash flow | % of the revenue change | the change is below 0.1% of revenue, or the result is outside −1 to 1 | In simulation it follows the revenue change |
+| Working capital: balance | change in balance, then as above | opening working capital is missing | The opening balance must be on the closing date |
 
-In the tables, "Req." is R (required), O (optional) or C (conditional). "Engine input" names the existing input, or `none` when the field is
-new and has no effect on calculations.
+If working capital is zero in a flat year, the percentage is zero. If it is not zero while revenue is flat, the engine cannot represent it, and the
+import is refused.
 
-## 3.4 Tab `A_Control`
+**One set of market assumptions.** Refinancing and recovery inputs must be the same in the three cases, because the simulation uses one set for every
+path. Case-specific values are refused (`E-REFI-01`, `E-REC-01`).
 
-| Field | Type | Req. | Units | Allowed values | Engine input | Validation | Missing or invalid |
-|---|---|---|---|---|---|---|---|
-| template_version | text | R | – | `AASC-DEAL-TEMPLATE-1` | none | exact match | BLOCK |
-| transaction_basis | choice | R | – | `synthetic`, `real` | none | – | BLOCK |
-| confidentiality | choice | R | – | `public`, `restricted` | none | `restricted` blocks export unless confirmed | BLOCK |
-| money_scale | choice | R | – | three scales above | none (conversion) | no default; compared with magnitude checks | BLOCK |
-| frequency | choice | R | – | `annual` | period frequency (annual) | quarterly refused until authorized | BLOCK |
-| timeline_convention | choice | R | – | `closing_anniversary`, `synthetic_full_year` | none | see document 02, section 2.6 | BLOCK |
-| conversion_rule | text | C | – | free text | none | required if the source uses fiscal years | BLOCK |
-| prepared_by, prepared_on | text, date | R | – | – | `source.author` | not in the future | BLOCK |
-| model_file_name | text | R | – | – | `source` | – | BLOCK |
-| cell_checksum | number | R | – | formula in the template | none | equals the sum recomputed by the importer | BLOCK (shifted cells) |
+## 3.5 Periods and contract dates
 
-## 3.5 Tab `B_Transaction`
+- Annual periods that end on exact anniversaries of closing. Fiscal years, quarters and stubs are refused.
+- Each period end date is read from the workbook **and** calculated. They must be equal.
+- Maturity must be an exact anniversary. No rounding, and no option to accept a rounded date.
+- Every line must have a value for every period. A shorter line is refused.
+- The page compares the horizon with each facility's maturity, and states whether lender returns can be complete.
 
-| Field | Type | Req. | Units | Allowed values | Engine input | Validation | Missing or invalid |
-|---|---|---|---|---|---|---|---|
-| deal_id | text | R | – | letters, digits, `_`, `-` | forecast `deal_id` | unique in the workspace | BLOCK |
-| deal_name | text | R | – | – | `borrower` | – | BLOCK |
-| industry | text | R | – | – | none | – | WARN |
-| business_model | text | O | – | – | none | – | shown as "not provided" |
-| transaction_type | choice | R | – | `acquisition`, `refinancing`, `add_on`, `recapitalization`, `other` | none | – | BLOCK |
-| ownership | text | R | – | – | none | – | WARN |
-| reporting_currency | choice | R | – | `USD` | baseline `currency` | other currencies refused | BLOCK |
-| closing_date | date | R | – | valid date | none on the annual route | before period 1 ends | BLOCK |
-| fiscal_year_end | month-day | R | – | valid | none on the annual route | – | BLOCK |
-| forecast_periods | integer | R | years | 1–10 | `forecast_years` | ≤ 10 (AASC limit); warn if shorter than the longest maturity | BLOCK / WARN |
-| ebitda_definition | text | R | – | – | none | says whether stock compensation and add-backs are included | BLOCK |
-| enterprise_value | number | O | money | > 0 | none (not a recovery input) | – | NOT AVAILABLE |
+## 3.6 Formulas and saved results
 
-## 3.6 Tab `C_Opening` (period 0) and `D_SourcesUses`
+The importer reads two things for each cell: the saved result and the formula text. It **never calculates a formula**, never runs a macro and never
+opens a link.
 
-| Field | Type | Req. | Units | Allowed values | Engine input | Validation | Missing or invalid |
-|---|---|---|---|---|---|---|---|
-| opening_revenue | number | R | money | > 0 | `company.opening_revenue` | ties to period 1 level and growth | BLOCK |
-| opening_ebitda | number | R | money | any | none (check, leverage display) | ties to history if supplied | BLOCK |
-| opening_cash | number | R | money | ≥ 0 | `company.opening_cash` | equals cash after closing in `D_SourcesUses` | BLOCK |
-| minimum_cash | number | R | money | ≥ 0 | `company.minimum_cash` | warn if above opening cash | BLOCK |
-| opening_debt_total | number | R | money | ≥ 0 | none (check) | equals the sum of facility balances | BLOCK |
-| tax_loss_mode | choice | R | – | modes of METHODOLOGY 3.1 | `company.tax_loss_carryforward` | explicit; no default | BLOCK |
-| tax_loss_balance | number | C | money | ≥ 0 | same | required by the mode | BLOCK |
-| history (revenue, EBITDA, capex, tax, periods −3 to 0) | number | O | money | – | historical forecast points where a driver exists; otherwise none | columns are dated | NOT AVAILABLE |
-| each source and use | number | C | money | ≥ 0 | none, except the facility balances and opening cash they fund | total sources = total uses within the tie-out tolerance | BLOCK when `real` |
+| Cell | Result |
+|---|---|
+| Typed number, text or date | Read; recorded as typed |
+| Formula with a saved result | Read; recorded as calculated, with the formula text |
+| Formula with no saved result | Refused `E-CELL-01`: "Open the file in Excel, recalculate, save, and import again" |
+| Formula with a saved error, such as `#REF!` | Refused `E-CELL-02` |
+| Text or true/false where a number is needed | Refused `E-CELL-03` |
+| Formula that refers to another workbook | Refused `E-CELL-04` in any required cell |
+| Cell in a hidden sheet, row or column | Refused in a required cell `E-CELL-05` |
 
-Sources and uses lines: each facility funded, sponsor equity, rollover equity, balance-sheet cash used; purchase price, debt repaid, fees by
-type, OID, cash to the balance sheet, other (named).
+**Is the saved result up to date?** The file cannot prove it. A saved result can be older than its inputs, and nothing inside the file reveals that
+reliably. A checksum does not help: it only shows that the bytes, or a total, are what they were. The specification therefore uses:
 
-## 3.7 Tab `E_Operating` (by scenario: bear, base, bull; by period)
+1. a statement by the analyst: who recalculated and saved the file, and when;
+2. a refusal if the workbook is marked "recalculate on load", unless the tabs were pasted as values;
+3. independent recalculation of everything the template itself defines: totals, growth, margins, sources and uses, and the source model's identities;
+4. the full reconciliation, which fails if inputs and outputs come from different calculations.
 
-| Field | Type | Req. | Units | Allowed values | Engine input | Validation | Missing or invalid |
-|---|---|---|---|---|---|---|---|
-| revenue (level) | number | R, or growth | money | > 0 | derived `revenue`; converted to `revenue_growth` | growth = level ÷ previous level − 1, displayed | BLOCK |
-| revenue_growth | number | R, or level | decimal | > −1 | `revenue_growth` | if both are given they must agree within 1e-6 relative; **warn if above 1.0** | BLOCK |
-| ebitda (level) or ebitda_margin | number | R | money or decimal | margin ≤ 1 | `ebitda_margin` | same agreement rule | BLOCK |
-| maintenance_capex_pct, growth_capex_pct | number | R | decimal | 0–1 | same names | may be derived from a level ÷ revenue | BLOCK |
-| growth_capex_reduction_pct | number | O | decimal | 0–1 | same | default 0, shown as an assumption | default |
-| working capital: **one** of (a) cash investment, (b) % of revenue change, (c) balance | number | R | money or decimal | (b) −1 to 1 | `working_capital_pct_incremental_revenue` | the method must be named. (a) and (c) are divided by the revenue change; refused if that change is near zero or the ratio is outside −1 to 1 | BLOCK |
-| other_operating_cash_costs | number | R | money | ≥ 0 | same | costs below EBITDA; type 0 if none | BLOCK |
-| cash_tax_rate, tax_da_pct | number | R | decimal | 0–1 | same names | – | BLOCK |
-| reference_rate | number | R | decimal | > −1 and < 1 | `reference_rate` | same dates as the periods | BLOCK |
-| source_id | text | R | – | an ID in `L_Sources` | `source` | must exist | BLOCK |
-| commentary | text | R for bear and bull | – | – | `commentary` | – | WARN |
-| scenario_definition | text | R per scenario | – | – | – | what the case represents | BLOCK |
-| other drivers (retention, bookings, pricing) | number | O | as registered | registry | recorded, **not used** by the engine | labelled "not used" | NOT AVAILABLE |
+If the **whole** workbook is old but consistent with itself, none of these will notice, except an independent anchor or the analyst.
 
-## 3.8 Tabs `F_Facilities` and `G_Schedules`
+## 3.7 Independent anchors
 
-| Field | Type | Req. | Units | Allowed values | Engine input | Validation | Missing or invalid |
-|---|---|---|---|---|---|---|---|
-| facility_id | text | R | – | letters, digits, `_`, `-` | `id` | unique; same terms and amount under two IDs is flagged as a possible duplicate | BLOCK / WARN |
-| facility_type | choice | R | – | `term_loan`, `revolver` | `type` | others go to `M_UnsupportedTerms` | BLOCK |
-| opening_principal | number | R | money | ≥ 0 | same | sums to opening debt | BLOCK |
-| commitment | number | C (revolver) | money | ≥ principal | same | – | BLOCK |
-| maturity_date | date | R | – | after closing | converted to `maturity_year` | must be a whole anniversary under T1; otherwise the rounding is shown and approved | BLOCK |
-| reference_rate_name | text | R | – | one name per deal | shared `reference_rate` | two benchmarks refused | BLOCK |
-| cash_spread | number | R | decimal | 0 to < 1 | same | warn above 0.15 | BLOCK |
-| rate_floor | number | R | decimal | 0 to < 1 | same | type 0 if none | BLOCK |
-| pik_rate | number | R | decimal | 0 to < 1; 0 for revolvers | same | constant for life; anything else is unsupported | BLOCK |
-| amortization_pct by period | number | R (term loan) | decimal of original principal | 0–1 | same | sum ≤ 1 | BLOCK |
-| commitment_fee | number | C (revolver) | decimal | 0 to < 1 | same | flat | BLOCK |
-| upfront_fee_pct, oid_pct | number | R | decimal | 0 today | **none: refused above 0** | recorded in the register until authorized | see register |
-| repayment_priority, recovery_priority | integer | R | – | ≥ 1 | same | – | BLOCK |
-| lender_share | number | R | decimal | 0–1 | same | at least one above 0 | BLOCK |
-| sweep_eligible | yes/no | R | – | – | same | – | BLOCK |
-| sweep method and percentage | choice, number | R | – | three methods; 0–1 | `cash_sweep` | one per deal | BLOCK |
-| repay_revolver_from_excess_cash, maturity_funding, shortfall treatment | choice | R | – | engine values | same names | no silent default: the engine default is shown and accepted | BLOCK |
-| replacement terms | several | O | – | METHODOLOGY 2 | `replacement.*` | default: the lender exits | default shown |
+Before validation can pass, a person types at least four amounts **into the app**, with their units, from a document **other than the workbook**:
+opening revenue, opening EBITDA, opening debt and opening cash. Each must agree with the converted workbook value to the precision typed (at least three
+significant digits).
 
-## 3.9 Tab `H_MarketRecovery`
+- If no separate document exists, the status is `PROVISIONAL – UNITS NOT INDEPENDENTLY CONFIRMED`. The deal can be viewed but cannot be approved.
+- Synthetic deals follow the same rule. Their fixture includes a separate closing statement.
+- An anchor copied from the same workbook proves nothing. The program cannot detect that, so the analyst confirms the source by name.
 
-| Field | Type | Req. | Units | Allowed values | Engine input | Validation | Missing or invalid |
-|---|---|---|---|---|---|---|---|
-| refinancing: available, max_leverage, min_interest_coverage, spread, term_years | mixed | R | x, decimal, years | METHODOLOGY 2 | `market.refinancing.*` | rationale required | BLOCK |
-| recovery method, multiple, normalized_ebitda | choice, number | R / C | x, money | ≥ 0 | `recovery.*` | rationale required; compared with the entry multiple for information | BLOCK |
-| restructuring_cost_pct, priority_claims | number | R | decimal, money | 0–1; ≥ 0 | same | – | BLOCK |
+## 3.8 Cross-statement checks at import
 
-## 3.10 Tabs `I_Calibration` and `J_Correlation`
+| Check | Code |
+|---|---|
+| Total sources = total uses | `E-SU-01` |
+| Debt in sources = principal of each facility = total opening debt | `E-SU-02`, `E-OPEN-05` |
+| Cash to balance sheet = opening cash | `E-OPEN-03` |
+| Period 1 opening balances in the outputs = opening tab | `E-OPEN-03`, `E-OPEN-05` |
+| History for period 0 = opening revenue, if supplied | `W-HIST-01` |
+| Reported EBITDA + named adjustments = adjusted EBITDA, if supplied | `E-EBITDA-02` |
+| Levels agree with growth rates and margins, if both are supplied | `E-FCST-02` |
+| CFADS build, cash, debt, claims and lender identities on the source's own outputs (document 05) | `E-OUT-04` |
+| Bear ≤ base ≤ bull is **not** required, but every reversal is shown | `W-FCST-07` |
 
-| Field | Type | Req. | Units | Allowed values | Engine input | Validation | Missing or invalid |
-|---|---|---|---|---|---|---|---|
-| treatment per driver | choice | R | – | `stochastic`, `fixed` | run layout | – | BLOCK for simulation |
-| distribution | choice | C | – | `piecewise_normal_quantile`, `piecewise_student_t_quantile`, `bounded_piecewise_normal_quantile`, `deterministic` | calibration `method` | existing eligibility rules | BLOCK for simulation |
-| bear and bull percentiles | number | C | probability | strictly between 0 and 1, either side of the median | calibration anchors | existing rules | BLOCK for simulation |
-| student_nu | number | C | – | existing envelope | `nu` | source needed | BLOCK for simulation |
-| lower and upper bound | number | C | driver unit | within the driver's economic range | bounds | anchors strictly inside | BLOCK for simulation |
-| rationale | text | R | – | – | approval rationale | not blank | BLOCK for simulation |
-| correlation matrix with row and column names | number | C (2 or more stochastic drivers) | – | −1 to 1 | dependence `matrix` | symmetric, unit diagonal, positive semidefinite; **never repaired** | BLOCK for simulation |
-| persistence | number | C | – | 0 ≤ value < 1 | `phi` | no default | BLOCK for simulation |
-| seed | integer | R | – | existing range | `seed` | – | BLOCK for simulation |
-| number_of_paths | integer | R | – | 2–20,000 | `n_paths` | cell limit 600,000 | BLOCK for simulation |
-| terminal_claims, discount_rate, hurdle_rate | choice, number | R, O, O | decimal | existing | return settings | `terminal_claims` has no default | BLOCK / NOT AVAILABLE |
+## 3.9 What the checks cannot detect
 
-Importing a calibration creates a **draft**. The existing approval steps for each marginal and the dependence specification still apply.
+`evidence/detection_limits.py` applies four errors to the hand cases:
 
-## 3.11 Tabs `K_ModelOutputs`, `L_Sources`, `M_UnsupportedTerms`
+| Error | Identities | Column total | Anchor |
+|---|---|---|---|
+| Every money amount and output 1,000 times too large, unit undeclared | **not detected** | recomputed with the error | detected |
+| One line 1,000 times too large | detected | changed | – |
+| Two revenue periods swapped | **not detected** | **unchanged** | **not detected** |
+| The whole workbook old, but consistent | **not detected** | **unchanged** | only if an anchor has moved |
 
-**`K_ModelOutputs`** holds the analyst model's own results by scenario and period, for the 26 lines in document 05. All are optional in the
-file, but a real transaction needs the minimum set in section 5.8 before it can be reconciled. Each line also states its method: interest on
-opening or average balance; taxes cash or book; and so on. None of these values ever feeds a calculation.
+Consequences:
 
-**`L_Sources`** has one row per source: `source_id`, title, type (`filing`, `management`, `analyst`, `lender_document`, `market_data`),
-document date, page or section, link, and `status` (`disclosed`, `analyst_estimate`, `assumption`). A field with no valid source is
-`BLOCK` for a real transaction.
+- Consistent scale errors leave every ratio unchanged. **Only an independent amount can reveal them.**
+- Swapped periods are found by the date beside each value, and by reconciliation with the engine. A sum check does not find them.
+- If an analyst swaps two values and their dates, or types a wrong number in both the model and the anchor, no program check will notice.
+- No acceptance test may claim that unit errors are "always" detected. Tests use stated corruptions, and this list is part of the user guide.
 
-**`M_UnsupportedTerms`** has one row per provision the engine cannot run: name, description, source, effect on the eight areas in
-document 04, and proposed treatment (`exclude_and_disclose`, `approximate`, `block`). The importer adds a row for every refusal the contract gate
-returns. It never removes one.
+## 3.10 Security model
 
-## 3.12 Workbook safety
-
-| Hazard | Protection | Exists today? |
+| Threat | Rule | Exists today? |
 |---|---|---|
-| USD versus USD millions | One declared scale; raw and normalized values shown; revenue, EBITDA and debt ratios compared with plausible ranges; tie to reported history | No. A thousands line passes today |
-| Percent versus decimal | Cell format check; growth above 1.0 warned; levels and rates must agree | Partly. Warning starts at 3.0 |
-| Annual versus quarterly | Declared frequency; period end dates must be 12 months apart; four-quarter sum check against history | Partly (declared only) |
-| Wrong signs | Named positive directions; negative values in cost, capex and interest lines block or warn; reconciliation shows the doubled difference | Partly (bounds) |
-| Formula errors | `#REF!`, `#DIV/0!` and others block | Yes |
-| Missing cached values | Recorded as missing, blocks required fields | Yes |
-| Stale calculations | "Recalculate on load" warning; control checksum; the template's own totals are recomputed and compared | Partly (warning only) |
-| Hidden or unsupported assumptions | Hidden sheets flagged; external links flagged; unsupported-terms tab required | Partly |
-| Duplicate facilities | Unique ID; near-duplicate terms flagged | Partly (ID only) |
-| Inconsistent horizons | Every line must cover periods 1 to N; the longest maturity is compared with N | Partly |
-| Wrong maturity dates | Must follow closing; term in years displayed for confirmation | No |
-| Debt that does not reconcile | Facilities = opening debt = sources and uses | No |
-| Shifted cell references | Row labels and period dates are read next to each value and must match; control checksum | Partly (template headers) |
-| Unknown sources | `source_id` required and must exist | Partly (free text) |
+| Macros | `.xlsm`, `.xlsb`, `.xls` and any file with macro content refused | yes |
+| Code or formula execution | None. Read with a parser, never with Excel | yes |
+| External links | Never followed; refused in required cells | partly (flagged) |
+| Zip bombs, huge files | 20 MB file, 50 MB expanded, 500 parts, 100:1 ratio, 50 sheets, 250,000 cells | yes |
+| Hostile XML, unsafe paths | Entity and DOCTYPE declarations and unsafe paths refused | yes |
+| Text that acts as a formula when exported | Cells that start with `=`, `+`, `-` or `@` are escaped in every CSV or workbook the program writes | to check in P2-1 |
+| Text that acts as code in a page | Shown as plain text only | to check in P2-1 |
+| Leaks through logs | Codes and cell addresses, not values, for `restricted` packages | new |
+| Unknown attacks | The reader reduces known risks. It does not prove a file safe. Open only files from people you trust | stated |
 
-**Mandatory steps, in order:** import preview → structured validation report → explicit mapping confirmation → package version with
-source cells → deterministic reconciliation → analyst approval → immutable provenance in every evaluation.
+## 3.11 Versions and digests
 
-**Further rules**
+| Item | Purpose |
+|---|---|
+| File digest (SHA-256 of the bytes) | Identifies the exact file |
+| Extraction digest | Covers every cell read: address, type, raw value, saved result, formula text, neighbouring label, unit and date |
+| Template version | One version per layout. An unknown version is refused; versions are never guessed or upgraded silently |
+| Package version | Rises with every import. Any new file digest is a new version, even if the numbers are the same |
+| Reader version | Program and library versions, because a different reader could read a file differently |
 
-- Formulas are never evaluated. Their text is stored for tracing only and shown as plain text.
-- Text from a workbook is escaped before display or export, including cells that start with `=`, `+`, `-` or `@`.
-- The importer guards against common problems. It is **not** proof against every malicious file, as `workbook.py` already states.
-- No AI-generated assumptions. Any later AI reader could only fill a `DRAFT`, with a quoted source for each value.
+Digests identify content. They do not prove that it is correct, current, or written by the person named.
 
-## 3.13 Example of the validation report
+## 3.12 Unsupported contract terms
+
+Every facility and structure tab contains a row for each common unsupported term. The analyst must type `NONE`, `0` or `NOT APPLICABLE`. Leaving it
+blank is refused, so a term cannot be forgotten silently. Known terms with no row go in `M_TermsRegister`.
+
+- A blocking term with an active value refuses the import and names the later tranche.
+- The analyst cannot change a term's class (document 05, section 5.9).
+- The program can only check what is declared. **It cannot know about a term nobody typed in.** The analyst confirms that the register is complete.
+
+## 3.13 Refusal messages
+
+Each message has a code, the place, what was found, why it matters and what to do.
+
+| Code | Example text |
+|---|---|
+| `E-UNIT-05` | Opening revenue is USD 200,000.0 million in the workbook but USD 200.0 million in your closing statement. The workbook unit is probably wrong. Check `A_Control!B7` |
+| `E-CELL-01` | `E_Forecast_BASE!F5` holds a formula with no saved result. Recalculate and save in Excel, then import again |
+| `E-DATE-05` | `E_Forecast_BULL!G2` says 2030-01-31. Period 3 must end on 2030-01-15, three years after closing. Fiscal-year forecasts are not supported yet |
+| `E-DATE-06` | Term loan matures on 2030-06-30, which is not an anniversary of closing. Dates are never rounded. This deal needs the dated engine (P2-7) |
+| `E-SU-01` | Sources are 800.0 and uses are 795.0 (USD m). Difference 5.0. Correct the workbook; no balancing line is added |
+| `E-TERM-01` | `F_Facilities` states OID of 1.0%. The engine cannot model OID, so lender returns would be wrong. Planned: P2-2 |
+| `E-TERM-03` | PIK is limited to two years. The engine supports PIK for the whole life only. Planned: P2-2 |
+| `E-HOR-02` | The lender keeps 25% of the replacement loan. That exposure continues after the forecast. Not supported in P2-1 |
+| `E-WC-03` | Period 2 working capital is 1.2 but revenue changes by only 0.1. The engine expresses working capital as a share of the revenue change |
+| `E-REG-02` | "Equity cure" is not a known term type, so it is treated as blocking |
+
+**Example report**
 
 ```
-Package synthetic-ref v3 · DRAFT · workbook sha256 4f1c… · scale USD_THOUSANDS → USD millions (÷ 1,000)
-BLOCK  F_Facilities!D7   first_lien principal 900,000 (900.0) + revolver 0 ≠ opening debt 950.0   difference −50.0
-BLOCK  L_Sources         E_Operating!F12 uses source_id "MGMT-9", which does not exist
-WARN   E_Operating!G9    revenue growth 1.20 (120%) is above 100%: confirm it is not a percentage typed as a number
-WARN   B_Transaction     forecast ends in year 5; first_lien matures in year 7: lender returns need a terminal treatment
-INFO   142 values read · 97 formulas with saved results · 45 typed · 0 missing · 3 unsupported terms registered
+SYN-1 v2 · file 4f1c… · USD_THOUSANDS → USD millions (÷ 1,000)                       IMPORT REFUSED
+REFUSED  F_Facilities!B16   OID 0.01                         E-TERM-01  not supported; planned P2-2
+REFUSED  C_SourcesUses      sources 800.0, uses 795.0        E-SU-01    difference 5.0
+REFUSED  E_Forecast_BULL!F5 formula without a saved result   E-CELL-01  recalculate, save, import again
+NOTE     E_Forecast_BULL    margin falls below the base case in period 3   W-FCST-07
+346 of 349 values read · nothing was changed · fix the workbook and import again
 ```
+
+## 3.14 The example
+
+`SYN-1` is an invented deal: a term loan of 300, three annual periods, and three cases. Its inputs and outputs are the hand-worked cases RC-A1,
+RC-A1-BEAR and RC-A1-BULL of document 11. The layout lists 372 cells. The package holds 349 field values with cell, raw value, unit, converted value
+and source. No Excel file was created: that is the first step of P2-1.

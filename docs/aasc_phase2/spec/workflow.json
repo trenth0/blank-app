@@ -1,0 +1,456 @@
+{
+ "format": "AASC-DEAL-WORKFLOW-1 (PROPOSED)",
+ "initial": "DRAFT",
+ "states": [
+  {
+   "name": "DRAFT",
+   "requires": []
+  },
+  {
+   "name": "IMPORTED",
+   "requires": [
+    "artifact"
+   ]
+  },
+  {
+   "name": "VALIDATED",
+   "requires": [
+    "artifact",
+    "validation"
+   ]
+  },
+  {
+   "name": "INPUTS_APPROVED",
+   "requires": [
+    "artifact",
+    "validation",
+    "input_approval"
+   ]
+  },
+  {
+   "name": "RECONCILED",
+   "requires": [
+    "artifact",
+    "validation",
+    "input_approval",
+    "reconciliation"
+   ]
+  },
+  {
+   "name": "RECONCILIATION_APPROVED",
+   "requires": [
+    "artifact",
+    "validation",
+    "input_approval",
+    "reconciliation",
+    "reconciliation_approval"
+   ]
+  },
+  {
+   "name": "STOCHASTIC_APPROVED",
+   "requires": [
+    "artifact",
+    "validation",
+    "input_approval",
+    "reconciliation",
+    "reconciliation_approval",
+    "stochastic_approval"
+   ]
+  },
+  {
+   "name": "SIMULATION_AUTHORIZED",
+   "requires": [
+    "artifact",
+    "validation",
+    "input_approval",
+    "reconciliation",
+    "reconciliation_approval",
+    "stochastic_approval",
+    "simulation_authorization"
+   ]
+  },
+  {
+   "name": "ANALYZED",
+   "requires": [
+    "artifact",
+    "validation",
+    "input_approval",
+    "reconciliation",
+    "reconciliation_approval",
+    "stochastic_approval",
+    "simulation_authorization",
+    "evaluation"
+   ]
+  },
+  {
+   "name": "HISTORICAL",
+   "requires": []
+  }
+ ],
+ "transitions": [
+  {
+   "event": "import_workbook",
+   "from": [
+    "DRAFT"
+   ],
+   "to": "IMPORTED",
+   "adds": [
+    "artifact"
+   ],
+   "removes": []
+  },
+  {
+   "event": "validate_passes",
+   "from": [
+    "IMPORTED"
+   ],
+   "to": "VALIDATED",
+   "adds": [
+    "validation"
+   ],
+   "removes": []
+  },
+  {
+   "event": "approve_inputs",
+   "from": [
+    "VALIDATED"
+   ],
+   "to": "INPUTS_APPROVED",
+   "adds": [
+    "input_approval"
+   ],
+   "removes": []
+  },
+  {
+   "event": "reconcile_passes",
+   "from": [
+    "INPUTS_APPROVED"
+   ],
+   "to": "RECONCILED",
+   "adds": [
+    "reconciliation"
+   ],
+   "removes": []
+  },
+  {
+   "event": "approve_reconciliation",
+   "from": [
+    "RECONCILED"
+   ],
+   "to": "RECONCILIATION_APPROVED",
+   "adds": [
+    "reconciliation_approval"
+   ],
+   "removes": []
+  },
+  {
+   "event": "approve_stochastic",
+   "from": [
+    "RECONCILIATION_APPROVED"
+   ],
+   "to": "STOCHASTIC_APPROVED",
+   "adds": [
+    "stochastic_approval"
+   ],
+   "removes": []
+  },
+  {
+   "event": "authorize_simulation",
+   "from": [
+    "STOCHASTIC_APPROVED"
+   ],
+   "to": "SIMULATION_AUTHORIZED",
+   "adds": [
+    "simulation_authorization"
+   ],
+   "removes": []
+  },
+  {
+   "event": "evaluate_transaction",
+   "from": [
+    "SIMULATION_AUTHORIZED"
+   ],
+   "to": "ANALYZED",
+   "adds": [
+    "evaluation"
+   ],
+   "removes": []
+  },
+  {
+   "event": "validate_fails",
+   "from": [
+    "IMPORTED"
+   ],
+   "to": "IMPORTED",
+   "adds": [],
+   "removes": []
+  },
+  {
+   "event": "reconcile_fails",
+   "from": [
+    "INPUTS_APPROVED"
+   ],
+   "to": "INPUTS_APPROVED",
+   "adds": [],
+   "removes": []
+  },
+  {
+   "event": "change_workbook",
+   "from": [
+    "DRAFT",
+    "IMPORTED",
+    "VALIDATED",
+    "INPUTS_APPROVED",
+    "RECONCILED",
+    "RECONCILIATION_APPROVED",
+    "STOCHASTIC_APPROVED",
+    "SIMULATION_AUTHORIZED",
+    "ANALYZED"
+   ],
+   "to": "DRAFT",
+   "adds": [],
+   "removes": [
+    "artifact",
+    "validation",
+    "input_approval",
+    "reconciliation",
+    "reconciliation_approval",
+    "stochastic_approval",
+    "simulation_authorization",
+    "evaluation"
+   ],
+   "note": "any new file bytes: forecast, financing term, historical figure, opening balance or model output",
+   "edit": true
+  },
+  {
+   "event": "change_mapping",
+   "from": [
+    "DRAFT",
+    "IMPORTED",
+    "VALIDATED",
+    "INPUTS_APPROVED",
+    "RECONCILED",
+    "RECONCILIATION_APPROVED",
+    "STOCHASTIC_APPROVED",
+    "SIMULATION_AUTHORIZED",
+    "ANALYZED"
+   ],
+   "to": "DRAFT",
+   "adds": [],
+   "removes": [
+    "artifact",
+    "validation",
+    "input_approval",
+    "reconciliation",
+    "reconciliation_approval",
+    "stochastic_approval",
+    "simulation_authorization",
+    "evaluation"
+   ],
+   "note": "a different template version or cell mapping",
+   "edit": true
+  },
+  {
+   "event": "change_source_document",
+   "from": [
+    "DRAFT",
+    "IMPORTED",
+    "VALIDATED",
+    "INPUTS_APPROVED",
+    "RECONCILED",
+    "RECONCILIATION_APPROVED",
+    "STOCHASTIC_APPROVED",
+    "SIMULATION_AUTHORIZED",
+    "ANALYZED"
+   ],
+   "to": "DRAFT",
+   "adds": [],
+   "removes": [
+    "artifact",
+    "validation",
+    "input_approval",
+    "reconciliation",
+    "reconciliation_approval",
+    "stochastic_approval",
+    "simulation_authorization",
+    "evaluation"
+   ],
+   "note": "a listed source document has a new digest or status",
+   "edit": true
+  },
+  {
+   "event": "change_anchor",
+   "from": [
+    "DRAFT",
+    "IMPORTED",
+    "VALIDATED",
+    "INPUTS_APPROVED",
+    "RECONCILED",
+    "RECONCILIATION_APPROVED",
+    "STOCHASTIC_APPROVED",
+    "SIMULATION_AUTHORIZED",
+    "ANALYZED"
+   ],
+   "to": "DRAFT",
+   "adds": [],
+   "removes": [
+    "artifact",
+    "validation",
+    "input_approval",
+    "reconciliation",
+    "reconciliation_approval",
+    "stochastic_approval",
+    "simulation_authorization",
+    "evaluation"
+   ],
+   "note": "an independently typed anchor is changed",
+   "edit": true
+  },
+  {
+   "event": "change_tolerance_profile",
+   "from": [
+    "INPUTS_APPROVED",
+    "RECONCILED",
+    "RECONCILIATION_APPROVED",
+    "STOCHASTIC_APPROVED",
+    "SIMULATION_AUTHORIZED",
+    "ANALYZED"
+   ],
+   "to": "INPUTS_APPROVED",
+   "adds": [],
+   "removes": [
+    "reconciliation",
+    "reconciliation_approval",
+    "stochastic_approval",
+    "simulation_authorization",
+    "evaluation"
+   ],
+   "note": "a different tolerance profile",
+   "edit": true
+  },
+  {
+   "event": "change_engine_or_method_version",
+   "from": [
+    "INPUTS_APPROVED",
+    "RECONCILED",
+    "RECONCILIATION_APPROVED",
+    "STOCHASTIC_APPROVED",
+    "SIMULATION_AUTHORIZED",
+    "ANALYZED"
+   ],
+   "to": "INPUTS_APPROVED",
+   "adds": [],
+   "removes": [
+    "reconciliation",
+    "reconciliation_approval",
+    "stochastic_approval",
+    "simulation_authorization",
+    "evaluation"
+   ],
+   "note": "engine, recalculation or reconciliation version",
+   "edit": true
+  },
+  {
+   "event": "change_calibration_or_dependence",
+   "from": [
+    "RECONCILIATION_APPROVED",
+    "STOCHASTIC_APPROVED",
+    "SIMULATION_AUTHORIZED",
+    "ANALYZED"
+   ],
+   "to": "RECONCILIATION_APPROVED",
+   "adds": [],
+   "removes": [
+    "stochastic_approval",
+    "simulation_authorization",
+    "evaluation"
+   ],
+   "note": "any marginal, correlation or persistence",
+   "edit": true
+  },
+  {
+   "event": "change_run_or_return_settings",
+   "from": [
+    "STOCHASTIC_APPROVED",
+    "SIMULATION_AUTHORIZED",
+    "ANALYZED"
+   ],
+   "to": "STOCHASTIC_APPROVED",
+   "adds": [],
+   "removes": [
+    "simulation_authorization",
+    "evaluation"
+   ],
+   "note": "seed, paths, terminal policy, discount or hurdle rate",
+   "edit": true
+  },
+  {
+   "event": "add_counterfactual",
+   "from": [
+    "SIMULATION_AUTHORIZED",
+    "ANALYZED"
+   ],
+   "to": "SAME",
+   "adds": [],
+   "removes": [],
+   "note": "a separate object; the reference is untouched"
+  },
+  {
+   "event": "switch_basis_flag",
+   "from": [
+    "DRAFT",
+    "IMPORTED",
+    "VALIDATED",
+    "INPUTS_APPROVED",
+    "RECONCILED",
+    "RECONCILIATION_APPROVED",
+    "STOCHASTIC_APPROVED",
+    "SIMULATION_AUTHORIZED",
+    "ANALYZED"
+   ],
+   "to": "DRAFT",
+   "adds": [],
+   "removes": [
+    "artifact",
+    "validation",
+    "input_approval",
+    "reconciliation",
+    "reconciliation_approval",
+    "stochastic_approval",
+    "simulation_authorization",
+    "evaluation"
+   ],
+   "note": "synthetic/real is inside the package digest: switching it is a new version",
+   "edit": true
+  },
+  {
+   "event": "export_and_restore",
+   "from": [
+    "DRAFT",
+    "IMPORTED",
+    "VALIDATED",
+    "INPUTS_APPROVED",
+    "RECONCILED",
+    "RECONCILIATION_APPROVED",
+    "STOCHASTIC_APPROVED",
+    "SIMULATION_AUTHORIZED",
+    "ANALYZED",
+    "HISTORICAL"
+   ],
+   "to": "HISTORICAL",
+   "adds": [],
+   "removes": [
+    "artifact",
+    "validation",
+    "input_approval",
+    "reconciliation",
+    "reconciliation_approval",
+    "stochastic_approval",
+    "simulation_authorization",
+    "evaluation"
+   ],
+   "note": "a restored copy; the live original is unaffected",
+   "edit": true
+  }
+ ]
+}

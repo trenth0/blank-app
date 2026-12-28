@@ -1,113 +1,256 @@
 # 2. Real-transaction integration architecture
 
-Status: **PROPOSED**. Nothing in this document is implemented or approved. Existing behaviour is described only where stated.
+Status: **PROPOSED**, revision 2 (after review P2-R01 to P2-R05). Nothing in this document is implemented or approved. Existing behaviour is
+described only where stated.
 
 ## 2.1 Design principles
 
 1. **The analyst's model stays the source.** The program checks it and builds on it. It does not replace it.
 2. **One set of inputs, many calculations.** The approved deal package feeds the deterministic cases, the simulation and the report.
-3. **Reuse before building.** Existing schemas, ledgers, the contract gate and the engines stay as they are; new code sits in front of
-   them.
-4. **Refuse rather than approximate silently.** An unsupported term is registered, explained and either blocked or covered by a named,
-   approved approximation.
-5. **Nothing deal-specific.** Clearwater is data, not code. No module may name a borrower.
+3. **Reuse before building.** Existing schemas, ledgers, the contract gate and the engines stay as they are; new code sits in front.
+4. **Refuse rather than approximate silently.** P2-1 has no waiver for a required line and no approximation route.
+5. **Authority is an object, not a label.** A result belongs to a reconciled deal only if the workflow issued it.
+6. **Nothing deal-specific.** Clearwater is data, not code. No module may name a borrower.
 
 ## 2.2 Data flow
 
 ```
-analyst workbook ─► safe reader ─► import preview ─► DEAL PACKAGE (draft)
- (template tabs)     (existing      + validation       │  immutable, fingerprinted
-                      workbook.py)    report           ▼
-                                               analyst approval of each block
-                                                       │
-                  ┌────────────────────────────────────┤
-                  ▼                                    ▼
-      AASC forecast ledger (existing)     contract version (existing gate)
-                  │                                    │
-                  └──────────► deterministic cases ◄───┘
-                                 bear / base / bull
-                                       │
-                                       ▼
-                        SOURCE RECONCILIATION (document 05)
-                     source model │ engine │ independent recalculation
-                                       │  approved result required
-                                       ▼
-        calibration ► dependence ► joint run ► AASC evaluation (existing, unchanged)
-                                       │
-                                       ▼
-              comparison ► Shapley ► IC report (document 07) ► saved package
+workbook bytes ─► safe reader ─► extraction ─► DEAL PACKAGE ─► validation ─► input approval
+                 (existing        (every cell,   (canonical      (unit anchors,
+                  workbook.py)     digest)        JSON, digest)   dates, identities)
+                                                                        │
+                    ┌───────────────────────────────────────────────────┤
+                    ▼                                                   ▼
+          AASC forecast ledger (existing)                contract version (existing gate)
+                    └───────────► BEAR / BASE / BULL deterministic ◄────┘
+                                          │
+                                          ▼
+                 RECONCILIATION: source model │ engine │ independent recalculation
+                                          │
+                                          ▼
+                     approval ─► RECONCILIATION AUTHORIZATION  (issued object)
+                                          │
+        marginal and dependence approvals ┤ (existing ledgers, separate approvals)
+                                          ▼
+                              SIMULATION AUTHORIZATION  (issued object)
+                                          │
+                                          ▼
+                 evaluate_transaction ─► existing evaluate, unchanged ─► TRANSACTION EVALUATION
+                                          │
+                                          ▼
+                       comparison ─► attribution ─► report ─► export (restores as HISTORICAL)
 ```
 
 ## 2.3 New components
 
 | Component | Proposed location | Purpose | Builds on |
 |---|---|---|---|
-| Deal package schema `AASC-DEAL-1` | `credit_engine/aasc/deal/schema.py` | Canonical JSON record of everything imported: raw value, declared scale, normalized value, source cell, status | `aasc/schema.py` point and source model |
-| Workbook template and reader | `credit_engine/aasc/deal/template.py` | Standard tabs (document 03); no second Excel parser | `aasc/workbook.py` |
-| Unsupported-terms register | `credit_engine/aasc/deal/register.py` | Every provision the engine cannot run, its effect and its treatment | contract gate messages |
-| Assembly | `credit_engine/aasc/deal/assemble.py` | Turns an approved package into the existing inputs: forecast ledger, contract version, baseline blocks | `baseline_from_assumptions`, `contracts/adapter.py` |
-| Source reconciliation | `credit_engine/aasc/deal/reconcile.py` | Document 05 | row outputs of `forecast_contract` |
-| Independent recalculation | `credit_engine/aasc/deal/shadow.py` | A short, separate annual calculation for supported terms, written from METHODOLOGY and importing no engine module | none, by design |
-| Report builder | `credit_engine/aasc/deal/report.py` | Document 07 | evaluation records |
-| Pages | `workspace/ui/deal_*.py` | Document 06 | existing service layer |
+| Package | `credit_engine/transaction/package.py` | `AASC-DEAL-1` record (document 10) | `aasc/schema.py`, `contracts/hashing.py` |
+| Workbook reading | `credit_engine/transaction/importer.py` | Standard tabs (document 03) | `aasc/workbook.py`, extended for text and dates |
+| Validation | `credit_engine/transaction/validate.py` | Units, dates, completeness, cross-statement checks, terms register | contract gate |
+| Assembly | `credit_engine/transaction/assemble.py` | Package to existing inputs | `baseline_from_assumptions`, `ContractVersion` |
+| Independent recalculation | `credit_engine/transaction/shadow.py` | Second calculation for supported terms; imports no engine module | none, by design |
+| Reconciliation | `credit_engine/transaction/reconcile.py` | Document 05 | rows of `forecast_contract` |
+| Workflow | `credit_engine/transaction/workflow.py` | States, event ledger, issued authorizations | pattern of `aasc/contractual/record.py` |
+| Wrappers | `credit_engine/transaction/evaluate.py` | Evaluation, counterfactual, comparison, attribution, report, export, restore | existing public functions |
+| Pages | `workspace/ui/transaction_*.py` | Document 06 | existing service layer |
 
-**Why not extend `AASC-FORECAST-1` itself?** It is an approved format that saved packages depend on. A separate package that *produces* a
-forecast ledger leaves it untouched.
+`AASC-FORECAST-1`, `V05-CONTRACT-2`, `evaluate`, `compare_records` and `attribute_comprehensive` are not changed.
 
-## 2.4 Deal package states
+## 2.4 The workflow
 
-| State | Meaning | Can feed |
-|---|---|---|
-| `DRAFT` | Imported; may have problems | preview only |
-| `VALIDATED` | No blocking problem | deterministic cases marked "not approved" |
-| `APPROVED` | Every block approved by a named analyst | deterministic cases, reconciliation |
-| `RECONCILED` | Source reconciliation passed or accepted under the rules of document 05 | stochastic evaluation |
-| `SUPERSEDED` | A newer version exists | history only |
+The machine-readable version is `spec/workflow.json`. `evidence/check_workflow_spec.py` explores every reachable combination of state and
+evidence, and also confirms that it notices four planted faults.
 
-- Any change creates a new version and returns the package to `DRAFT`. Unchanged blocks keep their approval by fingerprint.
-- Approval covers **what was displayed**, as in AASC Tranches II and III.
-- An import can never set `APPROVED`.
-- The names on approvals are typed, not authenticated. This limit must be shown until user accounts exist.
-
-## 2.5 The gate before simulation
-
-The existing `evaluate` function and its semantics are **not changed**. The gate sits in the new assembly layer:
-
-- Packages marked `transaction_basis: real` can reach the simulation pages only in state `RECONCILED`.
-- The report builder refuses a real-transaction report whose evaluation is not bound to a `RECONCILED` package.
-- The synthetic examples keep today's route.
-
-A direct Python call to `evaluate` could still bypass the gate, because nothing in `evaluate` would know about it. That is acceptable for a
-single-user tool and must be disclosed. Moving the gate into `evaluate` would change approved semantics and needs its own decision.
-
-## 2.6 The timeline question
-
-AASC uses full annual periods. Real deals close mid-year. Four treatments are possible.
-
-| Option | How it works | Strengths | Weaknesses |
+| # | State | Reached by | Exact requirement |
 |---|---|---|---|
-| **T1 Closing-anniversary years** | Year 1 is the 12 months after closing. Fiscal forecasts are converted before import | Funding is at period 0; a 7-year maturity is year 7; two-year terms are years 1–2; no engine change | Needs a conversion rule or quarterly source data; columns differ from reported fiscal years |
-| T2 First fiscal year-end as year 0 | Start at the first year-end after closing with a pro forma balance sheet | Uses reported fiscal years | Drops the first months of interest and cash flow; the lender's IRR starts late; maturity becomes a part-year |
-| T3 Treat the closing year as a full year | Year 1 is the whole fiscal year | Simple | Overstates first-year interest and cash flow |
-| T4 Dated engine under AASC | Actual dates, stubs and quarters | Most faithful | A large, separately authorized tranche |
+| 1 | `DRAFT` | opening a deal, or any change to its sources | – |
+| 2 | `IMPORTED` | `import_package` | Every mapped cell read; no missing, error or text value in a required field; digests recorded |
+| 3 | `VALIDATED` | `validate` | No blocking problem; independent anchors agree; no active unsupported term |
+| 4 | `INPUTS_APPROVED` | `approve_inputs` | A named analyst approves the **displayed** package digest |
+| 5 | `RECONCILED` | `reconcile` | Verdict `RECONCILED` for all three cases (document 05) |
+| 6 | `RECONCILIATION_APPROVED` | `approve_reconciliation` | A named analyst approves the displayed reconciliation record. **Issues the reconciliation authorization** |
+| 7 | `STOCHASTIC_APPROVED` | `approve_stochastic` | Every marginal and the dependence specification are approved and current in the existing ledgers, on the same forecast version; the set is confirmed under this reconciliation |
+| 8 | `SIMULATION_AUTHORIZED` | `authorize_simulation` | An approved, current AASC run and fixed return settings. **Issues the simulation authorization** |
+| 9 | `ANALYZED` | `evaluate_transaction` | The evaluation's own manifest equals the authorization, field by field |
+| 10 | `HISTORICAL` | a later version, a restore | Permanent. Readable and comparable as history only |
 
-**Recommendation (PROPOSED, AASC-P2-P3): T1** for the first demonstration, T4 later. The rule for converting two fiscal years into an
-anniversary year must be stated in the workbook. If the source has quarterly figures, sum four quarters. If not, use day weights and
-label the result an approximation. T2 and T3 should be refused for lender returns.
+**Order of approvals.** Inputs first, because there is no point reconciling unapproved inputs. The reconciliation is approved separately, after
+its result is known. Statistical judgment comes last, because it is not evidence that the deterministic model is right, and must not be
+mistaken for it. A failed validation or reconciliation leaves the state where it was and is recorded.
 
-## 2.7 Handling real information in this repository
+### What a change does
 
-The repository is public and its rules say "Use synthetic data only". A real case needs an explicit owner rule. **Proposed
-(AASC-P2-P2):**
+| The analyst changes | The deal returns to | Lost |
+|---|---|---|
+| A forecast value, a reference financing term, a historical figure, an opening balance, a model output | `DRAFT` (a new workbook file, so a new version) | everything |
+| The mapping or template version | `DRAFT` | everything |
+| A listed source document, or an anchor | `DRAFT` | everything |
+| The synthetic/real or hypothetical flag | `DRAFT`; the flag is inside the package digest | everything |
+| The tolerance profile, or the engine or method version | `INPUTS_APPROVED` | reconciliation and all that follows |
+| A marginal, the correlation matrix or persistence | `RECONCILIATION_APPROVED` | stochastic approval, simulation, results |
+| Seed, number of paths, terminal policy, discount or hurdle rate | `STOCHASTIC_APPROVED` | simulation and results |
+| Adds a counterfactual term sheet | no change | nothing: a separate object |
 
-- Only facts from **public filings**, each with a link, may be committed, and only in documentation or a clearly named case-study folder.
-- Analyst workbooks, private terms, lender materials and anything received under confidentiality are **never committed**. They stay in a
-  local folder outside the repository. `.gitignore` would exclude `*.xlsx` in a `private/` folder as a second safeguard.
-- CI, tests and screenshots use synthetic deals only.
-- Each package carries a `confidentiality` field. Export is blocked for `restricted` packages unless the analyst confirms.
-- The hosted app must not be used for confidential files until hosting, access and retention have been reviewed.
+- P2-1 has **no in-app editing of imported values**. Edits are made in the workbook and imported again, so the workbook and the package
+  can never disagree.
+- Approvals are never carried to a new version automatically. The page may show "unchanged since version 3" to make a new approval quick.
+- Work based on a previous version becomes `HISTORICAL`, with the reason.
 
-## 2.8 Performance and scalability
+## 2.5 The Python boundary
+
+Dashboard labels carry no authority. These functions do.
+
+```python
+artifact = read_artifact(data, filename)                     # bytes, digest; nothing executed
+deal     = Transaction.from_artifact(artifact, template)     # IMPORTED, or raises with every reason
+report   = deal.validate(anchors)
+deal.approve_inputs(by, reason, displayed=package_digest)
+rec      = deal.reconcile(profile)                           # ReconciliationRecord, passed or failed
+auth     = deal.approve_reconciliation(by, reason, displayed=rec.record_id)
+deal.approve_stochastic(run, ledger, by, reason, displayed)
+sim      = deal.authorize_simulation(run, ledger, settings, by)
+result   = evaluate_transaction(deal, sim, run, ledger)      # TransactionEvaluation, role "reference"
+variant  = evaluate_counterfactual(result, edits, by, reason)
+diff     = compare_transaction(result, variant)
+why      = attribute_transaction(result, specification, groups)
+page     = build_report(result, comparisons, attributions)
+text     = deal.export();   old = restore_transaction(text)  # always HISTORICAL
+```
+
+**What the reconciliation authorization is bound to.** One digest over all of:
+
+- the workbook file digest, extraction digest, and template or mapping digest;
+- the package digest, which covers every input, unit, date, source and register entry;
+- the source model's required outputs for the three cases;
+- the complete baseline digest for each case, and the forecast version and digest;
+- the reference contract's version and terms digests, and the executed financing;
+- the reconciliation method, the independent recalculation version, the engine version and the tolerance profile;
+- the reconciliation record, and the input and reconciliation approval events.
+
+The simulation authorization adds the run ID and path digest, each marginal approval, the dependence approval, and the settings.
+
+**How authority is held.** The pattern is the one already cleared for evaluation records:
+
+- `ReconciliationAuthorization`, `SimulationAuthorization` and `TransactionEvaluation` cannot be constructed directly. Only the workflow
+  creates them, and it registers each one in the running process.
+- Every function checks the **object**, not a text identifier. A copied ID, a flag or a JSON document with the right words is refused.
+- Before **and after** each calculation, every bound digest is recalculated from the live objects. A difference refuses publication.
+- `evaluate_transaction` builds the baseline and contract from the package itself. The caller cannot supply them.
+- It then calls the unchanged `evaluate` and compares the returned manifest with the authorization: baseline, contract version, financing,
+  forecast, run, approvals and settings.
+
+**Ordinary evaluations.** `evaluate` keeps working exactly as today for research and synthetic examples. Its records say nothing about
+reconciliation. No function turns an ordinary `EvaluationRecord` into a `TransactionEvaluation`; the deal must go through the workflow.
+
+**The limit, stated plainly.** This prevents mistakes and mislabelled results. It is not a security boundary: someone who controls the Python
+process can call anything or alter memory, and typed names are not authenticated users.
+
+### Reference and counterfactual term sheets
+
+| | Reference | Counterfactual |
+|---|---|---|
+| Is | The financing in the analyst's model | A variation of a reference |
+| Reconciled to the analyst's model? | Yes, exactly | **No, and labelled so on every output** |
+| Created by | Import | Recorded edits to a reference that is still current |
+| Holds | Reconciliation authorization | A link to the reference result and its authorization, plus the list of edits |
+| Editing it | Invalidates the reconciliation | Creates another counterfactual |
+| Label | `REFERENCE · reconciled to source model v4` | `COUNTERFACTUAL · not reconciled · 1 change from reference` |
+
+If the reference becomes `HISTORICAL`, so do its counterfactuals, comparisons and attributions.
+
+### Restore
+
+A restored deal is `HISTORICAL`. Its calculations are replayed and must match, but its approvals are recorded claims, not current ones. To
+continue work, the analyst supplies the original file. If the file, extraction and package digests all match, a **new** transaction starts at
+`IMPORTED`, and each approval is given again.
+
+### Acceptance cases for the boundary
+
+| ID | Attempt | Must happen |
+|---|---|---|
+| WF-01 | `evaluate_transaction` without an authorization, or with `None`, text or a dictionary | Refused, naming the missing step |
+| WF-02 | A direct constructor call for any issued object | `TypeError` |
+| WF-03 | An ordinary `EvaluationRecord` given to transaction comparison, attribution, report or export | Refused |
+| WF-04 | Valid authorization IDs copied into an ordinary record's JSON | Refused |
+| WF-05 | An authorization from deal A used with deal B | Refused |
+| WF-06 | An authorization from version 3 after version 4 is imported | Refused; version 3 is `HISTORICAL` |
+| WF-07 | An **unselected** driver (for example the tax rate) changes after approval | Refused: forecast and baseline digests differ |
+| WF-08 | A reference term changes by re-import | Back to `DRAFT`; earlier results `HISTORICAL` |
+| WF-09 | Reconciliation fails in the bull case only | No authorization; the failed record is kept |
+| WF-10 | Approval of a digest that is not the displayed one | Refused |
+| WF-11 | The tolerance profile changes after approval | Back to `INPUTS_APPROVED` |
+| WF-12 | A calibration changes after the simulation authorization | Refused; stochastic approval needed again |
+| WF-13 | The run is replaced by another approved run | Refused; new simulation authorization needed |
+| WF-14 | An input changes **during** the evaluation, from a progress callback | Nothing is published |
+| WF-15 | Export, restore, then evaluate or report as current | Refused; `HISTORICAL` |
+| WF-16 | A restored file has one changed number and recalculated digests | Replay or reconciliation fails, or it stays `HISTORICAL` with unverified approvals |
+| WF-17 | The synthetic/real flag is switched on an analyzed deal | A new version at `DRAFT` |
+| WF-18 | The same import with the flag set to `synthetic` | The same gates, with no shortcut |
+| WF-19 | A counterfactual presented as a reference, or used to create a reconciliation | Refused |
+| WF-20 | A counterfactual made from a `HISTORICAL` reference | Refused |
+| WF-21 | A second process imports the exported text and claims it is current | `HISTORICAL` |
+| WF-22 | The existing synthetic examples run as before | Same results and evaluation IDs |
+
+## 2.6 Periods, dates and horizon
+
+**P2-1 supports closing-anniversary years only.** Period 0 is the closing date and period *t* ends exactly *t* years later.
+
+- The workbook states every period end date. Each must equal the calculated anniversary. A closing on 29 February is refused.
+- Every maturity date must be an exact anniversary. It is **never rounded**. A maturity of 30 June 2033 on a closing of 25 June 2026 is
+  refused in P2-1.
+- Fiscal-year forecasts are refused. The template does not convert them.
+
+**Later, for real deals (separate approval).** Converting fiscal to contractual years needs a rule for each kind of line:
+
+| Kind of line | Example | Needs |
+|---|---|---|
+| Flow over a period | revenue, EBITDA, capex, taxes | A split by quarter, or stated day weights labelled as an approximation |
+| Balance at a date | cash, debt, working capital | The balance on that date. Never an average of two year-ends |
+| Rate over a period | reference rate | The rate for the actual interest periods |
+| Ratio | leverage, coverage | Recalculated from converted amounts. Never averaged |
+| Contract event | maturity, step-down, call period, covenant test | The actual date |
+
+If any of these cannot be met, the dated engine (P2-7) is the right tool.
+
+**Horizon.** Return figures need the forecast to run until the lender's exposure is **resolved**: repaid, refinanced with the lender leaving, or
+recovered after default.
+
+- A loan can resolve early: RC-A9 is repaid in year 2 although its maturity is after the horizon.
+- A stated maturity inside the horizon is not enough if the lender keeps a share of the replacement loan. That share is a new exposure,
+  and must also resolve. P2-1 refuses a retained share above zero (`E-HOR-02`).
+- When some paths are unresolved, return statistics are conditional on the others, and the program says so. Full-population return figures are
+  withheld.
+- **Terminal valuation is a policy, not cash.** Under `book_value_at_horizon` the book mark is shown apart from cash received, and is never
+  called a repayment.
+
+## 2.7 Data boundary for a public repository
+
+The repository is public and its rules say "Use synthetic data only". Until the owner explicitly authorizes otherwise:
+
+- **None of the following may enter the repository:** a confidential workbook, inputs extracted from one, reconciled results, screenshots, saved
+  packages, or test and CI logs that contain them.
+- Public tests, CI, examples and screenshots use synthetic deals only.
+- Private files stay in a folder **outside** the repository. The program reads it from a local setting. It refuses to write a
+  `restricted` package inside a Git working tree.
+- Error messages and logs name cells and field codes, not values, for `restricted` packages.
+- A public example made from a private deal must be rebuilt with invented numbers. Removing names is not enough.
+- The hosted app must not be used for private files until hosting, access and retention have been reviewed.
+
+**One existing text must change before any real case.** Evaluation records carry fixed notices that say "SYNTHETIC DATA" and "a SYNTHETIC borrower".
+They are part of the cleared, versioned format, so they are correct for P2-1 and wrong for a real deal. The change belongs to P2-3, with its own
+review.
+
+## 2.8 Relationship to existing workflows
+
+| Existing | After P2-1 |
+|---|---|
+| Single-case workspace, V0.4 simulation, V0.5 risk, V0.6 comparison | Unchanged |
+| AASC page and dashboard | Unchanged; not labelled as reconciled |
+| Forecast import by cell mapping | Unchanged; not a route into a transaction |
+| Dated engine, covenant observer | Unchanged; not used by transactions |
+
+## 2.9 Performance and scalability
 
 ### Measured evidence
 
@@ -140,7 +283,7 @@ Existing evidence: `docs/AASC_TRANCHE_IV.md` section 15, `AASC_TRANCHE_VA.md`, `
 | Memory | About 126 MiB peak at the Shapley ceiling; 238 MiB for a 5,000-path evaluation | Not a constraint |
 | Package storage | About 9 KB per path at 5 periods; 20 MiB holds about 2,290 paths | A 7-year, 4-facility case stores fewer. Keep one reference evaluation per package, or store large records separately |
 | Reproducibility | Bit-for-bit in the recorded environment | Record library versions in every report (already in the manifest) |
-| CI | 1,922 tests; slowest job 21.3 min on the cleared head, once 22.7 min, limit 25 min | **Little headroom.** A tranche that adds 2–3 minutes, as earlier ones did, risks the limit |
+| CI | 1,922 tests; slowest job 21.3 min on the cleared head, once 22.7 min, limit 25 min | **Little headroom**, and 22.8 min on the first proposal head. See document 14 |
 | Background running | Evaluations are pure functions of a manifest, so they suit a job queue | Results must be re-checked for CURRENT status when the job returns; the publication guard already does this |
 
 ### Improvements that keep exact results and full checks
