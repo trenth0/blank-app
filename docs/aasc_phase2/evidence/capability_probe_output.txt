@@ -1,0 +1,49 @@
+== A. Canonical annual engine (deterministic) ==
+[EXECUTES] shipped base case, 7 years: 7 years, status performing, closing debt 194.994
+[EXECUTES] constant scheduled PIK on a term loan: year-1 PIK 5.000
+[REFUSED ] PIK that ends after 2 years (yearly list): AssumptionError: Invalid assumptions: - facility 'first_lien_tl': pik_rate must be a number, got [0.02, 0.02, 0, 0, 0, 0, 0]
+[REFUSED ] margin that steps down by year (yearly list): AssumptionError: Invalid assumptions: - facility 'first_lien_tl': cash_spread must be a number, got [0.045, 0.0425, 0.0425, 0.0425, 0.0425, 0.0425, 0.0425]
+[REFUSED ] facility type delayed_draw_term_loan: AssumptionError: Invalid assumptions: - facility 'first_lien_tl': type must be one of term_loan, revolver, got 'delayed_draw_term_loan'
+[REFUSED ] OID field on a facility: AssumptionError: Invalid assumptions: - facility 'first_lien_tl': unknown input "oid_pct" (check spelling)
+[EXECUTES] tax-loss carryforward (indefinite, 80% cap): year-1 NOL used 6.845
+[REFUSED ] interest-deductibility cap field: AssumptionError: Invalid assumptions: - company: unknown input "interest_deduction_cap_pct_ebitda" (check spelling)
+[REFUSED ] stub / partial first year field: AssumptionError: Invalid assumptions: - unknown input "first_period_months" (check spelling)
+[EXECUTES] maturity beyond the horizon: debt outstanding at horizon 193.713 (no maturity event)
+
+== B. Contract schema and execution gate ==
+[EXECUTES] shipped structure: accepted by schema and execution gate
+[REFUSED ] origination fee 2%: UnsupportedContractError: contract cannot be executed: - facility first_lien_tl: origination fees/OID are not modeled (they change sources and uses at origination) - /terms/facilities/first_lien_tl/fees/origination_fee_pct = 0.02: fee is not modeled
+[REFUSED ] PIK toggle (borrower election, max 2 periods): UnsupportedContractError: contract cannot be executed: - facility first_lien_tl: interest policy conditional_pik_toggle on a term_loan is not supported (policy specified (docs/PIK_POLICIES_SPEC.md) but not implemented) - /terms/facilities/first_lien_tl/interest/max_toggle_periods = 2: term is not executed by the engine adapter (refused rather than ignore
+[REFUSED ] revolver scheduled PIK: UnsupportedContractError: contract cannot be executed: - facility revolver: interest policy scheduled_pik on a revolver is not supported (owner decision R1: revolver PIK is a temporary supported-feature limitation)
+[REFUSED ] other benchmark: UnsupportedContractError: contract cannot be executed: - facility first_lien_tl: reference rate other_benchmark is not supported (only the scenario reference rate path) - /terms/facilities/first_lien_tl/interest/reference_rate = 'other_benchmark': only the scenario reference rate is executed
+[REFUSED ] cash-sweep leverage step-downs: UnsupportedContractError: contract cannot be executed: - cash sweep leverage step-downs are not supported - /terms/cash_sweep/leverage_step_downs = [{'leverage_at_or_below': 7.75, 'pct': 0.25}]: sweep step-downs not executed
+[REFUSED ] leverage-based margin grid (unknown key): ContractValidationError: invalid contract: - facility #2 (first_lien_tl) interest: unknown field "margin_grid" (check spelling)
+[REFUSED ] delayed-draw facility type: ContractValidationError: invalid contract: - facility #2 (first_lien_tl) type must be one of term_loan, revolver, got 'delayed_draw_term_loan'
+[EXECUTES] undrawn (commitment) fee on a revolver: accepted by schema and execution gate
+[REFUSED ] covenant without acknowledgement: UnsupportedContractError: contract cannot be executed: - 1 covenant(s) cannot be executed by this engine (net_leverage_maintenance); pass acknowledge_unexecuted_covenants=True to run a labelled partial-contract illustration without covenant mechanics
+[EXECUTES] covenant with acknowledgement: accepted by schema and execution gate
+
+== C. Existing Excel / CSV import (AASC Tranche I) ==
+forecast schema AASC-FORECAST-1
+[IMPORTER] typed decimals: status ready; values [0.1, 0.09, 0.08]; problems []; warnings ['the workbook is flagged "recalculate on load": cached results may be stale relative to the inputs; verify them', 'revenue_growth: no bear scenario values', 'revenue_growth: no bull scenario values']
+[IMPORTER] formula without cached value: status ready; values [None, 0.09, 0.08]; problems []; warnings ['the workbook is flagged "recalculate on load": cached results may be stale relative to the inputs; verify them', 'Model!C5: formula has no cached result (never calculated or saved): recorded as MISSING, not zero', 'no formula cell has a cached result: the workbook looks never calculated; results are potentially stale or abs']
+[IMPORTER] text percentage: status blocked; values [0.09, 0.08]; problems ['Model!C5: text "10%" is not a number (text such as "10%" is never parsed or converted)']; warnings ['the workbook is flagged "recalculate on load": cached results may be stale relative to the inputs; verify them', 'revenue_growth: no bear scenario values', 'revenue_growth: no bull scenario values']
+[IMPORTER] #REF! error value: status blocked; values [0.09, 0.08]; problems ['Model!C5: error value #REF!']; warnings ['the workbook is flagged "recalculate on load": cached results may be stale relative to the inputs; verify them', 'revenue_growth: no bear scenario values', 'revenue_growth: no bull scenario values']
+[IMPORTER] percent typed as whole number (10 for 10%): status ready; values [10.0, 9.0, 8.0]; problems []; warnings ['the workbook is flagged "recalculate on load": cached results may be stale relative to the inputs; verify them', 'Model!C5: value 10.0 is large for a decimal fraction and the cell is not formatted as a percentage', 'Model!D5: value 9.0 is large for a decimal fraction and the cell is not formatted as a percentage']
+[IMPORTER] money line in USD thousands declared as USD m: status ready; values [2500.0, 2600.0, 2700.0]; problems []; warnings ['the workbook is flagged "recalculate on load": cached results may be stale relative to the inputs; verify them', 'other_operating_cash_costs: no bear scenario values', 'other_operating_cash_costs: no bull scenario values']
+[IMPORTER] revenue LEVEL (derived driver): status ready; values [110.0, 119.9, 129.5]; problems []; warnings ['the workbook is flagged "recalculate on load": cached results may be stale relative to the inputs; verify them', 'revenue: no bear scenario values', 'revenue: no bull scenario values']
+[REFUSED ] macro-enabled workbook: AascImportError: AASC input is not valid: - model.xlsm: macro-enabled or legacy binary workbooks are not accepted; save a macro-free .xlsx
+
+== D. AASC contractual route, end to end (synthetic, 200 paths) ==
+[EXECUTES] evaluation, maturity inside the horizon: status complete; N 200; lender EL 7.9233; IRR defined on 200; NPV available
+[EXECUTES] evaluation, maturity BEYOND the horizon, book-value terminal convention: status complete; N 200; lender EL 7.7955; IRR defined on 200; NPV available
+[EXECUTES] evaluation, maturity BEYOND the horizon, terminal claims unresolved: status complete; N 200; lender EL 7.7955; IRR defined on 140; NPV available
+[EXECUTES] who is in the unresolved-terminal return population: 140 of 200 paths default; the return metrics are defined on 140 paths (labelled conditional: True)
+[EXECUTES] path inspection by canonical replay: ['authority', 'evaluation_id', 'facilities', 'label', 'lender', 'notes', 'outcome', 'path_id']
+[EXECUTES] deterministic bear case through the contract engine (existing functions, no UI): missing []; final status payment_default, cash 0.00
+[EXECUTES] deterministic base case through the contract engine (existing functions, no UI): missing []; final status performing, cash 12.56
+[EXECUTES] deterministic bull case through the contract engine (existing functions, no UI): missing []; final status performing, cash 69.39
+[REFUSED ] opening revenue inconsistent with recorded revenue levels: AascCreditError: forecast derived revenue period 1 = 110.0 disagrees with the baseline (opening revenue 101.0 compounded: 111.100000); opening balances and forecast are inconsistent; forecast derived ebitda period 1 = 28.6 disagrees with the baseline (opening revenue 101.0 compounded: 28.886000); opening balances and forecast are inconsistent
+[REFUSED ] stale forecast (edited after the run): AascCreditError: the forecast has changed since the run (run on 1, current 2): the run and the complete financial baseline must share the CURRENT snapshot (strict policy); approve and run again
+
+label carried by every record: Model-implied simulated results for a SYNTHETIC borrower under stated analyst assumptions 
