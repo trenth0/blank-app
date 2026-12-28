@@ -64,10 +64,12 @@ All money is in USD millions, and flows are positive in the direction named. `t`
 | 25 | Recovery proceeds | the waterfall of METHODOLOGY 7 | flow |
 | 26 | Lender cash flows | share × (interest + fees + principal + recovery − funding), by period and facility | flow |
 
-**Notes.** Line 21 is not an engine column today, but every input to it is. Line 3 is before interest, so it is not the reported cash flow from
-operations; the source line must be stated on the same basis. Line 22 uses the full undrawn commitment. Where a borrowing limit
-applies, the engine's start-of-year `draw_capacity` is shown beside it. Lines 24–25 apply only if the source model has a default test. If it does not, they are
-`NOT_IN_SOURCE` and are listed, not passed.
+**Notes**
+
+- Line 3 is before interest, so it is not the reported cash flow from operations. The source line must be on the same basis.
+- Line 21 is not an engine column today, but every input to it is.
+- Line 22 uses the full undrawn commitment. Where a borrowing limit applies, the engine's start-of-year `draw_capacity` is shown beside it.
+- Lines 24–25 apply only if the source model has a default test. If it does not, they are `NOT_IN_SOURCE`: listed, not passed.
 
 **Identities each side must meet by itself:** cash roll-forward (9), debt roll-forward (11), free cash flow (7), sources = uses at period
 0, and Σ facility balances = total debt.

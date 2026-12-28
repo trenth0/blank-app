@@ -237,4 +237,4 @@ show('stale forecast (edited after the run)', lambda: (
     led.edit([dict(scenario_id='base', driver_id='tax_da_pct', period_index=1, value=0.06)],
              'Ana', 'late edit'), summary(ev(LONG)))[1])
 print('\nlabel carried by every record:', ev.__module__ and
-      __import__('credit_engine.aasc.contractual.baseline', fromlist=['x']).MODEL_IMPLIED[:90])
+      __import__('credit_engine.aasc.contractual.baseline', fromlist=['x']).MODEL_IMPLIED[:90].strip())

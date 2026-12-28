@@ -47,4 +47,4 @@ forecast schema AASC-FORECAST-1
 [REFUSED ] opening revenue inconsistent with recorded revenue levels: AascCreditError: forecast derived revenue period 1 = 110.0 disagrees with the baseline (opening revenue 101.0 compounded: 111.100000); opening balances and forecast are inconsistent; forecast derived ebitda period 1 = 28.6 disagrees with the baseline (opening revenue 101.0 compounded: 28.886000); opening balances and forecast are inconsistent
 [REFUSED ] stale forecast (edited after the run): AascCreditError: the forecast has changed since the run (run on 1, current 2): the run and the complete financial baseline must share the CURRENT snapshot (strict policy); approve and run again
 
-label carried by every record: Model-implied simulated results for a SYNTHETIC borrower under stated analyst assumptions 
+label carried by every record: Model-implied simulated results for a SYNTHETIC borrower under stated analyst assumptions

@@ -43,7 +43,7 @@ Sequence A, demonstration-first:
 5. **P2-4** Clearwater, simulation, with sensitivities.
 6. **P2-5 and P2-6** Committee report, simpler dashboard, outside review.
 
-The alternative, building all missing terms first, delays any real test until about nine tranches are done. Both plans share their first
+The alternative, building all missing terms first, puts about ten tranches before the first real case. Both plans share their first
 three steps, so choosing between them can wait.
 
 ## 5. Decisions the owner needs to make

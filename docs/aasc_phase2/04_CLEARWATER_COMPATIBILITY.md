@@ -39,8 +39,9 @@ reference, before it is typed into any model. The executed Credit Agreement was 
 | Opening liquidity | – | Missing | Pro forma cash and minimum operating cash |
 | Existing debt | The April 2025 credit agreement was repaid; amount not stated | Disclosed [8-K] | Payoff amount |
 
-**Open tie-out.** Funds needed of about $7.9 billion before closing and equity plus debt of about $8.4 billion at closing do not describe
-the same thing. This document does not explain the gap. The final sources and uses must.
+**Open tie-out.** The estimate before closing was about $7.9 billion of funds needed. Reported equity plus debt at closing is about $8.4
+billion. The difference of roughly $0.5 billion is not explained by the documents read, and no explanation is assumed here. The final
+sources and uses must settle it.
 
 ## 4.3 Fundamental credit
 

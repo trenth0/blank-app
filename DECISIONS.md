@@ -409,3 +409,23 @@ Owner-authorized 2026-12-21 (attachment "AASC Tranche IV — Contractual Credit 
 | AASC-T5B-D20 | V-B review R06: means and variances | Partial totals and CRN mean differences are one exact sum divided by n (no rounded means subtracted). Variances use the corrected two-pass formula (Bjorck) when the correction exceeds 2^-30 of sum (x-m)^2; below that the original formula is kept (bit-identical for ordinary dispersion: 0 of 44,028 random samples with sigma/\|mean\| > 1e-6 differ) |
 | AASC-T5B-D21 | V-B review R07: authority and status | A reference whose results status is not complete is refused before any work (attribution and CRN). attribution_status validates the live groups' shape and full scope, then compares the FULL identity (every ChangeGroup and ChangeRequest field; the basis records the same). The shortcut ledger token binds the governing ledger objects (identity, kept alive by the token) and full history contents (every dependence event, AnchorLedger.fingerprint, every forecast snapshot fingerprint) plus the run record; any change triggers the verbatim Tranche IV guard. Not a defence against hostile arbitrary in-process mutation |
 | AASC-T5B-D22 | V-B review R08: typed boundaries | Numbers are checked without conversion (integers compared exactly with the float range); calibration_spec_type_problems types every nested calibration-spec field before the methods hash or convert them (the methods' validation follows unchanged; a last-resort conversion of TypeError / ValueError / OverflowError into typed refusals in _alt_cell); change_request_type_problems and edit_type_problems type ChangeRequest / edit fields before terms._check, facility lookup or contract application. In-range values keep the existing contract validation |
+
+### AASC Phase II — real-transaction underwriting architecture (PROPOSED 2026-12-28; NOT APPROVED)
+
+Every row is a proposal awaiting independent review and an explicit owner decision. None may be implemented or relied on yet. Details:
+docs/aasc_phase2/ (start with 00_EXECUTIVE_SUMMARY.md; decision table in 09_ROADMAP.md section 9.5).
+
+| ID | Topic | Status | Proposal |
+|---|---|---|---|
+| AASC-P2-P1 | Import approach | PROPOSED | Standard template tabs inside the analyst's own workbook; result stored as one canonical JSON deal package (AASC-DEAL-1); existing driver mapping kept |
+| AASC-P2-P2 | Real information in a public repository | PROPOSED | Only linked public-filing facts, in documentation or a case-study folder; analyst workbooks and private or confidential material never committed; CI and tests stay synthetic. Until decided, "Use synthetic data only" applies to all model inputs |
+| AASC-P2-P3 | Mid-year closing | PROPOSED | Closing-anniversary years on the annual engine, with a stated and approved conversion rule; dated engine integration later; fiscal-year-end start and full closing year refused for lender returns |
+| AASC-P2-P4 | Deal package states and gate | PROPOSED | DRAFT, VALIDATED, APPROVED, RECONCILED, SUPERSEDED; an import never approves; the gate sits before the unchanged `evaluate` function |
+| AASC-P2-P5 | Source reconciliation | PROPOSED | Three-way (source, engine, independent recalculation) over 26 lines and three cases; tolerance and materiality profile; exception classes R0 to R7; stated blocking rules; no balancing entries |
+| AASC-P2-P6 | Unsupported terms | PROPOSED | Every refused provision registered with its effect; blocked, or approximated only with approval by name |
+| AASC-P2-P7 | EBITDA basis | PROPOSED | EBITDA before stock compensation, with cash paid on former stock awards as a separate cost; definition recorded; both leverage figures shown |
+| AASC-P2-P8 | Attribution of returns | PROPOSED | IRR stays out of attribution; probability that NPV at the hurdle rate is negative considered later, within existing limits |
+| AASC-P2-P9 | Scheduled pricing and upfront economics | PROPOSED | Analyst-scheduled margin and PIK by year for term loans; OID and fees at closing in lender returns (tranche P2-2; changes the canonical engine, so separate review) |
+| AASC-P2-P10 | Sequence and first tranche | PROPOSED | Sequence A (demonstration-first); P2-0 test-time headroom, then P2-1 deal package and source reconciliation on synthetic data |
+| AASC-P2-P11 | Forecast horizon for real lender returns | PROPOSED | Forecast must reach the latest maturity; book value at the horizon only as a labelled second view |
+| AASC-P2-P12 | Pricing search | PROPOSED | Only with a stated objective, constraints, full curve and sampling error; never described as optimal |

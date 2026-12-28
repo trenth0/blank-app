@@ -18,7 +18,7 @@ Status: **PROPOSED**. No tranche below is authorized. Each needs its own owner a
 
 | Question | A | B |
 |---|---|---|
-| When is there something to show? | After five tranches | After about nine |
+| Tranches before the first complete real case | Five, including it | About twelve, including it |
 | Engine and method changes before the first real case | One (P2-2) | Six (P2-2, P2-7 to P2-11) |
 | How complete are the terms? | Several named approximations and exclusions | Few |
 | Main danger | A polished demonstration is mistaken for a validated tool | Much is built before learning what users need |
