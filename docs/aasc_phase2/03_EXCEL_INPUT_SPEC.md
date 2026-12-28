@@ -144,8 +144,12 @@ significant digits).
 | Levels agree with growth rates and margins, if both are supplied | `E-FCST-02` |
 | CFADS build, cash, debt, claims and lender identities on the source's own outputs (document 05) | `E-OUT-04` |
 | Bear ≤ base ≤ bull is **not** required, but every reversal is shown | `W-FCST-07` |
+| Growth above 100%, or a rate that looks like a percentage typed as a number (`2` for 2%) | `W-FCST-08` |
+| A facility matures after the forecast ends | `W-HOR-01` |
 
 ## 3.9 What the checks cannot detect
+
+Notes (`W-`) must be acknowledged one by one. Refusals (`E-`) cannot be acknowledged away.
 
 `evidence/detection_limits.py` applies four errors to the hand cases:
 

@@ -3,14 +3,14 @@
 Status: every decision is **PROPOSED**. None is approved. Only the owner can approve, explicitly and by number. The same numbers are used in
 `DECISIONS.md` with the prefix `AASC-P2-`.
 
-Changes from the first draft: P3, P4, P5, P6 and P11 are substantially different; P1 and P2 are stricter; P13 is new. The independent reviewer's
+Changes from the first draft: P3, P4, P5, P6 and P11 are substantially different; P1 and P2 are stricter; P13 and P14 are new. The independent reviewer's
 preferences are noted, but a reviewer's recommendation is not an approval.
 
 ## 16.1 What blocks what
 
 | Before | Decide |
 |---|---|
-| **P2-0** | P10 only |
+| **P2-0** | P10; P14 for part B |
 | **P2-1** | P1, P4, P5, P6 (refusal part), P7 (definition), P10, P13. P3 fixes its scope |
 | **P2-2** | P9 |
 | **P2-3** | P2, P3 (conversion), P6 (hypothetical route), P7 (values), P11 |
@@ -173,6 +173,18 @@ preferences are noted, but a reviewer's recommendation is not an approval.
 | **Review findings** | P2-R04 |
 | **Depends on** | P1, P5 |
 | **Blocks** | P2-1 |
+
+### P14 — One speed change in approved code (new)
+
+| | |
+|---|---|
+| **Recommended** | Allow P2-0 part B to change how `ForecastSnapshot` in `credit_engine/aasc/versions.py` reads its own immutable text: facts that cannot change are read once. No formula, rule, format, fingerprint or public result changes |
+| **Alternatives** | (a) Tests only. (b) Postpone and accept the CI risk |
+| **Implications** | Measured on a scratch copy: the slowest test falls from 57 to 8 seconds (document 14). Users also gain, because pages and attributions read the same way. It is a change to independently cleared code, so it needs its own review |
+| **Risks** | A shared object could be altered by a caller if copies were no longer fresh. The proposal keeps every public return value a fresh copy, with tests |
+| **Review findings** | P2-0 note: the reviewer supported a tests-focused tranche. This goes further, so it is a separate decision |
+| **Depends on** | P10 |
+| **Blocks** | P2-0 part B only |
 
 ## 16.3 Existing open decisions that matter later
 

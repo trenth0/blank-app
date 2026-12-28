@@ -66,7 +66,7 @@ Recorded here, not resolved.
 
 ## 9.5 Owner decisions
 
-Thirteen decisions, all **PROPOSED**, with alternatives, risks and what each blocks: document 16. P10 is needed for P2-0. P1, P4, P5, P6, P7, P10 and P13
+Fourteen decisions, all **PROPOSED**, with alternatives, risks and what each blocks: document 16. P10 is needed for P2-0, and P14 for its part B. P1, P4, P5, P6, P7, P10 and P13
 are needed for P2-1.
 
 ## 9.6 Dependencies
@@ -88,7 +88,7 @@ tranche. Reference cases are in documents 11 (RC) and 12 (FX).
 ### P2-0 Test-time headroom (infrastructure)
 
 Full specification: **document 14**. Objective: a lower running time for the slowest CI job, with every test, assertion, tolerance, path count and time
-limit unchanged.
+limit unchanged. Part A touches tests only. Part B changes one read path in approved code and needs decision P14.
 
 ### P2-1 Synthetic transaction ingestion and deterministic reconciliation
 
@@ -174,7 +174,7 @@ calculation changes.
 | **Exclusions** | New calculations beyond display lines; editing results; removing older functions |
 | **Dependencies** | P2-1; best after P2-4 shows what readers need |
 | **Owner decisions** | Report wording; what to move |
-| **Modules and files** | `credit_engine/aasc/deal/report.py`, `workspace/ui/` |
+| **Modules and files** | `credit_engine/transaction/report.py`, `workspace/ui/` |
 | **Financial methodology** | None |
 | **Implementation sequence** | 1. Report from records. 2. Status header. 3. Page groups. 4. Move older pages |
 | **Acceptance criteria** | Every number equals the record; historical records are marked; missing results show a reason; no number without a population |

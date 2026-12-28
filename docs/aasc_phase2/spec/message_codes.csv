@@ -93,3 +93,5 @@ E-REG-01,Terms register empty (NONE must be typed),refuse
 E-REG-02,"Active blocking term, or unknown term type",refuse
 W-HIST-01,History for period 0 differs from opening revenue,"note, acknowledged one by one"
 W-FCST-07,"Bear, base and bull are not in the usual order","note, acknowledged one by one"
+W-FCST-08,"Growth above 100 percent, or a rate that looks like a percentage typed as a number","note, acknowledged one by one"
+W-HOR-01,A facility matures after the forecast ends: lender returns may be unresolved,"note, acknowledged one by one"

@@ -1,15 +1,16 @@
 """Measure where test time goes (P2-0 planning evidence; changes no test and no product code).
 
 Runs the ordinary unittest suite in one process, in the ordinary order, and records for every test
-class: fixture time (setUpClass / setUpModule), test time, and the calls to the two expensive AASC
-entry points with a fingerprint of their results, so that repeated identical work can be counted.
-The wrappers only observe: arguments and results pass through unchanged.
+class: fixture time (setUpClass / setUpModule), test time, and the calls to the shared AASC evaluation
+core with a fingerprint of their results, so that repeated identical work can be counted. The wrapper
+only observes: arguments and results pass through unchanged.
 
     python docs/aasc_phase2/evidence/profile_tests.py OUTPUT.json [pattern]
 """
 import collections
 import hashlib
 import importlib
+import importlib.util   # tests/test_aasc_t2_methods.py needs this submodule to be loaded already
 import json
 import os
 import platform
@@ -77,11 +78,9 @@ class Result(unittest.TextTestResult):
 
 
 def main(out, pattern='test*.py'):
-    from credit_engine.aasc import joint
     ev = importlib.import_module('credit_engine.aasc.contractual.evaluate')
     # identical path outcomes and results = the same work done again
     observe(ev, 'execute', lambda out, *a, **k: json.dumps(out[:3], sort_keys=True))
-    observe(joint, 'simulate', lambda out, *a, **k: out.record['path_digest'])
     loader = unittest.TestLoader()
     loader.suiteClass = Suite
     t = time.perf_counter()

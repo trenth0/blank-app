@@ -134,7 +134,8 @@ The simulation authorization adds the run ID and path digest, each marginal appr
 
 - `ReconciliationAuthorization`, `SimulationAuthorization` and `TransactionEvaluation` cannot be constructed directly. Only the workflow
   creates them, and it registers each one in the running process.
-- Every function checks the **object**, not a text identifier. A copied ID, a flag or a JSON document with the right words is refused.
+- Every function checks the **object itself**, not a text identifier: the registry holds the issued objects, not only their IDs. A copied ID, a flag or a JSON
+  document with the right words is refused.
 - Before **and after** each calculation, every bound digest is recalculated from the live objects. A difference refuses publication.
 - `evaluate_transaction` builds the baseline and contract from the package itself. The caller cannot supply them.
 - It then calls the unchanged `evaluate` and compares the returned manifest with the authorization: baseline, contract version, financing,
@@ -290,10 +291,11 @@ Existing evidence: `docs/AASC_TRANCHE_IV.md` section 15, `AASC_TRANCHE_VA.md`, `
 
 In recommended order:
 
-1. **Parallel evaluation across paths.** Paths are independent. Results must be reassembled in path order and be bit-identical to the
+1. **Read immutable snapshots once.** Profiling for P2-0 found that one property re-parses the same stored text hundreds of thousands of times. It
+   takes most of the time in the slowest tests, and slows pages and attribution too (document 14, decision P14).
+2. **Parallel evaluation across paths.** Paths are independent. Results must be reassembled in path order and be bit-identical to the
    single-process run. The dated engine already does this with identical fingerprints for 1, 2 and 4 workers.
-2. **Cheaper tests, same coverage.** Share fixtures and evaluations between test classes that use the same inputs. Every assertion stays.
-3. **Reuse coalitions already evaluated** when only the set of metrics changes. Key them by the full manifest fingerprint.
-4. **Reuse the regenerated run** across the comparison and attribution pages (already cheap: under 0.3 s).
+3. **Cheaper tests, same coverage.** Share immutable fixtures within a test class where inputs are identical. Every assertion stays.
+4. **Reuse coalitions already evaluated** when only the set of metrics changes. Key them by the full manifest fingerprint.
 
 **Rejected:** fewer parity checks, partial restore, sampled Shapley, larger budgets, or longer CI timeouts.

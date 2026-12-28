@@ -414,7 +414,7 @@ Owner-authorized 2026-12-21 (attachment "AASC Tranche IV — Contractual Credit 
 
 Every row is a proposal awaiting independent review and an explicit owner decision. None may be implemented or relied on yet. Details:
 docs/aasc_phase2/16_DECISION_REGISTER.md (alternatives, implications, risks, what each blocks). Revised 2026-12-28 after independent review
-8160910176: P3, P4, P5, P6 and P11 changed in substance, P1 and P2 made stricter, P13 added.
+8160910176: P3, P4, P5, P6 and P11 changed in substance, P1 and P2 made stricter, P13 and P14 added.
 
 | ID | Topic | Status | Proposal |
 |---|---|---|---|
@@ -431,3 +431,4 @@ docs/aasc_phase2/16_DECISION_REGISTER.md (alternatives, implications, risks, wha
 | AASC-P2-P11 | Horizon for lender returns | PROPOSED | The forecast must run until the lender's exposure is resolved, including any share kept in a replacement loan. Book value is a separate, labelled valuation |
 | AASC-P2-P12 | Pricing and frontier analysis | PROPOSED | A grid of stated structures, limits set first, sampling error on differences, no "optimal" |
 | AASC-P2-P13 | Exact scope of P2-1 (new) | PROPOSED | Document 15, section 15.2. Six inputs that the engine supports are refused at first |
+| AASC-P2-P14 | One speed change in approved code (new) | PROPOSED | Allow P2-0 part B to read the immutable facts of `ForecastSnapshot` once instead of re-parsing its text; no formula, rule, format, fingerprint or public result changes; separate review |

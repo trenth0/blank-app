@@ -3,7 +3,7 @@
 Updated: 2026-12-28 (UTC), AASC Phase II proposal
 Repository: trenth0/blank-app
 Last merged: AASC Tranche V-B PR #27 (main e3f0d95, tree identical to the cleared head 30381d1); AASC Tranche V-A PR #26 (main e7ff2b2, tree identical to the cleared head 30bfd00); CI timeouts PR #25 (7049814); AASC Tranche IV PR #24 (db7f92f); AASC Tranche III PR #23 (6d45156); AASC Tranche II PR #22 (3b0937a); AASC Tranche I PR #21 (3023a84); V0.7 covenant workspace PR #20 (e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
-Current task: AASC Phase II real-transaction architecture, PROPOSAL ONLY, on dev/aasc-phase2-proposal; documents complete, awaiting independent review and owner decisions (AASC-P2-P1..P12, all PROPOSED). Do not merge. No implementation tranche authorized.
+Current task: AASC Phase II proposal, PR #28, review corrections P2-R01..R05 and implementation readiness complete; awaiting independent re-review and owner decisions (AASC-P2-P1..P14, all PROPOSED). Do not merge. No implementation tranche authorized.
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -20,11 +20,12 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 
 ## Latest checkpoint
 
-AASC Phase II proposal (docs/aasc_phase2/00_EXECUTIVE_SUMMARY.md is the index). Documentation and read-only evidence scripts only: no
-change to application code, financial calculations, tests or CI. Recommended: Sequence A; first P2-0 (test-time headroom), then P2-1 (deal
-package, standard workbook and three-way source reconciliation, synthetic data). No Clearwater workbook was found; the compatibility
-matrix uses public filings, and no Clearwater IRR or default estimate is given. Next action: independent review of the proposal PR, then
-owner decisions. Do not start P2-0 or P2-1 without separate authorization.
+AASC Phase II proposal, revision 2 (docs/aasc_phase2/00_EXECUTIVE_SUMMARY.md is the index; 17_REVIEW_RESPONSE.md maps each finding).
+Documentation, machine-readable specifications and read-only evidence scripts only: no change to application code, financial calculations,
+existing tests or CI. To check: run the scripts named check_*.py in docs/aasc_phase2/evidence. Note: files outside tests/, examples/ and
+credit_engine/aasc/ may not import the joint-simulation or dependence modules (tests/test_aasc_t3_joint.py), and that includes evidence scripts.
+Next action: independent re-review of PR #28, then owner decisions. P2-0 (document 14) and P2-1 (document 15) are ready to start once separately
+authorized; do not start them before that.
 
 Previous checkpoint (Tranche V-B second review corrections, merged in PR #27):
 

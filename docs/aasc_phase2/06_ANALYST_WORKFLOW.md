@@ -132,11 +132,11 @@ Inputs ✓ ── Proof ✓ ── Risk ● ── Decision ○
 
 ```
 ┌ Refused (0) ┬ Notes (2) ┬ Anchors (4 of 4) ┬ Sources (18 of 18) ┐
-│ ⚠ Growth 120% in bull year 1         E_Operating!G9   [Confirm] [Go to cell]       │
+│ ⚠ Growth 120% in bull year 1         E_Forecast_BULL  [Confirm] [Go to cell]       │
 │ ⚠ Forecast ends before maturity      B_Transaction    [Confirm] [Why this matters] │
 ├────────────────────────────────────────────────────────────────────┤
 │ Field            Source cell     In workbook    In the model    Approved           │
-│ Opening cash     C_Opening!C6    40,000         40.0 USD m      –                  │
+│ Opening cash     D_Opening!B5    30,000         30.0 USD m      –                  │
 └ [Approve all inputs shown: package 7be2…] ────────────────────┘
 ```
 

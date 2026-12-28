@@ -546,12 +546,23 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Exact-head CI on 30381d1: all five jobs passed.
 - [x] Independent re-review: READY_FOR_OWNER_REVIEW at 30381d1 (comment 8095656461). Merged by the owner 2026-12-28 UTC (main e3f0d95).
 
-## AASC Phase II (proposal only, Ready for Review): real-transaction underwriting architecture
+## AASC Phase II (proposal only, Ready for Re-review, PR #28): real-transaction underwriting architecture
 
 - [x] Preflight: PR #27 merged by the owner (main e3f0d95, tree identical to 30381d1); Tranches I to V-B present; no lock; no open PR; lock acquired (76d7cc0).
 - [x] Capability audit by execution: docs/aasc_phase2/evidence (40 probe calls, scaling measurements, hand reference cases); dated-risk and covenant demonstrations run.
 - [x] Nine documents and an executive summary (docs/aasc_phase2).
 - [x] Decisions AASC-P2-P1..P12 recorded as PROPOSED; deferred issues D-1 to D-9 recorded (09_ROADMAP.md section 9.4).
 - [x] No change to application code, tests, examples or CI against main.
+- [x] Exact-head CI on 97d3f16: all five jobs passed (slowest 22.8 minutes).
+- [x] Independent review: CHANGES_REQUESTED at 97d3f16 (comment 8160910176, P2-R01..P2-R05).
+
+### Phase II review corrections and readiness (owner-authorized 2026-12-28; documentation only)
+
+- [x] Preflight: PR #28 open and unmerged at 97d3f16; main unchanged (e3f0d95); no lock on any live branch; lock acquired (6cfd700).
+- [x] P2-R01 workflow and authority; P2-R02 paid and due identities; P2-R03 no waivers, withheld results; P2-R04 anchors, 141-field inventory, refusals; P2-R05 exact anniversaries, horizon, data boundary.
+- [x] 15 hand-worked cases, 15 refusal and 20 discrepancy fixtures, 22 workflow cases, 7 future-feature fixtures; checked by script against the unchanged engine.
+- [x] Specifications for P2-0 and P2-1; lender economics; decision support; model risk; Clearwater workstreams.
+- [x] Decisions AASC-P2-P1..P14 reviewed or added, all PROPOSED.
+- [x] No change to application code, existing tests, examples or CI against main.
 - [ ] Exact-head CI on the final head.
-- [ ] Independent review; owner decisions. No implementation tranche started.
+- [ ] Independent re-review; owner decisions. No implementation tranche started.
