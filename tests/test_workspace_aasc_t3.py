@@ -194,7 +194,7 @@ class TestDependencePage(unittest.TestCase):
         self.assertEqual(run.record['dependence_spec_fingerprint'],
                          a.dependence.current()['spec_fingerprint'])
         txt = self.texts(at)
-        for s in ('Results: APPROVED run', 'Independence_exact', 'Marginal quantile '
+        for s in ('Results: APPROVED Run', 'Independence_exact', 'Marginal quantile '
                   'reconciliation', 'NOT specified by the matrix'):
             self.assertIn(s, txt)
         self.assertTrue(any('Copula_reference' in df.value.columns for df in at.dataframe))

@@ -142,7 +142,6 @@ class TestUnsupportedExecutionRefused(unittest.TestCase):
 
     def test_other_unsupported_provisions(self):
         cases = [
-            (lambda d: FAC(d).update(fees=dict(origination_fee_pct=0.02)), 'origination fees'),
             (lambda d: FAC(d).update(fees=dict(amendment_fee_pct=0.01)), 'amendment fees'),
             (lambda d: FAC(d)['interest'].update(reference_rate='other_benchmark'), 'reference rate'),
             (lambda d: d['terms']['cash_sweep'].update(

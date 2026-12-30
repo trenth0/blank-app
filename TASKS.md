@@ -566,3 +566,14 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] No change to application code, existing tests, examples or CI against main.
 - [ ] Exact-head CI on the final head.
 - [ ] Independent re-review; owner decisions. No implementation tranche started.
+
+### UI-PRO professional presentation (owner request 2026-12-30; branch dev/ui-professional)
+- [x] One presentation layer (`workspace/ui/kit.py`) for wording, number formats, notes and charts.
+- [x] Title case labels, two-decimal numbers, collapsed notes, headline figures, a one-row step bar and a new header.
+- [x] Display only: no formula, stored value, identity or widget key changed. Tests: tests/test_workspace_kit.py and updated label assertions.
+
+### FEE-1 / FEE-2 OID, upfront fees and lender IRR (owner request 2026-12-30; branch dev/oid-upfront-fees)
+- [x] OID and upfront fees in the annual and dated engines, contracts, change requests, attribution and deal forms.
+- [x] Lender IRR, NPV and multiples include them (AASC-LENDER-3); Deal A and Deal B now show a lender IRR.
+- [x] Deal sheets: "Original issue discount", "OID", "Issue price", "Upfront fee" and "Closing fee" lines are read, cited and confirmed.
+- [x] Hand checks and identity tests: tests/test_closing_fees.py. METHODOLOGY section 29.

@@ -55,7 +55,7 @@ class TestDocumentClausesPanel(unittest.TestCase):
         at.sidebar.radio[0].set_value(P[4]).run()
         self.assertFalse(at.exception, [e.value for e in at.exception])
         labels = [e.label for e in at.expander]
-        self.assertTrue(any(l.startswith('Covenant clauses in the Deal A document')
+        self.assertTrue(any(l.startswith('Covenant Clauses in the Deal A Document')
                             for l in labels))
         self.assertTrue(any('Maximum Total Net Leverage Ratio of 5.50x' in c.value
                             for c in at.code))

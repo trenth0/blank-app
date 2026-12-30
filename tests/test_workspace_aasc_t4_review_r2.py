@@ -33,7 +33,7 @@ class TestR09DashboardReasons(unittest.TestCase):
         txt = self.text(at)
         self.assertIn('numerical_failure: synthetic reason', txt)
         self.assertIn('no path with a defined IRR on both', txt)
-        self.assertIn('9. Two structures', txt)
+        self.assertIn('9. Structure Comparison', txt)
 
 
 if __name__ == '__main__':
