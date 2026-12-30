@@ -128,3 +128,7 @@ Dated timing terms are a separate document bound to one contract version by its 
 
 **Closing costs (FEE-1).** `terms.closing_costs_paid_from` is `opening_cash` (default, not stored) or `sources_and_uses`. It states whether OID and
 origination fees reduce the borrower's opening cash, so changing them leaves no open dependency.
+
+**Default remedies (RMD-1).** `terms.default_remedies` holds up to five blocks: `payment_grace`, `pik_toggle`, `principal_deferral`, `equity_cure`, `maturity_extension`.
+It needs schema `V05-CONTRACT-2`, is stored only when present, and changes through the typed operation `set_default_remedy`. Fields and rules: METHODOLOGY section 30.
+It is separate from a covenant's `equity_cure` and `negotiated_remedies`, which are recorded and not executed.

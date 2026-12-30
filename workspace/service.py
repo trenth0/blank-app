@@ -43,8 +43,8 @@ DATA_ORIGIN = dict(
     document='user-supplied documents (not verified as synthetic)',
     manual='analyst-entered values (not verified as synthetic)')
 
-MODEL_NOTE = ('Model-implied under the stated synthetic assumptions (no-grace payment/maturity '
-              'default proxy). Not empirical default probabilities, not credit ratings, not '
+MODEL_NOTE = ('Model-implied under the stated synthetic assumptions (default proxy: '
+              'a payment or maturity missed after any default remedies in the terms). Not empirical default probabilities, not credit ratings, not '
               'calibrated.')
 
 

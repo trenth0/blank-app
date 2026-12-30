@@ -31,7 +31,7 @@ and counts the months of each interest or principal period; the annual engine te
 EBITDA and counts 12 months a year. The annual engine cannot see a delay of days, so it gives no
 credit for payment_grace.
 
-Simplifications (METHODOLOGY 20): no default interest during grace, no tax deduction for remedy
+Simplifications (METHODOLOGY section 30): no default interest during grace, no tax deduction for remedy
 premiums and fees, no paydown as a condition of an extension, no covenant reset. These are model
 mechanics for stated terms, not a legal reading of a credit agreement.
 """

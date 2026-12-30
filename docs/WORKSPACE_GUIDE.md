@@ -136,7 +136,8 @@ The schema validator rejects any cited location that does not exist in the docum
 **Offline deterministic extraction.**
 - A rule-based parser of the supported synthetic layout. It reads the uploaded text and is labelled *not AI*.
 - Ranges and conditions become *ambiguous*; a stated "None" becomes *explicitly absent* (different from *not found*); duplicates with different values become *conflicting*.
-- Covenants, cures, collateral, draw conditions and unrecognized lines become information-only.
+- Covenants, covenant cures, collateral, draw conditions and unrecognized lines become information-only.
+- OID, fees and default remedies are optional: silence means none. A stated one must be confirmed, corrected or supplied before the sheet is applied.
 
 **Live AI extraction (optional).**
 - Configure with environment variables before launch, or in the git-ignored `.streamlit/secrets.toml`:
@@ -183,7 +184,7 @@ The schema validator rejects any cited location that does not exist in the docum
   - structure-level terms (cash sweep, maturity funding), which only `replace_structure` can express;
   - dated timing terms, because typed change requests cannot change them;
   - added or removed facilities.
-- Covenants, cures, interventions and lender returns are not executed (V0.7+). Revolver funding of maturity principal stays refused (owner decision); for example, the shipped structure over 7 years produces refused paths.
+- Covenants and covenant cures are not executed. Default remedies (METHODOLOGY 30) and a lender IRR (METHODOLOGY 29) are. Revolver funding of maturity principal stays refused (owner decision); for example, the shipped structure over 7 years produces refused paths.
 - Speed: the accepted backend benchmark exception applies. 10,000-path runs and 16+-subset attributions are slow. Attribution runs only on explicit request.
 - Session state is in memory per browser session. Uploaded documents are never written to disk by the app or committed.
 

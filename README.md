@@ -96,7 +96,7 @@ Any operating input can be one number (used for every year) or a list with one v
 
 ## Contracts (V0.4.2)
 
-`credit_engine/contracts/` defines a versioned contract schema for deal terms, with provenance, change requests and an adapter to the engine. For supported terms the results are identical to the financing inputs. Unsupported terms (for example revolver PIK, PIK toggles, quarterly covenant tests) are stored but **refused**, never approximated. Covenants are monitored observationally only (V0.7, `credit_engine/covenants/`); they never change financial results. See [docs/CONTRACT_SCHEMA.md](docs/CONTRACT_SCHEMA.md) and the fictional example in `examples/contracts/`.
+`credit_engine/contracts/` defines a versioned contract schema for deal terms, with provenance, change requests and an adapter to the engine. For supported terms the results are identical to the financing inputs. Unsupported terms (for example revolver PIK, quarterly covenant tests) are stored but **refused**, never approximated. Covenants are monitored observationally only (V0.7, `credit_engine/covenants/`); they never change financial results. See [docs/CONTRACT_SCHEMA.md](docs/CONTRACT_SCHEMA.md) and the fictional example in `examples/contracts/`.
 
 ## Project layout
 
@@ -148,8 +148,8 @@ Tranche II demonstration (dated debt engine, FYE-1 tax timing, common-path compa
 Each year is labelled:
 - **performing**;
 - **liquidity warning:** cash below the minimum, but every payment made; not a default;
-- **payment default:** cash and revolvers can't cover what's due;
-- **maturity default:** debt due can't be refinanced or repaid.
+- **payment default:** cash, revolvers and any default remedies in the terms can't cover what's due;
+- **maturity default:** debt due can't be refinanced, repaid or, if the terms allow it, extended.
 
 Our lender's position is reported separately as `lender_investment_status`: `repaid`, `outstanding`, `defaulted` or `no_position`. When a loan is refinanced, the original lenders are repaid and exit, and the replacement loan is a new facility. A later borrower default causes no loss on an investment that has already been repaid.
 

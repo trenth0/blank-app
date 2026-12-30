@@ -271,3 +271,7 @@ Next, approved in the same instruction as separate pull requests: FEE-1 (OID, up
 ## FEE-1: OID, upfront fees and lender IRR
 
 Status: **Ready for Review** (branch dev/oid-upfront-fees, stacked on UI-PRO). Approval: owner instruction 2026-12-30. Methodology: METHODOLOGY section 29; DECISIONS FEE-1, FEE-2.
+
+## RMD-1: default remedies
+
+Status: **Ready for Review** (branch dev/default-remedies, stacked on FEE-1). Approval: owner instruction 2026-12-30. Methodology: METHODOLOGY section 30; DECISIONS RMD-1.
