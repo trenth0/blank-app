@@ -29,7 +29,7 @@ def ran():
     s.settings.update(path_count=N)
     at.session_state['analyst'] = 'analyst'
     at.sidebar.radio[0].set_value(P[4]).run()          # the page normalises widget inputs first
-    for b in buttons(at, 'Confirm package'):             # then the analyst confirms in the UI
+    for b in buttons(at, 'Confirm Package'):             # then the analyst confirms in the UI
         b.click().run()
     assert s.cov.is_confirmed('A') and s.cov.is_confirmed('B')
     s.execute()
@@ -60,7 +60,7 @@ class TestApprovalBoundResults(unittest.TestCase):
         self.assertGreater(n_before, 1)
         calls = dict(s.engine.calls)
         go(at, 4)
-        buttons(at, 'Withdraw confirmation')[0].click().run()
+        buttons(at, 'Withdraw Confirmation')[0].click().run()
         self.assertFalse(s.cov.is_confirmed('A'))
         self.assertEqual(s.cov_result_status()[0], 'stale')
         self.assertEqual(s.result_status()[0], 'current')            # financial result untouched
@@ -69,7 +69,7 @@ class TestApprovalBoundResults(unittest.TestCase):
         self.assertIsNone(CE.verification(s))                        # no export under old approval
         self.assertEqual(len(at.get('download_button')) < n_before, True)
         go(at, 4)
-        buttons(at, 'Confirm package')[0].click().run()               # same content, same analyst
+        buttons(at, 'Confirm Package')[0].click().run()               # same content, same analyst
         self.assertTrue(s.cov.is_confirmed('A'))
         self.assertEqual(s.cov_result_status(), ('current', ''))
         self.assertEqual(dict(s.engine.calls).get('dated_engine'), calls.get('dated_engine'))

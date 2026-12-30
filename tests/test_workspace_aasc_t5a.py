@@ -128,12 +128,13 @@ class TestUnderwritingDashboard(unittest.TestCase):
         at.button(key='aasc_t4_go').click().run()
         self.assertFalse(at.exception, [e.value for e in at.exception])
         txt = self.text(at)
-        for needle in ('1. Integrated workflow', 'Correlation matrix', 'Temporal persistence',
-                       'Operating scenarios', '2. Path inspection', '3. Credit risk',
-                       'Cumulative default frequency', 'CONDITIONAL on', '4. Lender economics',
-                       'Hurdle achievement', '5. Term-sheet editor', '7. Saved evaluations',
-                       '8. Legacy stochastic comparison', 'synthetic'):
-            self.assertIn(needle, txt)
+        txt += ' '.join(str(v) for d in at.dataframe for v in d.value.to_numpy().ravel())
+        for needle in ('4. Model Inputs', 'Correlation matrix', 'Temporal persistence',
+                       'Operating scenarios', '3. Path Inspection', '1. Credit Risk',
+                       'Cumulative default frequency', 'CONDITIONAL on', '2. Lender Economics',
+                       'Hurdle achievement', '5. Term Sheet Editor', '7. Saved Evaluations',
+                       '8. Volatility-Route Comparison', 'synthetic'):
+            self.assertIn(needle.lower(), txt.lower())     # labels are in title case (UI-PRO)
         at.button(key='aasc_t5_save').click().run()
         self.assertFalse(at.exception, [e.value for e in at.exception])
         self.assertEqual(len(w.evaluations), 1)
@@ -156,7 +157,7 @@ class TestUnderwritingDashboard(unittest.TestCase):
         at.button(key='aasc_t5_attribute').click().run()
         self.assertFalse(at.exception, [e.value for e in at.exception])
         txt = self.text(at)
-        self.assertIn('6. Financing attribution', txt)
+        self.assertIn('6. Financing Attribution', txt)
         self.assertIn('Reconciliation', txt)
 
     def test_legacy_comparison_and_path_inspection(self):

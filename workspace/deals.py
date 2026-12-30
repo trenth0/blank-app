@@ -52,6 +52,8 @@ FACILITY_FIELDS = (
     ('repayment_priority', 'Repayment priority', 'rank', 'all'),
     ('recovery_priority', 'Recovery priority', 'rank', 'all'),
     ('commitment_fee', 'Commitment fee (undrawn)', 'decimal', 'revolver'),
+    ('oid_pct', 'Original issue discount', 'decimal', 'term_loan'),
+    ('upfront_fee_pct', 'Upfront fee', 'decimal', 'all'),
     ('lender_share', 'Lender participation', 'decimal', 'all'),
     ('sweep_eligible', 'Cash sweep eligible', 'bool', 'all'),
     ('day_count', 'Day count', '|'.join(DAY_COUNTS), 'all'),
@@ -72,7 +74,11 @@ STRUCTURE_FIELDS = (
                                                      'specified_cash'),
     ('maturity_shortfall_treatment', 'Maturity shortfall treatment',
      'all_or_nothing | partial_closing'),
+    ('closing_costs_paid_from', 'OID and fees paid from', 'opening_cash | sources_and_uses'),
 )
+# Blank means none (OID, upfront fee) or the default (paid from opening cash). They are never
+# reported as missing, and a deal without them keeps its identity.
+OPTIONAL_FIELDS = ('oid_pct', 'upfront_fee_pct', 'closing_costs_paid_from')
 TIMING_FIELDS = (
     ('reporting_frequency_months', 'Financial statement frequency', 'months'),
     ('reporting_lag_days', 'Statement release lag', 'days'),
@@ -91,6 +97,7 @@ DISPLAY = {
     'replacement_commitment_fee': ('bps', 10000),
     'amortization_pct': ('% of original per year', 100), 'lender_share': ('%', 100),
     'replacement_lender_share': ('%', 100), 'sweep_pct': ('%', 100),
+    'oid_pct': ('%', 100), 'upfront_fee_pct': ('%', 100),
 }
 
 
@@ -187,7 +194,7 @@ def copy_deal(deal, deal_id='deal_b', name='Deal B - alternative'):
 
 def blank_facility(fid, ftype='term_loan'):
     """A new facility row: every value missing (None) except id and type."""
-    row = {k: None for k, _, _, _ in FACILITY_FIELDS}
+    row = {k: None for k, _, _, _ in FACILITY_FIELDS if k not in OPTIONAL_FIELDS}
     row.update(id=fid, type=ftype)
     return row
 
@@ -277,6 +284,9 @@ def from_table(records):
                 row[k] = float(v) if _isreal(v) else v
             else:
                 row[k] = v if isinstance(v, str) else str(v)
+        for k in OPTIONAL_FIELDS:
+            if row.get(k, 0) is None:
+                del row[k]
         rows.append(row)
     return rows
 
@@ -295,12 +305,12 @@ def missing_fields(deal):
             if k.startswith('replacement_') and k != 'replacement_lender_share':
                 if not f.get('replacement_renew') and k != 'replacement_renew':
                     continue
-            if k == 'label':
+            if k == 'label' or k in OPTIONAL_FIELDS:
                 continue
             if f.get(k) is None or f.get(k) == '':
                 out.append(f'{f.get("id")}: {label}')
     for k, label, _ in STRUCTURE_FIELDS:
-        if deal['structure'].get(k) is None:
+        if k not in OPTIONAL_FIELDS and deal['structure'].get(k) is None:
             out.append(f'structure: {label}')
     for k, label, _ in TIMING_FIELDS:
         if deal['timing'].get(k) is None:
@@ -428,6 +438,9 @@ def financing(deal):
                  recovery_priority=whole(f['recovery_priority'], f'{w} recovery priority'),
                  lender_share=num(f['lender_share'], f'{w} lender share'),
                  sweep_eligible=flag(f['sweep_eligible'], f'{w} sweep eligible'))
+        for k in ('oid_pct', 'upfront_fee_pct'):
+            if f.get(k):
+                d[k] = num(f[k], f'{w} {k}')
         if rev:
             d['commitment'] = num(f['commitment'], f'{w} commitment')
             d['commitment_fee'] = num(f['commitment_fee'], f'{w} commitment fee')
@@ -454,6 +467,8 @@ def financing(deal):
                maturity_funding=dict(method=s['maturity_funding_method']),
                maturity_shortfall_treatment=s['maturity_shortfall_treatment'],
                facilities=facs)
+    if s.get('closing_costs_paid_from') not in (None, 'opening_cash'):
+        fin['closing_costs_paid_from'] = s['closing_costs_paid_from']
     if probs:
         raise DealError(probs)
     return fin
@@ -651,6 +666,9 @@ def change_groups(version_a, version_b_terms, resolutions):
             if p.lstrip('/').split('/')[0] in ('id', 'type'):
                 continue
             field = p.lstrip('/')
+            if field == 'fees/oid_pct':             # absent from a contract means no discount
+                fla.setdefault(p, 0.0)
+                flb.setdefault(p, 0.0)
             if p not in fla or p not in flb:
                 return None, [f'{fid}: term {field} is present on only one side (typed change '
                               'requests change existing terms only)']
@@ -758,7 +776,8 @@ def deal_from_financing(fin, deal_id, name, source):
             replacement_commitment=rep.get('commitment'), replacement_spread=rep.get('spread'),
             replacement_commitment_fee=rep.get('commitment_fee'),
             replacement_term_years=rep.get('term_years'),
-            replacement_lender_share=rep.get('lender_share', 0.0)))
+            replacement_lender_share=rep.get('lender_share', 0.0),
+            **{k: f[k] for k in ('oid_pct', 'upfront_fee_pct') if f.get(k)}))
     if any((f.get('availability') or {'type': 'full_commitment'}).get('type') != 'full_commitment'
            for f in fin['facilities']):
         raise DealError(['revolver borrowing-availability restrictions are not editable in '
@@ -774,7 +793,9 @@ def deal_from_financing(fin, deal_id, name, source):
                                    'repay_revolver_from_excess_cash', True),
                                maturity_funding_method=mf.get('method', 'refinancing_first'),
                                maturity_shortfall_treatment=fin.get(
-                                   'maturity_shortfall_treatment', 'all_or_nothing')),
+                                   'maturity_shortfall_treatment', 'all_or_nothing'),
+                               **({'closing_costs_paid_from': fin['closing_costs_paid_from']}
+                                  if 'closing_costs_paid_from' in fin else {})),
                 timing={k: None for k, _, _ in TIMING_FIELDS},
                 information_only=[], dependency_resolutions={})
 

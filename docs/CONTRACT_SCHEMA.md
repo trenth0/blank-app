@@ -16,7 +16,7 @@ from credit_engine.contracts import (ContractVersion, financing_to_contract, con
 | Outcome | Meaning | What happens |
 |---|---|---|
 | **Invalid** | Malformed, contradictory or unknown (missing field, unknown key, PIK rate on a cash-pay policy, commitment on a term loan, formula in a threshold) | `ContractValidationError` listing **every** problem; no version is created |
-| **Unsupported** | Valid and representable, but the engine can't execute it faithfully (revolver PIK — R1, toggle PIK, origination fees, borrowing base — F2, quarterly tests…) | The version exists and can be stored, compared and changed. `contract_to_financing` refuses with `UnsupportedContractError` listing every reason. **Nothing is approximated.** |
+| **Unsupported** | Valid and representable, but the engine can't execute it faithfully (revolver PIK — R1, toggle PIK, borrowing base — F2, quarterly tests…) | The version exists and can be stored, compared and changed. `contract_to_financing` refuses with `UnsupportedContractError` listing every reason. **Nothing is approximated.** |
 | **Supported** | Equivalent to V0.3 financing inputs | Executes through the unchanged engine |
 
 ## 2. Document layout
@@ -52,7 +52,7 @@ from credit_engine.contracts import (ContractVersion, financing_to_contract, con
 | `interest.policy` + parameters | see §4 | `pik_rate` |
 | `amortization.pct_of_original_per_year` | number or per-year list; revolvers must be 0 | `amortization_pct` |
 | `maturity_year` | | same |
-| `fees.commitment_fee` (revolvers), `fees.origination_fee_pct`, `fees.amendment_fee_pct` | origination/amendment fees > 0 are unsupported | `commitment_fee` |
+| `fees.commitment_fee` (revolvers), `fees.origination_fee_pct`, `fees.oid_pct` (term loans, V05-CONTRACT-2), `fees.amendment_fee_pct` | amendment fees > 0 are unsupported; OID and origination fees are executed (METHODOLOGY 29) | `commitment_fee`, `upfront_fee_pct`, `oid_pct` |
 | `sweep_eligible` | | same |
 | `borrowing_availability` | `{type: full_commitment}` (supported; **takes no parameters**). Schema `-2` only, supported: `{type: limit_schedule, limit: x or one per year, deficiency_treatment: no_new_draws_only \| mandatory_prepayment \| not_specified}` and `{type: metric_draw_stop, condition: {metric, operator, threshold}, observation: prior_year_end, first_year: {treatment: opening_value, value} \| {treatment: block_new_draws \| permit_new_draws}, undefined_metric_treatment: block_new_draws \| permit_new_draws}`. Refused (represented, never approximated): `borrowing_base`, `draw_stop_conditions`, deficiency treatments other than `no_new_draws_only`, the `minimum_liquidity` metric (circular), and renewal of a restricted revolver. Revolvers only. Each type accepts only its own parameters from closed registries (V042-R01). Execution: docs/METHODOLOGY.md §3.2 | — |
 | `replacement` | `lender_share`; revolvers also `renew`, `commitment`, `spread`, `commitment_fee`, `term_years` | `replacement` |
@@ -107,14 +107,14 @@ Every change needs a `reason` and `requested_by`. It produces a new child versio
 
 - **Stray-change guard:** any changed path outside the operation's declared target is refused, including a change to `/terms/facility_order`. Planted leaks and silent reorders are tested. A deliberate reorder through `replace_structure` is disclosed in the diff and in the change log as `facility_order_change`.
 - **Only `/terms` is addressable.** Operating forecasts, scenarios and saved path sets can't be reached by a change. Tests confirm the path-set fingerprint and the assumptions are unchanged.
-- **Dependencies:** a change to funded debt or origination fees adds an open `sources_and_uses` dependency. Opening cash, sources and uses, and saved paths are **not** silently changed. Execution then needs `acknowledge_dependencies=True`, and the trace records it.
+- **Dependencies:** a change to funded debt adds an open `sources_and_uses` dependency. Opening cash, sources and uses, and saved paths are **not** silently changed. Execution then needs `acknowledge_dependencies=True`, and the trace records it.
 - **Origination vs amendment:** `context="origination"` revises the deal before closing. `context="amendment"` needs `effective_year` and records a contractual amendment during the simulated investment. Amendment versions are stored but **not executable** until V0.8, and an origination change can't be stacked on an amendment.
 - **Provenance:** records for changed terms are kept and marked `superseded_in_version`, never deleted. The same applies to issues. An open material issue **still blocks** after its term changes, until it is explicitly resolved. Overrides of changed terms move to the change log as `superseded_overrides`.
 - `verify_lineage([v1, v2, …])` returns problems for broken parent chains, numbering or mixed contracts.
 
 ## 8. Adapter and traceability (`adapter.py`)
 
-**Fail-closed execution coverage (V042-R01).** Every leaf of the normalized terms must fall into one of four groups: executed by the adapter; descriptive (labels); executable only at a neutral value (reference rate = scenario rate, supported interest policy, zero origination or amendment fees, `full_commitment`, no sweep step-downs); or covenants (gated by acknowledgement). Anything else is refused with `refused rather than ignored`, including fields added to the schema later.
+**Fail-closed execution coverage (V042-R01).** Every leaf of the normalized terms must fall into one of four groups: executed by the adapter; descriptive (labels); executable only at a neutral value (reference rate = scenario rate, supported interest policy, zero amendment fees, `full_commitment`, no sweep step-downs); or covenants (gated by acknowledgement). Anything else is refused with `refused rather than ignored`, including fields added to the schema later.
 
 **Acknowledgements (V042-R03)** must be the literal `True` or `False`. Strings, numbers, `None`, NumPy booleans and objects raise `InvalidAcknowledgementError` at every public boundary.
 
@@ -125,3 +125,6 @@ Every change needs a `reason` and `requested_by`. It produces a new child versio
 ## 9. Timing terms (V065-CONTRACT-3, tranche I)
 
 Dated timing terms are a separate document bound to one contract version by its version fingerprint (`credit_engine/timing/contract_time.py`; METHODOLOGY §16.2). They do not change this schema, its fingerprints or legacy execution; the validator here refuses a timing document, and no change request can add timing terms. Timing terms are representation only: the subannual debt engine is not implemented.
+
+**Closing costs (FEE-1).** `terms.closing_costs_paid_from` is `opening_cash` (default, not stored) or `sources_and_uses`. It states whether OID and
+origination fees reduce the borrower's opening cash, so changing them leaves no open dependency.

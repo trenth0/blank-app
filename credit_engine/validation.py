@@ -64,6 +64,8 @@ FINANCING = {
     'maturity_funding': R('dict', required=False),
     'maturity_shortfall_treatment': R((SHORTFALL_ALL_OR_NOTHING, SHORTFALL_PARTIAL_CLOSING),
                                       required=False, default=SHORTFALL_ALL_OR_NOTHING),
+    'closing_costs_paid_from': R(('opening_cash', 'sources_and_uses'), required=False,
+                                 default='opening_cash'),
     'facilities': R('list'),
 }
 REPLACEMENT = {
@@ -90,6 +92,8 @@ FACILITY = {
     'sweep_eligible': R('bool', required=False, default=True),
     'replacement': R('dict', required=False),
     'availability': R('dict', required=False),            # revolvers only (F2)
+    'oid_pct': R('num', 0, True, 1, False, required=False, default=0.0),   # term loans (FEE-1)
+    'upfront_fee_pct': R('num', 0, True, 1, False, required=False, default=0.0),
 }
 AVAILABILITY_TYPES = ('full_commitment', 'limit_schedule', 'draw_stop')
 AVAILABILITY = {
@@ -355,7 +359,13 @@ def validate_financing(fin, years, errors=None):
                                           'only (term loan replacements use market terms)')
                 if 'availability' in f:
                     _validate_availability(label, f, years, errors)
+                if _is_number(f.get('oid_pct', 0)) and _is_number(f.get('upfront_fee_pct', 0)) \
+                        and f.get('oid_pct', 0) + f.get('upfront_fee_pct', 0) >= 1:
+                    errors.append(f'{label}: OID and upfront fee together must be below 100%')
                 if f.get('type') == REVOLVER:
+                    if _is_number(f.get('oid_pct', 0)) and f.get('oid_pct', 0) > 0:
+                        errors.append(f'{label}: OID applies to term loans; use upfront_fee_pct '
+                                      '(% of the commitment) for a revolver')
                     if 'commitment' not in f:
                         errors.append(f'{label}: revolvers need a commitment')
                     elif _is_number(f['commitment']) and _is_number(f.get('opening_principal')) \

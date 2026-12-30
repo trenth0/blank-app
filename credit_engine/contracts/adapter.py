@@ -17,6 +17,9 @@ Field mapping (contract term -> V0.3 financing facility):
     amortization.pct_of_original_per_year   -> amortization_pct
     maturity_year, sweep_eligible           -> same names
     fees.commitment_fee (revolvers)         -> commitment_fee
+    fees.origination_fee_pct                -> upfront_fee_pct (FEE-1, credit_engine/closing.py)
+    fees.oid_pct (term loans, V05-CONTRACT-2) -> oid_pct
+    terms.closing_costs_paid_from           -> same name
     replacement.*                           -> replacement.* (None values omitted)
     borrowing_availability (V05-CONTRACT-2, F2):
         full_commitment                     -> no availability block (V0.3 rule)
@@ -28,7 +31,7 @@ Field mapping (contract term -> V0.3 financing facility):
 
 EXECUTION GATE (contract_to_financing refuses, listing every reason):
     unsupported interest policies (incl. revolver PIK, decision R1); benchmarks other than
-    the scenario reference rate; origination or amendment fees > 0; borrowing bases,
+    the scenario reference rate; amendment fees > 0; borrowing bases,
     old-style draw_stop_conditions, mandatory-prepayment or unspecified deficiency
     treatments, liquidity draw stops and renewal of restricted revolvers (F2 scope);
     sweep step-downs; amendment versions (mid-investment changes, V0.8);
@@ -95,6 +98,10 @@ def financing_to_contract(financing, contract_id, forecast_years, description=''
             replacement=replacement)
         if is_rev:
             facility['fees'] = dict(commitment_fee=f.get('commitment_fee', 0.0))
+        if f.get('upfront_fee_pct', 0.0) or f.get('oid_pct', 0.0):
+            facility['fees'] = dict(facility.get('fees') or {},
+                                    origination_fee_pct=f.get('upfront_fee_pct', 0.0),
+                                    oid_pct=f.get('oid_pct', 0.0))
         availability = _contract_availability(f.get('availability'))
         if availability is not None:
             facility['borrowing_availability'] = availability
@@ -109,7 +116,10 @@ def financing_to_contract(financing, contract_id, forecast_years, description=''
         maturity_funding=dict(method=funding.get('method', 'refinancing_first'),
                               cash_contribution=funding.get('cash_contribution', 0.0)),
         maturity_shortfall_treatment=financing.get('maturity_shortfall_treatment', 'all_or_nothing'))
-    restricted = any('borrowing_availability' in f for f in facilities)
+    if financing.get('closing_costs_paid_from', 'opening_cash') != 'opening_cash':
+        terms['closing_costs_paid_from'] = financing['closing_costs_paid_from']
+    restricted = any('borrowing_availability' in f or f.get('fees', {}).get('oid_pct')
+                     for f in facilities)
     return ContractVersion(dict(
         contract_schema_version=CONTRACT_SCHEMA_V2 if restricted else CONTRACT_SCHEMA_VERSION,
         contract_id=contract_id,
@@ -166,7 +176,8 @@ EXECUTED = tuple(re.compile(p) for p in (
     _F + r'ranking/(repayment_priority|recovery_priority)$',
     _F + r'interest/(cash_spread|rate_floor|pik_rate)$',
     _F + r'amortization/pct_of_original_per_year$',
-    _F + r'fees/commitment_fee$',
+    _F + r'fees/(commitment_fee|origination_fee_pct|oid_pct)$',
+    r'/terms/closing_costs_paid_from$',
     _F + r'replacement/(lender_share|renew|commitment|spread|commitment_fee|term_years)$',
     _F + r'borrowing_availability/(limit|limit/\d+|deficiency_treatment|observation|'
          r'undefined_metric_treatment)$',
@@ -185,7 +196,7 @@ NEUTRAL = tuple((re.compile(p), ok, why) for p, ok, why in (   # executable only
      'only the scenario reference rate is executed'),
     (_F + r'interest/policy$', lambda x: x in ('cash_pay_only', 'scheduled_pik'),
      'interest policy not executed'),
-    (_F + r'fees/(origination_fee_pct|amendment_fee_pct)$', lambda x: x == 0,
+    (_F + r'fees/amendment_fee_pct$', lambda x: x == 0,
      'fee is not modeled'),
     (_F + r'borrowing_availability/type$',
      lambda x: x in ('full_commitment', 'limit_schedule', 'metric_draw_stop'),
@@ -281,6 +292,10 @@ def contract_to_financing(version, forecast_years, acknowledge_unexecuted_covena
                 out['availability'] = availability
         else:
             out['amortization_pct'] = f['amortization']['pct_of_original_per_year']
+            if f['fees'].get('oid_pct'):
+                out['oid_pct'] = f['fees']['oid_pct']
+        if f['fees']['origination_fee_pct']:
+            out['upfront_fee_pct'] = f['fees']['origination_fee_pct']
         facilities.append(out)
     financing = dict(
         cash_sweep=dict(method=terms['cash_sweep']['method'], pct=terms['cash_sweep']['pct']),
@@ -288,6 +303,8 @@ def contract_to_financing(version, forecast_years, acknowledge_unexecuted_covena
         maturity_funding=dict(terms['maturity_funding']),
         maturity_shortfall_treatment=terms['maturity_shortfall_treatment'],
         facilities=facilities)
+    if 'closing_costs_paid_from' in terms:
+        financing['closing_costs_paid_from'] = terms['closing_costs_paid_from']
     validate_financing(financing, forecast_years)   # defence in depth: engine rules
     return financing
 

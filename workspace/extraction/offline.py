@@ -234,6 +234,25 @@ def _maturity_funding(v):
                                                              'supported')]
 
 
+def _oid(v):
+    """OID as a discount ("2.00%") or as an issue price ("98.00% of par", "98.0"): 0.02 either way."""
+    if NONE.match(v) or re.match(r'\s*(at )?par\b', v, re.I):
+        return [('oid_pct', 0.0, 'explicitly_absent', None)]
+    if RANGE.search(v):
+        return [('oid_pct', None, 'ambiguous', 'a range or condition is stated')]
+    x = _pct(v)
+    if x is None:
+        m = re.match(r'\s*(\d{2,3}(?:\.\d+)?)\s*$', v)
+        x = float(m.group(1)) / 100 if m else None
+    if x is None:
+        return [('oid_pct', None, 'ambiguous', 'the discount or issue price could not be read')]
+    if x > 0.5:                                    # an issue price, not a discount
+        x = round(1 - x, 10)
+        if x < 0:
+            return [('oid_pct', None, 'unsupported', 'an issue price above par is not supported')]
+    return [('oid_pct', x, 'extracted', None)]
+
+
 def _info(field):
     return lambda v: [(field, v.strip(), 'unsupported', None)]
 
@@ -247,6 +266,11 @@ FACILITY_LABELS = {
     'reference rate floor': _one('rate_floor', _pct, absent=0.0),
     'pik interest': _pik,
     'commitment fee': _one('commitment_fee', _pct, absent=0.0),
+    'original issue discount': _oid,
+    'oid': _oid,
+    'issue price': _oid,
+    'upfront fee': _one('upfront_fee_pct', _pct, absent=0.0),
+    'closing fee': _one('upfront_fee_pct', _pct, absent=0.0),
     'amortization': _amort,
     'maturity': _one('maturity_years', lambda v: int(WHOLE_YEARS.findall(v)[0])
                      if len(WHOLE_YEARS.findall(v)) == 1 and 'closing' in v.lower()

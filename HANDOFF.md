@@ -1,9 +1,9 @@
 # Development handoff
 
-Updated: 2026-12-28 (UTC), AASC Phase II proposal
+Updated: 2026-12-30 (UTC), UI-PRO professional presentation
 Repository: trenth0/blank-app
-Last merged: AASC Tranche V-B PR #27 (main e3f0d95, tree identical to the cleared head 30381d1); AASC Tranche V-A PR #26 (main e7ff2b2, tree identical to the cleared head 30bfd00); CI timeouts PR #25 (7049814); AASC Tranche IV PR #24 (db7f92f); AASC Tranche III PR #23 (6d45156); AASC Tranche II PR #22 (3b0937a); AASC Tranche I PR #21 (3023a84); V0.7 covenant workspace PR #20 (e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
-Current task: AASC Phase II proposal, PR #28, review corrections P2-R01..R05 and implementation readiness complete; awaiting independent re-review and owner decisions (AASC-P2-P1..P14, all PROPOSED). Do not merge. No implementation tranche authorized.
+Last merged: AASC Phase II proposal PR #28 (main 96fe943); AASC Tranche V-B PR #27 (main e3f0d95, tree identical to the cleared head 30381d1); AASC Tranche V-A PR #26 (main e7ff2b2, tree identical to the cleared head 30bfd00); CI timeouts PR #25 (7049814); AASC Tranche IV PR #24 (db7f92f); AASC Tranche III PR #23 (6d45156); AASC Tranche II PR #22 (3b0937a); AASC Tranche I PR #21 (3023a84); V0.7 covenant workspace PR #20 (e300137); V0.7 covenant risk PR #19 (0f029ea); V0.7 observational core PR #18 (2a7c56a); V0.7 architecture PR #17 (d006da7); UI refinement PR #16; analyst workspace V0.1 PR #15
+Current task: FEE-1 (dev/oid-upfront-fees), ready for review, stacked on UI-PRO (PR #29). Then RMD-1 (dev/default-remedies). The owner merges, in that order.
 Known issues: F3, F4, F5, F7 and K1–K7 open; revolver funding of maturity principal refused (owner decision); performance shortfalls accepted as a temporary exception. Synthetic data only.
 
 Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (Complete). The authoritative current task is the one marked In Progress in DEVELOPMENT_QUEUE.md. Follow the queue and this handoff.
@@ -19,6 +19,11 @@ Note for scheduled runs: the scheduled task's prompt was written for V04-PATHS (
 - A ChatGPT reviewer may suggest corrections; review comments alone are not approval for material methodology changes.
 
 ## Latest checkpoint
+
+UI-PRO: every page draws through workspace/ui/kit.py (docs/WORKSPACE_GUIDE.md section 8). Display only. Next action: owner review and merge,
+then FEE-1 and RMD-1.
+
+Previous checkpoint (merged in PR #28):
 
 AASC Phase II proposal, revision 2 (docs/aasc_phase2/00_EXECUTIVE_SUMMARY.md is the index; 17_REVIEW_RESPONSE.md maps each finding).
 Documentation, machine-readable specifications and read-only evidence scripts only: no change to application code, financial calculations,

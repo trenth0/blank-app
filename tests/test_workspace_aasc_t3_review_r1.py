@@ -126,7 +126,7 @@ class TestPage(unittest.TestCase):
                             value=0.18)], 'Ana', 'bear margin revised')
         at.run()
         txt = self.texts(at)
-        self.assertIn('Results: APPROVED run', txt)
+        self.assertIn('Results: APPROVED Run', txt)
         self.assertIn('(HISTORICAL)', txt)
         self.assertIn('HISTORICAL / STALE RUN: kept for the record, NOT executable', txt)
         ev_rows = [df.value for df in at.dataframe if 'Pairing' in df.value.columns]

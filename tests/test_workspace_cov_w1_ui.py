@@ -34,14 +34,14 @@ class TestCovenantsPage(unittest.TestCase):
         s = at.session_state['ws']
         self.assertEqual(progress.workflow(s)[3]['state'], 'optional')
         go(at, P[3])
-        self.assertEqual(at.button(key='nav_next').label, f'Next: {P[4]} →')
+        self.assertEqual(at.button(key='nav_next').label, f'{P[4]} →')
         at.button(key='nav_next').click().run()
         self.assertEqual(at.sidebar.radio[0].value, P[4])
 
     def test_empty_page_renders_and_a_preset_can_be_added(self):
         at = app()
         go(at, P[4])
-        self.assertTrue(any('Covenants (observational)' in h.value for h in at.header))
+        self.assertTrue(any('Covenants' in h.value for h in at.header))
         at.session_state['ws'].cov.add_covenant('A', 'min_liquidity', 'L1')
         go(at, P[4])
         s = at.session_state['ws']

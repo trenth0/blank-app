@@ -14,12 +14,12 @@ import json
 
 import altair as alt
 import pandas as pd
-import streamlit as st
 
 from credit_engine.aasc import AascError
 from credit_engine.aasc import dependence as D
 from credit_engine.aasc import joint as J
 from credit_engine.aasc.drivers import DRIVERS
+from . import kit as st
 
 SIDE_TEXT = dict(below='below or at (X <= x)', above='strictly above (X > x)')
 
@@ -51,8 +51,8 @@ def dependence_tab(s, a):
     if a.ledger is None:
         st.info('Load or import a forecast and approve marginal calibrations first.')
         return
-    st.warning(J.PREVIEW_ONLY)
-    st.markdown('**What this does.** The approved marginal distributions of each driver stay '
+    st.disclosure(J.PREVIEW_ONLY, short=None)
+    st.caption('The approved marginal distributions of each driver stay '
                 'exactly as approved (the base forecast remains the median). A **latent Gaussian '
                 'correlation** matrix and an explicit **persistence coefficient** describe how '
                 'the uncertainties move together across drivers and over time (Gaussian copula '
@@ -70,13 +70,13 @@ def dependence_tab(s, a):
 
 # ---- 1-2 selection and exclusions ---------------------------------------------------------
 def selection(a):
-    st.subheader('1. Drivers and periods')
+    st.subheader('1. Drivers and Periods')
     all_p = _periods(a)
-    periods = st.multiselect('Forecast periods (consecutive)', all_p,
-                             default=all_p[:3], key=_ks('periods'))
+    periods = st.multiselect('Forecast Periods', all_p,
+                             default=all_p[:3], key=_ks('periods'), format_func=st.option)
     cands = a.dependence_candidates(periods)
     eligible = [r['driver_id'] for r in cands if r['eligible']]
-    chosen = st.multiselect('Drivers (only drivers eligible in every selected period are offered)',
+    chosen = st.multiselect('Drivers',
                             eligible, default=[d for d in st.session_state.get(_ks('drivers_kept'),
                                                                                  [])
                                                if d in eligible],
@@ -93,7 +93,7 @@ def selection(a):
     probs = D.selection_problems(chosen)
     for p in probs:
         st.error(p)
-    if st.button('Build working specification from this selection', key=_k('build'),
+    if st.button('Build Specification', key=_k('build'),
                  disabled=not chosen or bool(probs)):
         try:
             a.dependence_draft(chosen, periods)
@@ -146,7 +146,7 @@ def displayed_spec(draft, rows, indep, phi_text, p_source, p_rationale):
 
 def editor(a):
     draft = a.dep_draft
-    st.subheader('2. Latent correlation matrix (working copy)')
+    st.subheader('2. Correlation Matrix')
     st.caption(f'Stochastic drivers, in order: {", ".join(draft["drivers"])}. '
                + (f'Fixed (approved deterministic, no stochastic dimension): '
                   f'{", ".join(draft["fixed_drivers"])}. ' if draft['fixed_drivers'] else '')
@@ -169,15 +169,15 @@ def editor(a):
     indep = st.text_input('Rationale for every pair set to exactly zero (independence is also an '
                           'assumption)', value=draft['independence_rationale'],
                           key=_k('indep'))
-    st.subheader('3. Temporal persistence (common stationary AR(1))')
+    st.subheader('3. Persistence')
     p = draft['persistence']
     c = st.columns([1, 2, 3])
-    phi_text = c[0].text_input('phi in [0, 1); blank = NOT SET', key=_k('phi'),
+    phi_text = c[0].text_input('Persistence (0 to 1)', key=_k('phi'),
                                value='' if p.get('phi') is None else repr(p['phi']))
     srcs = [''] + list(D.SOURCES)
-    p_source = c[1].selectbox('Persistence source', srcs, key=_k('psrc'),
-                              index=srcs.index(p.get('source') or ''))
-    p_rationale = c[2].text_input('Persistence rationale', value=p.get('rationale') or '',
+    p_source = c[1].selectbox('Persistence Source', srcs, key=_k('psrc'),
+                              index=srcs.index(p.get('source') or ''), format_func=st.option)
+    p_rationale = c[2].text_input('Persistence Rationale', value=p.get('rationale') or '',
                                   key=_k('prat'))
     st.caption('Z_1 = C e_1, Z_t = phi Z_(t-1) + sqrt(1 - phi^2) C e_t (C C\' = R). Every period '
                'keeps standard-normal latent marginals and the contemporaneous matrix R; '
@@ -188,7 +188,7 @@ def editor(a):
 
 
 def review(a, spec):
-    st.subheader('4. Review: validation and provenance')
+    st.subheader('4. Validation')
     try:
         view = J.spec_view(spec)
     except (AascError, TypeError, ValueError) as e:
@@ -207,14 +207,15 @@ def review(a, spec):
         st.success(f'The displayed specification IS the recorded {cur["action"].upper()} one.')
     drv = spec['drivers']
     if rep['status'] == 'ok' or rep['eigenvalues']:
-        hm = [dict(a=drv[i], b=drv[j], v=spec['matrix'][i][j]) for i in range(len(drv))
+        names = [st.label(d) for d in drv]
+        hm = [dict(a=names[i], b=names[j], v=spec['matrix'][i][j]) for i in range(len(drv))
               for j in range(len(drv))]
-        base = alt.Chart(pd.DataFrame(hm)).encode(x=alt.X('a:N', sort=drv, title=None),
-                                                  y=alt.Y('b:N', sort=drv, title=None))
+        base = alt.Chart(pd.DataFrame(hm)).encode(x=alt.X('a:N', sort=names, title=None),
+                                                  y=alt.Y('b:N', sort=names, title=None))
         st.altair_chart((base.mark_rect().encode(color=alt.Color(
-            'v:Q', scale=alt.Scale(domain=[-1, 1], scheme='redblue'), title='latent corr'))
+            'v:Q', scale=alt.Scale(domain=[-1, 1], scheme='redblue'), title=None))
             + base.mark_text().encode(text=alt.Text('v:Q', format='.2f'))).properties(
-            height=60 + 40 * len(drv), title='Displayed latent correlation matrix'),
+            height=190 + 40 * len(drv), title='Correlation Matrix'),
             width='stretch')
     if rep['eigenvalues']:
         st.caption('Eigenvalues: ' + ', '.join(f'{x:.4g}' for x in rep['eigenvalues'])
@@ -231,7 +232,7 @@ def review(a, spec):
         with st.expander(f'Still needed before approval ({len(missing)})', expanded=True):
             for p in missing:
                 st.write('- ' + p)
-    with st.expander('Marginal identities bound by this specification'):
+    with st.expander('Linked Distributions'):
         st.dataframe(pd.DataFrame([dict(Driver=m['driver_id'], Period=m['period_index'],
                                         Method=m['method'], Deterministic=m['deterministic'],
                                         Calibration=m['calibration_fingerprint'][:16])
@@ -240,21 +241,21 @@ def review(a, spec):
 
 
 def approval(a, spec, ok):
-    st.subheader('5. Record or approve the displayed specification')
+    st.subheader('5. Approve the Specification')
     st_ = a.dependence_status()
     msg = f'Current dependence status: **{st_["status"].upper()}**'
     (st.warning if st_['status'] == 'stale' else st.caption)(msg)
     for r in st_['reasons']:
         st.warning(r)
     rep = D.matrix_report(spec['drivers'], spec['matrix']) if ok else None
-    rationale = st.text_input('Approval rationale', key=_k('dep_rat'))
+    rationale = st.text_input('Approval Rationale', key=_k('dep_rat'))
     ack = False
     if rep and rep['singular']:
         ack = st.checkbox(f'I acknowledge the matrix is singular (rank {rep["rank"]}): an exact '
                           'linear dependence between drivers', key=_k('ack'))
     c = st.columns(2)
     for col, status in zip(c, ('proposed', 'approved')):
-        label = 'Record as PROPOSED' if status == 'proposed' else 'APPROVE displayed specification'
+        label = 'Record as Proposed' if status == 'proposed' else 'Approve Specification'
         if col.button(label, key=_k(f'dep_{status}'), disabled=not (_analyst() and ok)):
             try:
                 a.record_dependence(spec, _analyst(), rationale, status,
@@ -266,7 +267,7 @@ def approval(a, spec, ok):
                 _problems(e)
     if st.session_state.get(_ks('flash')):
         st.success(st.session_state.pop(_ks('flash')))
-    with st.expander('Dependence approval history (never rewritten)'):
+    with st.expander('Approval History'):
         st.dataframe(pd.DataFrame([dict(Seq=e['seq'], Action=e['action'], By=e['by'],
                                         Rationale=e['rationale'],
                                         Spec=e['spec_fingerprint'][:16],
@@ -276,18 +277,18 @@ def approval(a, spec, ok):
 
 # ---- 8 runs -------------------------------------------------------------------------------
 def run_controls(a, spec, ok):
-    st.subheader('6. Generate a reproducible joint preview')
+    st.subheader('6. Generate Paths')
     c = st.columns(4)
-    seed = int(c[0].number_input('Seed (recorded)', min_value=0, value=20261217, step=1,
+    seed = int(c[0].number_input('Seed', min_value=0, value=20261217, step=1,
                                  key=_ks('seed')))
-    n = int(c[1].selectbox('Paths', [500, 1000, 2000, 5000, 10000], index=2, key=_ks('n')))
+    n = int(c[1].selectbox('Paths', [500, 1000, 2000, 5000, 10000], index=2, key=_ks('n'),
+        format_func=st.option))
     kind = c[2].radio('Specification', ['approved', 'illustrative'], key=_ks('kind'),
                       format_func=lambda x: dict(
                           approved='Current APPROVED specification',
                           illustrative='Displayed, UNAPPROVED (illustrative)')[x])
-    with_ind = c[3].checkbox('Also run explicitly defined independence (same seed: common '
-                             'random numbers)', value=True, key=_ks('ind'))
-    if st.button('Generate joint preview', key=_k('gen'), disabled=not ok):
+    with_ind = c[3].checkbox('Also Run with No Correlation', value=True, key=_ks('ind'))
+    if st.button('Generate Paths', key=_k('gen'), disabled=not ok):
         try:
             use = a.dependence.approved_spec() if kind == 'approved' else spec
             runs = [a.joint_run(use, seed, n, kind, 'approved' if kind == 'approved' else
@@ -339,10 +340,10 @@ def results(a):
                f'the validated grid: {rec["validation"]["latent_beyond_validated_grid"]}.')
     for note in J.layout_notes(run):
         st.caption('Layout: ' + note)
-    with st.expander('Run record (everything needed to reproduce it)'):
+    with st.expander('Run Record'):
         st.json({k_: v for k_, v in rec.items() if k_ != 'dependence_spec'})
-    tabs = st.tabs(['Marginals', 'Dependence', 'Trajectories', 'Joint events', 'Persistence',
-                    'Path inspection', 'Limitations'])
+    tabs = st.tabs(['Marginals', 'Dependence', 'Trajectories', 'Joint Events', 'Persistence',
+                    'Path Inspection', 'Limitations'])
     with tabs[0]:
         marginal_panel(run)
     with tabs[1]:
@@ -404,9 +405,10 @@ def dependence_panel(run):
                                for r in rows]), hide_index=True)
     if run.N >= 2:
         c = st.columns(3)
-        x = c[0].selectbox('Scatter: driver x', run.drivers, key=_ks('sx'))
-        y = c[1].selectbox('driver y', [d for d in run.drivers if d != x], key=_ks('sy'))
-        p = c[2].selectbox('period', run.periods, key=_ks('sp'))
+        x = c[0].selectbox('Scatter: Driver X', run.drivers, key=_ks('sx'), format_func=st.option)
+        y = c[1].selectbox('Driver Y', [d for d in run.drivers if d != x], key=_ks('sy'),
+            format_func=st.option)
+        p = c[2].selectbox('Period', run.periods, key=_ks('sp'), format_func=st.option)
         if run.cells[(x, p)]['deterministic'] or run.cells[(y, p)]['deterministic']:
             st.info('Scatter not applicable: a driver is deterministic in this period (constant '
                     'operating value).')
@@ -431,7 +433,8 @@ def dependence_panel(run):
 
 def trajectory_panel(run):
     rows = J.percentile_trajectories(run)
-    d = st.selectbox('Driver', run.drivers + run.fixed_drivers, key=_ks('traj'))
+    d = st.selectbox('Driver', run.drivers + run.fixed_drivers, key=_ks('traj'),
+        format_func=st.option)
     sel = [r for r in rows if r['driver_id'] == d]
     long = []
     for r in sel:
@@ -458,7 +461,7 @@ def events_panel(runs):
                'deterministic bear case is not automatically a joint P10 event.')
     presets = J.preset_events(run)
     labels = [p_['label'] for p_ in presets] + ['Custom (edit the table)']
-    which = st.selectbox('Event', labels, key=_ks('event'))
+    which = st.selectbox('Event', labels, key=_ks('event'), format_func=st.option)
     pre = next((p_ for p_ in presets if p_['label'] == which), None)
     if pre is not None:
         if pre['event'] is None:
@@ -467,8 +470,9 @@ def events_panel(runs):
         ev = pre['event']
     else:
         c = st.columns(2)
-        kind = c[0].selectbox('Combine conditions', list(J.EVENT_KINDS), key=_ks('ekind'))
-        kk = int(c[1].number_input('k (at least / consecutive)', min_value=1, value=2,
+        kind = c[0].selectbox('Combine Conditions', list(J.EVENT_KINDS), key=_ks('ekind'),
+            format_func=st.option)
+        kk = int(c[1].number_input('K (At Least / Consecutive)', min_value=1, value=2,
                                    key=_ks('ek')))
         base_rows = [dict(driver_id=run.drivers[0], period_index=run.periods[0], side='below',
                           threshold='bear')]

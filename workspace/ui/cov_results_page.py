@@ -2,11 +2,11 @@
 activation, timing, cure, rights and joint contractual x financial tables. Everything shown
 is read from the verified covenant report of the run on screen; nothing is recomputed."""
 import pandas as pd
-import streamlit as st
 
 from .. import cov_views as V
 from .. import covenants as cv
 from .. import fmt, report
+from . import kit as st
 
 LEGEND = ('**Reading the statuses:** ● Complete (every path determined) · ◐ Bounded (some paths '
           'unknown: a range, not a point) · ◑ Conditional (only paths with a known outcome) · '
@@ -14,8 +14,7 @@ LEGEND = ('**Reading the statuses:** ● Complete (every path determined) · ◐
           'inactive is never compliant, censored is never survival.')
 
 
-def note(text):
-    st.markdown(f'<div class="ws-note">{text}</div>', unsafe_allow_html=True)
+note = st.note
 
 
 def banner(s):
@@ -80,7 +79,7 @@ def detail(s, side):
     d = s.cov_run.sides[side]
     rep = d['report'].content
     ids = list(rep['covenants'])
-    cid = st.selectbox('Covenant detail', ids, key=f'covdetail_{side}',
+    cid = st.selectbox('Covenant Detail', ids, key=f'covdetail_{side}',
                        format_func=lambda c: f'{c} - {rep["covenants"][c]["metric"]}')
     e = rep['covenants'][cid]
     doc = V.package_index(d['package'])[cid]
@@ -92,8 +91,8 @@ def detail(s, side):
                    + ('; '.join(scope['reasons']) or e.get('note', '')))
         if e['outputs'] is None:
             return
-    t1, t2, t3, t4, t5 = st.tabs(['Per-date population', 'Headroom', 'Timing', 'Cure and rights',
-                                  'Joint with financial status'])
+    t1, t2, t3, t4, t5 = st.tabs(['Per-Date Population', 'Headroom', 'Timing', 'Cure and Rights',
+                                  'Joint with Financial Status'])
     with t1:
         rows = V.activation_rows(e)
         if rows:
@@ -167,13 +166,13 @@ def detail(s, side):
             st.markdown(f'**{V.OUTPUT_LABEL.get(name, name)} x financial status**')
             st.dataframe(pd.DataFrame(rows), hide_index=True)
         st.caption(e['joint'].get('note', ''))
-    with st.expander('Audit identities'):
+    with st.expander('Audit Identities'):
         st.json(dict(report_fingerprint=d['report'].fingerprint, binding=rep['binding'],
                      trust=d['obs'].trust))
 
 
 def render(s):
-    st.subheader('Covenant risk (observational)')
+    st.subheader('Covenant Risk')
     note(cv.DISCLOSURE)
     if not banner(s):
         return

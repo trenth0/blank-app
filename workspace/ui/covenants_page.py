@@ -5,12 +5,12 @@ backend's own validation. No covenant calculation happens here."""
 import json
 
 import pandas as pd
-import streamlit as st
 
 from .. import cov_engine
 from .. import covenants as cv
 from .. import fmt, progress
 from .. import forecast as fc
+from . import kit as st
 
 TERM_ITEMS = ('ebitda', 'interest_paid', 'interest_due', 'commitment_fee_paid',
               'commitment_fee_due', 'scheduled_principal_due', 'scheduled_principal_paid',
@@ -28,8 +28,7 @@ def key(*parts):
     return '_'.join(str(p) for p in parts) + f'_{_ver()}'
 
 
-def note(text):
-    st.markdown(f'<div class="ws-note">{text}</div>', unsafe_allow_html=True)
+note = st.note
 
 
 def _opt(label, options, current, k, fmt_=None, help_=None):
@@ -63,11 +62,12 @@ def _all_ids(s, side):
 def _facility_select(label, current, options, k):
     """'all' or an explicit list (a listed facility is never replaced by all)."""
     mode = st.radio(label, ['all', 'selected'], horizontal=True, key=k + '_m',
-                    index=0 if current in (None, 'all') else 1)
+                    index=0 if current in (None, 'all') else 1, format_func=st.option)
     if mode == 'all':
         return 'all'
     sel = [x for x in (current if isinstance(current, list) else []) if x in options]
-    return st.multiselect(label + ' (select)', options, default=sel, key=k + '_l') or sel
+    return st.multiselect(label + ' (select)', options, default=sel, key=k + '_l',
+        format_func=st.option) or sel
 
 
 # ------------------------------------------------------------------ one covenant editor
@@ -75,7 +75,7 @@ def _definition(s, side, c):
     cid = c['id']
     a, b = st.columns([1, 2])
     c['label'] = a.text_input('Label', c.get('label') or '', key=key(side, cid, 'label'))
-    newid = b.text_input('Identifier (letters, digits, - and _)', cid,
+    newid = b.text_input('Identifier (Letters, Digits, - and _)', cid,
                          key=key(side, cid, 'id'))
     if newid != cid and newid.strip():
         s.cov.set_covenant(side, cid, dict(c, id=newid.strip()))
@@ -87,41 +87,41 @@ def _definition(s, side, c):
         p['debt_facilities'] = _facility_select('Debt included', p.get('debt_facilities'),
                                                 _all_ids(s, side), key(side, cid, 'debt'))
         if c['metric'] == 'net_leverage':
-            cap = _num_in('Cash netting cap [USD m] (blank = uncapped)',
+            cap = _num_in('Cash netting cap ($m) (blank = uncapped)',
                           p.get('cash_netting_cap'), key(side, cid, 'cap'), lo=0.0)
             p['cash_netting_cap'] = cap
     elif c['metric'] in ('interest_coverage', 'debt_service_coverage'):
         x, y = st.columns(2)
-        p['interest_basis'] = x.selectbox('Interest basis', ['cash_paid', 'due'],
+        p['interest_basis'] = x.selectbox('Interest Basis', ['cash_paid', 'due'],
                                           index=['cash_paid', 'due'].index(
                                               p.get('interest_basis', 'cash_paid')),
-                                          key=key(side, cid, 'ib'))
-        p['include_commitment_fees'] = y.checkbox('Include commitment fees',
+                                          key=key(side, cid, 'ib'), format_func=st.option)
+        p['include_commitment_fees'] = y.checkbox('Include Commitment Fees',
                                                   p.get('include_commitment_fees', False),
                                                   key=key(side, cid, 'cf'))
         p['interest_facilities'] = _facility_select('Interest facilities',
                                                     p.get('interest_facilities'),
                                                     _all_ids(s, side), key(side, cid, 'if'))
         if c['metric'] == 'debt_service_coverage':
-            p['principal_basis'] = st.selectbox('Principal basis', ['due', 'paid'],
+            p['principal_basis'] = st.selectbox('Principal Basis', ['due', 'paid'],
                                                 index=['due', 'paid'].index(
                                                     p.get('principal_basis', 'due')),
-                                                key=key(side, cid, 'pb'))
+                                                key=key(side, cid, 'pb'), format_func=st.option)
     elif c['metric'] == 'minimum_liquidity':
         x, y = st.columns(2)
-        p['include_undrawn'] = x.selectbox('Undrawn availability', ['none', 'eligible_available'],
+        p['include_undrawn'] = x.selectbox('Undrawn Availability', ['none', 'eligible_available'],
                                            index=['none', 'eligible_available'].index(
                                                p.get('include_undrawn', 'none')),
                                            key=key(side, cid, 'iu'),
                                            help='"none" counts cash only; eligible availability '
                                                 'adds undrawn revolver commitments of the '
-                                                'selected facilities.')
-        p['undrawn_permitted_use'] = y.selectbox('Permitted use of undrawn availability',
+                                                'selected facilities.', format_func=st.option)
+        p['undrawn_permitted_use'] = y.selectbox('Permitted Use of Undrawn Availability',
                                                  ['restricted', 'unrestricted'],
                                                  index=['restricted', 'unrestricted'].index(
                                                      p.get('undrawn_permitted_use',
                                                            'restricted')),
-                                                 key=key(side, cid, 'pu'))
+                                                 key=key(side, cid, 'pu'), format_func=st.option)
         p['revolvers'] = _facility_select('Revolving facilities', p.get('revolvers'),
                                           _revolvers(s, side), key(side, cid, 'rv'))
         st.caption('Contractual liquidity is not executable funding capacity: the effective '
@@ -131,13 +131,14 @@ def _definition(s, side, c):
     x, y = st.columns(2)
     if d is None:
         dirn = st.selectbox('Direction', ['maximum', 'minimum'], index=['maximum', 'minimum']
-                            .index(p.get('direction', 'maximum')), key=key(side, cid, 'dir'))
+                            .index(p.get('direction', 'maximum')), key=key(side, cid, 'dir'),
+                                format_func=st.option)
         p['direction'] = dirn
         d = dirn
     ops = ('<=', '<') if d == 'maximum' else ('>=', '>')
     c['operator'] = x.selectbox(f'Comparison operator ({d} test)', ops,
                                 index=ops.index(c['operator']) if c.get('operator') in ops
-                                else 0, key=key(side, cid, 'op'))
+                                else 0, key=key(side, cid, 'op'), format_func=st.option)
     y.caption(f'Unit: {unit}. Ratios are in multiples (x), levels in USD millions.')
     st.markdown('**Threshold schedule** (a step applies from its start date)')
     sched = c['threshold']['schedule']
@@ -151,15 +152,15 @@ def _definition(s, side, c):
                                   for _, r in ed.iterrows() if str(r['from']).strip() or
                                   not pd.isna(r['value'])]
     r1, r2 = st.columns(2)
-    rnd = r1.checkbox('The contract states rounding of the tested ratio',
+    rnd = r1.checkbox('The Contract States Rounding of the Tested Ratio',
                       c.get('rounding') is not None, key=key(side, cid, 'rnd'))
     if rnd:
         old = c.get('rounding') or dict(decimals=2, method='half_up')
         dec = int(r2.number_input('Decimals', 0, 6, int(old['decimals']),
                                   key=key(side, cid, 'rdec')))
-        meth = r2.selectbox('Rounding method', ['half_up', 'half_even', 'truncate'],
+        meth = r2.selectbox('Rounding Method', ['half_up', 'half_even', 'truncate'],
                             index=['half_up', 'half_even', 'truncate'].index(old['method']),
-                            key=key(side, cid, 'rmeth'))
+                            key=key(side, cid, 'rmeth'), format_func=st.option)
         c['rounding'] = dict(decimals=dec, method=meth)
     else:
         c['rounding'] = None
@@ -216,35 +217,36 @@ def _timing(s, side, c):
     cid = c['id']
     t = c['timing']
     x, y, z = st.columns(3)
-    first = x.text_input('First measurement date (YYYY-MM-DD)', t.get('first_measurement_date')
+    first = x.text_input('First Measurement Date (YYYY-MM-DD)', t.get('first_measurement_date')
                          or '', key=key(side, cid, 'first'),
                          help='The first fiscal period-end the covenant is measured at.')
     t['first_measurement_date'] = first.strip() or None
-    last = y.text_input('Last measurement date (blank = to horizon)',
+    last = y.text_input('Last Measurement Date (Blank = to Horizon)',
                         t.get('last_measurement_date') or '', key=key(side, cid, 'last'))
     t['last_measurement_date'] = last.strip() or None
-    t['frequency_months'] = z.selectbox('Test frequency (months)', [3, 6, 12],
+    t['frequency_months'] = z.selectbox('Test Frequency (Months)', [3, 6, 12],
                                         index=[3, 6, 12].index(t.get('frequency_months', 3)),
-                                        key=key(side, cid, 'freq'))
+                                        key=key(side, cid, 'freq'), format_func=st.option)
     x, y, z = st.columns(3)
-    rule = x.selectbox('Test-date rule', ['on_delivery', 'offset_days'],
+    rule = x.selectbox('Test-Date Rule', ['on_delivery', 'offset_days'],
                        index=0 if (t.get('test_date') or {}).get('rule') == 'on_delivery'
                        or not t.get('test_date') else 1, key=key(side, cid, 'tdr'),
                        format_func=lambda v: 'on delivery of the statements' if v ==
                        'on_delivery' else 'a stated number of days after the period end')
     if rule == 'offset_days':
-        days = y.number_input('Test date: days after the measurement date', 1, 3650,
+        days = y.number_input('Test Date: Days After the Measurement Date', 1, 3650,
                               int((t.get('test_date') or {}).get('days') or 60),
                               key=key(side, cid, 'tdd'))
         t['test_date'] = dict(rule='offset_days', days=int(days))
     else:
         t['test_date'] = dict(rule='on_delivery')
     t['measurement_basis'] = z.selectbox(
-        'Measurement-date basis', ['end_of_day', 'start_of_day', 'contract_silent'],
+        'Measurement-Date Basis', ['end_of_day', 'start_of_day', 'contract_silent'],
         index=['end_of_day', 'start_of_day', 'contract_silent'].index(
             t.get('measurement_basis') or 'end_of_day'), key=key(side, cid, 'basis'),
         help='Which balance sheet state is read on the measurement date. If the contract is '
-             'silent, an explicit analyst convention is required for the covenant to run.')
+             'silent, an explicit analyst convention is required for the covenant to run.',
+                 format_func=st.option)
     if t['measurement_basis'] == 'contract_silent':
         conv = s.cov.package(side)['conventions']['measurement_basis']
         cur = conv.get(cid)
@@ -268,7 +270,7 @@ def _timing(s, side, c):
         horizon = None
     if t.get('first_measurement_date') and horizon:
         rows, why = cv.resolved_calendar(c, lag, s.forecast['closing_date'], horizon)
-        with st.expander('Resolved contractual calendar (backend rules)', expanded=False):
+        with st.expander('Resolved Contractual Calendar (Backend Rules)', expanded=False):
             if rows:
                 st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch')
             else:
@@ -277,7 +279,7 @@ def _timing(s, side, c):
 
 def _activation(s, side, c):
     cid = c['id']
-    on = st.checkbox('Springing covenant (tested only while a revolver trigger holds)',
+    on = st.checkbox('Springing Covenant (Tested Only While a Revolver Trigger Holds)',
                      c.get('activation') is not None, key=key(side, cid, 'spr'))
     if not on:
         c.pop('activation', None)
@@ -286,15 +288,15 @@ def _activation(s, side, c):
                                     on_deactivation='breach_persists')
     c['activation'] = a
     x, y, z = st.columns(3)
-    a['measure'] = x.selectbox('Activation measure', ['revolver_utilisation', 'revolver_drawn'],
+    a['measure'] = x.selectbox('Activation Measure', ['revolver_utilisation', 'revolver_drawn'],
                                index=['revolver_utilisation', 'revolver_drawn'].index(
                                    a.get('measure', 'revolver_utilisation')),
                                key=key(side, cid, 'am'),
                                format_func=lambda v: 'utilisation (drawn ÷ commitment)'
-                               if v == 'revolver_utilisation' else 'drawn amount [USD m]')
+                               if v == 'revolver_utilisation' else 'drawn amount ($m)')
     a['operator'] = _opt('Activation operator (must be stated)', ['>', '>='],
                          a.get('operator'), key(side, cid, 'aop'))
-    a['threshold'] = y.number_input('Threshold (fraction for utilisation, USD m for drawn)',
+    a['threshold'] = y.number_input('Threshold (Fraction for Utilisation, USD m for Drawn)',
                                     value=a.get('threshold'), min_value=0.0, step=0.05,
                                     key=key(side, cid, 'ath'))
     a['revolvers'] = _facility_select('Revolving facilities tested', a.get('revolvers'),
@@ -304,7 +306,7 @@ def _activation(s, side, c):
     if a['zero_commitment'] is None:
         a.pop('zero_commitment', None)
     a['on_deactivation'] = z.selectbox(
-        'On deactivation', ['breach_persists', 'cure_on_deactivation'],
+        'On Deactivation', ['breach_persists', 'cure_on_deactivation'],
         index=['breach_persists', 'cure_on_deactivation'].index(
             a.get('on_deactivation', 'breach_persists')), key=key(side, cid, 'adeact'),
         format_func=lambda v: 'an existing breach persists' if v == 'breach_persists'
@@ -318,15 +320,15 @@ def _breach(s, side, c):
     st.caption('A blank is never an assumed zero: state each term the contract states. '
                '"0" is a stated "no grace/cure period".')
     x, y, z = st.columns(3)
-    mode = x.radio('Notice provision', ['not stated', 'no notice provision', 'notice within N days'],
+    mode = x.radio('Notice Provision', ['not stated', 'no notice provision', 'notice within N days'],
                    index=0 if 'notice_days' not in b else (1 if b['notice_days'] is None else 2),
-                   key=key(side, cid, 'nmode'))
+                   key=key(side, cid, 'nmode'), format_func=st.option)
     if mode == 'not stated':
         b.pop('notice_days', None)
     elif mode == 'no notice provision':
         b['notice_days'] = None
     else:
-        b['notice_days'] = int(y.number_input('Notice period [days]', 0, 3650,
+        b['notice_days'] = int(y.number_input('Notice Period (Days)', 0, 3650,
                                               int(b.get('notice_days') or 5),
                                               key=key(side, cid, 'nd')))
     g = _num_in('Grace period [days]', b.get('grace_days'), key(side, cid, 'grace'), 0, 3650,
@@ -369,14 +371,14 @@ def _breach(s, side, c):
     b['same_day_order'] = _opt('Same-day ordering of test and determination',
                                ['test_before_determination', 'determination_before_test'],
                                b.get('same_day_order'), key(side, cid, 'sdo'))
-    b['late_notice_rule'] = x.selectbox('Late notice', ['silent', 'clock_from_deadline'],
+    b['late_notice_rule'] = x.selectbox('Late Notice', ['silent', 'clock_from_deadline'],
                                         index=['silent', 'clock_from_deadline'].index(
                                             b.get('late_notice_rule', 'silent')),
-                                        key=key(side, cid, 'lnr'))
-    b['missing_notice_rule'] = y.selectbox('Missing notice', ['silent', 'clock_from_deadline'],
+                                        key=key(side, cid, 'lnr'), format_func=st.option)
+    b['missing_notice_rule'] = y.selectbox('Missing Notice', ['silent', 'clock_from_deadline'],
                                            index=['silent', 'clock_from_deadline'].index(
                                                b.get('missing_notice_rule', 'silent')),
-                                           key=key(side, cid, 'mnr'))
+                                           key=key(side, cid, 'mnr'), format_func=st.option)
     if b['same_day_order'] is None:
         b.pop('same_day_order', None)
     # actual notice input
@@ -395,7 +397,7 @@ def _breach(s, side, c):
             st.info('Actual dated notice inputs are loaded (' + str(len(spec['deliveries'])) +
                     ' dated deliveries).')
         else:
-            pick = st.radio('Notice delivery', opts, index=cur, key=key(side, cid, 'nin'),
+            pick = st.radio('Notice Delivery', opts, index=cur, key=key(side, cid, 'nin'),
                             horizontal=True,
                             format_func=lambda v: {'not stated': 'not stated (blocks the run)',
                                                    'unknown': 'unknown (explicit; never '
@@ -442,23 +444,23 @@ def _rights(s, side, c):
                         termination=r['termination'], preconditions=r['preconditions'])
                    for _, r in ed.iterrows() if str(r['id']).strip() and str(r['id']) != 'nan']
     ec = c.get('equity_cure') or dict(allowed=False)
-    on = st.checkbox('Equity cure terms (record only; no cure is ever exercised)',
+    on = st.checkbox('Equity Cure Terms (Record Only)',
                      bool(ec.get('allowed')), key=key(side, cid, 'ecure'))
     if on:
         x, y, z, w = st.columns(4)
         ec = dict(allowed=True,
-                  max_uses_total=int(x.number_input('Max uses in total', 1, 100,
+                  max_uses_total=int(x.number_input('Max Uses in Total', 1, 100,
                                                     int(ec.get('max_uses_total') or 4),
                                                     key=key(side, cid, 'ecu'))),
-                  max_consecutive=int(y.number_input('Max consecutive', 1, 100,
+                  max_consecutive=int(y.number_input('Max Consecutive', 1, 100,
                                                      int(ec.get('max_consecutive') or 2),
                                                      key=key(side, cid, 'ecc'))),
-                  max_amount=z.number_input('Max amount [USD m]', 0.0, value=ec.get('max_amount')
+                  max_amount=z.number_input('Max Amount ($m)', 0.0, value=ec.get('max_amount')
                                             or 5.0, key=key(side, cid, 'eca')),
                   mechanic=w.selectbox('Mechanic', ['ebitda_deemed', 'debt_repayment'],
                                        index=['ebitda_deemed', 'debt_repayment'].index(
                                            ec.get('mechanic') or 'ebitda_deemed'),
-                                       key=key(side, cid, 'ecm')))
+                                       key=key(side, cid, 'ecm'), format_func=st.option))
         c['equity_cure'] = ec
     else:
         c['equity_cure'] = dict(allowed=False)
@@ -481,8 +483,8 @@ def covenant_editor(s, side, c, status):
             st.warning('Missing: ' + m.split(': ', 1)[1])
         for p in problems:
             st.error(p)
-        t1, t2, t3, t4, t5 = st.tabs(['Definition and threshold', 'Timing', 'Springing',
-                                      'Breach, notice, grace, cure', 'Rights'])
+        t1, t2, t3, t4, t5 = st.tabs(['Definition and Threshold', 'Timing', 'Springing',
+                                      'Breach, Notice, Grace, Cure', 'Rights'])
         with t1:
             _definition(s, side, c)
         with t2:
@@ -500,7 +502,7 @@ def covenant_editor(s, side, c, status):
         if b_.button('Remove', key=key(side, cid, 'rm')):
             s.cov.remove_covenant(side, cid)
             st.rerun()
-        if problems and c_.button('Keep information-only (not executed)',
+        if problems and c_.button('Keep Information-Only (Not Executed)',
                                   key=key(side, cid, 'info')):
             s.cov.retain_information_only(side, cid, '; '.join(problems)[:300])
             st.rerun()
@@ -541,28 +543,28 @@ def document_clauses(s, side):
                 prop = r.get('proposal') or {}
                 review = prop.get('status') == 'unit_review'
                 a, b, c_ = st.columns([2, 2, 2])
-                preset = a.selectbox('Definition (analyst choice)',
+                preset = a.selectbox('Definition (Analyst Choice)',
                                      cov_doc.PRESET_CHOICES[r['field']],
                                      key=key(side, 'dp', r['index']),
                                      format_func=lambda k_: cv.PRESETS[k_][0])
-                first = b.text_input('First test date (YYYY-MM-DD, optional)',
+                first = b.text_input('First Test Date (YYYY-MM-DD, Optional)',
                                      key=key(side, 'dd', r['index']))
                 resolved = note_ = None
                 if review:
                     st.warning('The unit of this threshold must be resolved explicitly: nothing '
                                'is converted automatically.')
-                    resolved = st.number_input('Threshold in the covenant unit (x or USD m)',
+                    resolved = st.number_input('Threshold (x or $m)',
                                                value=0.0, step=0.05, key=key(side, 'dv', r['index']))
-                    note_ = st.text_input('How the stated unit was resolved',
+                    note_ = st.text_input('How the Stated Unit Was Resolved',
                                           key=key(side, 'dn', r['index']))
                 who = st.session_state.get('analyst')
-                replace = st.checkbox('Replace an earlier mapping of this clause',
+                replace = st.checkbox('Replace an Earlier Mapping of This Clause',
                                       key=key(side, 'dr', r['index']),
                                       value=False) if r['state'] == 'conflict' or \
                     r['covenant_id'] else False
                 blocked = not who or (r['state'] == 'ambiguous' and not review) or \
                     (review and not (note_ or '').strip())
-                if c_.button('Adopt as covenant', key=key(side, 'da', r['index']),
+                if c_.button('Adopt as Covenant', key=key(side, 'da', r['index']),
                              disabled=blocked):
                     try:
                         cov_doc.adopt(s, side, r['index'], preset, f'DOC{r["index"]}', who,
@@ -571,7 +573,7 @@ def document_clauses(s, side):
                         st.rerun()
                     except cv.CovenantInputError as e:
                         st.error('; '.join(e.problems))
-                if c_.button('Keep as unsupported', key=key(side, 'du', r['index']),
+                if c_.button('Keep as Unsupported', key=key(side, 'du', r['index']),
                              disabled=not who):
                     try:
                         cov_doc.retain_unsupported(s, side, r['index'],
@@ -589,12 +591,12 @@ def package_tab(s, side, prepared):
     if p.get('source') not in ('none', None):
         st.caption(f'Source: {p["source"]}')
     a, b, c = st.columns([2, 1, 1])
-    preset = a.selectbox('Add a covenant from a preset', list(cv.PRESETS), key=key(side, 'preset'),
+    preset = a.selectbox('Add a Covenant from a Preset', list(cv.PRESETS), key=key(side, 'preset'),
                          format_func=lambda k_: cv.PRESETS[k_][0])
-    if b.button('Add covenant', key=key(side, 'add')):
+    if b.button('Add Covenant', key=key(side, 'add')):
         s.cov.add_covenant(side, preset)
         st.rerun()
-    if c.button('Clear package', key=key(side, 'clear')):
+    if c.button('Clear Package', key=key(side, 'clear')):
         s.cov.clear(side)
         st.rerun()
     if not p['covenants']:
@@ -626,13 +628,13 @@ def package_tab(s, side, prepared):
             x.caption('Confirm that the covenant terms shown above reflect the contract '
                       f'(analyst: {who or "enter your name in the sidebar"}). Any later edit '
                       'withdraws the confirmation.')
-            if y.button('Confirm package', key=key(side, 'confirm'), type='primary',
+            if y.button('Confirm Package', key=key(side, 'confirm'), type='primary',
                         disabled=not who.strip()):
                 s.cov.confirm(side, who)
                 st.rerun()
         else:
             x.caption(f'Confirmed by {p["confirmation"]["by"]}.')
-            if y.button('Withdraw confirmation', key=key(side, 'withdraw')):
+            if y.button('Withdraw Confirmation', key=key(side, 'withdraw')):
                 s.cov.withdraw(side)
                 st.rerun()
             try:
@@ -681,7 +683,7 @@ def compare_tab(s, prepared):
 
 
 def render(s):
-    st.header('Covenants (observational)')
+    st.header('Covenants')
     note('Define and confirm the covenant package of each deal. Covenants are OBSERVED on the '
          'same verified financial paths as the financing: they measure, test, track breach '
          'episodes and clocks and record conditional rights. They never change a cash flow '
@@ -691,7 +693,7 @@ def render(s):
     if c1.button('Copy Package A to Package B', key=key('copycov')):
         s.cov.copy_a_to_b()
         st.rerun()
-    if c2.button('Load synthetic Covenant Comparison example', key='load_cov_example'):
+    if c2.button('Load Covenant Example', key='load_cov_example'):
         s.load_covenant_example()
         st.session_state['ver'] = _ver() + 1
         st.rerun()
@@ -720,8 +722,8 @@ def run_status(s, prepared):
         st.caption('Covenants: none defined (financial analysis only).')
         return
     sides, reasons = cov_engine.plan(s, prepared)
-    s.cov_excluded = st.checkbox('Run the financial analysis only (exclude the covenant '
-                                 'packages)', bool(s.cov_excluded), key='cov_excluded_box')
+    s.cov_excluded = st.checkbox('Run the Financial Analysis Only (Exclude the Covenant '
+                                 'Packages)', bool(s.cov_excluded), key='cov_excluded_box')
     if s.cov_excluded:
         st.info('Covenants are excluded from this run: only the financing is analysed.')
         return

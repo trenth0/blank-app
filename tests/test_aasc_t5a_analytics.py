@@ -180,7 +180,7 @@ class TestTermEditing(Fixture, unittest.TestCase):
     def test_only_supported_terms_are_editable(self):
         from credit_engine.aasc.contractual.terms import EDITABLE_FIELDS, edit_contract
         base = shipped_contract()
-        for field, value in (('fees/origination_fee_pct', 0.02), ('interest/pik_rate', 0.03),
+        for field, value in (('fees/amendment_fee_pct', 0.02), ('interest/pik_rate', 0.03),
                              ('interest/policy', 'pik_toggle'), ('principal/opening_funded', 1.0),
                              ('id', 'x'), ('interest/cash_spread', -0.01),
                              ('interest/cash_spread', 'a'), ('maturity_year', 0),

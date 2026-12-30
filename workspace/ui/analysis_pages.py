@@ -2,14 +2,14 @@
 import json
 
 import pandas as pd
-import streamlit as st
 
 from .. import audit_view, export, fmt, report, service
 from .app import coverage_banner, note, stale_banner
+from . import kit as st
 
 
 def attribution(s):
-    st.header('Incremental risk attribution (Deal A -> Deal B)')
+    st.header('Attribution: Deal A to Deal B')
     note('Uses the accepted V0.6.5 dated attribution: every subset of change groups is a '
          'separately executed contract on the same verified paths; infeasible subsets are '
          'reported, never skipped; exact Shapley only when every subset is executable. '
@@ -21,7 +21,7 @@ def attribution(s):
     coverage_banner(s)
     ok, why = p.attribution_availability()
     groups = p.alt['groups'] if p.alt else []
-    st.markdown('**Detected contractual differences (typed change groups)**')
+    st.markdown('**What Differs Between the Deals**')
     st.dataframe(pd.DataFrame([dict(group=g.id, label=g.label, changes=len(g.changes),
                                     documentation=g.documentation or '') for g in groups]),
                  width='stretch', hide_index=True)
@@ -29,14 +29,13 @@ def attribution(s):
         st.error('Attribution unavailable: ' + '; '.join(why))
         return
     n, k_ = service.subset_count(p)
-    st.markdown(f'**{k_} groups -> {n} contract evaluations** on {r.risk_a["path_count"]} paths '
-                f'(each evaluation executes one complete contract on every path).')
+    st.caption(f'{k_} groups need {n} contract evaluations on {r.risk_a["path_count"]:,} paths.')
     if n > 16:
         st.warning(f'{n} subset evaluations: this can take a long time. Run explicitly only '
                    'if needed; the first-release default is a small number of groups and a '
                    'screening path count.')
-    with st.expander('Advanced: evaluation budget'):
-        budget = st.number_input('Maximum contract evaluations', 2, 64, min(64, max(n, 2)),
+    with st.expander('Evaluation Budget'):
+        budget = st.number_input('Maximum Contract Evaluations', 2, 64, min(64, max(n, 2)),
                                  key='attr_budget')
     confirm = st.checkbox(f'Yes, run {n} contract evaluations now', value=n <= 8,
                           key='attr_confirm')
@@ -57,7 +56,7 @@ def attribution(s):
         L = att.get(lvl)
         if not L:
             continue
-        st.subheader(f'{title} attribution [USD m]')
+        st.subheader(f'{title} attribution ($m)')
         rows = []
         sh = (L.get('shapley') or {}).get('value')
         for gid in [g['id'] for g in att['groups']]:
@@ -85,7 +84,7 @@ CLASSES = {'Avoided defaults (A default, B performing)': 'avoided_defaults',
 
 
 def audit(s):
-    st.header('Individual path audit (deterministic replay)')
+    st.header('Path Audit')
     note('The selected path is re-executed with the same verified inputs; the replayed '
          'outcome must equal the batch outcome bit for bit (backend check). Explanations are '
          'factual comparisons of ledger events, not causal narratives.')
@@ -97,13 +96,13 @@ def audit(s):
     cls = service.path_classes(r)
     ccls = cov_path_page.covenant_classes(s)
     a, b = st.columns(2)
-    label = a.selectbox('Path class', [c for c in CLASSES if cls[CLASSES[c]]] + list(ccls)
-                        or list(CLASSES))
+    label = a.selectbox('Path Class', [c for c in CLASSES if cls[CLASSES[c]]] + list(ccls)
+                        or list(CLASSES), format_func=st.option)
     ids = ccls[label] if label in ccls else cls[CLASSES[label]]
     if not ids:
         st.info('No path in this class.')
         return
-    pid = b.selectbox(f'Path ({len(ids)} in class)', ids)
+    pid = b.selectbox(f'Path ({len(ids)} in class)', ids, format_func=st.option)
     if st.button('Inspect Path', type='primary', key='inspect_path'):
         st.session_state['audit'] = (pid, service.audit(r, pid))
     au = st.session_state.get('audit')
@@ -112,51 +111,55 @@ def audit(s):
     pid, res = au
     cov_path_page.render(s, pid)
     st.subheader(f'Path {pid}: factual differences')
-    for line in audit_view.differences(res):
-        st.markdown(f'- {line}')
+    lines = audit_view.differences(res)
+    events = [x for x in lines if x.startswith('Events on ')]
+    st.markdown('\n'.join(f'- {st.sentence(x)}' for x in lines if x not in events))
+    if events:
+        with st.expander('Events on the Default Date'):
+            for x in events:
+                st.markdown(f'- {st.sentence(x)}')
     cols = st.columns(2)
     for col, side, lab in ((cols[0], 'deal_a', 'Deal A'), (cols[1], 'deal_b', 'Deal B')):
         x = res[side]
         o, rr = x['outcome'], x['result']
         with col:
-            st.markdown(f'**{lab}** - status `{o.status}`')
+            st.markdown(f'**{lab}: {st.words(o.status).capitalize()}**')
             if rr is None:
                 st.error(f'Refused: {o.refusal_reason}')
                 continue
             led = pd.DataFrame(audit_view.ledger_rows(rr))
-            st.markdown('Cash ledger (USD m; operating flow, taxes, interest, principal, cash, '
-                        'total debt per ledger period)')
+            st.markdown('**Cash Ledger ($m)**')
             st.dataframe(led, height=260, width='stretch', hide_index=True)
-            st.line_chart(led.set_index('date')[['closing_cash', 'debt']], height=180)
+            st.line_chart(led.set_index('date')[['closing_cash', 'debt']].rename(
+                columns=dict(closing_cash='Cash', debt='Debt')), height=180,
+                color=[st.SECOND, st.ACCENT])
             bal, why = audit_view.facility_balances(rr)
-            st.markdown('Facility principal balances (running sum of dated balance events, '
-                        'reconciled to the ledger debt at every date)')
+            st.markdown('**Facility Balances ($m)**')
             if bal is None:
                 st.caption(why)
             else:
                 bdf = pd.DataFrame(bal)
                 st.dataframe(bdf, height=200, width='stretch', hide_index=True)
-            st.markdown('Dated events (interest, amortization, revolver draws/repayments, fees, '
-                        'PIK, sweeps, taxes, refinancing, default)')
+            st.markdown('**Events**')
             st.dataframe(pd.DataFrame(audit_view.event_rows(rr)), height=240, width='stretch',
                          hide_index=True)
-            st.markdown('Released statements (LTM EBITDA available at each date)')
+            st.markdown('**Reported LTM EBITDA**')
             st.dataframe(pd.DataFrame(audit_view.snapshot_rows(rr)), height=180,
                          width='stretch', hide_index=True)
             rs = audit_view.recovery_summary(o)
             if rs:
-                st.markdown('Recovery valuation and claims')
+                st.markdown('**Recovery and Claims**')
                 st.dataframe(pd.DataFrame(audit_view.claims_rows(o)), width='stretch',
                              hide_index=True)
-                with st.expander('Advanced / technical details: valuation record'):
+                with st.expander('Valuation Record'):
                     st.json({k_: str(v) for k_, v in rs.items()})
-            st.markdown('Lender cash flows (dated; outflows negative)')
+            st.markdown('**Lender Cash Flows ($m, Outflows Negative)**')
             st.dataframe(pd.DataFrame(x['lender_ledger'] or [],
                                       columns=['date', 'facility', 'cohort', 'kind',
                                                'amount']), height=200, width='stretch',
                          hide_index=True)
     try:
-        st.download_button('Download this path audit (JSON)',
+        st.download_button('Download This Path Audit (JSON)',
                            json.dumps(export.audit_record(s, res), indent=1, default=str),
                            file_name=f'path_audit_{pid}.json', mime='application/json')
     except export.ExportRefused as e:
@@ -164,7 +167,7 @@ def audit(s):
 
 
 def export_page(s):
-    st.header('Report and saved analyses')
+    st.header('Report and Saved Analyses')
     note('Exports contain inputs, contracts, identities and backend reports, each labelled '
          'with its run, its result status and its scope. They contain no credentials, no raw '
          'uploaded documents and no provider metadata. Uploaded documents and generated '
@@ -187,38 +190,37 @@ def export_page(s):
                    'current result: press Run Analysis again to refresh it.')
     else:
         coverage_banner(s)
-        st.download_button('Download Report (JSON: scope, inputs, contracts, identities, '
-                           'reports)', json.dumps(export.run_bundle(
+        st.download_button('Download Report (JSON)', json.dumps(export.run_bundle(
                                s, attribution=s.attribution, include_excerpts=incl), indent=1),
                            file_name='credit_structuring_report.json',
                            mime='application/json', type='primary', key='download_report')
         c1, c2 = st.columns(2)
-        c1.download_button('Summary metrics (CSV)',
+        c1.download_button('Summary Metrics (CSV)',
                            export.summary_csv(s, report.summary_rows(s.run)),
                            file_name='summary_metrics.csv', mime='text/csv')
-        c2.download_button('Per-path outcomes, both deals (CSV)', export.outcomes_csv(s),
+        c2.download_button('Per-Path Outcomes, Both Deals (CSV)', export.outcomes_csv(s),
                            file_name='path_outcomes.csv', mime='text/csv')
     covenant_exports(s, incl)
-    with st.expander('Advanced / technical details'):
+    with st.expander('Technical Details'):
         if s.run is not None:
             st.markdown('**Run identities**')
             st.json(s.run.identities())
         c1, c2 = st.columns(2)
-        c1.download_button('Deal A (workspace deal JSON)',
+        c1.download_button('Deal A (Workspace Deal JSON)',
                            json.dumps(export.redact_inputs(s.snapshot(), incl)['deal_a'],
                                       indent=1), file_name='deal_a.json',
                            mime='application/json')
-        c2.download_button('Deal B (workspace deal JSON)',
+        c2.download_button('Deal B (Workspace Deal JSON)',
                            json.dumps(export.redact_inputs(s.snapshot(), incl)['deal_b'],
                                       indent=1), file_name='deal_b.json',
                            mime='application/json')
-    st.subheader('Open a saved analysis')
+    st.subheader('Open a Saved Analysis')
     open_saved_panel(s, key='export_open')
 
 
 def open_saved_panel(s, key):
     """Upload + restore (atomic, identity-checked). Replaces the whole session."""
-    up = st.file_uploader('Saved analysis or report file', type=['json'], key=f'{key}_up')
+    up = st.file_uploader('Saved Analysis or Report File', type=['json'], key=f'{key}_up')
     if up is not None and st.button('Open Saved Analysis', key=f'{key}_btn'):
         try:
             export.restore_inputs(s, json.loads(up.getvalue().decode('utf-8')))
@@ -237,7 +239,7 @@ def open_saved_panel(s, key):
 def covenant_exports(s, incl):
     """Covenant downloads: every file is re-derived from the verified observations first."""
     from .. import cov_export as CE
-    st.subheader('Covenant results (observational)')
+    st.subheader('Covenant Results')
     status, why = s.cov_result_status()
     if status == 'none':
         st.caption('No covenant results (covenants are optional).')
@@ -253,7 +255,7 @@ def covenant_exports(s, incl):
                'denominators and the synthetic / model-implied disclosures; source wording is '
                'redacted unless the option above is on.')
     c1, c2 = st.columns(2)
-    if c1.button('Verify covenant results' if v is None else 'Covenant results verified',
+    if c1.button('Verify Covenant Results' if v is None else 'Covenant Results Verified',
                  key='cov_verify', disabled=v is not None):
         try:
             CE.verify(s, s.engine)
@@ -265,7 +267,7 @@ def covenant_exports(s, incl):
     if att and att.get('doc'):
         done = CE.attribution_verified(s, v) is not None
         if c2.button('Verify attribution (re-derives every coalition; about as slow as the '
-                     'attribution run)' if not done else 'Attribution verified',
+                     'attribution run)' if not done else 'Attribution Verified',
                      key='cov_verify_att', disabled=done):
             try:
                 CE.verify_attribution_now(s, s.engine)
@@ -280,7 +282,7 @@ def covenant_exports(s, incl):
     except CE.CovExportRefused as e:
         st.error(str(e))
         return
-    st.download_button('Download covenant bundle (JSON)', json.dumps(CE.bundle(s, incl),
+    st.download_button('Download Covenant Bundle (JSON)', json.dumps(CE.bundle(s, incl),
                                                                      indent=1),
                        file_name='covenant_bundle.json', mime='application/json',
                        key='dl_cov_bundle', type='primary')

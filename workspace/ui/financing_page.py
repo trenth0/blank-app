@@ -5,20 +5,27 @@ validation live in workspace.deals / workspace.state."""
 import json
 
 import pandas as pd
-import streamlit as st
 
 from .. import deals
 from .. import forecast as fc
 from .. import simulation as sim
 from .app import _int, _num, bump, checklist, k, note
 from .documents_page import analyst
+from . import kit as st
 
 STRUCT_OPTS = dict(
     sweep_method=['excess_cash_flow', 'cash_balance', 'none'],
     repay_revolver_from_excess_cash=[True, False],
     maturity_funding_method=['refinancing_first', 'cash_first'],
-    maturity_shortfall_treatment=['all_or_nothing', 'partial_closing'])
-SHOWN = {True: 'yes', False: 'no', None: '(not set)'}
+    maturity_shortfall_treatment=['all_or_nothing', 'partial_closing'],
+    closing_costs_paid_from=['opening_cash', 'sources_and_uses'])
+
+
+def _heading(name, unit):
+    """Column or field heading with a short unit (bps, %, $m); code units are dropped."""
+    unit = {'USD m': '$m', '% of original per year': '% per Year'}.get(unit, unit)
+    return st.title_case(name) + (f' ({unit})' if unit in ('bps', '%', '$m', '% per Year', 'years',
+                                                           'months', 'days') else '')
 
 
 def _err(e):
@@ -28,13 +35,14 @@ def _err(e):
 def facility_controls(s, which):
     d = s.deal(which)
     ids = [f['id'] for f in d['facilities']]
-    with st.expander('Add, remove, duplicate or reset facilities', expanded=not ids):
+    with st.expander('Add, Remove, Duplicate or Reset Facilities', expanded=not ids):
         a, b, c = st.columns([2, 2, 1])
-        new_id = a.text_input('New facility id', key=k(f'newid{which}'),
+        new_id = a.text_input('New Facility ID', key=k(f'newid{which}'),
                               placeholder='e.g. second_lien_tl', help='Letters, digits, _ or -')
-        ftype = b.selectbox('Type', ['term_loan', 'revolver'], key=k(f'newtype{which}'))
+        ftype = b.selectbox('Type', ['term_loan', 'revolver'], key=k(f'newtype{which}'),
+            format_func=st.option)
         c.markdown('&nbsp;')
-        if c.button('Add facility', key=f'addfac{which}'):
+        if c.button('Add Facility', key=f'addfac{which}'):
             try:
                 s.add_facility(which, new_id, ftype)
                 bump()
@@ -43,8 +51,8 @@ def facility_controls(s, which):
                 st.error(_err(e))
         if ids:
             a, b, c = st.columns([2, 2, 1])
-            pick = a.selectbox('Facility', ids, key=k(f'pick{which}'))
-            if b.button('Duplicate selected facility', key=f'dupfac{which}'):
+            pick = a.selectbox('Facility', ids, key=k(f'pick{which}'), format_func=st.option)
+            if b.button('Duplicate Selected Facility', key=f'dupfac{which}'):
                 try:
                     s.duplicate_facility(which, pick)
                     bump()
@@ -69,11 +77,12 @@ def facility_controls(s, which):
 
 def deal_editor(s, which):
     d = s.deal(which)
-    st.markdown(f'**Facilities** - edit like a spreadsheet. Spreads, floors, PIK and fees are '
-                f'in **basis points** (450 = 4.50%); shares and amortization in **%**. '
-                f'Source: {d.get("source")}')
+    st.markdown('**Facilities**')
+    st.caption('Spreads, floors, PIK and fees in basis points (450 = 4.50%). OID and upfront fees in %.')
     facility_controls(s, which)
     cols = [deals.table_header(kk) for kk, _, _, _ in deals.FACILITY_FIELDS]
+    heading = {deals.table_header(kk): _heading(lab, deals.display_unit(kk, unit))
+               for kk, lab, unit, _ in deals.FACILITY_FIELDS}
     if not d['facilities']:
         st.info('No facilities yet. Use "Add facility" above.')
     else:
@@ -82,7 +91,7 @@ def deal_editor(s, which):
         for kk, _, unit, _ in deals.FACILITY_FIELDS:
             h = deals.table_header(kk)
             if kk in deals.DISPLAY:
-                cfg[h] = st.column_config.NumberColumn(h, format='%.4f', min_value=0.0)
+                cfg[h] = st.column_config.NumberColumn(h, format='%.2f', min_value=0.0)
             elif unit == 'USD m':
                 cfg[h] = st.column_config.NumberColumn(h, format='%.2f', min_value=0.0)
             elif unit in ('years', 'months', 'rank'):
@@ -91,6 +100,8 @@ def deal_editor(s, which):
                 cfg[h] = st.column_config.SelectboxColumn(h, options=list(deals.DAY_COUNTS))
             elif unit == 'bool':
                 cfg[h] = st.column_config.CheckboxColumn(h)
+        for h in cols:                       # the column KEY keeps its exact name and unit
+            cfg[h] = dict(cfg.get(h) or {}, label=heading[h])
         ed = st.data_editor(df, key=k(f'fac{which}'), width='stretch', column_config=cfg,
                             hide_index=True, num_rows='fixed',
                             disabled=[deals.table_header('id'), deals.table_header('type')])
@@ -98,34 +109,37 @@ def deal_editor(s, which):
             d['facilities'] = deals.from_table(ed.to_dict('records'))
         except deals.DealError as e:
             st.error('A table value is not valid and was not applied: ' + _err(e))
-    st.markdown('**Structure-level terms**')
+    st.markdown('**Structure Terms**')
     cols_ = st.columns(len(deals.STRUCTURE_FIELDS))
     for col, (kk, lab, unit) in zip(cols_, deals.STRUCTURE_FIELDS):
         if kk in STRUCT_OPTS:
-            opts = [None] + STRUCT_OPTS[kk]
+            optional = kk in deals.OPTIONAL_FIELDS       # its first choice is the default
+            opts = STRUCT_OPTS[kk] if optional else [None] + STRUCT_OPTS[kk]
             cur = d['structure'].get(kk)
-            d['structure'][kk] = col.selectbox(lab, opts, index=opts.index(cur) if cur in opts
-                                               else 0, key=k(f'{which}{kk}'),
-                                               format_func=lambda v: SHOWN.get(v, str(v))
-                                               if isinstance(v, bool) or v is None else v)
+            got = col.selectbox(st.title_case(lab), opts, index=opts.index(cur) if cur in opts
+                                else 0, key=k(f'{which}{kk}'), format_func=st.option)
+            if optional and got == opts[0]:
+                d['structure'].pop(kk, None)
+            else:
+                d['structure'][kk] = got
         else:
             shown = deals.to_display(kk, d['structure'].get(kk))
-            v = _num(col, f'{lab} [{deals.display_unit(kk, unit)}]', shown, k(f'{which}{kk}'))
+            v = _num(col, _heading(lab, deals.display_unit(kk, unit)), shown, k(f'{which}{kk}'))
             try:
                 d['structure'][kk] = deals.from_display(kk, v)
             except deals.DealError as e:
                 col.error(_err(e))
-    st.markdown('**Reporting and sweep timing**')
+    st.markdown('**Reporting and Sweep Timing**')
     cols_ = st.columns(len(deals.TIMING_FIELDS))
     for col, (kk, lab, unit) in zip(cols_, deals.TIMING_FIELDS):
-        d['timing'][kk] = _int(col, f'{lab} [{unit}]', d['timing'].get(kk), k(f'{which}{kk}'))
+        d['timing'][kk] = _int(col, _heading(lab, unit), d['timing'].get(kk), k(f'{which}{kk}'))
     info = d.get('information_only') or []
     if info:
         st.markdown('**Provisions represented for information only (NOT executed)**')
         st.dataframe(pd.DataFrame([dict(provision=x['provision'], facility=x['facility'],
                                         source=x['source'], executed=False) for x in info]),
                      width='stretch', hide_index=True)
-    with st.expander('Advanced: import a structured contract file'):
+    with st.expander('Advanced: Import a Structured Contract File'):
         note('For technical users who already hold a workspace deal export, a financing block '
              'or a contract schema file. Nothing here is required for normal use.')
         up = st.file_uploader(f'Structured file for Deal {which} (JSON)', type=['json'],
@@ -198,7 +212,7 @@ def conventions_panel(s):
                 'the comparison is like for like.')
     cat = deals.convention_catalogue()
     missing = [c for c in cat if c['key'] not in s.conventions]
-    if missing and st.button('Accept all conventions as described', key='accept_conv'):
+    if missing and st.button('Accept All Conventions as Described', key='accept_conv'):
         if not analyst():
             st.error('Enter your name in the sidebar first.')
         else:
@@ -213,7 +227,7 @@ def conventions_panel(s):
         a.markdown(f'**{c["key"].replace("_", " ")}**  \n<span class="ws-note">{c["text"]}'
                    '</span>', unsafe_allow_html=True)
         b.markdown(('✔ accepted by ' + cur['accepted_by']) if cur else '○ not accepted')
-    with st.expander('Accept or withdraw individual conventions'):
+    with st.expander('Accept or Withdraw Individual Conventions'):
         for c in cat:
             cur = s.conventions.get(c['key'])
             acc = st.checkbox(f'{c["key"]}', value=cur is not None, key=k(f'conv{c["key"]}'))
@@ -244,9 +258,9 @@ def dependency_panel(s, prepared):
                     + ('**resolved**' if cur else '**open**'))
         a, b, c = st.columns(3)
         method = a.selectbox('Method', ['documented_assumption', 'economic_inputs_reconciled'],
-                             key=k(f'depm{fid}'))
+                             key=k(f'depm{fid}'), format_func=st.option)
         reason = b.text_input('Reason', value=(cur or {}).get('reason', ''), key=k(f'depr{fid}'))
-        assumption = c.text_input('Documented assumption (for that method)',
+        assumption = c.text_input('Documented Assumption (For That Method)',
                                   value=(cur or {}).get('assumption', ''), key=k(f'depx{fid}'))
         if st.button(f'Record resolution for {fid}', key=k(f'depb{fid}')):
             if not analyst() or not reason.strip() or (
@@ -267,7 +281,7 @@ def dependency_panel(s, prepared):
 
 
 def render(s):
-    st.header('Financing structures')
+    st.header('Financing Structures')
     note('Deal A is the baseline; Deal B the alternative. Both run on the same verified '
          'economic paths. Deal B is built from Deal A as typed contract changes. Provisions '
          'the engine cannot execute are shown as information and never executed.')
@@ -276,8 +290,8 @@ def render(s):
         s.copy_a_to_b()
         bump()
         st.rerun()
-    ta, tb, tc, td = st.tabs(['Deal A - baseline', 'Deal B - alternative',
-                              'Differences (A vs B)', 'Approvals and dependencies'])
+    ta, tb, tc, td = st.tabs(['Deal A - Baseline', 'Deal B - Alternative',
+                              'Differences (A vs B)', 'Approvals and Dependencies'])
     with ta:
         deal_editor(s, 'A')
     with tb:
