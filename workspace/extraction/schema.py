@@ -10,6 +10,8 @@ Missing information is never zero: not_found stays missing until the analyst sup
 import math
 import re
 
+from credit_engine.remedies import SPEC as REMEDY_SPEC
+
 STATES = ('extracted', 'explicitly_absent', 'not_found', 'ambiguous', 'conflicting',
           'unsupported', 'analyst_supplied', 'analyst_confirmed')
 CONFIRMED_STATES = ('analyst_supplied', 'analyst_confirmed')
@@ -32,6 +34,8 @@ FIELDS = {
     'repayment_priority': ('facility', 'rank', 'executable', 'all'),
     'recovery_priority': ('facility', 'rank', 'executable', 'all'),
     'commitment_fee': ('facility', 'decimal', 'executable', 'revolver'),
+    'oid_pct': ('facility', 'decimal', 'executable', 'term_loan'),
+    'upfront_fee_pct': ('facility', 'decimal', 'executable', 'all'),
     'lender_share': ('facility', 'decimal', 'executable', 'all'),
     'sweep_eligible': ('facility', 'bool', 'executable', 'all'),
     'day_count': ('facility', 'enum:ACT/360|ACT/365F|30/360', 'executable', 'all'),
@@ -64,11 +68,22 @@ FIELDS = {
     'revolver_usage_restriction': ('info', 'text', 'information_only', None),
     'other_provision': ('info', 'text', 'information_only', None),
 }
+# Default remedies (RMD-1): one field per term, for example equity_cure_max_uses -> remedy, term
+REMEDY_FIELDS = {f'{kind}_{name}': (kind, name) for kind, spec in REMEDY_SPEC.items()
+                 for name in spec}
+_REMEDY_UNITS = {'days': 'days', 'max_months': 'months', 'years': 'years', 'max_uses': 'uses',
+                 'max_amount': 'USD m', 'max_leverage': 'x'}
+FIELDS.update({f: ('structure', _REMEDY_UNITS.get(name, 'decimal'), 'executable', None)
+               for f, (_, name) in REMEDY_FIELDS.items()})
+# Terms many documents do not mention. Silence means none, so they never block a deal; when a
+# document states one it is extracted, cited and confirmed like every other term.
+OPTIONAL_FIELDS = ('oid_pct', 'upfront_fee_pct') + tuple(REMEDY_FIELDS)
 FACILITY_FIELDS_BY_TYPE = {
     t: [f for f, (scope, _, sup, app) in FIELDS.items()
-        if scope == 'facility' and app in ('all', t) and f not in ('label',)]
+        if scope == 'facility' and app in ('all', t) and f not in ('label',) + OPTIONAL_FIELDS]
     for t in ('term_loan', 'revolver')}
-STRUCTURE_FIELDS = [f for f, v in FIELDS.items() if v[0] == 'structure']
+STRUCTURE_FIELDS = [f for f, v in FIELDS.items() if v[0] == 'structure' and
+                    f not in OPTIONAL_FIELDS]
 TIMING_FIELDS = [f for f, v in FIELDS.items() if v[0] == 'timing']
 NOT_EXECUTED_NOTE = ('Represented for information only: NOT executed by the V0.6.5 backend '
                      '(no covenant tests, cures, lender rights or draw conditions are '
@@ -90,9 +105,9 @@ def value_ok(unit, value):
         return isinstance(value, str)
     if unit == 'bool':
         return isinstance(value, bool)
-    if unit in ('years', 'months', 'days', 'rank'):
+    if unit in ('years', 'months', 'days', 'rank', 'uses'):
         return type(value) is int and value >= (1 if unit != 'days' else 0)
-    if unit in ('USD m',):
+    if unit in ('USD m', 'x'):
         return isinstance(value, (int, float)) and not isinstance(value, bool) and \
             math.isfinite(value) and value >= 0
     if unit == 'decimal':

@@ -20,9 +20,10 @@ FinancingStructure objects without modification; nothing in Layer B changes
 Layer A. All objects are immutable. Currency is USD millions; rates are
 decimals.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .availability import FULL, build_availability
+from .remedies import normalized as normalized_remedies
 from .taxes import LEGACY, build_tax_loss
 
 # Facility types
@@ -40,6 +41,7 @@ FUND_CASH_FIRST = 'cash_first'
 FUND_SPECIFIED_CASH = 'specified_cash'
 
 # Treatment of a maturity that cannot be fully resolved (decision Q5)
+CLOSING_FROM_CASH, CLOSING_FROM_SOURCES = 'opening_cash', 'sources_and_uses'
 SHORTFALL_ALL_OR_NOTHING = 'all_or_nothing'
 SHORTFALL_PARTIAL_CLOSING = 'partial_closing'
 
@@ -140,6 +142,9 @@ class FacilityTerms:
     replaces: str = ''                   # id of the facility this one refinanced
     created_year: int = 0                # 0 = in place at the start of the forecast
     availability: object = FULL          # revolvers: availability.Availability (F2)
+    oid_pct: float = 0.0                 # term loans: discount to par at closing (FEE-1)
+    upfront_fee_pct: float = 0.0         # paid to lenders at closing: % of principal, or of
+                                         # commitment for a revolver (FEE-1)
 
 
 @dataclass(frozen=True)
@@ -151,6 +156,8 @@ class FinancingStructure:
     maturity_funding_method: str = FUND_REFINANCING_FIRST
     cash_contribution: tuple = ()        # per year, for specified_cash
     shortfall_treatment: str = SHORTFALL_ALL_OR_NOTHING
+    closing_costs_paid_from: str = CLOSING_FROM_CASH   # see closing.py
+    default_remedies: dict = field(default_factory=dict)   # see remedies.py; empty = none
 
 
 # ---------------------------------------------------------------- builders
@@ -260,7 +267,8 @@ def build_financing(financing, forecast_years):
             recovery_priority=f['recovery_priority'], lender_share=f['lender_share'],
             sweep_eligible=f.get('sweep_eligible', True), label=f.get('label', ''),
             replacement=ReplacementTerms(**f.get('replacement', {})),
-            availability=build_availability(f.get('availability'), forecast_years)))
+            availability=build_availability(f.get('availability'), forecast_years),
+            oid_pct=f.get('oid_pct', 0.0), upfront_fee_pct=f.get('upfront_fee_pct', 0.0)))
     sweep = financing['cash_sweep']
     funding = financing.get('maturity_funding', {})
     return FinancingStructure(
@@ -270,4 +278,7 @@ def build_financing(financing, forecast_years):
         maturity_funding_method=funding.get('method', FUND_REFINANCING_FIRST),
         cash_contribution=_by_year(funding.get('cash_contribution', 0.0), forecast_years),
         shortfall_treatment=financing.get('maturity_shortfall_treatment',
-                                          SHORTFALL_ALL_OR_NOTHING))
+                                          SHORTFALL_ALL_OR_NOTHING),
+        closing_costs_paid_from=financing.get('closing_costs_paid_from', CLOSING_FROM_CASH),
+        default_remedies=(normalized_remedies(financing['default_remedies'])
+                          if financing.get('default_remedies') else {}))

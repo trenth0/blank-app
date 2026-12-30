@@ -62,7 +62,7 @@ class TestCalibrationPage(unittest.TestCase):
         at.text_input(key=self.key(at, 'nusrc')).set_value('extreme sensitivity').run()
         self.assertFalse(at.exception)
         vals = {m.label: m.value for m in at.metric}
-        self.assertEqual(vals['Implied mean'], 'undefined')
+        self.assertEqual(vals['Implied Mean'], 'undefined')
         self.assertIn('UNDEFINED', self.texts(at))
 
     def test_bounded_driver_is_refused_until_the_bounded_method_is_chosen(self):

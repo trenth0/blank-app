@@ -29,6 +29,9 @@ from credit_engine.comparison.attribution import ChangeGroup, _build
 from credit_engine.contracts import financing_to_contract
 from credit_engine.contracts.changes import ChangeRequest, apply_change
 from credit_engine.contracts.schema import flatten
+from credit_engine.remedies import KINDS as REMEDY_KINDS
+from credit_engine.remedies import LABELS as REMEDY_LABELS
+from credit_engine.remedies import problems as remedy_problems
 from credit_engine.timing.contract_time import ContractTiming
 from credit_engine.timing.identity import fingerprint
 from credit_engine.timing.ledger import CONVENTION_TEXT, EXECUTION_CONVENTIONS
@@ -52,6 +55,8 @@ FACILITY_FIELDS = (
     ('repayment_priority', 'Repayment priority', 'rank', 'all'),
     ('recovery_priority', 'Recovery priority', 'rank', 'all'),
     ('commitment_fee', 'Commitment fee (undrawn)', 'decimal', 'revolver'),
+    ('oid_pct', 'Original issue discount', 'decimal', 'term_loan'),
+    ('upfront_fee_pct', 'Upfront fee', 'decimal', 'all'),
     ('lender_share', 'Lender participation', 'decimal', 'all'),
     ('sweep_eligible', 'Cash sweep eligible', 'bool', 'all'),
     ('day_count', 'Day count', '|'.join(DAY_COUNTS), 'all'),
@@ -72,7 +77,11 @@ STRUCTURE_FIELDS = (
                                                      'specified_cash'),
     ('maturity_shortfall_treatment', 'Maturity shortfall treatment',
      'all_or_nothing | partial_closing'),
+    ('closing_costs_paid_from', 'OID and fees paid from', 'opening_cash | sources_and_uses'),
 )
+# Blank means none (OID, upfront fee) or the default (paid from opening cash). They are never
+# reported as missing, and a deal without them keeps its identity.
+OPTIONAL_FIELDS = ('oid_pct', 'upfront_fee_pct', 'closing_costs_paid_from')
 TIMING_FIELDS = (
     ('reporting_frequency_months', 'Financial statement frequency', 'months'),
     ('reporting_lag_days', 'Statement release lag', 'days'),
@@ -91,6 +100,9 @@ DISPLAY = {
     'replacement_commitment_fee': ('bps', 10000),
     'amortization_pct': ('% of original per year', 100), 'lender_share': ('%', 100),
     'replacement_lender_share': ('%', 100), 'sweep_pct': ('%', 100),
+    'oid_pct': ('%', 100), 'upfront_fee_pct': ('%', 100),
+    'pik_toggle_premium': ('bps', 10000), 'maturity_extension_margin': ('bps', 10000),
+    'principal_deferral_fee_pct': ('%', 100), 'maturity_extension_fee_pct': ('%', 100),
 }
 
 
@@ -187,7 +199,7 @@ def copy_deal(deal, deal_id='deal_b', name='Deal B - alternative'):
 
 def blank_facility(fid, ftype='term_loan'):
     """A new facility row: every value missing (None) except id and type."""
-    row = {k: None for k, _, _, _ in FACILITY_FIELDS}
+    row = {k: None for k, _, _, _ in FACILITY_FIELDS if k not in OPTIONAL_FIELDS}
     row.update(id=fid, type=ftype)
     return row
 
@@ -277,6 +289,9 @@ def from_table(records):
                 row[k] = float(v) if _isreal(v) else v
             else:
                 row[k] = v if isinstance(v, str) else str(v)
+        for k in OPTIONAL_FIELDS:
+            if row.get(k, 0) is None:
+                del row[k]
         rows.append(row)
     return rows
 
@@ -295,12 +310,12 @@ def missing_fields(deal):
             if k.startswith('replacement_') and k != 'replacement_lender_share':
                 if not f.get('replacement_renew') and k != 'replacement_renew':
                     continue
-            if k == 'label':
+            if k == 'label' or k in OPTIONAL_FIELDS:
                 continue
             if f.get(k) is None or f.get(k) == '':
                 out.append(f'{f.get("id")}: {label}')
     for k, label, _ in STRUCTURE_FIELDS:
-        if deal['structure'].get(k) is None:
+        if k not in OPTIONAL_FIELDS and deal['structure'].get(k) is None:
             out.append(f'structure: {label}')
     for k, label, _ in TIMING_FIELDS:
         if deal['timing'].get(k) is None:
@@ -374,6 +389,9 @@ def check_deal_shape(d):
             probs.append(f'{part} must be an object')
             continue
         known = {k: u for k, _, u in spec}
+        if part == 'structure' and 'default_remedies' in sub:         # RMD-1, its own rules
+            probs += remedy_problems(sub['default_remedies'], 'default remedies')
+            sub = {k: v for k, v in sub.items() if k != 'default_remedies'}
         if set(sub) - set(known):
             probs.append(f'{part}: unknown fields {sorted(set(sub) - set(known))}')
         for k, v in sub.items():
@@ -428,6 +446,9 @@ def financing(deal):
                  recovery_priority=whole(f['recovery_priority'], f'{w} recovery priority'),
                  lender_share=num(f['lender_share'], f'{w} lender share'),
                  sweep_eligible=flag(f['sweep_eligible'], f'{w} sweep eligible'))
+        for k in ('oid_pct', 'upfront_fee_pct'):
+            if f.get(k):
+                d[k] = num(f[k], f'{w} {k}')
         if rev:
             d['commitment'] = num(f['commitment'], f'{w} commitment')
             d['commitment_fee'] = num(f['commitment_fee'], f'{w} commitment fee')
@@ -454,6 +475,10 @@ def financing(deal):
                maturity_funding=dict(method=s['maturity_funding_method']),
                maturity_shortfall_treatment=s['maturity_shortfall_treatment'],
                facilities=facs)
+    if s.get('closing_costs_paid_from') not in (None, 'opening_cash'):
+        fin['closing_costs_paid_from'] = s['closing_costs_paid_from']
+    if s.get('default_remedies'):
+        fin['default_remedies'] = {k: dict(v) for k, v in s['default_remedies'].items()}
     if probs:
         raise DealError(probs)
     return fin
@@ -612,8 +637,8 @@ def change_groups(version_a, version_b_terms, resolutions):
         for fa, fb in zip(ta['facilities'], tb['facilities']):
             if fa['type'] != fb['type']:
                 reasons.append(f'{fa["id"]}: facility type differs')
-    sa = {k: v for k, v in ta.items() if k != 'facilities'}
-    sb = {k: v for k, v in tb.items() if k != 'facilities'}
+    sa = {k: v for k, v in ta.items() if k not in ('facilities', 'default_remedies')}
+    sb = {k: v for k, v in tb.items() if k not in ('facilities', 'default_remedies')}
     if flatten(sa) != flatten(sb):
         diff = sorted(p for p in set(flatten(sa)) | set(flatten(sb))
                       if flatten(sa).get(p) != flatten(sb).get(p))
@@ -651,6 +676,9 @@ def change_groups(version_a, version_b_terms, resolutions):
             if p.lstrip('/').split('/')[0] in ('id', 'type'):
                 continue
             field = p.lstrip('/')
+            if field == 'fees/oid_pct':             # absent from a contract means no discount
+                fla.setdefault(p, 0.0)
+                flb.setdefault(p, 0.0)
             if p not in fla or p not in flb:
                 return None, [f'{fid}: term {field} is present on only one side (typed change '
                               'requests change existing terms only)']
@@ -666,6 +694,13 @@ def change_groups(version_a, version_b_terms, resolutions):
                            'sources-and-uses resolution (dependent changes, V6-D1).')
             groups.append(ChangeGroup(f'{fid}.{field.replace("/", ".")}', tuple(chs),
                                       label=f'{fid} {field}', documentation=doc))
+    ra, rb = ta.get('default_remedies') or {}, tb.get('default_remedies') or {}
+    for kind in REMEDY_KINDS:                       # one attributable group per remedy (RMD-1)
+        if ra.get(kind) != rb.get(kind):
+            groups.append(ChangeGroup(
+                f'default_remedies.{kind}', (_req(operation='set_default_remedy', field=kind,
+                                                  payload=rb.get(kind)),),
+                label=REMEDY_LABELS[kind]))
     return groups, []
 
 
@@ -758,7 +793,8 @@ def deal_from_financing(fin, deal_id, name, source):
             replacement_commitment=rep.get('commitment'), replacement_spread=rep.get('spread'),
             replacement_commitment_fee=rep.get('commitment_fee'),
             replacement_term_years=rep.get('term_years'),
-            replacement_lender_share=rep.get('lender_share', 0.0)))
+            replacement_lender_share=rep.get('lender_share', 0.0),
+            **{k: f[k] for k in ('oid_pct', 'upfront_fee_pct') if f.get(k)}))
     if any((f.get('availability') or {'type': 'full_commitment'}).get('type') != 'full_commitment'
            for f in fin['facilities']):
         raise DealError(['revolver borrowing-availability restrictions are not editable in '
@@ -774,7 +810,11 @@ def deal_from_financing(fin, deal_id, name, source):
                                    'repay_revolver_from_excess_cash', True),
                                maturity_funding_method=mf.get('method', 'refinancing_first'),
                                maturity_shortfall_treatment=fin.get(
-                                   'maturity_shortfall_treatment', 'all_or_nothing')),
+                                   'maturity_shortfall_treatment', 'all_or_nothing'),
+                               **({'closing_costs_paid_from': fin['closing_costs_paid_from']}
+                                  if 'closing_costs_paid_from' in fin else {}),
+                               **({'default_remedies': fin['default_remedies']}
+                                  if fin.get('default_remedies') else {})),
                 timing={k: None for k, _, _ in TIMING_FIELDS},
                 information_only=[], dependency_resolutions={})
 

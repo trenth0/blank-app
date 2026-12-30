@@ -204,7 +204,7 @@ Components:
 - terminal BOOK MARK (only under `book_value_at_horizon`): a valuation convention, never a repayment or receipt.
 
 Memo lines: PIK capitalised (non-cash; received only through later principal or recovery), cash interest due, fees due, unpaid.
-**OID and upfront fees are not supported by the contract engine** (refused at the gate), so no such line is assumed.
+**OID and upfront fees were not supported by the contract engine when this tranche was built** (they are since FEE-1, METHODOLOGY 29), so no such line is assumed.
 
 Identities, checked on every path:
 - lender = share × facility, per component and period;

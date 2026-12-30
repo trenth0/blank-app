@@ -87,7 +87,7 @@ class TestR05Dashboard(unittest.TestCase):
         txt = self.text(at)
         self.assertIn('No CURRENT approved run', txt)
         self.assertIn('HISTORICAL evaluation', txt)
-        self.assertIn('7. Credit outputs', txt)
+        self.assertIn('7. Credit Results', txt)
 
 
 if __name__ == '__main__':

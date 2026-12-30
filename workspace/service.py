@@ -22,6 +22,7 @@ from credit_engine.timing.errors import TimingRefusal
 from credit_engine.timing.identity import fingerprint
 from credit_engine.timing.ledger import DatedContract
 from credit_engine.timing.outcomes import validate_recovery_settings
+from credit_engine.timing.returns import lender_returns as dated_returns
 from credit_engine.timing.risk import dated_risk
 
 from . import WORKSPACE_VERSION, deals, redaction
@@ -42,8 +43,8 @@ DATA_ORIGIN = dict(
     document='user-supplied documents (not verified as synthetic)',
     manual='analyst-entered values (not verified as synthetic)')
 
-MODEL_NOTE = ('Model-implied under the stated synthetic assumptions (no-grace payment/maturity '
-              'default proxy). Not empirical default probabilities, not credit ratings, not '
+MODEL_NOTE = ('Model-implied under the stated synthetic assumptions (default proxy: '
+              'a payment or maturity missed after any default remedies in the terms). Not empirical default probabilities, not credit ratings, not '
               'calibrated.')
 
 
@@ -421,6 +422,41 @@ def audit(run, path_id):
         out[k] = audit_path(dc, run.paths.batch, run.recovery_settings, path_id,
                             expected=os_.outcomes[i])
     return out
+
+
+def remedy_summary(run):
+    """How often each default remedy was used and what happened to those paths (RMD-1). Read from
+    the outcome records; nothing is calculated again."""
+    out = {}
+    for k, dc, os_ in (('deal_a', run.prepared.dc_a, run.os_a),
+                       ('deal_b', run.prepared.dc_b, run.os_b)):
+        by, used, performing = {}, 0, 0
+        for o in os_.outcomes:
+            notes = [n for n in o.notes if isinstance(n, tuple) and n[0] == 'remedy']
+            ok = o.status == 'performing'
+            used += bool(notes)
+            performing += bool(notes) and ok
+            for _, kind, _, amount in notes:
+                x = by.setdefault(kind, dict(paths=0, performing=0, amount=0.0))
+                x['paths'] += 1
+                x['performing'] += ok
+                x['amount'] += amount
+        out[k] = dict(configured=sorted(dc.structure().default_remedies), used=used,
+                      performing=performing, defaulted=used - performing, by_remedy=by)
+    return out
+
+
+def lender_returns(run, progress=None):
+    """Lender IRR of both deals on the run's verified paths (each path is replayed and must
+    equal its batch outcome). Kept with the run, so it is computed once."""
+    if getattr(run, 'returns', None) is None:
+        out = {}
+        for i, (k, dc, os_) in enumerate((('deal_a', run.prepared.dc_a, run.os_a),
+                                          ('deal_b', run.prepared.dc_b, run.os_b))):
+            out[k] = dated_returns(dc, run.paths.batch, run.recovery_settings, os_.outcomes,
+                                   (lambda p, i=i: progress((i + p) / 2)) if progress else None)
+        run.returns = out
+    return run.returns
 
 
 def attribution(run, max_evaluations=64, progress=None):

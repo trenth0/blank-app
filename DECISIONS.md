@@ -432,3 +432,32 @@ docs/aasc_phase2/16_DECISION_REGISTER.md (alternatives, implications, risks, wha
 | AASC-P2-P12 | Pricing and frontier analysis | PROPOSED | A grid of stated structures, limits set first, sampling error on differences, no "optimal" |
 | AASC-P2-P13 | Exact scope of P2-1 (new) | PROPOSED | Document 15, section 15.2. Six inputs that the engine supports are refused at first |
 | AASC-P2-P14 | One speed change in approved code (new) | PROPOSED | Allow P2-0 part B to read the immutable facts of `ForecastSnapshot` once instead of re-parsing its text; no formula, rule, format, fingerprint or public result changes; separate review |
+
+## FEE-1 and FEE-2: OID, upfront fees and lender IRR (owner request 2026-12-30)
+
+Source: owner instruction in a manual Claude session: "include things like the possibility of oid or upfront costs or returns ... build them into
+lender irr and the overall model". The treatments below are Claude's implementation choices, awaiting owner review in the pull request.
+
+| ID | Treatment |
+|---|---|
+| FEE-1a | OID on term loans, % of principal. Upfront fee on any facility, % of principal or of the revolver commitment |
+| FEE-1b | Paid from the borrower's opening cash by default; `sources_and_uses` when the entered opening cash is already after them |
+| FEE-1c | Interest, claims, EAD and LGD stay on principal owed. No tax deduction is taken for OID or fees |
+| FEE-1d | A document that is silent on OID or fees means none. A stated term is extracted, cited and confirmed like any other |
+| FEE-2 | Deal A and Deal B show a lender IRR on dated flows; loans outstanding at the horizon are valued at the amount owed, with the count shown |
+
+## RMD-1: default remedies (owner request 2026-12-30)
+
+Source: owner instruction in a manual Claude session: "one of the biggest parts for private credit is the ai to go in and understand deal terms and possible
+things to not have a full default upon reaching, we need to fix that portion where it auto defaults". The treatments below are Claude's
+implementation choices, awaiting owner review in the pull request. They extend TD19 (the no-grace proxy), which still applies to terms without remedies.
+
+| ID | Treatment |
+|---|---|
+| RMD-1a | Five remedies stated in the financing terms; none by default, so existing results do not change |
+| RMD-1b | Order: revolver, PIK toggle, principal deferral, sponsor equity, then grace; extension at maturity |
+| RMD-1c | All or nothing: a combination is used only if it covers the whole shortfall, and only for the amount needed |
+| RMD-1d | Lender and sponsor consent is represented by a stated leverage limit. Never assumed; unknown EBITDA fails it |
+| RMD-1e | Grace covers interest and fees only. The annual engine gives no credit for it |
+| RMD-1f | Premiums and fees are added to principal and are not tax-deductible in the model |
+| RMD-1g | The document reader never fills a missing remedy term. The optional AI reader has the same fields, still needs a key and per-document approval, and never calculates risk |

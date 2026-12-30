@@ -48,6 +48,8 @@ import math
 from ..facilities import TOLERANCE, allocate
 from ..inputs import RECOVERY_DEFAULT_YEAR_EBITDA, RECOVERY_NORMALIZED_EBITDA, RecoveryAssumptions
 from ..recovery import distributable_value, enterprise_value
+from ..remedies import EVENTS as REMEDY_EVENTS
+from ..remedies import KINDS as REMEDY_KINDS
 from .calendar import add_months, fiscal_year_label
 from .errors import IdentityMismatchError, TimingRefusal
 from .identity import fingerprint
@@ -468,7 +470,8 @@ def outcome_from_result(result, contract, feed, time_grid, tax_settings, market,
                                accrued_cash_interest=0.0, unpaid_cash_interest=0.0,
                                accrued_fees=0.0, unpaid_fees=0.0))
     base = dict(path_id=dict(binding)['path_id'], binding=binding, refusal_reason=None,
-                lender_opening_exposure=lender_opening, notes=(CLAIM_BASIS_NOTE,))
+                lender_opening_exposure=lender_opening,
+                notes=(CLAIM_BASIS_NOTE,) + remedy_notes(result, struct))
     if d is None:
         facilities = tuple(FacilityClaim(**c, recovery=None, claim_loss=None, principal_loss=None,
                                          lender_recovery=None, lender_claim_loss=None,
@@ -534,6 +537,23 @@ def outcome_from_result(result, contract, feed, time_grid, tax_settings, market,
                facilities=facilities)
     out['discount'] = _discount(out, rs, time_grid.closing)
     return _finish(DatedOutcome(**out))
+
+
+def remedy_notes(result, structure):
+    """One ('remedy', kind, dates used, amount) entry per default remedy used on the path (RMD-1);
+    empty when the terms contain none, so outcomes without remedies keep their identity."""
+    if not structure.default_remedies:
+        return ()
+    used = {}
+    for e in result.events:
+        kind = REMEDY_EVENTS.get(e['kind'])
+        if kind:
+            dates, amount = used.get(kind, (set(), 0.0))
+            used[kind] = (dates | {e['date']}, amount + e['amount'])
+    late = sum(a['amount'] for a in result.closing_state['arrears']) if result.default is None \
+        else 0.0
+    out = tuple(('remedy', k, len(used[k][0]), float(used[k][1])) for k in REMEDY_KINDS if k in used)
+    return out + ((('remedy', 'late_at_horizon', 1, float(late)),) if late > TOLERANCE else ())
 
 
 def _undetermined(common_out, facilities, reason):

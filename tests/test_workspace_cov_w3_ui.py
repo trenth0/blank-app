@@ -28,7 +28,7 @@ class TestResultsPage(unittest.TestCase):
         at.sidebar.radio[0].set_value(P[6]).run()
         self.assertFalse(at.exception, [e.value for e in at.exception])
         heads = [h.value for h in at.subheader]
-        self.assertIn('Covenant risk (observational)', heads)
+        self.assertIn('Covenant Risk', heads)
         text = ' '.join(m.value for m in at.markdown)
         self.assertIn('Package A: executive summary', text)
         self.assertIn('Reading the statuses', ' '.join(c.value for c in at.caption))

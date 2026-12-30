@@ -166,9 +166,8 @@ class TestLedger(Fixture, unittest.TestCase):
 
     def test_no_oid_or_fee_line_is_assumed(self):
         rec = evaluate(self.jr, self.dl, self.b, contract(tl()), SETTINGS)
-        self.assertIn('oid_and_upfront_fees', rec.results['refused_outputs'])
         comp = rec.paths[0]['lender']['components']
-        self.assertNotIn('oid', ' '.join(comp))
+        self.assertNotIn('closing_discount_and_fees', comp)       # only when the contract has one
         self.assertAlmostEqual(comp['initial_funding'][0], -100.0, places=12)   # par funding
 
 

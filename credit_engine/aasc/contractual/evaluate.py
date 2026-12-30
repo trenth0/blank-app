@@ -53,8 +53,8 @@ REFUSED_OUTPUTS = dict(
                          '20-22); AASC annual paths have no validated intra-year allocation, so '
                          'no covenant is observed here (contracts with covenants run only as '
                          'acknowledged partial-contract illustrations, existing gate)',
-    oid_and_upfront_fees='not supported by the canonical contract engine (refused at the gate); '
-                         'no OID or fee line is assumed',
+    replacement_oid_and_fees='OID and upfront fees are executed for the facilities in place at '
+                             'closing; none is assumed on a replacement facility',
     dated_timing='the AASC adapter feeds the annual V0.3 engine; dated (sub-annual) default and '
                  'recovery timing is not available for AASC paths',
     operating_or_dependence_attribution='Tranche V (attribution of operating-risk assumptions, '
@@ -353,9 +353,11 @@ def lender_entry(led, H):
                 facilities={f: dict(lender_share=v['lender_share'], cohort=v['cohort'],
                                     created_year=v['created_year'],
                                     facility_total_flows=[
-                                        math.fsum(v['total'][c][t] for c in CASH_COMPONENTS)
+                                        math.fsum(v['total'][c][t] for c in CASH_COMPONENTS
+                                                  if c in v['total'])
                                         for t in range(H + 1)],
-                                    flows=[math.fsum(v['lender'][c][t] for c in CASH_COMPONENTS)
+                                    flows=[math.fsum(v['lender'][c][t] for c in CASH_COMPONENTS
+                                                     if c in v['lender'])
                                            for t in range(H + 1)])
                             for f, v in led['facilities'].items()})
 

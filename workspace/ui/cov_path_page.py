@@ -1,8 +1,8 @@
 """Integrated path inspection (CV11 W5): covenant context of the selected verified path."""
 import pandas as pd
-import streamlit as st
 
 from .. import cov_path as CP
+from . import kit as st
 
 
 def covenant_classes(s):
@@ -92,7 +92,7 @@ def render(s, pid):
                    'download.')
         return
     try:
-        st.download_button('Download this path\'s covenant observation record (JSON)',
+        st.download_button("Download This Path's Covenant Observation Record (JSON)",
                            json.dumps(CE.audit_record(s, pid), indent=1),
                            file_name=f'covenant_path_{pid}.json', mime='application/json',
                            key=f'dl_cov_path_{pid}')

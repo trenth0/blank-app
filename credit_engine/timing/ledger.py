@@ -27,6 +27,10 @@ Phases on every event date D (architecture 7.2; METHODOLOGY 17.2-17.3):
       the minimum; never a default), (d) voluntary revolver repayment from cash above
       the minimum at ledger-period ends; within a class by repayment priority, pro rata
       within equal priority, ties by facility id
+      Default remedies in the terms (RMD-1, credit_engine/remedies.py): after the draws, a
+      shortfall is covered by a PIK toggle, principal deferral and sponsor equity cure when
+      their conditions hold; interest and fees may be paid within a grace period; a maturity
+      that cannot be funded is extended when the terms allow it. Without such terms: none.
   P7  PIK capitalization (accrued PIK -> principal)
   P8  default checks: an unpaid tax, interest, fee or scheduled-principal obligation ->
       payment default (no-grace proxy, TD19); unpaid maturity principal -> maturity
@@ -55,12 +59,14 @@ from collections.abc import Mapping
 from fractions import Fraction
 from types import MappingProxyType
 
+from ..closing import closing_charges, starting_cash
 from ..contracts.adapter import contract_to_financing, evaluation_scope, execution_problems
 from ..facilities import FacilityState as LegacyFacilityState
 from ..facilities import allocate, can_be_replaced, make_replacement, replacement_commitment
 from ..inputs import (FUND_CASH_FIRST, FUND_SPECIFIED_CASH, REVOLVER, SHORTFALL_PARTIAL_CLOSING,
                       SWEEP_EXCESS_CASH_FLOW, SWEEP_NONE, build_financing)
 from ..refinancing import refinancing_capacity
+from ..remedies import (LABELS, extended_terms, extension_problem, new_usage, shortfall_plan, use)
 from .calendar import (DAY_COUNTS, add_months, fiscal_year_label, fiscal_year_period,
                        grid_boundaries, is_month_end, parse_date, schedule_dates, year_fraction)
 from .contract_time import EVENT_PHASES, _period_end_dates, assess_timing
@@ -439,9 +445,13 @@ class EngineState:
     default: dict = None
     sweep_measured: dict = field(default_factory=dict)   # payment date -> (ECF, measurement)
     last_sweep_measure: _dt.date = None
+    remedy_usage: dict = field(default_factory=new_usage)
+    arrears: list = field(default_factory=list)   # late interest and fees within grace, oldest first
 
     def clone(self):
         c = copy.copy(self)
+        c.remedy_usage = dict(self.remedy_usage)
+        c.arrears = [dict(a) for a in self.arrears]
         c.facilities = [f.clone() for f in self.facilities]
         c.tax_used = dict(self.tax_used)
         c.tax_years = dict(self.tax_years)
@@ -596,6 +606,10 @@ class _Engine:
         self.fye = time_grid.fiscal_year_end_month
         self.fy_period = {fy: fiscal_year_period(fy, self.fye) for fy in contract.fiscal_years}
         self.legacy = contract.phase_map == 'legacy_annual'
+        self.remedies = self.structure.default_remedies
+        if self.remedies and self.legacy:
+            raise DatedExecutionRefusal(['default remedies are not executed under the '
+                                         'legacy_annual validation map'])
         self.policy = contract.accepts('revolver_cash_management')
         self.tax_dates = {}
         for fy, per in self.fy_period.items():
@@ -772,22 +786,24 @@ class _Engine:
 
     # ------------------------------------------------------------ obligations
     def close_periods(self, st, d):
-        due = dict(interest={}, fees={})
+        due = dict(interest={}, fees={}, basis={})
         for fs in self.live(st):
             s = fs.schedule
             if fs.period_index + 1 < len(s.interest_dates) and \
                     s.interest_dates[fs.period_index + 1] == d:
-                amt = 0.0
+                amt = basis = 0.0                    # basis: balance x year fraction
                 if any(b for _, _, b, _, _ in fs.segments):
                     r = self.need_rate(fs, fs.period_index, d, 'the interest payment')
                     for _, _, b, f, fy in fs.segments:
                         v = b * float(f) * r
                         amt += v
+                        basis += b * float(f)
                         fs.booked[fy] = fs.booked.get(fy, 0.0) + v
                 fs.segments = []
                 fs.period_index += 1
                 if amt > 0:
                     due['interest'][fs.id] = amt
+                    due['basis'][fs.id] = basis
                     fs.totals['cash_interest_due'] += amt
                     self.ev(d, 'P3', 'interest_due', amt, fs.id)
             if s.fee_dates and fs.fee_index + 1 < len(s.fee_dates) and \
@@ -813,6 +829,11 @@ class _Engine:
     def fix_obligations(self, st, d, due):
         ob = dict(tax=0.0, interest=dict(due['interest']), fees=dict(due['fees']), scheduled={},
                   maturity={}, pik={})
+        if self.remedies:
+            ob.update(basis=dict(due['basis']), new_interest=dict(due['interest']), late={})
+            for a in st.arrears:                         # late amounts are payable now
+                kind = a['kind']
+                ob[kind][a['facility']] = ob[kind].get(a['facility'], 0.0) + a['amount']
         for fs in self.live(st):
             s = fs.schedule
             if d == s.maturity:
@@ -933,6 +954,14 @@ class _Engine:
         cash_needed = total_due - refi_max
         gap = max(0.0, cash_needed - excess)
         gap = 0.0 if gap <= TOLERANCE else gap
+        if gap > 0 and self.remedies:
+            debt = sum(f.principal for f in self.live(st))
+            why = extension_problem(self.remedies, st.remedy_usage, debt, self.released_ltm(d))
+            if why is None:
+                self.extend(st, d, maturing)
+                return None, 0.0
+            self.ev(d, 'P5', 'remedy_unavailable', gap,
+                    reasons=(f'{LABELS["maturity_extension"]}: {why}',))
         if gap > 0 and not self.legacy:
             avail = [f.id for f in self.live(st) if f.is_revolver and f.id not in due
                      and d < f.schedule.maturity and f.commitment - f.principal > TOLERANCE]
@@ -991,6 +1020,127 @@ class _Engine:
                 self.ev(d, 'P6', 'facility_closed', 0.0, k, lender_exit=f.lender_exit)
             out[k] = (c, r)
         return out, gap
+
+    # ------------------------------------------------------------ default remedies (RMD-1)
+    def released_ltm(self, d):
+        ok = [s for s in self.snapshots if s.availability_date <= d]
+        return max(ok, key=lambda s: s.measurement_date).ltm_ebitda if ok else None
+
+    def apply_remedies(self, st, d, ob):
+        """Cover a payment shortfall that remains after the revolver draws, or change nothing."""
+        need = self.mandatory_total(ob) - max(0.0, st.cash)
+        if need <= TOLERANCE:
+            return
+        loans = {f.id: f for f in self.live(st) if not f.is_revolver}
+        plan = shortfall_plan(
+            self.remedies, st.remedy_usage, need,
+            {k: (v, loans[k].terms.repayment_priority, loans[k].schedule.interest_terms[0])
+             for k, v in ob['new_interest'].items() if k in loans},
+            {k: (v, loans[k].terms.repayment_priority, loans[k].schedule.amortization_frequency)
+             for k, v in ob['scheduled'].items() if k in loans},
+            sum(f.principal for f in self.live(st)), self.released_ltm(d), -st.cash)
+        if plan['reasons']:
+            self.ev(d, 'P5', 'remedy_unavailable', need, reasons=tuple(plan['reasons']))
+        if not plan['covered']:
+            return
+        use(st.remedy_usage, plan)
+        for k, x in sorted(plan['pik'].items()):
+            premium = x / ob['new_interest'][k] * ob['basis'][k] * \
+                self.remedies['pik_toggle']['premium']
+            ob['interest'][k] -= x
+            self.capitalize_charge(loans[k], x + premium)
+            self.ev(d, 'P5', 'interest_paid_in_kind', x, k, premium=premium)
+        for k, x in sorted(plan['deferred'].items()):
+            fee = x * self.remedies['principal_deferral']['fee_pct']
+            ob['scheduled'][k] -= x
+            self.capitalize_charge(loans[k], fee)
+            self.ev(d, 'P5', 'scheduled_principal_deferred', x, k, fee=fee)
+        if plan['equity']:
+            st.cash += plan['equity']
+            self.ev(d, 'P5', 'equity_contribution', plan['equity'])
+
+    @staticmethod
+    def capitalize_charge(fs, amount):
+        fs.principal += amount
+        fs.totals['pik_capitalized'] += amount
+
+    def extend(self, st, d, maturing):
+        """Extend every maturing facility: no cash moves, the fee is added to principal, interest
+        dates continue with the facility's own conventions, no scheduled principal."""
+        terms = self.remedies['maturity_extension']
+        st.remedy_usage['extensions'] += 1
+        for f in maturing:
+            s = f.schedule
+            expected = (s.maturity - s.funding).days
+            if f.days_accrued != expected or f.segments:
+                raise DatedExecutionRefusal([f'{f.id}: interest is not settled to {d}; the '
+                                             'extension is refused'])
+            amount, fee = f.principal, f.principal * terms['fee_pct']
+            mat = add_months(d, 12 * terms['years'], 'eom' if is_month_end(d) else 'same_day')
+            ip, ft = s.interest_terms, s.fee_terms
+
+            def stub(x):
+                return 'short' if x == 'none' else x
+            try:
+                new = _schedule(f.id, d, mat, s.day_count, (ip[0], ip[1], stub(ip[2]), ip[3], None),
+                                s.reset_convention, s.lookback_days,
+                                fee=(ft[0], ft[1], stub(ft[2]), ft[3], None) if ft else None)
+            except Exception as e:                                # noqa: BLE001
+                raise DatedExecutionRefusal([f'extension schedule for {f.id} cannot be '
+                                             f'generated: {e}']) from None
+            if f.terms.pik_rate > 0:                       # PIK is capitalized on interest dates
+                new = _dc.replace(new, pik_dates=tuple(x for x in new.interest_dates[1:] if x < mat))
+            f.schedule = new
+            f.terms = extended_terms(f.terms, terms, f.terms.maturity_year + terms['years'])
+            f.period_index = f.fee_index = f.days_accrued = 0
+            f.accrued_from = d
+            self.capitalize_charge(f, fee)
+            if f.is_revolver:                    # the capitalized fee never exceeds the commitment
+                f.commitment = max(f.commitment, f.principal)
+            self.ev(d, 'P6', 'maturity_extended', amount, f.id, fee=fee, maturity=mat)
+            for x in self.facility_dates(new):
+                if d < x < self.grid.horizon_end:
+                    self.pending.add(x)
+
+    def start_grace(self, st, d, ob, paid):
+        """Late interest and fees within the grace period, oldest first. Returns the amounts that
+        are not yet a default: {(class, facility): amount}."""
+        days = (self.remedies.get('payment_grace') or {}).get('days')
+        before, st.arrears = st.arrears, []
+        if not days:
+            return {}
+        out = {}
+        for kind in ('interest', 'fees'):
+            for k, due in ob[kind].items():
+                left = due - paid[kind].get(k, 0.0)
+                old = [a for a in before if (a['kind'], a['facility']) == (kind, k)]
+                if left <= TOLERANCE:
+                    if old:
+                        self.ev(d, 'P8', 'grace_cured', sum(a['amount'] for a in old), k,
+                                obligation=kind)
+                    continue
+                # the oldest amounts are paid first, so what is left is the newest part
+                items = [dict(a) for a in old]
+                fresh = due - sum(a['amount'] for a in old)
+                if fresh > TOLERANCE:
+                    items.append(dict(kind=kind, facility=k, amount=fresh, missed=d,
+                                      last_day=d + _dt.timedelta(days=days)))
+                keep = []
+                for a in reversed(items):
+                    x = min(left, a['amount'])
+                    if x > TOLERANCE:
+                        keep.insert(0, dict(a, amount=x))
+                        left -= x
+                for a in keep:
+                    if a['missed'] == d:
+                        self.ev(d, 'P8', 'grace_started', a['amount'], k, obligation=kind,
+                                last_day=a['last_day'])
+                        if a['last_day'] < self.grid.horizon_end:
+                            self.pending.add(a['last_day'])
+                    if d < a['last_day']:
+                        st.arrears.append(a)
+                        out[(kind, k)] = out.get((kind, k), 0.0) + a['amount']
+        return out
 
     def create_replacement(self, st, d, f, legacy_state, funded):
         if not self.c.accepts('replacement_timing'):
@@ -1079,6 +1229,9 @@ class _Engine:
             if self.mandatory_unpaid(ob, paid):
                 return                         # unpaid mandatory obligations come first
             got, gap = self.resolve_maturities(st, d, ob['maturity'])
+            if got is None:                              # extended (RMD-1): nothing is due now
+                ob['maturity'] = {}
+                return
             for k, (c, r) in got.items():
                 paid['maturity'][k] = c + r
             paid['maturity_gap'] = gap
@@ -1162,13 +1315,15 @@ class _Engine:
                 gap = ob[cls][k] - paid[cls].get(k, 0.0)
                 if gap > TOLERANCE:
                     unpaid.append((cls, k, gap))
-        if not unpaid:
+        within_grace = self.start_grace(st, d, ob, paid) if self.remedies else {}
+        triggers = [u for u in unpaid if u[2] - within_grace.get(u[:2], 0.0) > TOLERANCE]
+        if not triggers:
             if -TOLERANCE <= st.cash < self.min_cash - TOLERANCE:
                 self.ev(d, 'P8', 'liquidity_warning', self.min_cash - st.cash)
             return
-        mandatory = [u for u in unpaid if u[0] != 'maturity']
+        mandatory = [u for u in triggers if u[0] != 'maturity']
         kind = 'payment_default' if mandatory else 'maturity_default'
-        first = (mandatory or unpaid)[0]
+        first = (mandatory or triggers)[0]
         facs = {}
         for f in self.live(st):
             facs[f.id] = dict(
@@ -1235,6 +1390,12 @@ class _Engine:
                     fs.lender_entry = d if fs.terms.lender_share > 0 else None
                     self.ev(d, 'P1', 'funding', fs.principal, fs.id,
                             lender_amount=fs.principal * fs.terms.lender_share)
+            for fid, x in closing_charges(self.structure).items():      # FEE-1
+                share = next(f.lender_share for f in self.structure.facilities if f.id == fid)
+                for kind, amount in (('oid_withheld', x['oid']), ('upfront_fee_paid',
+                                                                  x['upfront_fee'])):
+                    if amount:
+                        self.ev(d, 'P1', kind, amount, fid, lender_amount=amount * share)
         opening_cash = st.cash
         flow = self.recognize(st, d)
         self.deficit_check(st, d)
@@ -1272,8 +1433,12 @@ class _Engine:
     def settle(self, st, d, ob, order, draw_first):
         paid = dict(tax=0.0, interest={}, fees={}, scheduled={}, maturity={})
         restore = d in self.ledger_ends or self.mandatory_total(ob) > 0
+        if self.remedies:
+            ob = {k: dict(v) if isinstance(v, dict) else v for k, v in ob.items()}
         if draw_first:
             self.draws_for(st, d, ob, restore)
+        if self.remedies:
+            self.apply_remedies(st, d, ob)
         for cls in order:
             self.pay_class(st, d, cls, ob, paid)
         if not draw_first:
@@ -1390,7 +1555,11 @@ def run_dated(contract, feed, time_grid, tax_settings, market=None, ordering_dia
     compute_annual_taxes(alloc, tax_settings, {fy: 0.0 for fy in contract.fiscal_years},
                          time_grid)                       # input and convention checks up front
     eng = _Engine(contract, feed, time_grid, tax_settings, market, ordering_diagnostics)
-    st = EngineState(cash=float(alloc.carried_stocks['opening_cash']),
+    try:                                                 # after OID and upfront fees (FEE-1)
+        cash = starting_cash(float(alloc.carried_stocks['opening_cash']), eng.structure)
+    except ValueError as e:
+        raise DatedExecutionRefusal([str(e)]) from None
+    st = EngineState(cash=cash,
                      recognized_to=time_grid.closing,
                      facilities=[FacilityState(f.id, f, contract.schedules[f.id])
                                  for f in eng.structure.facilities])
@@ -1448,6 +1617,8 @@ def run_dated(contract, feed, time_grid, tax_settings, market=None, ordering_dia
                     for f in st.facilities},
         taxes_paid=st.taxes_paid, operating_cash_recognized=st.operating_total,
         open_deficit=st.deficit_episode)
+    if eng.remedies:
+        closing.update(remedy_usage=dict(st.remedy_usage), arrears=tuple(st.arrears))
     status = st.default['type'] if st.default else 'performing'
     basis = dict(contract=contract.fingerprint, feed=feed.fingerprint,
                  time_grid=time_grid.fingerprint, engine=ENGINE_VERSION,
@@ -1487,7 +1658,7 @@ def _reconcile(st, eng, opening_cash, end):
                 - tot.get('tax_paid', 0.0) - tot.get('interest_paid', 0.0)
                 - tot.get('commitment_fee_paid', 0.0) - tot.get('scheduled_principal_paid', 0.0)
                 - tot.get('maturity_principal_paid', 0.0) - tot.get('sweep_paid', 0.0)
-                - tot.get('revolver_repayment', 0.0))
+                - tot.get('revolver_repayment', 0.0) + tot.get('equity_contribution', 0.0))
     problems = []
     if abs(expected - st.cash) > TOLERANCE * max(1.0, abs(st.cash)):
         problems.append(f'cash roll-forward does not reconcile ({expected!r} vs {st.cash!r})')

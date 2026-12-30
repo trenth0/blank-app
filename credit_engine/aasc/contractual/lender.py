@@ -1,4 +1,5 @@
-"""Lender cash-flow ledger, IRR and NPV (AASC-08, attachment 11). AASC-LENDER-2 (review R03, R04).
+"""Lender cash-flow ledger, IRR and NPV (AASC-08, attachment 11). AASC-LENDER-3 (review R03, R04;
+FEE-1 closing discount and fees).
 
 The ledger is READ from the canonical engine's facility rows; it never changes a cash flow. Sign
 convention: lender view, outflows negative, inflows positive; period t = engine forecast year t
@@ -14,8 +15,10 @@ principal received (amortization, revolver paydown, sweep, maturity repayment fr
 maturity repayment by refinancing at par), recovery (default year, undiscounted, F6) and, only
 under the explicit book_value_at_horizon treatment, a terminal BOOK MARK at the horizon: a
 valuation convention, never a repayment or receipt. PIK interest is capitalised and is NOT cash
-(memo line). OID and upfront fees are not supported by the canonical contract engine (refused
-at the gate) and are never assumed. Period flows within the engine's own tolerance (1e-9 USD m)
+(memo line). OID and upfront fees (credit_engine/closing.py) are the component
+closing_discount_and_fees at period 0: initial_funding stays at par and the two net to the cash the
+lender really funded, which is what the IRR, NPV and cash multiples use. The component is present
+only when the contract has them. Period flows within the engine's own tolerance (1e-9 USD m)
 of zero are netting noise: they are set to zero and disclosed (noise_zeroed).
 
 IRR (R03): the annual rate r > -1 solving sum_t c_t (1 + r)^-t = 0 on the period-indexed flows.
@@ -36,7 +39,7 @@ from ...risk.aggregate import quantile, undefined, value
 from ...waterfall import PRINCIPAL_RECEIVED
 from .baseline import AascCreditError
 
-LENDER_METHODOLOGY_VERSION = 'AASC-LENDER-2'
+LENDER_METHODOLOGY_VERSION = 'AASC-LENDER-3'
 TERMINAL_TREATMENTS = ('unresolved', 'book_value_at_horizon')
 TERMINAL_TEXT = dict(
     unresolved='claims still outstanding at the horizon are UNRESOLVED: the path has no IRR, NPV '
@@ -438,7 +441,8 @@ def classify(components, flows, resolved):
                     residual=None,
                     reason='claims outstanding at the horizon under the unresolved treatment')
     f = math.fsum
-    funded = -(f(components['initial_funding']) + f(components['additional_funding']))
+    funded = -(f(components['initial_funding']) + f(components['additional_funding'])
+               + f(components.get('closing_discount_and_fees', ())))
     receipts = (f(components['cash_interest_and_fees']) + f(components['principal_received'])
                 + f(components['recovery']))
     mark = f(components['terminal_book_mark'])
@@ -490,7 +494,7 @@ def value_side(x, scale):
 
 
 # ------------------------------------------------------------------ ledger
-def _flows_from_rows(frows, H, share_mult, default_year):
+def _flows_from_rows(frows, H, share_mult, default_year, closing=None):
     """Component arrays (length H + 1) for one facility's rows; share_mult = lender share or 1."""
     z = lambda: [0.0] * (H + 1)  # noqa: E731
     comp = dict(initial_funding=z(), additional_funding=z(), cash_interest_and_fees=z(),
@@ -500,6 +504,9 @@ def _flows_from_rows(frows, H, share_mult, default_year):
     first = frows[0]
     if int(first['created_year']) == 0:
         comp['initial_funding'][0] = -share_mult * float(first['opening_principal'])
+    if closing:
+        comp['closing_discount_and_fees'] = z()
+        comp['closing_discount_and_fees'][0] = share_mult * (closing['oid'] + closing['upfront_fee'])
     for r in frows:
         t = int(r['year'])
         comp['additional_funding'][t] -= share_mult * (r['draw'] + r['funding'])
@@ -515,13 +522,13 @@ def _flows_from_rows(frows, H, share_mult, default_year):
     return comp
 
 
-CASH_COMPONENTS = ('initial_funding', 'additional_funding', 'cash_interest_and_fees',
+CASH_COMPONENTS = ('initial_funding', 'closing_discount_and_fees', 'additional_funding', 'cash_interest_and_fees',
                    'principal_received', 'recovery', 'terminal_book_mark')
 
 
 def _total(comp):
     H1 = len(comp['initial_funding'])
-    return [math.fsum(comp[k][t] for k in CASH_COMPONENTS) for t in range(H1)]
+    return [math.fsum(comp[k][t] for k in CASH_COMPONENTS if k in comp) for t in range(H1)]
 
 
 def _close(a, b):
@@ -539,8 +546,9 @@ def lender_ledger(result, outcome, H, terminal):
     terminal_outstanding = 0.0
     for fid, fr in by_fac.items():
         share = float(fr[0]['lender_share'])
-        tot = _flows_from_rows(fr, H, 1.0, default_year)
-        lend = _flows_from_rows(fr, H, share, default_year)
+        charges = result.closing.get(fid)
+        tot = _flows_from_rows(fr, H, 1.0, default_year, charges)
+        lend = _flows_from_rows(fr, H, share, default_year, charges)
         last = fr[-1]
         claim = 0.0
         if default_year is None and int(last['year']) == H and not last['closed']:
@@ -570,8 +578,9 @@ def lender_ledger(result, outcome, H, terminal):
                                cohort='replacement' if fr[0]['replaces'] else 'original',
                                total=tot, lender=lend,
                                terminal_claim_outstanding=share * claim)
-    lt = {k: [math.fsum(f['lender'][k][t] for f in facilities.values()) for t in range(H + 1)]
-          for k in comp_keys(next(iter(facilities.values()))['lender'])} if facilities else {}
+    keys = [k for k in dict.fromkeys(k for f in facilities.values() for k in f['lender'])]
+    lt = {k: [math.fsum(f['lender'][k][t] for f in facilities.values() if k in f['lender'])
+              for t in range(H + 1)] for k in keys}
     # cross-check with the engine's own per-year lender totals
     for t in range(1, H + 1):
         got = (lt['cash_interest_and_fees'][t], lt['principal_received'][t], -lt['additional_funding'][t])
@@ -599,11 +608,12 @@ def lender_ledger(result, outcome, H, terminal):
 def gross_multiples(components, resolved=True):
     """GROSS cash multiples from the reconciled component totals (not from netted period flows):
     receipts_to_horizon = (cash interest and fees + principal + recovery) / (initial + additional
-    funding), defined for every position with funding, a full-population statistic that excludes
+    funding, less any OID and upfront fees kept at closing), defined for every position with funding, a full-population statistic that excludes
     claims still outstanding; with_terminal_mark adds the terminal BOOK MARK (a valuation
     convention, not a receipt) and is defined only for resolved positions."""
     f = math.fsum
-    funded = -(f(components['initial_funding']) + f(components['additional_funding']))
+    funded = -(f(components['initial_funding']) + f(components['additional_funding'])
+               + f(components.get('closing_discount_and_fees', ())))
     receipts = (f(components['cash_interest_and_fees']) + f(components['principal_received'])
                 + f(components['recovery']))
     mark = f(components['terminal_book_mark'])

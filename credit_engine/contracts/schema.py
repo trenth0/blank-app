@@ -31,6 +31,8 @@ import copy
 import math
 import re
 
+from ..remedies import normalized as normalized_remedies
+from ..remedies import problems as remedy_problems
 from . import registry as reg
 
 CONTRACT_SCHEMA_VERSION = 'V042-CONTRACT-1'     # default for converted V0.3 financing
@@ -178,7 +180,7 @@ def _facility(v, f, label):
 
     fees = f.get('fees', {})
     if v.keys(f'{label} fees', fees, set(),
-              {'commitment_fee', 'origination_fee_pct', 'amendment_fee_pct'}):
+              {'commitment_fee', 'origination_fee_pct', 'amendment_fee_pct', 'oid_pct'}):
         cf = fees.get('commitment_fee', 0.0)
         if ftype == 'term_loan' and cf not in (0, 0.0):
             v.errors.append(f'{label}: commitment_fee applies to revolvers only')
@@ -188,6 +190,19 @@ def _facility(v, f, label):
                                          fees.get('origination_fee_pct', 0.0), 0, 1, hi_open=True),
             amendment_fee_pct=v.number(f'{label} amendment_fee_pct',
                                        fees.get('amendment_fee_pct', 0.0), 0, 1, hi_open=True))
+        # OID (FEE-1) is stored only when it is not zero, so that contracts without it keep their
+        # normalized terms and fingerprints
+        oid = v.number(f'{label} oid_pct', fees.get('oid_pct', 0.0), 0, 1, hi_open=True)
+        if oid:
+            if ftype == 'revolver':
+                v.errors.append(f'{label}: oid_pct applies to term loans; use origination_fee_pct '
+                                '(% of the commitment) for a revolver')
+            if v.schema != CONTRACT_SCHEMA_V2:
+                v.errors.append(f'{label}: oid_pct requires contract_schema_version '
+                                f'"{CONTRACT_SCHEMA_V2}"')
+            if oid + (out['fees']['origination_fee_pct'] or 0.0) >= 1:
+                v.errors.append(f'{label}: OID and origination fee together must be below 100%')
+            out['fees']['oid_pct'] = oid
     out['sweep_eligible'] = v.boolean(f'{label} sweep_eligible', f.get('sweep_eligible', True))
 
     out['borrowing_availability'] = _availability(
@@ -518,7 +533,9 @@ def _covenant(v, c, label, years_hint=100):
 
 # ------------------------------------------------------------------ terms
 TERMS_KEYS = {'facilities', 'cash_sweep', 'maturity_funding', 'maturity_shortfall_treatment'}
-TERMS_OPTIONAL = {'revolver_cash_management', 'covenants'}
+TERMS_OPTIONAL = {'revolver_cash_management', 'covenants', 'closing_costs_paid_from',
+                  'default_remedies'}
+CLOSING_SOURCES = ('opening_cash', 'sources_and_uses')          # who pays OID and fees (FEE-1)
 
 
 def normalize_terms(t, v=None):
@@ -539,6 +556,18 @@ def normalize_terms(t, v=None):
     # Facility ORDER is financially meaningful (revolvers are drawn in listed order,
     # METHODOLOGY Q7), so it is preserved, never sorted.
     out['facilities'] = [f for f in norm if f]
+    paid = v.choice('terms closing_costs_paid_from',
+                    t.get('closing_costs_paid_from', CLOSING_SOURCES[0]), CLOSING_SOURCES)
+    if paid != CLOSING_SOURCES[0]:               # stored only when it is not the default
+        out['closing_costs_paid_from'] = paid
+    if 'default_remedies' in t:                  # RMD-1; stored only when the terms contain any
+        bad = remedy_problems(t['default_remedies'], 'terms default_remedies')
+        v.errors.extend(bad)
+        if v.schema != CONTRACT_SCHEMA_V2:
+            v.errors.append('terms default_remedies require contract_schema_version '
+                            f'"{CONTRACT_SCHEMA_V2}"')
+        if not bad:
+            out['default_remedies'] = normalized_remedies(t['default_remedies'])
     sw = t.get('cash_sweep', {})
     if v.keys('terms cash_sweep', sw, {'method'}, {'pct', 'leverage_step_downs'}):
         method = v.choice('cash_sweep method', sw.get('method'), reg.SWEEP_METHODS)
@@ -793,9 +822,6 @@ def unsupported_terms(normalized):
         if not reg.REFERENCE_RATES.get(i['reference_rate'], False):
             reasons.append(f'facility {fid}: reference rate {i["reference_rate"]} is not supported '
                            '(only the scenario reference rate path)')
-        if f['fees']['origination_fee_pct'] > 0:
-            reasons.append(f'facility {fid}: origination fees/OID are not modeled (they change '
-                           'sources and uses at origination)')
         if f['fees']['amendment_fee_pct'] > 0:
             reasons.append(f'facility {fid}: amendment fees are not modeled (V0.8)')
         reasons.extend(_availability_reasons(f))

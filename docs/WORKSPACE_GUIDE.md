@@ -136,7 +136,8 @@ The schema validator rejects any cited location that does not exist in the docum
 **Offline deterministic extraction.**
 - A rule-based parser of the supported synthetic layout. It reads the uploaded text and is labelled *not AI*.
 - Ranges and conditions become *ambiguous*; a stated "None" becomes *explicitly absent* (different from *not found*); duplicates with different values become *conflicting*.
-- Covenants, cures, collateral, draw conditions and unrecognized lines become information-only.
+- Covenants, covenant cures, collateral, draw conditions and unrecognized lines become information-only.
+- OID, fees and default remedies are optional: silence means none. A stated one must be confirmed, corrected or supplied before the sheet is applied.
 
 **Live AI extraction (optional).**
 - Configure with environment variables before launch, or in the git-ignored `.streamlit/secrets.toml`:
@@ -183,6 +184,27 @@ The schema validator rejects any cited location that does not exist in the docum
   - structure-level terms (cash sweep, maturity funding), which only `replace_structure` can express;
   - dated timing terms, because typed change requests cannot change them;
   - added or removed facilities.
-- Covenants, cures, interventions and lender returns are not executed (V0.7+). Revolver funding of maturity principal stays refused (owner decision); for example, the shipped structure over 7 years produces refused paths.
+- Covenants and covenant cures are not executed. Default remedies (METHODOLOGY 30) and a lender IRR (METHODOLOGY 29) are. Revolver funding of maturity principal stays refused (owner decision); for example, the shipped structure over 7 years produces refused paths.
 - Speed: the accepted backend benchmark exception applies. 10,000-path runs and 16+-subset attributions are slow. Attribution runs only on explicit request.
 - Session state is in memory per browser session. Uploaded documents are never written to disk by the app or committed.
+
+## 8. Presentation layer (UI-PRO, 2026-12-30)
+
+Every page draws through `workspace/ui/kit.py` instead of calling Streamlit directly. It changes how things look, never
+what they are:
+
+- **Wording.** Headings, labels, table headings and choices are in title case. Field names and codes such as
+  `payment_default` are shown as words. The stored values and widget keys are unchanged.
+- **Numbers.** Money shows 2 decimals, rates 1 or 2 decimals in percent, leverage as `7.01x`. A figure below 0.05 keeps
+  4 decimals so that it can still be read. Tables, downloads and reports keep the exact values underneath.
+- **Explanations.** A text longer than 95 characters goes to one collapsed **Notes** panel per section. The mandatory
+  disclosures show one line, with the full wording in **About These Results**.
+- **Headline figures.** Risk Comparison, the underwriting dashboard and path inspection start with four key figures.
+- **Dashboard order.** 1 Credit Risk, 2 Lender Economics, 3 Path Inspection, 4 Model Inputs, then the editing,
+  attribution and archive sections 5 to 9. Tab names changed as well (for example "Joint Simulation" is now
+  "Correlation and Paths"). Older milestone documents and the `examples/*_browser_check.py` scripts use the old names.
+
+Checked with headless Chrome at 1440 px on a synthetic example (no error banner on any page) and with the automated
+interface tests. Not checked: phones, other browsers, screen readers.
+
+![Risk Comparison](images/ui_pro/risk_comparison.png)

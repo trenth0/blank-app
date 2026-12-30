@@ -76,14 +76,14 @@ class TestHomeAndNavigation(unittest.TestCase):
         ws.settings.update(path_count=20, bootstrap_resamples=200)
         go(at, 'Home')
         opts = at.sidebar.radio[0].options
-        self.assertTrue(any(o.startswith('○') and '5.' in o for o in opts))
-        self.assertTrue(any(o.startswith('✔') and '3.' in o for o in opts))
+        self.assertTrue(any(o.endswith('○') and '5.' in o for o in opts))
+        self.assertTrue(any(o.endswith('✔') and '3.' in o for o in opts))
         at.button(key='home_example').click().run()
         at.button(key='run').click().run()
-        self.assertTrue(any(o.startswith('✔') and '6.' in o for o in at.sidebar.radio[0].options))
+        self.assertTrue(any(o.endswith('✔') and '6.' in o for o in at.sidebar.radio[0].options))
         ws.deal_b['facilities'][0]['commitment'] = 31.0                   # stale it
         go(at, 'Home')
-        self.assertTrue(any(o.startswith('⚠') and '6.' in o for o in at.sidebar.radio[0].options))
+        self.assertTrue(any(o.endswith('⚠') and '6.' in o for o in at.sidebar.radio[0].options))
         self.assertTrue(any('Next step' in m.value for m in at.markdown))
 
     def test_open_saved_analysis_restores_through_the_upload_control(self):

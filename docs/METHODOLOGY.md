@@ -444,9 +444,9 @@ These were reviewed for this update. No complex new assumption was introduced fo
 | — | Replacement facilities keep the original rate floor and sweep eligibility | Market-specific floors |
 
 Not modeled yet:
-- delayed-draw facilities, OID and upfront fees, call premiums, PIK toggles;
-- covenants and equity cures; sponsor equity contributions; hedging; multiple currencies;
-- lender IRR; and actual borrower data.
+- delayed-draw facilities, call premiums (OID and upfront fees are modeled: section 29);
+- covenant cures (PIK toggles, principal deferral, sponsor equity for missed payments and maturity extensions are modeled: section 30); hedging; multiple currencies;
+- actual borrower data (lender IRR is in sections 26 and 29).
 
 ## 12. Stochastic operating and market paths (V04-PATHS)
 
@@ -1127,7 +1127,7 @@ V0.6 metric definitions or the reviewed AASC Tranche I–III methodology changes
   trajectories; unconditional versus conditional statistics labelled with denominators; Wilson intervals, Monte Carlo SEs and bootstrap.
   A refused path suppresses population outputs.
 - **Lender ledger and returns.** Read-only ledger from the facility rows (facility total, lender facility, lender total; PIK non-cash;
-  OID / upfront fees unsupported and not assumed); explicit terminal treatment (unresolved, or book value at the horizon as a labelled
+  OID and upfront fees at period 0 when the contract states them, section 29); explicit terminal treatment (unresolved, or book value at the horizon as a labelled
   convention). IRR on annual flows with exact root classification (Descartes for one sign change; exact Sturm count otherwise; complete
   loss -100% by convention; undefined statuses counted); mean / median / P5 / P95 IRR with order-statistic intervals, P(IRR < 0),
   P(IRR < hurdle) and P(NPV at hurdle < 0), expected NPV at an entered rate, IRR of the mean cash flows reported separately.
@@ -1263,3 +1263,89 @@ calculation, contract semantic, metric definition, distribution family, copula, 
     - The shortcut token binds the ledger objects and full history contents.
   - **R08: typed refusals.** Oversized integers, nested calibration-spec types and ChangeRequest field types get typed refusals before
     any conversion.
+
+## 29. OID, upfront fees and lender IRR on Deal A / Deal B (FEE-1, FEE-2)
+
+Code: `credit_engine/closing.py`, both engines, `credit_engine/timing/returns.py`, `credit_engine/aasc/contractual/lender.py`
+(AASC-LENDER-3). Tests: `tests/test_closing_fees.py`.
+
+**What the two terms do**
+
+| Term | Base | Cash at closing |
+|---|---|---|
+| OID (`oid_pct`, term loans) | funded principal | The lender funds principal x (1 - OID). The borrower owes the full principal |
+| Upfront fee (`upfront_fee_pct`, any facility) | funded principal; the commitment for a revolver | Paid to the lenders in cash |
+
+Interest, amortization, claims, EAD and LGD stay on the principal owed. Our lender receives its share of both.
+
+**Who pays** (`closing_costs_paid_from`)
+- `opening_cash` (default): the borrower's opening cash falls by OID and fees. Less cash can mean more defaults.
+- `sources_and_uses`: the opening cash entered is already after these costs, so only the lender's return changes.
+If the costs exceed opening cash, the run is refused.
+
+**Hand check (FX-1).** Two years at 9% on 100: par flows (-100, 9, 109) give an IRR of 9.00%. With 2% OID the flows
+are (-98, 9, 109) and the IRR is 10.15%. A one-year loan with 98 out and 109 back returns 109 / 98 - 1 = 11.22%.
+
+**Lender IRR on the dated engine (FEE-2).** For each path, the lender's dated flows are netted by day. The IRR is the annual effective rate r with
+sum of flow x (1 + r)^-(days / 365) = 0. Every path is replayed and must equal its batch outcome.
+- Loans outstanding at the horizon are valued at principal plus accrued PIK owed. This is a valuation convention, not a repayment, and it
+  flatters a weak borrower. The number of such paths is shown.
+- Flows that change sign more than once get a rate only if the running total changes sign once. Otherwise the path has no single IRR and is counted.
+- A position that is funded and never receives anything is -100%.
+- The reported mean and median are over paths with an IRR. They are model-implied under synthetic assumptions, not forecasts.
+
+**Not modeled:** tax deduction of amortized OID and fees (none is taken, which slightly overstates tax), arranger or adviser fees, OID or fees on
+replacement facilities, a lower claim for unamortized OID in an insolvency, call premiums, prepayment fees and exit fees.
+
+**Identity.** A contract without these terms has the same normalized terms, fingerprints and results as before. OID needs schema V05-CONTRACT-2.
+Lender-return records carry version AASC-LENDER-3, so evaluations saved under the earlier version must be run again.
+
+## 30. Default remedies: between a missed payment and a default (RMD-1)
+
+Code: `credit_engine/remedies.py` (the rules), `credit_engine/waterfall.py` and `credit_engine/timing/ledger.py` (applied before the default test).
+Tests: `tests/test_default_remedies.py`.
+
+Earlier versions called any unpaid amount a default on the same day, even USD 0.01 million. Real credit agreements often give the borrower or its
+lenders something to do first. The financing terms can now state five remedies. **Without them nothing changes:** results and fingerprints are the same.
+
+| Remedy | What happens | Terms that must be stated |
+|---|---|---|
+| PIK toggle | Cash interest of term loans is added to principal, with a premium rate | months of interest allowed; premium; optional leverage condition |
+| Principal deferral | Scheduled principal moves to maturity, for a fee added to principal | months allowed; fee; leverage condition |
+| Sponsor equity cure | The sponsor pays in exactly the missing cash | uses; amount per use; leverage condition |
+| Payment grace | Interest and fees may be paid some days late. Taxes and principal have no grace | days (1 to 90) |
+| Maturity extension | All maturing facilities move out by whole years; fee added to principal; higher margin; no scheduled principal | uses; years; fee; margin; leverage condition |
+
+**Rules**
+1. Revolver draws come first, as before. The remedies apply to what is still missing.
+2. The first three are applied in the order of the table and only if together they cover the whole shortfall. Otherwise none is used.
+3. Only the amount needed is used, junior facilities first.
+4. Nothing is assumed to succeed. The leverage condition (total debt / EBITDA) stands for the decision of the lenders or the sponsor, whose behaviour is
+   not modeled. EBITDA that is unknown or not positive fails the condition. Only a PIK toggle may be unconditional, because it can be a contractual right.
+5. If grace runs out, the default is dated on the last day of grace. Late amounts are paid before anything newer in the same class.
+6. Every use, and every refusal with its reason, is in the event ledger (dated engine) or in `remedy_log` (annual engine).
+
+**Hand checks.** A loan of 100 at 9% with 8 of cash: 1 of interest is paid in kind. With a 1% premium, debt becomes
+100 + 1 + (1/9 x 100 x 1%) = 101.11. A maturity of 100 extended for a 1% fee and a 2% higher margin: debt 101, next year's interest 101 x 11% = 11.11.
+
+**The two engines**
+
+| | Dated engine (Deal A / Deal B) | Annual engine (underwriting dashboard, `model.py`) |
+|---|---|---|
+| EBITDA tested | last released LTM | the year's EBITDA |
+| Months used | the months of the interest or principal period | 12 per year |
+| Payment grace | applied | no credit: a year-end model cannot see a delay of days |
+
+**What it means for the results**
+- Default frequency can fall. Exposure and LGD can rise, because debt was added and time was lost. Read them together.
+- "No default" means none before the horizon. A remedy can move the problem past it. The app shows how many rescued paths default later.
+- Interest still within grace at the horizon counts as performing, and the app shows how many paths that is.
+- Attribution treats each remedy as its own change (`set_default_remedy`).
+
+**Not modeled:** default interest, tax deduction of remedy premiums and fees, a paydown as a condition of extending, waivers, covenant resets, new collateral, a sponsor's
+own decision model, cures of failed covenant tests (section 20 only observes them), and court or insolvency processes. These are mechanics of stated
+terms, not a legal reading of a credit agreement.
+
+**Reading the terms from a document.** The deal-sheet reader recognizes "Payment Grace Period", "PIK Toggle", "Principal Deferral", "Sponsor Equity Contribution"
+and "Maturity Extension". Each term is cited and must be confirmed. A term that the clause does not state clearly has no value, and the document
+cannot be applied until the analyst supplies it. "Equity Cure" next to a financial covenant stays information-only: it cures a failed test, not a missed payment.
