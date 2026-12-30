@@ -6,11 +6,12 @@ from pathlib import Path
 
 try:
     from streamlit.testing.v1 import AppTest
+
+    from workspace.ui import kit
 except ImportError:
-    AppTest = None
+    AppTest = kit = None
 
 from workspace import fmt, progress, report
-from workspace.ui import kit
 from workspace.ui import palette as theme
 
 ROOT = Path(__file__).resolve().parent.parent

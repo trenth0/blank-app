@@ -2,16 +2,16 @@
 disclosures that stay on the page. Headless; not a visual test."""
 import unittest
 
-import pandas as pd
-
-try:
+try:                                      # the dashboard packages are optional for the engine
+    import pandas as pd
     from streamlit.testing.v1 import AppTest
+
+    from workspace.ui import kit
 except ImportError:
-    AppTest = None
-
-from workspace.ui import kit
+    AppTest = kit = pd = None
 
 
+@unittest.skipIf(kit is None, 'dashboard packages not installed')
 class Wording(unittest.TestCase):
     def test_title_case_keeps_codes_numbers_and_names(self):
         for text, want in (
@@ -32,6 +32,7 @@ class Wording(unittest.TestCase):
         self.assertEqual(kit.option(12), '12')                     # Streamlit needs text
 
 
+@unittest.skipIf(kit is None, 'dashboard packages not installed')
 class Numbers(unittest.TestCase):
     def test_formats(self):
         for name, values, x, want in (
@@ -55,6 +56,7 @@ class Numbers(unittest.TestCase):
         self.assertIn('12.35', kit.sentence('paid 12.3457'))
 
 
+@unittest.skipIf(kit is None, 'dashboard packages not installed')
 class Tables(unittest.TestCase):
     def test_the_data_behind_a_table_is_unchanged(self):
         class Capture:
