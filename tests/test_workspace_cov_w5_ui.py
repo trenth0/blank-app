@@ -27,7 +27,7 @@ class TestIntegratedAudit(unittest.TestCase):
         s.execute()
         at.sidebar.radio[0].set_value(P[8]).run()
         self.assertFalse(at.exception, [e.value for e in at.exception])
-        sel = [x for x in at.selectbox if x.label == 'Path class'][0]
+        sel = [x for x in at.selectbox if x.label == 'Path Class'][0]
         cov = [o for o in sel.options if o.startswith('Covenant:')]
         self.assertTrue(cov)
         sel.set_value(next(o for o in cov if 'event of default observed' in o)).run()

@@ -128,9 +128,9 @@ class TestUnderwritingDashboard(unittest.TestCase):
         at.button(key='aasc_t4_go').click().run()
         self.assertFalse(at.exception, [e.value for e in at.exception])
         txt = self.text(at)
-        for needle in ('1. Integrated workflow', 'Correlation matrix', 'Temporal persistence',
-                       'Operating scenarios', '2. Path inspection', '3. Credit risk',
-                       'Cumulative default frequency', 'CONDITIONAL on', '4. Lender economics',
+        for needle in ('1. Model Inputs', 'Correlation matrix', 'Temporal persistence',
+                       'Operating scenarios', '2. Path Inspection', '3. Credit risk',
+                       'Cumulative default frequency', 'CONDITIONAL on', '4. Lender Economics',
                        'Hurdle achievement', '5. Term-sheet editor', '7. Saved evaluations',
                        '8. Legacy stochastic comparison', 'synthetic'):
             self.assertIn(needle, txt)

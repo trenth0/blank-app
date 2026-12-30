@@ -39,7 +39,7 @@ class TestCreditTab(unittest.TestCase):
         at, w, run = self.app()
         txt = self.text(at)
         for needle in ('OPT-IN AASC CONTRACTUAL EVALUATION', '2. Mapping', '3. Excluded drivers',
-                       '4. Contract', '5. Financial baseline', '6. Run the evaluation',
+                       '4. Contract', '5. Financial Baseline', '6. Run the Evaluation',
                        'Baseline complete and bound'):
             self.assertIn(needle, txt)
         self.assertTrue(at.button(key='aasc_t4_go').disabled)          # no terminal treatment

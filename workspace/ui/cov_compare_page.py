@@ -3,11 +3,11 @@ and exact attribution of the actual verified Package B. All figures come from th
 backend documents; the page only selects, labels and explains."""
 import altair as alt
 import pandas as pd
-import streamlit as st
 
 from .. import cov_compare as CC
 from .. import cov_views as V
 from .. import covenants as cv
+from . import kit as st
 
 MODE_LABEL = {'financing_comparison': 'Financing comparison',
               'covenant_comparison': 'Covenant comparison'}
@@ -15,8 +15,7 @@ MIGRATION_NOTE = ('Not-at-risk is kept distinct from compliance; a cell with an 
                   'either side is an undetermined migration, never a created or avoided event.')
 
 
-def note(text):
-    st.markdown(f'<div class="ws-note">{text}</div>', unsafe_allow_html=True)
+note = st.note
 
 
 def mode_selector(s, prepared):
@@ -95,14 +94,14 @@ def paired(s):
             avoided=mig['event_avoidance'], persisted=mig['event_persistence'],
             undetermined=mig['undetermined']))
     st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch')
-    out = st.selectbox('Migration table', list(e['outputs']), key='cmp_out',
+    out = st.selectbox('Migration Table', list(e['outputs']), key='cmp_out',
                        format_func=lambda n: V.OUTPUT_LABEL.get(n, n))
     mig = e['outputs'][out]['migration']
     st.caption('Rows: Package A class; columns: Package B class (path counts). ' + MIGRATION_NOTE)
     df = pd.DataFrame(mig['rows_A_columns_B']).T
     df.index.name = 'A \\ B'
     st.dataframe(df, width='stretch')
-    t1, t2 = st.tabs(['Per test date', 'Headroom (path minimum)'])
+    t1, t2 = st.tabs(['Per Test Date', 'Headroom (Path Minimum)'])
     with t1:
         pdr = e['per_date']
         if pdr.get('status') == 'compared':
@@ -131,7 +130,7 @@ def paired(s):
                 ('yes' if fin['structural_invariance'] else 'NO') + '). Observational covenants '
                 'change no default, recovery or loss; a zero financial attribution is stated '
                 'only for metrics that are defined.')
-    with st.expander('Comparison identities'):
+    with st.expander('Comparison Identities'):
         st.json(dict(fingerprint=cmpd['fingerprint'], binding=cmpd['binding']))
 
 
@@ -181,7 +180,7 @@ def attribution_controls(s):
     c = st.columns(4)
     c[0].metric('Paths', plan['paths'])
     c[1].metric('Groups', plan['groups'])
-    c[2].metric('Coalition evaluations', plan['coalitions'])
+    c[2].metric('Coalition Evaluations', plan['coalitions'])
     c[3].metric('Output', 'all eligible')
     last = s.engine.timings.get('attribution_seconds')
     st.caption('Measured runtime: ' + (f'the last attribution took {last:.0f} s for '
@@ -216,7 +215,7 @@ def show_attribution(s, doc):
     ref = [x for x in rows if x['status'] != 'attributed']
     names = [f'{x["covenant"]} - {x["output"]}' for x in att]
     if att:
-        pick = st.selectbox('Output', names, key='attr_out')
+        pick = st.selectbox('Output', names, key='attr_out', format_func=st.option)
         x = att[names.index(pick)]
         pp = x['output'] != 'headroom_median_exact_minimum'
         unit = 'percentage points' if pp else 'metric units'
@@ -227,9 +226,9 @@ def show_attribution(s, doc):
                        'infinity.')
         else:
             c = st.columns(3)
-            c[0].metric('Package A (baseline)', f'{scale * x["baseline"]:.2f}' +
+            c[0].metric('Package A (Baseline)', f'{scale * x["baseline"]:.2f}' +
                         (' %' if pp else ''))
-            c[1].metric('Package B (alternative)', f'{scale * x["alternative"]:.2f}' +
+            c[1].metric('Package B (Alternative)', f'{scale * x["alternative"]:.2f}' +
                         (' %' if pp else ''))
             c[2].metric('B - A', f'{scale * x["total"]:+.2f}' + (' pp' if pp else ''))
             df = pd.DataFrame([dict(group=g, contribution=scale * v)
@@ -254,7 +253,7 @@ def show_attribution(s, doc):
     st.markdown('**Financial attribution:** ' + doc['financial']['attribution'] + '. ' +
                 'Coalitions with an unknown outcome refuse the affected output; they are never '
                 'treated as zero.')
-    with st.expander('Coalition identities'):
+    with st.expander('Coalition Identities'):
         st.json(dict(fingerprint=doc['fingerprint'], coalitions=doc['coalitions_evaluated'],
                      estimator=doc['estimator']))
 

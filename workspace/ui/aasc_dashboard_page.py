@@ -19,7 +19,6 @@ from pathlib import Path
 
 import altair as alt
 import pandas as pd
-import streamlit as st
 
 from credit_engine.aasc.contractual import AascCreditError, attribute_structures
 from credit_engine.aasc.contractual.analytics import (SYNTHETIC, authority, credit_chart_data,
@@ -33,13 +32,14 @@ from credit_engine.aasc.contractual.terms import EDITABLE_FIELDS, edit_contract,
 from workspace.aasc_state import AascError
 
 from .aasc_credit_page import show_comparison
+from . import kit as st
 
 ROOT = Path(__file__).resolve().parents[2]
 NOTICE = ('UNDERWRITING DASHBOARD (opt-in, Tranche V-A): analyst views of contractual '
           'evaluations of a SYNTHETIC borrower. Simulated frequencies and model-implied returns '
           'under stated assumptions: not calibrated probabilities of default, ratings, forecasts '
           'or investment advice. Nothing here changes a calculation.')
-YEAR = alt.X('year:O', axis=alt.Axis(labelAngle=0))
+YEAR = alt.X('year:O', title='Year', axis=alt.Axis(labelAngle=0))
 HURDLE_GRID = [round(0.01 * i, 2) for i in range(0, 21)]
 WATERFALL_LABELS = dict(lender_expected_loss='Lender expected loss (USD m)',
                         borrower_expected_loss='Borrower expected loss (USD m)',
@@ -64,8 +64,8 @@ def _chart(chart, table, alt_text):
     Streamlit fits the WHOLE chart (title and axes included) into the stated height, so heights
     here leave room for them and axis titles stay short."""
     st.altair_chart(chart.properties(description=alt_text), width='stretch')
-    st.caption('Chart description: ' + alt_text)
-    with st.expander('Data table (text alternative)'):
+    with st.expander('Data Table'):
+        st.caption('Chart description: ' + alt_text)
         st.dataframe(table, hide_index=True)
 
 
@@ -119,15 +119,15 @@ def _basis_changes(stored, ctx):
 
 def _badge(stt):
     if stt['status'] == 'current':
-        st.success('CURRENT: issued by evaluate() in this session for the selected run, '
-                   'baseline, contract and displayed settings.')
+        st.success('CURRENT: these results match the inputs selected now.')
     else:
         st.error('HISTORICAL: ' + ' | '.join(stt['reasons']))
 
 
 def dashboard_tab(s, a):
-    st.markdown('## Underwriting dashboard')       # h2 under the page h1 (heading order)
-    st.warning(NOTICE)
+    st.begin()
+    st.markdown('## Underwriting Dashboard')       # h2 under the page h1 (heading order)
+    st.disclosure(NOTICE, short=None)
     ctx = st.session_state.get(_k('ctx'))
     latest = st.session_state.get('aasc_t4_rec')
     saved = list(a.evaluations)
@@ -139,18 +139,19 @@ def dashboard_tab(s, a):
     names = {r.evaluation_id: f'saved {r.evaluation_id[:12]} '
                               f'({r.manifest["contract"]["contract_id"]}, {r.origin})'
              for r in saved}
-    names['latest'] = 'latest evaluation (Contractual evaluation tab)'
-    pick = st.selectbox('Evaluation shown', options, format_func=names.get, key=_k('view'))
+    names['latest'] = 'Latest Evaluation'
+    pick = st.selectbox('Evaluation Shown', options, format_func=names.get, key=_k('view'))
     rec = latest if pick == 'latest' else next(r for r in saved if r.evaluation_id == pick)
     stt = _status(rec, ctx, a)
     _badge(stt)
     if rec.results['status'] != 'complete':
         st.error('The evaluation is not complete: ' + rec.results.get('reason', ''))
         return
-    _workflow(rec, ctx, a)
-    _paths(rec)
+    _headline(rec)
     _credit(rec)
     _returns(rec)
+    _paths(rec)
+    _workflow(rec, ctx, a)
     _editor(rec, stt, ctx, a)
     _attribution(rec, stt, ctx)
     _saved(rec, ctx, a)
@@ -158,12 +159,39 @@ def dashboard_tab(s, a):
     _comprehensive(rec, stt, ctx, a)
 
 
+# ------------------------------------------------------------------ headline figures
+def _headline(rec):
+    """The figures a credit reader looks for first. Read from the record, nothing computed."""
+    u = rec.results['credit']['unconditional']
+    b = rec.results['credit']['v05_aggregate']['borrower']
+    ret = rec.results['returns']
+    irr = (ret['irr'] or {}).get('value') or {}
+    hv = (ret['hurdle'] or {}).get('value') or {}
+    below = ((hv.get('probability_irr_below') or {}).get('value') or {}).get('estimate')
+
+    def pct(x):
+        return 'n/a' if x is None else f'{100 * x:.1f}%'
+    n = rec.manifest['source_run']['n_paths']
+    items = [('Default Frequency', pct(u['horizon_default_frequency']), None,
+              f'Share of the {n:,} simulated paths that default within the horizon.'),
+             ('Loss Given Default', pct(b['lgd_exposure_weighted']['value']), None,
+              'Exposure-weighted, on the paths that default.'),
+             ('Lender Expected Loss', st.usd(u['lender_expected_loss']), None,
+              'Average loss on our position across every path.'),
+             ('Median Lender IRR', pct(irr.get('median')), None,
+              'Half of the paths return more, half less.')]
+    if below is not None:
+        items.append((f'Below {100 * hv["rate"]:g}% Hurdle', pct(below), None,
+                      'Share of paths whose lender IRR is below the hurdle rate.'))
+    st.kpis(items)
+
+
 # ------------------------------------------------------------------ 1 workflow
 def _workflow(rec, ctx, a):
-    st.subheader('1. Integrated workflow')
+    st.subheader('4. Model Inputs')
     m = rec.manifest
     src = m['source_run']
-    steps = [('Analyst forecast', f'version {m["baseline"]["forecast_version"]} '
+    steps = [('Analyst Forecast', f'version {m["baseline"]["forecast_version"]} '
                                   f'(`{m["baseline"]["forecast_fingerprint"][:12]}`)'),
              ('Probability distributions', f'{len(src["marginal_calibrations"])} approved '
                                            'marginal calibration(s)'),
@@ -181,39 +209,38 @@ def _workflow(rec, ctx, a):
         run = next((r for r in a.runs if r.run_id == src['run_id']), None)
     if run is not None:
         rr = run.record
-        st.markdown('**Correlation matrix** (latent Gaussian; contemporaneous)')
         order = rr['driver_order']
         mat = rr['matrix']
-        cells = pd.DataFrame([dict(row=order[i], column=order[j], correlation=mat[i][j])
+        cells = pd.DataFrame([dict(row=st.label(order[i]), column=st.label(order[j]), correlation=mat[i][j])
                               for i in range(len(order)) for j in range(len(order))])
         heat = alt.Chart(cells).mark_rect().encode(
             x=alt.X('column:N', title=None), y=alt.Y('row:N', title=None),
             color=alt.Color('correlation:Q', scale=alt.Scale(domain=[-1, 1], scheme='blueorange')),
             tooltip=['row', 'column', alt.Tooltip('correlation:Q', format='.3f')]
-        ).properties(title='Latent correlation matrix', height=280)
+        ).properties(title='Correlation Matrix', height=280)
         _chart(heat, cells, f'{len(order)} x {len(order)} latent correlation matrix of '
                             + ', '.join(order))
         per = rr['persistence']
         phi = per.get('phi') if isinstance(per, dict) else per
         why = per.get('rationale', '') if isinstance(per, dict) else ''
-        st.markdown(f'**Temporal persistence**: phi = {phi} (common stationary AR(1); '
+        st.markdown(f'**Persistence:** {phi}')
+        st.caption(f'Persistence phi = {phi} (common stationary AR(1); '
                     f'corr(Z_i,t, Z_j,s) = R_ij phi^|t-s|). Rationale: {why}')
     else:
         st.caption('Correlation matrix and persistence: the source run is not in memory (a '
                    'restored evaluation keeps only fingerprints).')
-    st.markdown('**Operating scenarios** (stochastic drivers, P5 / median / P95 across paths, '
-                'with the deterministic base forecast)')
+    st.markdown('**Simulated Operating Ranges**')
     df = _cached(rec, 'fan', lambda: _fan(rec))
     if df.empty:
         st.caption('No stochastic driver: deterministic evaluation.')
         return
     for drv, g in df.groupby('driver'):
         band = alt.Chart(g).mark_area(opacity=0.3).encode(
-            x=YEAR, y=alt.Y('p5:Q', title=drv), y2='p95:Q')
+            x=YEAR, y=alt.Y('p5:Q', title=st.label(drv), axis=alt.Axis(format='.1%')), y2='p95:Q')
         line = alt.Chart(g).mark_line(point=True).encode(x=YEAR, y='median:Q')
         base = alt.Chart(g).mark_line(strokeDash=[4, 3], color='gray').encode(x=YEAR,
                                                                               y='base:Q')
-        _chart(alt.layer(band, line, base).properties(title=f'{drv}: path distribution',
+        _chart(alt.layer(band, line, base).properties(title=f'{st.label(drv)}: Median and 90% Range',
                                                        height=260), g,
                f'{drv} by year: shaded P5 to P95 across {rec.manifest["source_run"]["n_paths"]} '
                'paths, solid median, dashed deterministic base')
@@ -235,17 +262,17 @@ def _fan(rec):
 
 # ------------------------------------------------------------------ 2 paths
 def _paths(rec):
-    st.subheader('2. Path inspection')
+    st.subheader('3. Path Inspection')
     paths = rec.paths
-    filt = st.radio('Show paths', ['all', 'defaulted', 'not defaulted'], horizontal=True,
-                    key=_k('path_filter'))
+    filt = st.radio('Show Paths', ['all', 'defaulted', 'not defaulted'], horizontal=True,
+                    key=_k('path_filter'), format_func=st.option)
     ids = [p['path_id'] for p in paths
            if filt == 'all' or (p.get('outcome') and
                                 (p['outcome']['default_year'] is not None) == (filt == 'defaulted'))]
     if not ids:
         st.info('No path in this group.')
         return
-    pid = st.selectbox('Path', ids, key=_k('path'))
+    pid = st.selectbox('Path', ids, key=_k('path'), format_func=st.option)
     try:
         got = _cached(rec, ('path', pid), lambda: inspect_path(rec, pid))
     except AascCreditError as e:
@@ -258,19 +285,23 @@ def _paths(rec):
     if o is None:
         st.error(f'Refused path: {got.get("reason")}')
         return
-    st.markdown(f'Default year: **{o["default_year"]}** ({o["default_type"]}); borrower EAD '
-                f'{o["borrower_ead"]:.3f}, recovery {o["recovery_value"]:.3f}, claim loss '
-                f'{o["claim_loss"]:.3f} USD m; lender IRR status **{got["lender"]["irr"]["status"]}**'
-                + (f' ({_pct(got["lender"]["irr"]["irr"])})'
-                   if got['lender']['irr']['irr'] is not None else '')
-                + f'; terminal claim resolved: {got["lender"]["resolved"]}.')
+    irr = got['lender']['irr']
+    st.kpis([('Outcome', 'Performing' if o['default_year'] is None else
+              f'{st.words(o["default_type"])}'),
+             ('Default Year', 'None' if o['default_year'] is None else str(o['default_year'])),
+             ('Owed at Default', f'${o["borrower_ead"]:,.1f}m'),
+             ('Recovered', f'${o["recovery_value"]:,.1f}m'),
+             ('Lender IRR', 'n/a' if irr['irr'] is None else f'{100 * irr["irr"]:.1f}%', None,
+              f'IRR status: {st.words(irr["status"])}. Terminal claim resolved: '
+              f'{"yes" if got["lender"]["resolved"] else "no"}.')])
     y = pd.DataFrame(got['years'])
     long = y.melt(id_vars=['year'], value_vars=['revenue', 'ebitda', 'cash', 'debt',
                                                 'available_liquidity'])
+    long['variable'] = [st.label(v) for v in long['variable']]
     _chart(alt.Chart(long).mark_line(point=True).encode(
-        x=YEAR, y=alt.Y('value:Q', title='USD m'), color='variable:N',
-        tooltip=['year', 'variable', alt.Tooltip('value:Q', format='.3f')]).properties(
-        title=f'{pid}: operating performance, liquidity and debt', height=320),
+        x=YEAR, y=alt.Y('value:Q', title='$m'), color=alt.Color('variable:N', title=None),
+        tooltip=['year', 'variable', alt.Tooltip('value:Q', format=',.2f')]).properties(
+        title='Performance, Liquidity and Debt', height=320),
         long, f'{pid}: revenue, EBITDA, cash, debt and available liquidity by year until '
               'default or the horizon')
     cols = [c for c in ('year', 'status', 'revenue', 'ebitda', 'cfads', 'cash',
@@ -284,19 +315,23 @@ def _paths(rec):
     comp = pd.DataFrame(got['lender']['components'])
     comp.insert(0, 'period', range(len(fl)))
     comp['net_flow'] = fl
-    st.markdown('Lender cash flows (period 0 = funding; a terminal book mark is a valuation '
-                'convention, not a repayment)')
+    st.markdown('**Lender Cash Flows ($m)**')
+    st.caption('Period 0 is the funding. A terminal book mark is a valuation convention, not a '
+               'repayment: no cash is received for it.')
     st.dataframe(comp, hide_index=True)
-    with st.expander('Facility rows (canonical engine)'):
+    with st.expander('Facility Detail'):
         st.dataframe(pd.DataFrame(got['facilities']), hide_index=True)
 
 
 # ------------------------------------------------------------------ 3 credit
-def _hist(values, field, title, axis, height, alt_text):
+def _hist(values, field, title, axis, height, alt_text, fmt=',.2f'):
     D = pd.DataFrame({field: values})
-    _chart(alt.Chart(D).mark_bar().encode(x=alt.X(f'{field}:Q', bin=alt.Bin(maxbins=40),
-                                                  title=axis),
-                                          y=alt.Y('count():Q', title='paths')).properties(
+    _chart(alt.Chart(D).mark_bar().encode(
+        x=alt.X(f'{field}:Q', bin=alt.Bin(maxbins=40), title=axis,
+                axis=alt.Axis(format=fmt, labelOverlap=True)),
+        y=alt.Y('count():Q', title='Paths'),
+        tooltip=[alt.Tooltip(f'{field}:Q', bin=alt.Bin(maxbins=40), title=axis, format=fmt),
+                 alt.Tooltip('count():Q', title='Paths', format=',')]).properties(
         title=title, height=height), D, alt_text)
 
 
@@ -308,12 +343,12 @@ def _summ(sm, fmt='{:.4f}'):
 
 
 def _credit(rec):
-    st.subheader('3. Credit risk (simulated, synthetic)')
+    st.subheader('1. Credit Risk')
     c = _cached(rec, 'credit', lambda: credit_chart_data(rec))
     cum = pd.DataFrame(c['cumulative_pd'])
     last = c['cumulative_pd'][-1]
     line = alt.Chart(cum).mark_line(point=True).encode(
-        x=YEAR, y=alt.Y('estimate:Q', title='share of paths'),
+        x=YEAR, y=alt.Y('estimate:Q', title='Share of Paths', axis=alt.Axis(format='.0%')),
         tooltip=['year', 'count', 'denominator', alt.Tooltip('estimate:Q', format='.4f')])
     if c['deterministic_sample']:
         chart, band_text = line, 'deterministic sample: no sampling interval'
@@ -321,43 +356,48 @@ def _credit(rec):
         band = alt.Chart(cum).mark_area(opacity=0.25).encode(x=YEAR, y='lower:Q', y2='upper:Q')
         chart = alt.layer(band, line)
         band_text = f'shaded {c["confidence"] * 100:g}% Wilson interval (sampling only)'
-    _chart(chart.properties(title='Cumulative default frequency', height=280),
+    _chart(chart.properties(title='Cumulative Default Frequency', height=280),
            cum, f'Cumulative default frequency by year over ALL {last["denominator"]} paths '
                 f'(unconditional); {last["count"]} in default by year {last["year"]} '
                 f'({_pct(last["estimate"])}); {band_text}')
     st.caption(c['cumulative_pd_note'])
     od = c['on_default']
-    st.markdown(f'**{od["label"]}**')
+    st.caption(od['label'])
     if od['denominator']:
-        _hist(od['ead'], 'ead', f'EAD at default (CONDITIONAL on default: {od["denominator"]} of '
-              f'{od["paths"]} paths)', 'borrower EAD (USD m)', 240,
+        _hist(od['ead'], 'ead', f'Exposure at Default ({od["denominator"]:,} Defaulted Paths)',
+              'Borrower EAD ($m)', 240,
               f'Histogram of borrower exposure at default, CONDITIONAL on default: '
               f'{od["denominator"]} of {od["paths"]} paths')
     if od['lgd']:
-        _hist(od['lgd'], 'lgd', f'Loss given default (CONDITIONAL on default with EAD > 0: '
-              f'{od["lgd_denominator"]} of {od["paths"]} paths)', 'LGD', 240,
+        _hist(od['lgd'], 'lgd', f'Loss Given Default ({od["lgd_denominator"]:,} Defaulted Paths)',
+              'LGD', 240,
               f'Histogram of LGD, CONDITIONAL on default with positive EAD: '
               f'{od["lgd_denominator"]} of {od["paths"]} paths; {od["lgd_undefined"]} defaulted '
-              'path(s) with zero EAD excluded')
+              'path(s) with zero EAD excluded', '.0%')
     st.caption(od['lgd_note'])
     if c['zero_default_note']:
         st.info(c['zero_default_note'])
     la = c['loss_all']
     n = la['denominator']
-    _hist(la['values'], 'loss', f'Loss per path over ALL {n} paths (unconditional)',
-          'borrower claim loss per path (USD m)', 260,
+    _hist(la['values'], 'loss', f'Loss per Path (All {n:,} Paths)', 'Borrower Loss ($m)', 260,
           f'Loss per path over ALL {n} paths, including the {la["zero_loss_paths"]} zero-loss '
           f'paths (surviving paths lose nothing); borrower EL {la["expected_loss"]:.4f} USD m '
           f'(the record\'s unconditional EL); {_summ((la["summary"] or {}).get("value"))}')
-    st.markdown(f'Expected loss over ALL {n} paths ({la["zero_loss_paths"]} zero-loss): borrower '
-                f'**{la["expected_loss"]:.4f}**, lender **{la["lender_expected_loss"]:.4f}** '
-                f'USD m. Lender loss per path: {_summ((la["lender_summary"] or {}).get("value"))}; '
-                f'{la["lender_zero_loss_paths"]} zero-loss paths.')
+    ls = (la['lender_summary'] or {}).get('value') or {}
+    st.table(pd.DataFrame([
+        dict(measure='Borrower', expected_loss=la['expected_loss'],
+             p95=((la['summary'] or {}).get('value') or {}).get('p95'),
+             zero_loss_paths=la['zero_loss_paths']),
+        dict(measure='Lender', expected_loss=la['lender_expected_loss'], p95=ls.get('p95'),
+             zero_loss_paths=la['lender_zero_loss_paths'])]), hide_index=True,
+        column_config=dict(measure='Loss ($m)',
+                           p95=st.column_config.NumberColumn('Worst 5% at Least',
+                                                             format='%.2f')))
 
 
 # ------------------------------------------------------------------ 4 returns
 def _returns(rec):
-    st.subheader('4. Lender economics')
+    st.subheader('2. Lender Economics')
     r = _cached(rec, 'returns', lambda: return_chart_data(rec))
     n = r['paths']
     st.caption(f'Terminal treatment: {r["terminal_treatment"]}; {r["unresolved"]} of {n} paths '
@@ -365,15 +405,15 @@ def _returns(rec):
                + ', '.join(f'{k} {v}' for k, v in r['irr']['status_counts'].items()))
     irr = r['irr']
     if irr['values']:
-        _hist(irr['values'], 'irr', f'Lender IRR ({irr["label"].split(";")[0]})', 'path IRR', 260,
+        _hist(irr['values'], 'irr', 'Lender IRR by Path', 'IRR', 260,
               f'Lender path IRR, {irr["label"]}; excluded by status: '
-              f'{irr["excluded"] or "none"}; {_summ(irr["summary"])}')
+              f'{irr["excluded"] or "none"}; {_summ(irr["summary"])}', '.0%')
     else:
         st.info(f'IRR statistics unavailable: {irr["unavailable"]}.')
     npv = r['npv']
     if npv.get('values'):
         head = f'Lender NPV at {_pct(npv["rate"])} ({npv["label"].split(";")[0]})'
-        _hist(npv['values'], 'npv', head, 'path NPV (USD m)', 260,
+        _hist(npv['values'], 'npv', f'Lender NPV by Path at {_pct(npv["rate"])}', 'NPV ($m)', 260,
               f'{head}: histogram of path NPV; canonical summary {_summ(npv["summary"])} USD m')
         if npv['conditional']:
             st.caption(npv['label'])
@@ -386,14 +426,14 @@ def _returns(rec):
                          mean=sm.get('mean'), median=sm.get('median'),
                          unavailable=d['reason'], note=d['note']))
     nc = r['net_cash']
-    st.markdown('**Gross cash multiples and net cash** (canonical summaries)')
+    st.markdown('**Cash Multiples**')
     st.dataframe(pd.DataFrame(rows + [dict(multiple='net cash (USD m)', population=nc['label'],
                                            denominator=nc['denominator'],
                                            mean=(nc['summary'] or {}).get('mean'),
                                            median=(nc['summary'] or {}).get('median'),
                                            unavailable=nc['reason'], note='sum of net flows')]),
                  hide_index=True)
-    st.markdown('**Hurdle achievement**')
+    st.markdown('**Hurdle Achievement**')
     hc = _cached(rec, 'hurdle', lambda: hurdle_curve(rec, HURDLE_GRID))
     H = pd.DataFrame([dict(hurdle=x['rate'], irr_at_or_above=x['irr_share_at_or_above'],
                            irr_below=x['irr']['below'], irr_at=x['irr']['at'],
@@ -407,25 +447,25 @@ def _returns(rec):
         st.info(f'IRR hurdle curve unavailable: {h0["irr_unavailable"]}.')
     else:
         _chart(alt.Chart(H).mark_line(point=True).encode(
-            x=alt.X('hurdle:Q', axis=alt.Axis(format='%')),
-            y=alt.Y('irr_at_or_above:Q', title='share at or above',
+            x=alt.X('hurdle:Q', title='Hurdle Rate', axis=alt.Axis(format='.0%')),
+            y=alt.Y('irr_at_or_above:Q', title='Share of Paths', axis=alt.Axis(format='.0%'),
                     scale=alt.Scale(domain=[0, 1])),
             tooltip=['hurdle', 'irr_below', 'irr_at', 'irr_above']).properties(
-            title=f'IRR at or above each hurdle ({h0["irr_label"].split(";")[0]})', height=280),
+            title='Share of Paths Meeting Each IRR Hurdle', height=280),
             H[['hurdle', 'irr_at_or_above', 'irr_below', 'irr_at', 'irr_above',
                'irr_denominator']],
             f'Share of paths whose IRR is at or above each hurdle from 0% to 20%, '
             f'{h0["irr_label"]}; AT counts follow the boundary policy')
-    st.markdown(f'**NPV at each hurdle** ({h0["npv_label"].split(";")[0]}): defined for every '
-                'resolved path, including paths without a defined IRR')
+    st.caption(f'NPV at each hurdle ({h0["npv_label"].split(";")[0]}): defined for every '
+               'resolved path, including paths without a defined IRR.')
     if h0['npv_unavailable']:
         st.info(f'NPV-at-hurdle counts unavailable: {h0["npv_unavailable"]}.')
     else:
         _chart(alt.Chart(H).mark_line(point=True).encode(
-            x=alt.X('hurdle:Q', axis=alt.Axis(format='%')),
-            y=alt.Y('npv_at_or_above:Q', title='share NPV >= 0', scale=alt.Scale(domain=[0, 1])),
+            x=alt.X('hurdle:Q', title='Hurdle Rate', axis=alt.Axis(format='.0%')),
+            y=alt.Y('npv_at_or_above:Q', title='Share of Paths', axis=alt.Axis(format='.0%'), scale=alt.Scale(domain=[0, 1])),
             tooltip=['hurdle', 'npv_below', 'npv_at', 'npv_above']).properties(
-            title=f'NPV at each hurdle >= 0 ({h0["npv_label"].split(";")[0]})', height=280),
+            title='Share of Paths with Positive NPV at Each Hurdle', height=280),
             H[['hurdle', 'npv_at_or_above', 'npv_below', 'npv_at', 'npv_above',
                'npv_denominator']],
             f'Share of resolved paths whose NPV discounted at each hurdle from 0% to 20% is at or '
@@ -435,7 +475,7 @@ def _returns(rec):
 
 # ------------------------------------------------------------------ 5 editor
 def _editor(rec, stt, ctx, a):
-    st.subheader('5. Term-sheet editor (same-path comparison)')
+    st.subheader('5. Term Sheet Editor')
     st.caption('Edit terms the canonical engine executes and validates: '
                + '; '.join(f'{k}: {v}' for k, v in EDITABLE_FIELDS.items())
                + '. Fees, OID, PIK, principal, covenants and identifiers are not editable here.')
@@ -448,20 +488,20 @@ def _editor(rec, stt, ctx, a):
     edits = st.session_state.setdefault(_k('edits'), [])
     fac = [f['id'] for f in cv.terms['facilities']]
     c1, c2, c3 = st.columns(3)
-    f = c1.selectbox('Facility', fac, key=_k('edit_facility'))
-    field = c2.selectbox('Term', list(EDITABLE_FIELDS), key=_k('edit_field'))
-    v = c3.number_input('New value', value=0.0, step=0.0025, format='%.4f',
+    f = c1.selectbox('Facility', fac, key=_k('edit_facility'), format_func=st.option)
+    field = c2.selectbox('Term', list(EDITABLE_FIELDS), key=_k('edit_field'), format_func=st.option)
+    v = c3.number_input('New Value', value=0.0, step=0.0025, format='%.4f',
                         key=_k('edit_value'))
     b1, b2, b3, b4 = st.columns(4)
-    if b1.button('Add edit', key=_k('edit_add')):
+    if b1.button('Add Edit', key=_k('edit_add')):
         val = int(v) if field == 'maturity_year' and float(v).is_integer() else float(v)
         edits.append(dict(facility_id=f, field=field, value=val))
-    if b2.button('Clear edits', key=_k('edit_clear')):
+    if b2.button('Clear Edits', key=_k('edit_clear')):
         edits.clear()
     if edits:
         st.dataframe(pd.DataFrame(edits), hide_index=True)
     who = st.session_state.get('analyst') or 'analyst'
-    if b3.button('Evaluate and compare on the same paths', key=_k('compare'),
+    if b3.button('Evaluate and Compare', key=_k('compare'),
                  disabled=not edits):
         try:
             with st.spinner('Evaluating the edited term sheet on the identical paths...'):
@@ -473,7 +513,7 @@ def _editor(rec, stt, ctx, a):
                     cmp=compare_records(rec, rec2, ('selected', 'edited')))
         except AascCreditError as e:
             _problems(e)
-    if b4.button('Attribute the change (exact Shapley)', key=_k('attribute'),
+    if b4.button('Attribute the Change', key=_k('attribute'),
                  disabled=not edits):
         try:
             with st.spinner('Evaluating every coalition of edits on the identical paths...'):
@@ -491,7 +531,9 @@ def _editor(rec, stt, ctx, a):
             st.warning('The edits changed after this comparison: it shows the earlier edits '
                        + '; '.join(f'{e["facility_id"]} {e["field"]} = {e["value"]}'
                                    for e in res['edits']) + '. Evaluate again for the new edits.')
-        st.markdown('Changed terms: ' + '; '.join(f'`{p}` {b} -> {x}' for p, b, x in res['diff']))
+        st.markdown('**Changed terms:** ' + '; '.join(
+            f'{st.words(p.split("/")[3])} {st.words("/".join(p.split("/")[4:]))} {b} → {x}'
+            if p.count('/') >= 4 else f'{p} {b} → {x}' for p, b, x in res['diff']))
         st.caption('Both evaluations use the identical operating paths (mapped path-set '
                    f'fingerprint `{res["cmp"]["basis"]["mapped_path_set_fingerprint"][:16]}`, '
                    f'{res["cmp"]["basis"]["paths"]} paths): differences isolate the financing '
@@ -500,7 +542,7 @@ def _editor(rec, stt, ctx, a):
             res['cmp'], rec, res['rec2'], ctx['run'], a.dependence, ctx['b'], ctx['cv'],
             res['alt'], ctx['settings'])
         show_comparison(res['cmp'], edited_comparison_status(cst, res['edits'], edits))
-        if st.button('Save the edited evaluation to the workspace', key=_k('save_alt')):
+        if st.button('Save the Edited Evaluation to the Workspace', key=_k('save_alt')):
             try:
                 a.save_evaluation(res['rec2'])
                 _saved_rerun()
@@ -514,7 +556,7 @@ def _attribution(rec, stt, ctx):
     coalition must be that evaluation), with its OWN status: CURRENT only while that evaluation
     is current and the run, baseline, contract, settings and edits are unchanged; otherwise
     HISTORICAL with every reason, still under its original basis (AASC-VA-R01)."""
-    st.subheader('6. Financing attribution (exact Shapley, financing terms only)')
+    st.subheader('6. Financing Attribution')
     at = st.session_state.get(_k('att'))
     if not at:
         st.caption('Add edits in section 5 and press "Attribute the change". This section '
@@ -634,7 +676,7 @@ def _package_size(a):
 
 
 def _saved(rec, ctx, a):
-    st.subheader('7. Saved evaluations (workspace package)')
+    st.subheader('7. Saved Evaluations')
     st.caption('Saved evaluations are written into the workspace package (Provenance and '
                'versions tab). On restore each is validated and replayed in full and is shown '
                'HISTORICAL; re-run the evaluation for a current result.')
@@ -646,7 +688,7 @@ def _saved(rec, ctx, a):
                'refused with the sizes; nothing is truncated.')
     if st.session_state.pop(_k('flash'), None):
         st.success('Saved. The workspace package (Provenance and versions tab) now includes it.')
-    if st.button('Save the shown evaluation to the workspace', key=_k('save')):
+    if st.button('Save the Shown Evaluation to the Workspace', key=_k('save')):
         try:
             a.save_evaluation(rec)
             _saved_rerun()
@@ -661,7 +703,7 @@ def _saved(rec, ctx, a):
                          status=stt['status'].upper(), reasons=' | '.join(stt['reasons'])))
     if rows:
         st.dataframe(pd.DataFrame(rows), hide_index=True)
-        rm = st.selectbox('Remove a saved evaluation', [''] + [r.evaluation_id for r in
+        rm = st.selectbox('Remove a Saved Evaluation', [''] + [r.evaluation_id for r in
                                                                a.evaluations],
                           format_func=lambda x: x[:16] or '(none)', key=_k('rm'))
         if rm and st.button('Remove', key=_k('rm_go')):
@@ -677,16 +719,16 @@ def _legacy(rec, stt, ctx):
     the actual path set it used; it is shown with that basis and labelled HISTORICAL once any of
     them changes or a later request fails. New comparisons need the CURRENT latest evaluation of
     the selected contract (AASC-VA-R04)."""
-    st.subheader('8. Legacy stochastic comparison (population level, not paired)')
+    st.subheader('8. Volatility-Route Comparison')
     st.caption('Compares this evaluation with the legacy stochastic pathway (V0.4 path set, '
                'three-factor generator, shipped assumptions) under the SAME contract version: '
                'two independent samples from different operating models; no pairing, no '
                'path-level differences, no attribution. Common horizon = the shorter horizon.')
     latest = st.session_state.get('aasc_t4_rec')
     c1, c2 = st.columns(2)
-    n = c1.number_input('Legacy paths', min_value=50, max_value=5000, value=500, step=50,
+    n = c1.number_input('Paths', min_value=50, max_value=5000, value=500, step=50,
                         key=_k('legacy_n'))
-    seed = c2.number_input('Legacy seed', min_value=0, value=20261212, step=1,
+    seed = c2.number_input('Seed', min_value=0, value=20261212, step=1,
                            key=_k('legacy_seed'))
     why_not = []
     if latest is not rec:
@@ -700,7 +742,7 @@ def _legacy(rec, stt, ctx):
     if why_not:
         st.info('A new legacy comparison needs the CURRENT latest evaluation of the selected '
                 'contract: ' + '; '.join(why_not) + '.')
-    if st.button('Generate legacy paths and compare', key=_k('legacy'),
+    if st.button('Generate Paths and Compare', key=_k('legacy'),
                  disabled=bool(why_not)) and not why_not:
         from credit_engine import load_assumptions
         from credit_engine import paths as P
@@ -785,7 +827,7 @@ def _legacy(rec, stt, ctx):
                                for k, v in c['expected_loss'].items()]), hide_index=True)
     st.caption(c['expected_loss_note'])
     st.markdown('Basis differences: ' + '; '.join(c['basis']['differences']))
-    with st.expander('Operating marginals (revenue, EBITDA margin)'):
+    with st.expander('Operating Marginals (Revenue, EBITDA Margin)'):
         for k in ('revenue', 'ebitda_margin'):
             st.dataframe(pd.DataFrame([dict(year=r['year'], aasc_median=r['aasc']['median'],
                                             legacy_median=r['legacy']['median'],
@@ -836,7 +878,7 @@ def _cf_inputs(rec, ctx, a):
     c1, c2 = st.columns(2)
     use_phi = c1.checkbox(f'Alternative common persistence (reference phi {phi0})',
                           key=_k5b('use_phi'))
-    phi = c2.number_input('Alternative phi, in [0, 1)', min_value=0.0, max_value=0.99,
+    phi = c2.number_input('Alternative Persistence (0 to 1)', min_value=0.0, max_value=0.99,
                           value=float(phi0), step=0.05, format='%.3f', key=_k5b('phi'))
     mtxt = st.text_area('Alternative correlation matrix (JSON list of rows, driver order '
                         f'{", ".join(run.drivers)}; empty = unchanged). The whole matrix is one '
@@ -909,7 +951,7 @@ def _comprehensive_status(att, held, rec, ctx, a, doc, groups, can_compute):
 
 
 def _comprehensive(rec, stt, ctx, a):
-    st.subheader('9. Comprehensive attribution (sensitivity counterfactuals, opt-in)')
+    st.subheader('9. Comprehensive Attribution')
     st.caption(CMP.NOTICE + ' Exact Shapley over every coalition of the chosen players on the '
                'identical random innovations (at most 7 players, 128 coalitions, 128,000 path '
                'evaluations, enforced before computing). Alternatives are SENSITIVITY '
@@ -925,7 +967,7 @@ def _comprehensive(rec, stt, ctx, a):
         doc, problems, groups, edits = _cf_inputs(rec, ctx, a)
         if problems:
             _problems(AascCreditError(['the counterfactual inputs are refused'] + problems))
-        if st.button('Run the comprehensive attribution', key=_k5b('run'),
+        if st.button('Run the Comprehensive Attribution', key=_k5b('run'),
                      disabled=not optin or doc is None):
             try:
                 with st.spinner('Evaluating every coalition on the identical innovations...'):

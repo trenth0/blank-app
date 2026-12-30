@@ -4,11 +4,11 @@ reconciliation and mapping live in workspace.extraction and workspace.state."""
 from pathlib import Path
 
 import pandas as pd
-import streamlit as st
 
 from .. import deals
 from ..extraction import mapping, provider
 from ..extraction.schema import CONFIRMED_STATES, FIELDS, NOT_EXECUTED_NOTE, ExtractionSchemaError
+from . import kit as st
 
 SAMPLES = Path(__file__).resolve().parents[2] / 'examples' / 'deal_sheets'
 SAMPLE_FILES = {'A': 'deal_sheet_A.pdf', 'B': 'deal_sheet_B.docx'}
@@ -75,7 +75,7 @@ def typed_unit(field):
 # ------------------------------------------------------------------ extraction panels
 def provider_panel():
     live = provider.configured_live(secrets=_secrets())
-    with st.expander('Extraction modes and optional AI extraction'):
+    with st.expander('Extraction Modes and Optional AI Extraction'):
         rows = [dict(mode='Offline deterministic extraction', what='Rule-based reading of the '
                      'supported deal-sheet layout. NOT AI. Always available.', available='yes'),
                 dict(mode='Live AI extraction', what='Sends the document text to a configured '
@@ -100,11 +100,12 @@ def extract_panel(s, side, live):
                           type=['pdf', 'docx', 'xlsx', 'txt'], key=f'docup{side}')
     use_sample = st.checkbox(f'Use the synthetic sample sheet ({SAMPLE_FILES[side]})',
                              key=f'sample{side}')
-    with st.expander('...or paste the sheet text'):
+    with st.expander('...Or Paste the Sheet Text'):
         pasted = st.text_area(f'Deal sheet {side} text', key=f'paste{side}', height=90)
     modes = ['Offline deterministic extraction (not AI)'] + \
         ([f'Live AI extraction ({live[0]} / {live[1]})'] if live else [])
-    mode = st.radio('Extraction mode', modes, key=f'mode{side}', horizontal=True) \
+    mode = st.radio('Extraction Mode', modes, key=f'mode{side}', horizontal=True,
+        format_func=st.option) \
         if len(modes) > 1 else modes[0]
     name, data = None, None
     if up is not None:
@@ -150,7 +151,7 @@ def extract_panel(s, side, live):
     if rec['rejected']:
         st.error(f'{len(rec["rejected"])} proposed item(s) were REJECTED by validation and are '
                  'not used (never repaired). Review the reasons, then acknowledge.')
-        with st.expander('Why they were rejected'):
+        with st.expander('Why They Were Rejected'):
             for r in rec['rejected']:
                 st.markdown(f'- item {r.get("index")}: ' + '; '.join(r.get('reasons') or []))
         if s.rejected_ack.get(side):
@@ -266,7 +267,7 @@ def review_side(s, side):
             st.rerun()
         else:
             st.error('Enter your name in the sidebar first.')
-    with st.expander('Correct a proposed value'):
+    with st.expander('Correct a Proposed Value'):
         opts = [(i, p) for i, p in rows if p['state'] not in NEEDS_VALUE]
         if opts:
             pick = st.selectbox('Provision', range(len(opts)), key=f'fixsel{side}',
@@ -290,7 +291,7 @@ def duplicates_panel(s):
             if d['agreed']:
                 continue
             if not any_:
-                st.subheader('Choose between conflicting sources')
+                st.subheader('Choose Between Conflicting Sources')
                 _note('The document states the same provision more than once with different '
                       'values. Every source is listed; choose one explicitly. The others are '
                       'kept with their citation but never used.')
@@ -300,14 +301,14 @@ def duplicates_panel(s):
             labels = [f'{pv[i]["location"]}: "{(pv[i]["original_text"] or "")[:80]}" '
                       f'(proposed {show(d["field"], pv[i]["proposed_value"]) or "no value"})'
                       for i in d['indices']]
-            j = st.radio('Which source applies?', range(len(labels)), key=f'dupr_{tag}',
+            j = st.radio('Which Source Applies?', range(len(labels)), key=f'dupr_{tag}',
                          format_func=lambda x: labels[x])
             chosen = pv[d['indices'][j]]
             val = None
             if chosen['value'] is None:
                 val = st.text_input(f'Value to use ({typed_unit(d["field"])})',
                                     key=f'dupv_{tag}')
-            if st.button('Use this source', key=f'dupb_{tag}'):
+            if st.button('Use This Source', key=f'dupb_{tag}'):
                 try:
                     if not analyst():
                         raise ExtractionSchemaError(['enter your name in the sidebar first'])
@@ -327,9 +328,9 @@ def info_panel(s):
             if p['support'] == 'information_only' and FIELDS[p['field']][0] != 'deal']
     if not info:
         return
-    st.subheader('Provisions this analysis cannot execute')
+    st.subheader('Provisions This Analysis Cannot Execute')
     st.error(NOT_EXECUTED_NOTE)
-    with st.expander('What does "not executed" mean?'):
+    with st.expander('What Does "Not Executed" Mean?'):
         st.markdown(
             'The accepted engine models payments, interest, fees, amortization, cash sweeps, '
             'refinancing and recoveries. It does **not** simulate financial covenants, '
@@ -346,7 +347,7 @@ def info_panel(s):
 
 
 def apply_panel(s):
-    st.subheader('Apply the reviewed terms')
+    st.subheader('Apply the Reviewed Terms')
     _note('Deterministic mapping: only confirmed or entered values are written to Deal A and '
           'Deal B; everything else stays missing and blocks execution. Applying again after '
           'any change replaces the deals from the documents and asks for the approvals again '
@@ -388,7 +389,7 @@ def apply_panel(s):
 
 
 def render(s):
-    st.header('Deal documents')
+    st.header('Deal Documents')
     _note('Optional: upload two alternative deal sheets for the SAME borrower (text-readable '
           'PDF, Word, Excel or text). Scanned PDFs are not read (no OCR). Uploaded documents '
           'stay in this session and are never written to the repository. You confirm every '

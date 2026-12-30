@@ -153,17 +153,17 @@ class TestPostRunSummary(unittest.TestCase):
         self.assertIn('Analysis complete', text)
         self.assertIn('6 Risk comparison', text)
         labels = {m.label: m.value for m in at.metric}
-        for lab in ('Deal A default frequency', 'Deal B default frequency',
-                    'Deal A borrower-claim expected loss (USD m)',
-                    'Deal B borrower-claim expected loss (USD m)', 'Paths per structure'):
+        for lab in ('Deal A Default Frequency', 'Deal B Default Frequency',
+                    'Deal A Borrower-Claim Expected Loss (USD m)',
+                    'Deal B Borrower-Claim Expected Loss (USD m)', 'Paths per Structure'):
             self.assertIn(lab, labels)
         r = at.session_state['ws'].run
         rows = {x['metric']: x for x in report.summary_rows(r)}
         pdr = rows['Model-implied borrower default frequency']
         elr = rows['Borrower claim expected loss']
-        self.assertEqual(labels['Deal A default frequency'], fmt.by_unit(pdr['deal_a'], pdr['unit']))
-        self.assertEqual(labels['Deal B borrower-claim expected loss (USD m)'], fmt.by_unit(elr['deal_b'], elr['unit']))
-        self.assertEqual(labels['Paths per structure'], '20')
+        self.assertEqual(labels['Deal A Default Frequency'], fmt.by_unit(pdr['deal_a'], pdr['unit']))
+        self.assertEqual(labels['Deal B Borrower-Claim Expected Loss (USD m)'], fmt.by_unit(elr['deal_b'], elr['unit']))
+        self.assertEqual(labels['Paths per Structure'], '20')
         self.assertIn('Key difference', text)
         self.assertIn(fmt.by_unit(elr['difference'], elr['difference_unit'], True), text)
 
@@ -214,7 +214,7 @@ class TestPostRunSummary(unittest.TestCase):
     def test_home_shows_the_latest_results_after_a_run(self):
         at = ran(app())
         go(at, P[0])
-        self.assertIn('Your latest results', {s.value for s in at.subheader})
+        self.assertIn('Your Latest Results', {s.value for s in at.subheader})
         self.assertIn('goto_results', {b.key for b in at.button})
 
     def test_output_pages_keep_their_disclosures(self):
@@ -262,8 +262,8 @@ class TestIncompleteAndFailedStates(unittest.TestCase):
         self.assertIn('neither excluded nor counted as zero', errs)
         self.assertIn('Paired comparison refused', errs)
         labels = {m.label: m.value for m in at.metric}
-        self.assertEqual(labels['Deal A default frequency'], 'Not available')
-        self.assertEqual(labels['Deal B borrower-claim expected loss (USD m)'], 'Not available')
+        self.assertEqual(labels['Deal A Default Frequency'], 'Not available')
+        self.assertEqual(labels['Deal B Borrower-Claim Expected Loss (USD m)'], 'Not available')
         self.assertTrue(any('Not available: refused paths present' in c.value for c in at.caption))
         self.assertIn('Key difference:** not available', text)
 
@@ -295,8 +295,8 @@ class TestIncompleteAndFailedStates(unittest.TestCase):
         self.assertIn('Key difference:** not available', text)
         self.assertIn('refused the paired comparison', text)
         labels = {m.label: m.value for m in at.metric}
-        self.assertNotEqual(labels['Deal A default frequency'], 'Not available')
-        self.assertNotEqual(labels['Deal B borrower-claim expected loss (USD m)'],
+        self.assertNotEqual(labels['Deal A Default Frequency'], 'Not available')
+        self.assertNotEqual(labels['Deal B Borrower-Claim Expected Loss (USD m)'],
                             'Not available')                       # standalone kept
         self.assertTrue(any('fixture: paired comparison refused' in e.value for e in at.error))
         self.assertTrue({'goto_results', 'goto_attr', 'goto_audit'} <= {b.key for b in at.button})
@@ -311,8 +311,8 @@ class TestIncompleteAndFailedStates(unittest.TestCase):
         self.assertIn('INCOMPLETE', text)
         self.assertTrue(any('recoveries are undetermined' in w.value for w in at.warning))
         labels = {m.label: m.value for m in at.metric}
-        self.assertNotEqual(labels['Deal A default frequency'], 'Not available')
-        self.assertEqual(labels['Deal A borrower-claim expected loss (USD m)'], 'Not available')
+        self.assertNotEqual(labels['Deal A Default Frequency'], 'Not available')
+        self.assertEqual(labels['Deal A Borrower-Claim Expected Loss (USD m)'], 'Not available')
         self.assertEqual(ws.run.risk_a['recovery_complete'], False)
 
     def test_complete_result_is_labelled_complete_in_the_export(self):
