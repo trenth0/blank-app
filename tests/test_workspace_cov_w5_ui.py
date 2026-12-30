@@ -34,7 +34,7 @@ class TestIntegratedAudit(unittest.TestCase):
         at.button(key=[b.key for b in at.button if 'Inspect' in b.label][0]).click().run()
         self.assertFalse(at.exception, [e.value for e in at.exception])
         text = ' '.join(m.value for m in at.subheader)
-        self.assertIn('Covenant context of path', text)
+        self.assertIn('Covenant Context of Path', text)
         self.assertTrue(any('no acceleration' in c.value or 'nothing is enforced' in c.value
                             for c in at.caption))
         self.assertGreaterEqual(len(at.dataframe), 3)
@@ -44,7 +44,7 @@ class TestIntegratedAudit(unittest.TestCase):
         at.run()
         self.assertFalse(at.exception, [e.value for e in at.exception])
         self.assertTrue(any('STALE' in m.value for m in at.markdown))
-        self.assertFalse(any(sh.value.startswith('Covenant context') and 'path' in sh.value
+        self.assertFalse(any(sh.value.startswith('Covenant Context') and 'Path' in sh.value
                              and not any('STALE' in m.value for m in at.markdown)
                              for sh in at.subheader))
 

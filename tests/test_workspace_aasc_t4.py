@@ -38,10 +38,10 @@ class TestCreditTab(unittest.TestCase):
     def test_workflow(self):
         at, w, run = self.app()
         txt = self.text(at)
-        for needle in ('OPT-IN AASC CONTRACTUAL EVALUATION', '2. Mapping', '3. Excluded drivers',
+        for needle in ('OPT-IN AASC CONTRACTUAL EVALUATION', '2. Input Mapping', '3. Baseline Checks',
                        '4. Contract', '5. Financial Baseline', '6. Run the Evaluation',
-                       'Baseline complete and bound'):
-            self.assertIn(needle, txt)
+                       'Baseline complete'):
+            self.assertIn(needle.lower(), txt.lower())     # labels are in title case (UI-PRO)
         self.assertTrue(at.button(key='aasc_t4_go').disabled)          # no terminal treatment
         at.radio(key='aasc_t4_terminal').set_value('book_value_at_horizon')
         at.checkbox(key='aasc_t4_use_d').check().run()
@@ -49,10 +49,10 @@ class TestCreditTab(unittest.TestCase):
         at.button(key='aasc_t4_go2').click().run()
         self.assertFalse(at.exception, [e.value for e in at.exception])
         txt = self.text(at)
-        for needle in ('CURRENT evaluation', '7. Credit outputs', '8. Lender cash flows',
-                       'IRR of the mean cash flows', 'Expected NPV', '9. Two structures',
+        for needle in ('CURRENT evaluation', '7. Credit Results', '8. Lender Returns',
+                       'IRR of the mean cash flows', 'Expected NPV', '9. Structure Comparison',
                        'same-path parity'):
-            self.assertIn(needle, txt)
+            self.assertIn(needle.lower(), txt.lower())     # labels are in title case (UI-PRO)
         rec = at.session_state['aasc_t4_rec']
         self.assertEqual(rec.manifest['source_run']['run_id'], run.run_id)
         # restore the exported record: shown as HISTORICAL

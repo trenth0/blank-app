@@ -261,3 +261,13 @@ Status: **Ready for Re-review** (PR #28, dev/aasc-phase2-proposal). Independent 
 Documentation: docs/aasc_phase2/00_EXECUTIVE_SUMMARY.md (index), documents 01 to 17, spec/, evidence/. Decisions AASC-P2-P1..P14, all PROPOSED.
 Unchanged: application code, financial calculations, existing tests, CI, Shapley limits.
 Proposed next, **Draft, not authorized**: P2-0 test-time headroom (document 14); P2-1 synthetic transaction ingestion and deterministic reconciliation (document 15).
+
+## UI-PRO: professional presentation of the workspace
+
+Status: **Ready for Review** (branch dev/ui-professional). Approval: owner instruction in a manual Claude session, 2026-12-30 ("fix those and overall make the application more professional ... start on this").
+Scope: wording, number formats, layout and explanatory text of the existing pages. No financial calculation, stored value or test of behaviour changed.
+Next, approved in the same instruction as separate pull requests: FEE-1 (OID, upfront fees, lender IRR), then RMD-1 (default remedies).
+
+## FEE-1: OID, upfront fees and lender IRR
+
+Status: **Ready for Review** (branch dev/oid-upfront-fees, stacked on UI-PRO). Approval: owner instruction 2026-12-30. Methodology: METHODOLOGY section 29; DECISIONS FEE-1, FEE-2.

@@ -10,6 +10,7 @@ except ImportError:
     AppTest = None
 
 from workspace import fmt, progress, report
+from workspace.ui import kit
 from workspace.ui import palette as theme
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -102,9 +103,9 @@ class TestStepNavigation(unittest.TestCase):
                              + html.count('ws-step attention active')
                              + html.count('ws-step optional active'), 1)
             chip = html[html.index(' active"'):][:260]
-            self.assertIn(P[i].split('. ', 1)[1], chip)
+            self.assertIn(kit.title_case(P[i].split('. ', 1)[1]), chip)
         for phase in ('Inputs', 'Run', 'Outputs'):
-            self.assertIn(f'ws-phase">{phase}', md(at))
+            self.assertIn(f'title="{phase}"', md(at))
 
     def test_next_and_back_walk_the_whole_workflow_in_order(self):
         at = app()
@@ -116,7 +117,7 @@ class TestStepNavigation(unittest.TestCase):
             self.assertFalse(at.exception)
             seen.append(at.sidebar.radio[0].value)
             if seen[-1] == P[1]:
-                self.assertIn('Next: ' + P[2], at.button(key='nav_next').label)
+                self.assertIn(kit.title_case(P[2]), at.button(key='nav_next').label)
         self.assertEqual(seen, list(P))
         self.assertNotIn('nav_next', {b.key for b in at.button})          # last page
         at.button(key='nav_back').click().run()
@@ -125,8 +126,8 @@ class TestStepNavigation(unittest.TestCase):
     def test_next_button_names_its_destination(self):
         at = app()
         go(at, P[3])
-        self.assertEqual(at.button(key='nav_next').label, f'Next: {P[4]} →')
-        self.assertEqual(at.button(key='nav_back').label, f'← Back: {P[2]}')
+        self.assertEqual(at.button(key='nav_next').label, f'{kit.title_case(P[4])} →')
+        self.assertEqual(at.button(key='nav_back').label, f'← {kit.title_case(P[2])}')
 
 
 @unittest.skipIf(AppTest is None, 'streamlit not installed')

@@ -157,12 +157,12 @@ class TestAascPage(unittest.TestCase):
         self.assertEqual(at.sidebar.radio[0].options and len(at.sidebar.radio[0].options), 10)
         self.assertEqual(len(progress.PAGES), 10)
         self.open(at)
-        self.assertTrue(any('Analyst forecast and calibration preview' in t.value
+        self.assertTrue(any('Analyst Forecast Workspace' in t.value
                             for t in at.title))
         self.assertTrue(any('Preview only' in w.value for w in at.warning))
         at.sidebar.radio[0].set_value(progress.PAGES[2]).run()          # a section click leaves AASC
         self.assertFalse(at.session_state['aasc_open'])
-        self.assertFalse(any('Analyst forecast and calibration preview' in t.value
+        self.assertFalse(any('Analyst Forecast Workspace' in t.value
                              for t in at.title))
 
     def test_home_card_opens_the_area(self):

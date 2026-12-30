@@ -836,7 +836,7 @@ def _nonblank(x):
 
 def financing_group(gid, label, edits, by, reason):
     """One attribution player made of one or more supported term edits (canonical change
-    requests on the five editable fields; validated by terms). by and reason are required."""
+    requests on the editable fields; validated by terms). by and reason are required."""
     from ...comparison.attribution import ChangeGroup
     from .terms import _check, _request
     if not (_nonblank(by) and _nonblank(reason)):
@@ -889,7 +889,7 @@ def change_request_type_problems(c):
 
 def financing_scope_problems(groups, contract):
     """AASC-VB-R04: every financing player, however constructed, is a ChangeGroup of
-    origination set_facility_term ChangeRequests on one of the five editable fields
+    origination set_facility_term ChangeRequests on one of the editable fields
     (terms.EDITABLE_FIELDS) of an existing facility, with the elected editor's value checks
     (terms._check) and provenance (requested_by and reason); no other operation, no amendment
     context and no alternate payload (covenant_id, payload, dependency_id). Checked before any
@@ -1159,7 +1159,7 @@ def _prepare(reference, run, ledger, baseline, contract, doc, groups, settings, 
         raise AascCreditError(['counterfactual specification refused'] + p)
     r = financing_scope_problems(groups, contract)
     if r:
-        raise AascCreditError(['financing groups refused (only the five editable terms, as '
+        raise AascCreditError(['financing groups refused (only the editable terms, as '
                                'set_facility_term changes with provenance)'] + r)
     owned = _own_groups(groups)
     r = (_validate_groups(owned) + _conflicts(contract, owned)) if owned else []

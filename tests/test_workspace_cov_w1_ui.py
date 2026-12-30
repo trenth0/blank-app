@@ -34,7 +34,7 @@ class TestCovenantsPage(unittest.TestCase):
         s = at.session_state['ws']
         self.assertEqual(progress.workflow(s)[3]['state'], 'optional')
         go(at, P[3])
-        self.assertEqual(at.button(key='nav_next').label, f'Next: {P[4]} →')
+        self.assertEqual(at.button(key='nav_next').label, f'{P[4]} →')
         at.button(key='nav_next').click().run()
         self.assertEqual(at.sidebar.radio[0].value, P[4])
 

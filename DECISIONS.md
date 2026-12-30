@@ -432,3 +432,16 @@ docs/aasc_phase2/16_DECISION_REGISTER.md (alternatives, implications, risks, wha
 | AASC-P2-P12 | Pricing and frontier analysis | PROPOSED | A grid of stated structures, limits set first, sampling error on differences, no "optimal" |
 | AASC-P2-P13 | Exact scope of P2-1 (new) | PROPOSED | Document 15, section 15.2. Six inputs that the engine supports are refused at first |
 | AASC-P2-P14 | One speed change in approved code (new) | PROPOSED | Allow P2-0 part B to read the immutable facts of `ForecastSnapshot` once instead of re-parsing its text; no formula, rule, format, fingerprint or public result changes; separate review |
+
+## FEE-1 and FEE-2: OID, upfront fees and lender IRR (owner request 2026-12-30)
+
+Source: owner instruction in a manual Claude session: "include things like the possibility of oid or upfront costs or returns ... build them into
+lender irr and the overall model". The treatments below are Claude's implementation choices, awaiting owner review in the pull request.
+
+| ID | Treatment |
+|---|---|
+| FEE-1a | OID on term loans, % of principal. Upfront fee on any facility, % of principal or of the revolver commitment |
+| FEE-1b | Paid from the borrower's opening cash by default; `sources_and_uses` when the entered opening cash is already after them |
+| FEE-1c | Interest, claims, EAD and LGD stay on principal owed. No tax deduction is taken for OID or fees |
+| FEE-1d | A document that is silent on OID or fees means none. A stated term is extracted, cited and confirmed like any other |
+| FEE-2 | Deal A and Deal B show a lender IRR on dated flows; loans outstanding at the horizon are valued at the amount owed, with the count shown |
