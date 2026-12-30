@@ -4,6 +4,7 @@ Consolidated, every year:
   ending cash = opening cash + free cash flow - scheduled amortisation
                 + revolver draws - revolver paydown - sweep repayments
                 - maturities repaid from cash + funding gap
+                + sponsor equity contributions (default remedies, RMD-1)
       free cash flow = CFADS - cash interest - commitment fees
       funding gap    = unpaid interest + unpaid amortisation + unfunded operating needs
   ending debt = opening debt + draws + PIK + replacement funding - amortisation paid
@@ -61,7 +62,8 @@ def reconciliation_errors(result, company, structure, tol=CHECK_TOLERANCE):
         check(f'year {y} ending cash', r['cash'],
               r['opening_cash'] + r['free_cash_flow'] - r['scheduled_amortization']
               + r['revolver_draw'] - r['revolver_paydown'] - sweep
-              - r['maturity_repaid_from_cash'] + r['funding_gap'])
+              - r['maturity_repaid_from_cash'] + r['funding_gap']
+              + r.get('equity_contribution', 0.0))
         check(f'year {y} funding gap', r['funding_gap'],
               r['unpaid_interest'] + r['unpaid_amortization'] + r['unfunded_operating_shortfall'])
         check(f'year {y} ending debt', r['debt'],
@@ -71,7 +73,8 @@ def reconciliation_errors(result, company, structure, tol=CHECK_TOLERANCE):
         check(f'year {y} replacement funding = refinanced', r['replacement_funding'],
               r['refinanced_principal'])
         check(f'year {y} maturity sources', r['maturity_due'],
-              r['maturity_repaid_from_cash'] + r['refinanced_principal'] + r['maturity_unpaid'])
+              r['maturity_repaid_from_cash'] + r['refinanced_principal'] + r['maturity_unpaid']
+              + r.get('maturity_extended', 0.0))
         check(f'year {y} debt = sum of facilities', r['debt'],
               sum(f['closing_principal'] for f in by_year[y]))
         check(f'year {y} NOL opening', r['nol_opening'], prev_nol)

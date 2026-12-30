@@ -20,6 +20,7 @@ Field mapping (contract term -> V0.3 financing facility):
     fees.origination_fee_pct                -> upfront_fee_pct (FEE-1, credit_engine/closing.py)
     fees.oid_pct (term loans, V05-CONTRACT-2) -> oid_pct
     terms.closing_costs_paid_from           -> same name
+    terms.default_remedies.*                -> same names (RMD-1, credit_engine/remedies.py)
     replacement.*                           -> replacement.* (None values omitted)
     borrowing_availability (V05-CONTRACT-2, F2):
         full_commitment                     -> no availability block (V0.3 rule)
@@ -53,6 +54,8 @@ import re
 
 from .. import MODEL_VERSION, forecast, prepare_assumptions
 from ..economics import assumptions_economic_fingerprint
+from ..remedies import SPEC as REMEDY_SPEC
+from ..remedies import normalized as normalized_remedies
 from ..validation import validate_financing
 from .schema import CONTRACT_SCHEMA_V2, CONTRACT_SCHEMA_VERSION, dependency_resolved, flatten
 from .version import ContractVersion
@@ -118,7 +121,9 @@ def financing_to_contract(financing, contract_id, forecast_years, description=''
         maturity_shortfall_treatment=financing.get('maturity_shortfall_treatment', 'all_or_nothing'))
     if financing.get('closing_costs_paid_from', 'opening_cash') != 'opening_cash':
         terms['closing_costs_paid_from'] = financing['closing_costs_paid_from']
-    restricted = any('borrowing_availability' in f or f.get('fees', {}).get('oid_pct')
+    if financing.get('default_remedies'):
+        terms['default_remedies'] = normalized_remedies(financing['default_remedies'])
+    restricted = 'default_remedies' in terms or any('borrowing_availability' in f or f.get('fees', {}).get('oid_pct')
                      for f in facilities)
     return ContractVersion(dict(
         contract_schema_version=CONTRACT_SCHEMA_V2 if restricted else CONTRACT_SCHEMA_VERSION,
@@ -178,6 +183,8 @@ EXECUTED = tuple(re.compile(p) for p in (
     _F + r'amortization/pct_of_original_per_year$',
     _F + r'fees/(commitment_fee|origination_fee_pct|oid_pct)$',
     r'/terms/closing_costs_paid_from$',
+    r'/terms/default_remedies/(' + '|'.join(
+        f'{kind}/({"|".join(spec)})' for kind, spec in REMEDY_SPEC.items()) + r')$',
     _F + r'replacement/(lender_share|renew|commitment|spread|commitment_fee|term_years)$',
     _F + r'borrowing_availability/(limit|limit/\d+|deficiency_treatment|observation|'
          r'undefined_metric_treatment)$',
@@ -305,6 +312,8 @@ def contract_to_financing(version, forecast_years, acknowledge_unexecuted_covena
         facilities=facilities)
     if 'closing_costs_paid_from' in terms:
         financing['closing_costs_paid_from'] = terms['closing_costs_paid_from']
+    if 'default_remedies' in terms:
+        financing['default_remedies'] = {k: dict(v) for k, v in terms['default_remedies'].items()}
     validate_financing(financing, forecast_years)   # defence in depth: engine rules
     return financing
 

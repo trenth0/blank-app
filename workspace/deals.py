@@ -29,6 +29,9 @@ from credit_engine.comparison.attribution import ChangeGroup, _build
 from credit_engine.contracts import financing_to_contract
 from credit_engine.contracts.changes import ChangeRequest, apply_change
 from credit_engine.contracts.schema import flatten
+from credit_engine.remedies import KINDS as REMEDY_KINDS
+from credit_engine.remedies import LABELS as REMEDY_LABELS
+from credit_engine.remedies import problems as remedy_problems
 from credit_engine.timing.contract_time import ContractTiming
 from credit_engine.timing.identity import fingerprint
 from credit_engine.timing.ledger import CONVENTION_TEXT, EXECUTION_CONVENTIONS
@@ -384,6 +387,9 @@ def check_deal_shape(d):
             probs.append(f'{part} must be an object')
             continue
         known = {k: u for k, _, u in spec}
+        if part == 'structure' and 'default_remedies' in sub:         # RMD-1, its own rules
+            probs += remedy_problems(sub['default_remedies'], 'default remedies')
+            sub = {k: v for k, v in sub.items() if k != 'default_remedies'}
         if set(sub) - set(known):
             probs.append(f'{part}: unknown fields {sorted(set(sub) - set(known))}')
         for k, v in sub.items():
@@ -469,6 +475,8 @@ def financing(deal):
                facilities=facs)
     if s.get('closing_costs_paid_from') not in (None, 'opening_cash'):
         fin['closing_costs_paid_from'] = s['closing_costs_paid_from']
+    if s.get('default_remedies'):
+        fin['default_remedies'] = {k: dict(v) for k, v in s['default_remedies'].items()}
     if probs:
         raise DealError(probs)
     return fin
@@ -627,8 +635,8 @@ def change_groups(version_a, version_b_terms, resolutions):
         for fa, fb in zip(ta['facilities'], tb['facilities']):
             if fa['type'] != fb['type']:
                 reasons.append(f'{fa["id"]}: facility type differs')
-    sa = {k: v for k, v in ta.items() if k != 'facilities'}
-    sb = {k: v for k, v in tb.items() if k != 'facilities'}
+    sa = {k: v for k, v in ta.items() if k not in ('facilities', 'default_remedies')}
+    sb = {k: v for k, v in tb.items() if k not in ('facilities', 'default_remedies')}
     if flatten(sa) != flatten(sb):
         diff = sorted(p for p in set(flatten(sa)) | set(flatten(sb))
                       if flatten(sa).get(p) != flatten(sb).get(p))
@@ -684,6 +692,13 @@ def change_groups(version_a, version_b_terms, resolutions):
                            'sources-and-uses resolution (dependent changes, V6-D1).')
             groups.append(ChangeGroup(f'{fid}.{field.replace("/", ".")}', tuple(chs),
                                       label=f'{fid} {field}', documentation=doc))
+    ra, rb = ta.get('default_remedies') or {}, tb.get('default_remedies') or {}
+    for kind in REMEDY_KINDS:                       # one attributable group per remedy (RMD-1)
+        if ra.get(kind) != rb.get(kind):
+            groups.append(ChangeGroup(
+                f'default_remedies.{kind}', (_req(operation='set_default_remedy', field=kind,
+                                                  payload=rb.get(kind)),),
+                label=REMEDY_LABELS[kind]))
     return groups, []
 
 
@@ -795,7 +810,9 @@ def deal_from_financing(fin, deal_id, name, source):
                                maturity_shortfall_treatment=fin.get(
                                    'maturity_shortfall_treatment', 'all_or_nothing'),
                                **({'closing_costs_paid_from': fin['closing_costs_paid_from']}
-                                  if 'closing_costs_paid_from' in fin else {})),
+                                  if 'closing_costs_paid_from' in fin else {}),
+                               **({'default_remedies': fin['default_remedies']}
+                                  if fin.get('default_remedies') else {})),
                 timing={k: None for k, _, _ in TIMING_FIELDS},
                 information_only=[], dependency_resolutions={})
 

@@ -31,6 +31,8 @@ import copy
 import math
 import re
 
+from ..remedies import normalized as normalized_remedies
+from ..remedies import problems as remedy_problems
 from . import registry as reg
 
 CONTRACT_SCHEMA_VERSION = 'V042-CONTRACT-1'     # default for converted V0.3 financing
@@ -531,7 +533,8 @@ def _covenant(v, c, label, years_hint=100):
 
 # ------------------------------------------------------------------ terms
 TERMS_KEYS = {'facilities', 'cash_sweep', 'maturity_funding', 'maturity_shortfall_treatment'}
-TERMS_OPTIONAL = {'revolver_cash_management', 'covenants', 'closing_costs_paid_from'}
+TERMS_OPTIONAL = {'revolver_cash_management', 'covenants', 'closing_costs_paid_from',
+                  'default_remedies'}
 CLOSING_SOURCES = ('opening_cash', 'sources_and_uses')          # who pays OID and fees (FEE-1)
 
 
@@ -557,6 +560,14 @@ def normalize_terms(t, v=None):
                     t.get('closing_costs_paid_from', CLOSING_SOURCES[0]), CLOSING_SOURCES)
     if paid != CLOSING_SOURCES[0]:               # stored only when it is not the default
         out['closing_costs_paid_from'] = paid
+    if 'default_remedies' in t:                  # RMD-1; stored only when the terms contain any
+        bad = remedy_problems(t['default_remedies'], 'terms default_remedies')
+        v.errors.extend(bad)
+        if v.schema != CONTRACT_SCHEMA_V2:
+            v.errors.append('terms default_remedies require contract_schema_version '
+                            f'"{CONTRACT_SCHEMA_V2}"')
+        if not bad:
+            out['default_remedies'] = normalized_remedies(t['default_remedies'])
     sw = t.get('cash_sweep', {})
     if v.keys('terms cash_sweep', sw, {'method'}, {'pct', 'leverage_step_downs'}):
         method = v.choice('cash_sweep method', sw.get('method'), reg.SWEEP_METHODS)

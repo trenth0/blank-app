@@ -21,6 +21,8 @@ Operations:
   set_interest_provision(facility_id, interest)     replace the interest block (e.g. PIK)
   add_covenant(covenant) / remove_covenant(covenant_id)
   set_covenant_threshold(covenant_id, threshold)
+  set_default_remedy(field=remedy, payload)         state, change or (payload None) remove one
+                                                    default remedy (RMD-1)
   replace_structure(terms)                          replace the complete deal structure;
                                                     the only way to change facility order
   resolve_dependency(dependency_id, payload)        record how an open economic dependency
@@ -38,12 +40,13 @@ the diff and in the change log as 'facility_order_change' (V042-R02).
 from dataclasses import dataclass, field as dc_field
 from typing import Any
 
+from ..remedies import KINDS as REMEDY_KINDS
 from .schema import (CONTRACT_SCHEMA_V2, FACILITY_ORDER_PATH, ContractValidationError, flatten,
                      resolve)
 from .version import ContractVersion
 
 OPERATIONS = ('set_facility_term', 'set_interest_provision', 'add_covenant', 'remove_covenant',
-              'set_covenant_threshold', 'replace_structure', 'resolve_dependency')
+              'set_covenant_threshold', 'set_default_remedy', 'replace_structure', 'resolve_dependency')
 PROTECTED_FACILITY_FIELDS = ('id', 'type')
 # OID and origination fees are executed (FEE-1): terms.closing_costs_paid_from says whether they
 # come out of opening cash, so changing them leaves nothing unreconciled.
@@ -135,6 +138,21 @@ def _apply(terms, ch):
     if op == 'set_covenant_threshold':
         terms['covenants'][_covenant_index(terms, ch.covenant_id)]['threshold'] = ch.value
         return f'/terms/covenants/{ch.covenant_id}/threshold'
+    if op == 'set_default_remedy':
+        if ch.field not in REMEDY_KINDS:
+            raise ContractChangeError(f'unknown remedy {ch.field!r}; known: '
+                                      f'{", ".join(REMEDY_KINDS)}')
+        block = dict(terms.get('default_remedies') or {})
+        if ch.payload is None:
+            block.pop(ch.field, None)
+        elif isinstance(ch.payload, dict):
+            block[ch.field] = dict(ch.payload)
+        else:
+            raise ContractChangeError('set_default_remedy needs the complete terms of the remedy')
+        terms.pop('default_remedies', None)
+        if block:
+            terms['default_remedies'] = block
+        return f'/terms/default_remedies/{ch.field}'
     if op == 'replace_structure':
         if not isinstance(ch.payload, dict):
             raise ContractChangeError('replace_structure needs a complete terms object')
@@ -196,9 +214,10 @@ def apply_change(version, change):
                          'on results.')))
 
     doc['terms'] = new_terms
-    if any((f.get('fees') or {}).get('oid_pct') for f in new_terms.get('facilities') or []
+    if new_terms.get('default_remedies') or any(
+            (f.get('fees') or {}).get('oid_pct') for f in new_terms.get('facilities') or []
            if isinstance(f, dict)):
-        doc['contract_schema_version'] = CONTRACT_SCHEMA_V2     # OID needs the newer schema
+        doc['contract_schema_version'] = CONTRACT_SCHEMA_V2     # need the newer schema
     ver = doc['version']
     ver.update(number=n, parent_version_fingerprint=version.version_fingerprint,
                context=change.context, effective_year=change.effective_year,

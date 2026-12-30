@@ -20,9 +20,10 @@ FinancingStructure objects without modification; nothing in Layer B changes
 Layer A. All objects are immutable. Currency is USD millions; rates are
 decimals.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .availability import FULL, build_availability
+from .remedies import normalized as normalized_remedies
 from .taxes import LEGACY, build_tax_loss
 
 # Facility types
@@ -156,6 +157,7 @@ class FinancingStructure:
     cash_contribution: tuple = ()        # per year, for specified_cash
     shortfall_treatment: str = SHORTFALL_ALL_OR_NOTHING
     closing_costs_paid_from: str = CLOSING_FROM_CASH   # see closing.py
+    default_remedies: dict = field(default_factory=dict)   # see remedies.py; empty = none
 
 
 # ---------------------------------------------------------------- builders
@@ -277,4 +279,6 @@ def build_financing(financing, forecast_years):
         cash_contribution=_by_year(funding.get('cash_contribution', 0.0), forecast_years),
         shortfall_treatment=financing.get('maturity_shortfall_treatment',
                                           SHORTFALL_ALL_OR_NOTHING),
-        closing_costs_paid_from=financing.get('closing_costs_paid_from', CLOSING_FROM_CASH))
+        closing_costs_paid_from=financing.get('closing_costs_paid_from', CLOSING_FROM_CASH),
+        default_remedies=(normalized_remedies(financing['default_remedies'])
+                          if financing.get('default_remedies') else {}))

@@ -17,6 +17,7 @@ from .inputs import (FUND_CASH_FIRST, FUND_REFINANCING_FIRST, FUND_SPECIFIED_CAS
                      RECOVERY_DEFAULT_YEAR_EBITDA, RECOVERY_NORMALIZED_EBITDA, REVOLVER,
                      SHORTFALL_ALL_OR_NOTHING, SHORTFALL_PARTIAL_CLOSING, SWEEP_CASH_BALANCE,
                      SWEEP_EXCESS_CASH_FLOW, SWEEP_NONE, TERM_LOAN)
+from .remedies import problems as remedy_problems
 
 SCHEMA_VERSION = '0.3'
 MAX_YEARS = 50
@@ -66,6 +67,7 @@ FINANCING = {
                                       required=False, default=SHORTFALL_ALL_OR_NOTHING),
     'closing_costs_paid_from': R(('opening_cash', 'sources_and_uses'), required=False,
                                  default='opening_cash'),
+    'default_remedies': R('dict', required=False),              # RMD-1, remedies.py
     'facilities': R('list'),
 }
 REPLACEMENT = {
@@ -334,6 +336,8 @@ def validate_financing(fin, years, errors=None):
         if isinstance(fin.get('maturity_funding'), dict):
             _check_block('financing maturity_funding', fin['maturity_funding'],
                          MATURITY_FUNDING, years, errors)
+        if isinstance(fin.get('default_remedies'), dict):
+            errors.extend(remedy_problems(fin['default_remedies'], 'financing default_remedies'))
         facilities = fin.get('facilities')
         if isinstance(facilities, list):
             if not facilities:

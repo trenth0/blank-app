@@ -13,6 +13,8 @@ Order of events within each year (full detail in docs/METHODOLOGY.md §3):
  4. Revolvers are drawn (year-end) to restore minimum cash, up to each
     revolver's draw capacity: commitment, or a lower borrowing limit, or zero
     under a draw stop tested on the PRIOR year-end (F2: credit_engine/availability.py).
+ 4a. If cash is still negative and the terms contain default remedies (RMD-1, remedies.py), they
+    are applied when their conditions hold: PIK toggle, principal deferral, sponsor equity cure.
  5. If cash is still negative -> PAYMENT DEFAULT. Available cash pays interest
     and fees first, then scheduled amortisation, each by repayment priority;
     the rest is recorded as unpaid (never silently waived).
@@ -20,7 +22,8 @@ Order of events within each year (full detail in docs/METHODOLOGY.md §3):
  7. Below minimum cash (but >= 0) -> LIQUIDITY WARNING (not a default).
  8. If cash is above minimum: optional revolver paydown, then the cash sweep.
  9. Maturities: replacement financing (new facilities) and cash repay the
-    maturing facilities, in the order set by the maturity funding method.
+    maturing facilities, in the order set by the maturity funding method. If that is not
+    enough, a maturity extension in the terms is used when its conditions hold.
     Repaid facilities close and their lenders exit. An unresolved shortfall
     -> MATURITY DEFAULT (all-or-nothing, or optional partial closing).
 10. On a default, all open facilities are accelerated and the recovery
@@ -39,6 +42,7 @@ from .inputs import (FUND_CASH_FIRST, FUND_SPECIFIED_CASH, SHORTFALL_PARTIAL_CLO
                      SWEEP_CASH_BALANCE, SWEEP_EXCESS_CASH_FLOW, TERM_LOAN)
 from .recovery import distribute, distributable_value, enterprise_value
 from .refinancing import refinancing_capacity
+from .remedies import (LABELS, extended_terms, extension_problem, new_usage, shortfall_plan, use)
 from .taxes import apply_year as apply_tax_year
 from .taxes import opening_state as opening_tax_state
 
@@ -138,6 +142,19 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario, tax_st
             draws += d
     cash_after_draws = cash_after_mandatory + draws
 
+    # 4a. Default remedies in the terms (RMD-1); without any, nothing here changes a number
+    remedies = structure.default_remedies
+    remedy = _new_remedy_record(prior_row) if remedies else None
+    if remedies and _zero(max(0.0, -cash_after_draws)) > 0:
+        _apply_shortfall_remedies(remedies, remedy, -cash_after_draws, live, flows,
+                                  opening_principal, y)
+        cash_interest, pik = total('cash_interest'), total('pik_interest')
+        amort_due = total('scheduled_amortization')
+        free_cash_flow = cfads - cash_interest - fees
+        excess_cash_flow = free_cash_flow - amort_due
+        if remedy['covered']:
+            cash_after_draws = 0.0                   # exactly the missing cash was covered
+
     # 5. Payment default test: interest and fees before scheduled principal,
     #    each by repayment priority (operating priority, not recovery priority)
     funding_gap = _zero(max(0.0, -cash_after_draws))
@@ -205,7 +222,8 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario, tax_st
     if maturing and not payment_default:
         cash, capacity, refinancing_gap = _resolve_maturities(
             maturing, live, flows, cash, t, y, company, structure, market,
-            len(scenario.path), replacement_states)
+            len(scenario.path), replacement_states, remedies, remedy)
+        pik = total('pik_interest')                  # an extension fee is added to principal
     maturity_default = refinancing_gap is not None and refinancing_gap > 0
     for new in replacement_states:
         flows[new.id] = dict.fromkeys(FACILITY_FLOWS, 0.0)
@@ -313,11 +331,58 @@ def step_year(prev_states, opening_cash, y, company, structure, scenario, tax_st
         lender_loss=sum_rec('lender_claim_loss'),
         lender_principal_loss=sum_rec('lender_principal_loss'),
     )
+    if remedies:
+        row.update(equity_contribution=remedy['equity'],
+                   interest_paid_in_kind=remedy['paid_in_kind'],
+                   principal_deferred=remedy['deferred'],
+                   remedy_charges_capitalized=remedy['charges'],
+                   maturity_extended=remedy['extended'], remedy_usage=remedy['usage'],
+                   remedy_log='; '.join(remedy['log']))
     return row, facility_rows, states, cash, tax_state
 
 
+def _new_remedy_record(prior_row):
+    usage = dict(prior_row['remedy_usage']) if prior_row else new_usage()
+    return dict(usage=usage, covered=False, equity=0.0, paid_in_kind=0.0, deferred=0.0,
+                charges=0.0, extended=0.0, log=[])
+
+
+def _apply_shortfall_remedies(remedies, remedy, need, live, flows, opening_principal, y):
+    """Apply the remedies that cover `need` (RMD-1). Changes the facility flows and the record."""
+    loans = [s for s in live if not s.is_revolver]
+    plan = shortfall_plan(
+        remedies, remedy['usage'], need,
+        {s.id: (flows[s.id]['cash_interest'], s.terms.repayment_priority, 12) for s in loans},
+        {s.id: (flows[s.id]['scheduled_amortization'], s.terms.repayment_priority, 12)
+         for s in loans},
+        sum(s.principal for s in live), y.ebitda)
+    remedy['log'] += plan['reasons']
+    if not plan['covered']:
+        return
+    use(remedy['usage'], plan)
+    remedy.update(covered=True, equity=plan['equity'])
+    for fid, x in plan['pik'].items():
+        fl = flows[fid]
+        premium = (x / fl['cash_interest'] * opening_principal[fid]
+                   * remedies['pik_toggle']['premium'])
+        fl['cash_interest'] -= x
+        fl['pik_interest'] += x + premium
+        remedy['paid_in_kind'] += x
+        remedy['charges'] += premium
+        remedy['log'].append(f'{LABELS["pik_toggle"]}: {x:.2f} of interest on {fid}')
+    for fid, x in plan['deferred'].items():
+        fee = x * remedies['principal_deferral']['fee_pct']
+        flows[fid]['scheduled_amortization'] -= x
+        flows[fid]['pik_interest'] += fee
+        remedy['deferred'] += x
+        remedy['charges'] += fee
+        remedy['log'].append(f'{LABELS["principal_deferral"]}: {x:.2f} on {fid}')
+    if plan['equity']:
+        remedy['log'].append(f'{LABELS["equity_cure"]}: {plan["equity"]:.2f}')
+
+
 def _resolve_maturities(maturing, live, flows, cash, t, y, company, structure, market,
-                        forecast_years, replacement_states):
+                        forecast_years, replacement_states, remedies=None, remedy=None):
     """Repay maturing facilities from replacement financing and cash.
 
     Returns (cash, capacity dict, refinancing gap). Whether a gap exists does
@@ -337,6 +402,13 @@ def _resolve_maturities(maturing, live, flows, cash, t, y, company, structure, m
     excess = max(0.0, cash - company.minimum_cash)
     cash_needed = total_due - refi_max          # cash required under any method
     gap = _zero(max(0.0, cash_needed - excess))
+
+    if gap > 0 and remedies:
+        why = extension_problem(remedies, remedy['usage'], sum(s.principal for s in live), y.ebitda)
+        if why is None:
+            _extend(maturing, flows, t, remedies['maturity_extension'], remedy)
+            return cash, capacity, 0.0
+        remedy['log'].append(f'{LABELS["maturity_extension"]}: {why}')
 
     if gap > 0 and structure.shortfall_treatment != SHORTFALL_PARTIAL_CLOSING:
         # All-or-nothing: no refinancing or cash repayment is booked.
@@ -376,6 +448,22 @@ def _resolve_maturities(maturing, live, flows, cash, t, y, company, structure, m
         else:
             fl['maturity_unpaid'] = s.principal  # partial closing: remaining original claim
     return cash, capacity, gap
+
+
+def _extend(maturing, flows, t, extension, remedy):
+    """Extend every maturing facility (RMD-1): no cash moves, the fee is added to principal."""
+    remedy['usage']['extensions'] += 1
+    for s in maturing:
+        fee = s.principal * extension['fee_pct']
+        remedy['extended'] += s.principal
+        remedy['charges'] += fee
+        flows[s.id]['pik_interest'] += fee
+        s.principal += fee
+        if s.is_revolver:                      # the capitalised fee never exceeds the commitment
+            s.commitment = max(s.commitment, s.principal)
+        s.terms = extended_terms(s.terms, extension, t + extension['years'])
+    remedy['log'].append(f'{LABELS["maturity_extension"]}: {remedy["extended"]:.2f} extended '
+                         f'{extension["years"]} year(s)')
 
 
 def _facility_row(t, s, fl, opening, rec, avail=None):
