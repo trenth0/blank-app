@@ -231,6 +231,26 @@ class DocumentTerms(unittest.TestCase):
                             ('to be agreed', 'ambiguous')):
             self.assertEqual((_oid(text)[0][1], _oid(text)[0][2]), (None, state), text)
 
+    def test_a_stated_term_is_cited_confirmed_and_mapped_and_never_ignored(self):
+        from workspace.extraction import mapping, offline
+        from workspace.extraction.documents import from_pasted_text
+        text = (ROOT / 'examples' / 'deal_sheets' / 'deal_sheet_A.txt').read_text()
+        text = text.replace('Amortization: 1.00%', 'Original Issue Discount: 2.00%\n'
+                            'Upfront Fee: 1% to 2%\nAmortization: 1.00%', 1)
+        props = offline.extract(from_pasted_text(text, 'a.txt'))
+        mapping.confirm_unambiguous(props, 'analyst')
+        oid = next(p for p in props if p['field'] == 'oid_pct')
+        self.assertEqual((oid['value'], oid['facility']), (0.02, 'first_lien_tl'))
+        self.assertIn('Original Issue Discount', oid['original_text'])
+        left = mapping.unconfirmed_optional(props)               # the fee range is not a value
+        self.assertEqual([x['field'] for x in left], ['upfront_fee_pct'])
+        fee = next(p for p in props if p['field'] == 'upfront_fee_pct')
+        mapping.supply(fee, 0.015, 'analyst', 'middle of the range')
+        self.assertEqual(mapping.unconfirmed_optional(props), [])
+        deal, _ = mapping.to_deal(props, 'deal_a', 'A', 'doc')
+        loan = next(f for f in deal['facilities'] if f['id'] == 'first_lien_tl')
+        self.assertEqual((loan['oid_pct'], loan['upfront_fee_pct']), (0.02, 0.015))
+
 
 if __name__ == '__main__':
     unittest.main()
