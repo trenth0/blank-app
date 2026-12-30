@@ -19,7 +19,8 @@ import re
 from credit_engine.timing.identity import fingerprint
 
 from .. import deals, redaction
-from .schema import CONFIRMED_STATES, FIELDS, NOT_EXECUTED_NOTE, ExtractionSchemaError, value_ok
+from .schema import (CONFIRMED_STATES, FIELDS, NOT_EXECUTED_NOTE, OPTIONAL_FIELDS,
+                     ExtractionSchemaError, value_ok)
 
 DIGEST_KEYS = ('field', 'facility', 'value', 'state', 'confirmation', 'analyst', 'location',
                'document_id', 'document_name', 'method', 'support')
@@ -149,6 +150,15 @@ def unresolved(provisions):
             for p in live(provisions)
             if p['state'] == 'conflicting' and p['support'] == 'executable']
     return out
+
+
+def unconfirmed_optional(provisions):
+    """Optional terms (OID, fees) that a document STATES but no analyst has confirmed. A missing
+    required term blocks the run by itself; a missing optional term would just count as none, so
+    a stated one must be confirmed, corrected or supplied before the document is applied."""
+    return [dict(facility=p['facility'], field=p['field'], source=source_ref(p))
+            for p in live(provisions)
+            if p['field'] in OPTIONAL_FIELDS and p['state'] not in CONFIRMED_STATES + ('not_found',)]
 
 
 def resolve(provisions, field, facility, keep_index, analyst, value=None, note=None):

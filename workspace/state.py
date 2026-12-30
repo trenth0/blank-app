@@ -435,6 +435,9 @@ class WorkspaceSession:
             code, text = self.document_status(side)
             if code in ('none', 'error', 'unresolved'):
                 problems.append(text)
+            elif left := mapping.unconfirmed_optional(self.documents[side]['provisions']):
+                problems.append(f'deal sheet {side}: confirm, correct or supply ' + ', '.join(
+                    f'{x["field"]} ({x["source"]})' for x in left) + ' first')
         if problems:
             raise DocumentError(problems)
         out = {}
