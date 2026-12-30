@@ -21,7 +21,7 @@ import streamlit as _st
 LONG = 95                       # characters; a longer explanation goes to the Notes panel
 _ACR = {x.lower(): x for x in (
     'EBITDA CFADS FCF EAD LGD PD EL IRR NPV PIK NOL OID LTM EV AR JSON CSV ID USD ACT FYE SHA '
-    'CV AASC SOFR YOY MOIC').split()}
+    'CV SOFR YOY MOIC').split()}
 _ACR.update(usd='USD', pct='%', irr='IRR', ids='IDs', tl='Term Loan', cead='EAD',
             vs='vs', se='Std. Error', url='URL', p5='P5', p95='P95', q='Q',
             amort='Amortization', amortisation='Amortization', capitalised='Capitalized')
@@ -42,6 +42,7 @@ _TOKEN = re.compile(r'\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b')
 _MULT = re.compile(r'(leverage|coverage|multiple)')
 _COUNT = re.compile(r'(^|_)(year|years|period|paths|count|counts|index|id|version|seed|rank|fy|'
                     r'denominator|events|month|months|changes|defaults)(_|$)')
+_NAMES = ('metric', 'item', 'population', 'method', 'check', 'component')     # columns of short names
 _CODE = re.compile(r'^[a-z][a-z0-9]*(_[a-z0-9]+)+$')
 
 
@@ -135,7 +136,9 @@ def formatter(name, values, whole=False):
             (not _CASH.search(s) or '_rate' in s):
         return '{:.2%}' if top < 0.2 else '{:.1%}'
     if '($m)' not in s and '(%)' not in s and 0 < top < 0.05:
-        return '{:,.4f}' if top >= 1e-4 or top < 1e-9 else '{:.1e}'
+        if top < 1e-9:                                # rounding noise of a tie-out
+            return '{:,.2f}'
+        return '{:,.4f}' if top >= 1e-4 else '{:.1e}'
     return '{:,.2f}'
 
 
@@ -168,7 +171,8 @@ def table(df, column_config=None, at=None, **kw):
         if have and all(_number(x) for x in have):
             show[c] = formatter(c, have, pd.api.types.is_integer_dtype(df[c]))
         elif any(isinstance(x, str) for x in have):
-            show[c] = lambda x: words(x) if isinstance(x, str) else str(x)
+            say = title_case if str(c).lower() in _NAMES else str
+            show[c] = lambda x, say=say: say(words(x)) if isinstance(x, str) else str(x)
     if df.columns.is_unique and df.index.is_unique and df.size <= 60000 and show:
         df = df.style.format(show, na_rep='–')
     return at.dataframe(df, column_config=cfg, **kw)
@@ -217,7 +221,7 @@ _LEAD = re.compile(r'^(\*\*[^*]{2,90}\*\*)(?:\s+-\s+|\s*:\s+|\s+)(.{60,})$', re.
 def markdown(text, **kw):
     """st.markdown; "**Heading** long explanation" keeps the heading and notes the explanation."""
     m = _LEAD.match(str(text)) if not kw.get('unsafe_allow_html') else None
-    if m and '**' not in m.group(2) and not re.search(r'\d', m.group(2)):
+    if m and not m.group(1).endswith(':**') and '**' not in m.group(2) and not re.search(r'\d', m.group(2)):
         _st.markdown(m.group(1))
         return caption(m.group(2)[:1].upper() + m.group(2)[1:])
     return _st.markdown(text, **kw)

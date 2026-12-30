@@ -491,13 +491,14 @@ def page_results(s):
         Metric=x['metric'], Population=x['population'], Unit=x['unit'],
         **{'Deal A': fmt.by_unit(x['deal_a'], x['unit']),
            'Deal B': fmt.by_unit(x['deal_b'], x['unit']),
-           'Difference (B - A)': fmt.by_unit(x['difference'], x['difference_unit'], True),
-           'Difference source': x['difference_source'] if x['difference'] is not None else
-           (x['reason'] or '')}) for x in rows])
+           'Difference (B - A)': fmt.by_unit(x['difference'], x['difference_unit'], True)})
+        for x in rows])
     st.subheader('Summary')
-    explained = all(x['difference'] is not None for x in rows)
-    st.dataframe(df, width='stretch', hide_index=True,
-                 column_config={'Difference Source': None} if explained else None)
+    st.dataframe(df, width='stretch', hide_index=True)
+    source = {x['metric']: x['difference_source'] if x['difference'] is not None else x['reason']
+              for x in rows}
+    note('Where each difference comes from: ' + '; '.join(f'{m}: {t}' for m, t in source.items()
+                                                          if t) + '.')
     st.subheader('Expected Loss Breakdown')
     rec = [dict(deal=lab, **report.el_reconciliation(rk)) for lab, rk in
            (('Deal A', r.risk_a), ('Deal B', r.risk_b))]
@@ -529,7 +530,7 @@ def charts(r):
         st.altair_chart(at=c1, chart=_line(df, 'fy', 'cum', 'deal', 'Cumulative Default Frequency', '.0%'),
                         width='stretch')
     if ta['count'] is not None:
-        df = pd.DataFrame([dict(fy=fy, deal=lab, kind=kind, n=v) for lab, t in
+        df = pd.DataFrame([dict(fy=fy, deal=lab, kind=kind.title(), n=v) for lab, t in
                            (('Deal A', ta), ('Deal B', tb))
                            for kind in ('payment', 'maturity')
                            for fy, v in zip(t['fiscal_years'], t[kind] or [])])

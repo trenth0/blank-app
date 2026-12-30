@@ -810,8 +810,8 @@ def _legacy(rec, stt, ctx):
     band = alt.Chart(D).mark_area(opacity=0.2).encode(x=YEAR, y='lower:Q', y2='upper:Q',
                                                       color='model:N')
     line = alt.Chart(D).mark_line(point=True).encode(x=YEAR, y=alt.Y(
-        'estimate:Q', title='cumulative default frequency'), color='model:N')
-    _chart(alt.layer(band, line).properties(title='Cumulative default frequency: AASC vs legacy',
+        'estimate:Q', title='Cumulative Default Frequency'), color='model:N')
+    _chart(alt.layer(band, line).properties(title='Cumulative Default Frequency: AASC vs Legacy',
                                             height=300), D,
            f'Cumulative default frequency by year to the common horizon {c["common_horizon"]} '
            'for the AASC evaluation and the legacy path set, with Wilson intervals')

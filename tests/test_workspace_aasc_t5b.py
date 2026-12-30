@@ -104,7 +104,7 @@ class TestComprehensiveSection(_Dash):
         at, w, run = self.app()
         self.evaluate(at)
         txt = self.text(at)
-        self.assertIn('9. Comprehensive attribution', txt)
+        self.assertIn('9. Comprehensive Attribution', txt)
         self.assertEqual(at.button(key='aasc_t5b_run').disabled, True)   # no opt-in yet
         at.checkbox(key='aasc_t5b_optin').check().run()
         at.checkbox(key='aasc_t5b_use_phi').check()
