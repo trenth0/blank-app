@@ -3,9 +3,9 @@ figure comes from the backend-derived report rows, nothing is computed here."""
 import html
 import json
 
-import streamlit as st
 
 from .. import export, fmt, progress, report
+from . import kit as st
 
 P = progress.PAGES
 
@@ -95,15 +95,15 @@ def run_summary(s):
     pd_, el = _row(rows, 'Model-implied borrower default frequency'), \
         _row(rows, 'Borrower claim expected loss')
     c = st.columns(5)
-    c[0].metric('Deal A default frequency', _cell(pd_, 'deal_a') if pd_ else 'Not available')
-    c[1].metric('Deal B default frequency', _cell(pd_, 'deal_b') if pd_ else 'Not available')
-    c[2].metric('Deal A borrower-claim expected loss (USD m)',
+    c[0].metric('Deal A Default Frequency', _cell(pd_, 'deal_a') if pd_ else 'Not available')
+    c[1].metric('Deal B Default Frequency', _cell(pd_, 'deal_b') if pd_ else 'Not available')
+    c[2].metric('Deal A Borrower-Claim Expected Loss (USD m)',
                 _cell(el, 'deal_a') if el else 'Not available',
                 help='Borrower-claim expected loss, model-implied. Lender-level losses are in '
                      '6 Risk comparison.')
-    c[3].metric('Deal B borrower-claim expected loss (USD m)',
+    c[3].metric('Deal B Borrower-Claim Expected Loss (USD m)',
                 _cell(el, 'deal_b') if el else 'Not available')
-    c[4].metric('Paths per structure', n)
+    c[4].metric('Paths per Structure', n)
     missing = [x['reason'] for x in rows if x['reason'] and x['deal_a'] is None]
     if not pd_ or pd_['deal_a'] is None or not el:
         st.caption('Not available: ' + ('; '.join(sorted(set(missing))) or
@@ -143,7 +143,7 @@ def footer(s, page):
     st.divider()
     b, _, n = st.columns([3, 5, 3])
     if i > 0:
-        b.button(f'← Back: {P[i - 1]}', key='nav_back', on_click=goto, args=(P[i - 1],))
+        b.button(f'← {st.title_case(P[i - 1])}', key='nav_back', on_click=goto, args=(P[i - 1],))
     if i < len(P) - 1:
-        n.button(f'Next: {P[i + 1]} →', key='nav_next', on_click=goto, args=(P[i + 1],),
+        n.button(f'{st.title_case(P[i + 1])} →', key='nav_next', on_click=goto, args=(P[i + 1],),
                  type='primary', width='stretch')

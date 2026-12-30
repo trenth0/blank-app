@@ -5,6 +5,7 @@ import html
 
 import streamlit as st
 
+from .kit import title_case
 from .palette import CSS, PALETTE, PHASE  # noqa: F401
 
 
@@ -20,7 +21,6 @@ def stepper(steps, active):
     for i, stp in enumerate(steps, start=1):
         title = html.escape(stp['page'].split('. ', 1)[1])
         cls = f'ws-step {stp["state"]}' + (' active' if stp['page'] == active else '')
-        chips.append(f'<div class="{cls}"><div class="ws-phase">{PHASE[i]}</div>'
-                     f'<span class="m">{stp["mark"]}</span> <span class="n">{i}</span> '
-                     f'{title}</div>')
+        chips.append(f'<div class="{cls}" title="{PHASE[i]}"><span class="n">{i}</span>'
+                     f'{title_case(title)}</div>')
     st.markdown('<div class="ws-steps">' + ''.join(chips) + '</div>', unsafe_allow_html=True)

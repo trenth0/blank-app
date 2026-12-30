@@ -12,7 +12,6 @@ import json
 
 import altair as alt
 import pandas as pd
-import streamlit as st
 
 from credit_engine.aasc import AascError, calibration, examples
 from credit_engine.aasc import calibration as cal
@@ -25,8 +24,8 @@ from ..aasc_state import PREVIEW_ONLY, AascWorkspace
 from .aasc_credit_page import credit_tab
 from .aasc_dashboard_page import dashboard_tab
 from .aasc_dependence_page import dependence_tab
+from . import kit as st
 
-TITLE = 'Analyst forecast and calibration preview (AASC, Tranche I)'
 SCEN_LABEL = dict(bear='Bear', base='Base', bull='Bull')
 ADVERSE = dict(lower='a numerically LOWER value is adverse', higher='a numerically HIGHER value '
                'is adverse', analyst_defined='the adverse direction depends on context (analyst '
@@ -75,8 +74,8 @@ def close_aasc():
 
 def render(s):
     a = aasc(s)
-    st.title(TITLE)
-    st.warning(PREVIEW_ONLY + ' Synthetic data only. The calibration preview is illustrative '
+    st.title('Analyst Forecast Workspace')
+    st.disclosure(PREVIEW_ONLY + ' Synthetic data only. The calibration preview is illustrative '
                'and is not an empirical calibration, a rating or a probability of default. '
                'Exception: the explicitly opt-in "Contractual evaluation" tab (Tranche IV) runs '
                'approved, current AASC paths through the canonical contractual engine for '
@@ -86,22 +85,29 @@ def render(s):
     if not analyst():
         st.info('Enter your name in the sidebar: every import, edit, review and approval is '
                 'recorded with it.')
-    tabs = st.tabs(['Forecast', 'Import', 'Calibration preview', 'Joint dependence preview',
-                    'Provenance and versions', 'Contractual evaluation (opt-in)',
-                    'Underwriting dashboard (opt-in)'])
+    tabs = st.tabs(['Forecast', 'Import', 'Distributions', 'Correlation and Paths',
+                    'Provenance and Versions', 'Contractual Evaluation',
+                    'Underwriting Dashboard'])
     with tabs[0]:
+        st.begin()
         forecast_tab(s, a)
     with tabs[1]:
+        st.begin()
         import_tab(s, a)
     with tabs[2]:
+        st.begin()
         calibration_tab(s, a)
     with tabs[3]:
+        st.begin()
         dependence_tab(s, a)
     with tabs[4]:
+        st.begin()
         provenance_tab(s, a)
     with tabs[5]:
+        st.begin()
         credit_tab(s, a)
     with tabs[6]:
+        st.begin()
         dashboard_tab(s, a)
 
 
@@ -109,11 +115,11 @@ def render(s):
 def forecast_tab(s, a):
     led = a.ledger
     if led is None:
-        st.subheader('Start an analyst forecast')
+        st.subheader('Start an Analyst Forecast')
         st.caption('Your forecast stays yours: nothing is estimated or filled in for you.')
         c1, c2 = st.columns(2)
         with c1:
-            if st.button('Load the synthetic software-company example', key=k('example'),
+            if st.button('Load the Example Company', key=k('example'),
                          disabled=not analyst(), type='primary'):
                 a.load_example(analyst())
                 bump()
@@ -121,9 +127,9 @@ def forecast_tab(s, a):
             st.caption('Invented numbers for a synthetic "Illustrative Software Co.": a '
                        'coherent bear, a base and a bull scenario over five years.')
         with c2:
-            deal = st.text_input('Deal identifier for a blank forecast', key=k('blank_deal'))
-            periods = st.number_input('Projected years', 1, 10, 5, key=k('blank_periods'))
-            if st.button('Start a blank forecast (all values missing)', key=k('blank'),
+            deal = st.text_input('Deal Identifier for a Blank Forecast', key=k('blank_deal'))
+            periods = st.number_input('Projected Years', 1, 10, 5, key=k('blank_periods'))
+            if st.button('Start a Blank Forecast', key=k('blank'),
                          disabled=not (analyst() and deal.strip())):
                 try:
                     a.start_blank(deal, analyst(), int(periods))
@@ -136,7 +142,7 @@ def forecast_tab(s, a):
     versions = led.versions
     labels = {v.version: f'v{v.version} · {v.kind.replace("_", " ")} · {v.content["created_by"]}'
               f' · {v.content["label"][:48]}' for v in versions}
-    ver = st.selectbox('Forecast version', list(labels), index=len(labels) - 1,
+    ver = st.selectbox('Forecast Version', list(labels), index=len(labels) - 1,
                        format_func=labels.get, key=k('version'))
     snap = led.snapshot(ver)
     latest = ver == versions[-1].version
@@ -174,7 +180,7 @@ def forecast_tab(s, a):
                    'saved. Review and approval are blocked until you save them as a new version '
                    'or discard them.')
     if latest:
-        note = st.text_input('Reason for the edit (recorded with the new version)',
+        note = st.text_input('Reason for the Edit',
                              key=k('edit_note'))
         if st.button(f'Save {len(changes)} change(s) as a new version', key=k('save_edits'),
                      disabled=not (changes and analyst())):
@@ -184,7 +190,7 @@ def forecast_tab(s, a):
                 st.rerun()
             except AascError as e:
                 problems(e)
-        if st.button('Discard unsaved grid edits', key=k('discard_edits'), disabled=not changes):
+        if st.button('Discard Unsaved Grid Edits', key=k('discard_edits'), disabled=not changes):
             bump()
             st.rerun()
         single_edit(a, snap)
@@ -195,7 +201,7 @@ def forecast_tab(s, a):
 
 def single_edit(a, snap):
     led = a.ledger
-    with st.expander('Edit one value (alternative to the table)'):
+    with st.expander('Edit One Value'):
         drv = st.selectbox('Driver', sorted({p['driver_id'] for p in snap.points}),
                            format_func=name_of, key=ks('e_driver'))
         periods = sorted({p['period_index'] for p in snap.points if p['driver_id'] == drv})
@@ -206,11 +212,11 @@ def single_edit(a, snap):
         cur = snap.point(sc, drv, per)
         st.caption('Current value: ' + ('not present' if cur is None else
                                         'missing' if cur['value'] is None else repr(cur['value'])))
-        missing = st.checkbox('Record as MISSING (not zero)', key=k('e_missing'))
-        val = st.number_input('New value', value=0.0, format='%.6f', key=k('e_value'),
+        missing = st.checkbox('Record as Missing', key=k('e_missing'))
+        val = st.number_input('New Value', value=0.0, format='%.6f', key=k('e_value'),
                               disabled=missing)
         why = st.text_input('Reason', key=k('e_reason'))
-        if st.button('Save as new version', key=k('e_save'), disabled=not analyst()):
+        if st.button('Save as New Version', key=k('e_save'), disabled=not analyst()):
             try:
                 led.edit([dict(scenario_id=sc, driver_id=drv, period_index=per,
                                value=None if missing else float(val))], analyst(), why)
@@ -274,19 +280,19 @@ def approval_controls(a, table, edited, changes, latest, ver):
 
 
 def scenario_checks(s, a, snap):
-    with st.expander('Check a scenario against the production forecast (read-only)'):
+    with st.expander('Check a Scenario'):
         st.caption('Each original scenario can be inspected and executed independently. This '
                    'does not change the production forecast, run a simulation or compute a '
                    'credit metric.')
         sc = st.radio('Scenario', list(SCENARIOS), format_func=SCEN_LABEL.get, horizontal=True,
                       key=ks('chk_sc'))
         c1, c2 = st.columns(2)
-        if c1.button('Reconcile with the operating forecast (page 2)', key=k('recon')):
+        if c1.button('Reconcile with Operating Forecast', key=k('recon')):
             rows = a.reconcile(s, sc, snap.version)
             st.dataframe(pd.DataFrame(rows), hide_index=True, width='stretch')
             st.caption(f'{sum(r["status"] == "equal" for r in rows)} of {len(rows)} values equal; '
                        'differences are reported, never changed.')
-        if c2.button('Run this scenario through the deterministic operating projection',
+        if c2.button('Run This Scenario',
                      key=k('proj')):
             r = a.deterministic_projection(s, sc, snap.version)
             if r['status'] == 'ok':
@@ -301,8 +307,8 @@ def scenario_checks(s, a, snap):
 
 
 def driver_inspector(snap):
-    with st.expander('Driver definitions and classification'):
-        drv = st.selectbox('Inspect a driver', list(DRIVERS), format_func=name_of,
+    with st.expander('Driver Definitions and Classification'):
+        drv = st.selectbox('Inspect a Driver', list(DRIVERS), format_func=name_of,
                            key=ks('inspect'))
         d = DRIVERS[drv]
         st.markdown(f'**{d["name"]}** (`{drv}`): {d["definition"]}')
@@ -318,24 +324,24 @@ def driver_inspector(snap):
 
 # ------------------------------------------------------------------------------ import
 def import_tab(s, a):
-    st.subheader('Standardized template')
+    st.subheader('Standardized Template')
     pts = a.ledger.current.points if a.ledger else template.blank_points('DEAL-ID', 5)
     deal = a.ledger.deal_id if a.ledger else 'DEAL-ID'
     c = st.columns(3)
-    c[0].download_button('Blank CSV template', template.to_csv(template.blank_points(deal, 5),
+    c[0].download_button('Blank CSV Template', template.to_csv(template.blank_points(deal, 5),
                                                                deal), 'aasc_forecast_template.csv',
                          'text/csv', key=k('dl_blank_csv'))
-    c[1].download_button('Current forecast as CSV', template.to_csv(pts, deal),
+    c[1].download_button('Current Forecast as CSV', template.to_csv(pts, deal),
                          'aasc_forecast.csv', 'text/csv', key=k('dl_cur_csv'),
                          disabled=a.ledger is None)
     try:
         xl = template.to_xlsx(template.blank_points(deal, 5), deal)
-        c[2].download_button('Blank Excel template', xl, 'aasc_forecast_template.xlsx',
+        c[2].download_button('Blank Excel Template', xl, 'aasc_forecast_template.xlsx',
                              'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
                              key=k('dl_blank_xlsx'))
     except AascError as e:
         c[2].caption(e.problems[0])
-    up = st.file_uploader('Upload a filled template (.csv or .xlsx)', type=['csv', 'xlsx'],
+    up = st.file_uploader('Upload a Filled Template (CSV or Excel)', type=['csv', 'xlsx'],
                           key=k('tpl_upload'))
     pv = a.import_preview
     if up is not None and pv and pv['kind'] == 'template' and \
@@ -344,19 +350,19 @@ def import_tab(s, a):
     if up is None and pv and pv['kind'] == 'template':
         st.info(f'The template uploader is empty: the preview below is still of file '
                 f'"{pv["filename"]}" (SHA-256 {pv["file_sha256"][:16]}), uploaded earlier.')
-    if up is not None and st.button('Preview the import', key=k('tpl_preview')):
+    if up is not None and st.button('Preview the Import', key=k('tpl_preview')):
         try:
             a.preview_template(up.name, up.getvalue())
         except AascError as e:
             problems(e)
     st.divider()
-    st.subheader('Map an existing underwriting workbook (explicit cells only)')
+    st.subheader('Map an Underwriting Workbook')
     st.caption('Supported: you name the sheet, start cell, direction and number of periods for '
                'each driver and scenario and confirm its unit. Not supported: automatic '
                'discovery, formula evaluation, macros, external links, unit / currency / '
                'frequency conversion, text such as "10%". Formula cells are read as CACHED '
                'results only. Workbooks with macros are refused.')
-    wbup = st.file_uploader('Upload an .xlsx workbook', type=['xlsx'], key=k('wb_upload'))
+    wbup = st.file_uploader('Upload an Excel Workbook', type=['xlsx'], key=k('wb_upload'))
     if wbup is not None and a.workbook is not None and \
             hashlib.sha256(wbup.getvalue()).hexdigest() != a.workbook.flags['sha256']:
         a.close_workbook('a different workbook file was selected')
@@ -365,7 +371,7 @@ def import_tab(s, a):
     if wbup is None and a.workbook is not None:
         st.info(f'The workbook uploader is empty: workbook "{a.workbook.filename}" (SHA-256 '
                 f'{a.workbook.flags["sha256"][:16]}), opened earlier, is still the open workbook.')
-    if wbup is not None and st.button('Open the workbook safely', key=k('wb_open')):
+    if wbup is not None and st.button('Open the Workbook Safely', key=k('wb_open')):
         try:
             a.open_workbook(wbup.name, wbup.getvalue())
         except AascError as e:
@@ -387,18 +393,20 @@ def mapping_editor(a):
     c = st.columns(4)
     drv = c[0].selectbox('Driver', list(DRIVERS), format_func=name_of, key=k('m_driver'))
     sc = c[1].selectbox('Scenario', list(SCENARIOS), format_func=SCEN_LABEL.get, key=k('m_sc'))
-    sheet = c[2].selectbox('Worksheet', [x['name'] for x in wb.sheets], key=k('m_sheet'))
-    cell = c[3].text_input('Start cell (e.g. B5)', key=k('m_cell'))
+    sheet = c[2].selectbox('Worksheet', [x['name'] for x in wb.sheets], key=k('m_sheet'),
+        format_func=st.option)
+    cell = c[3].text_input('Start Cell (e.g. B5)', key=k('m_cell'))
     c = st.columns(4)
-    orient = c[0].radio('Direction', ['row', 'column'], horizontal=True, key=k('m_orient'))
+    orient = c[0].radio('Direction', ['row', 'column'], horizontal=True, key=k('m_orient'),
+        format_func=st.option)
     n = c[1].number_input('Periods', 1, 40, 5, key=k('m_n'))
-    first = c[2].number_input('First forecast year', 1, 40, 1, key=k('m_first'))
-    label = c[3].text_input('Label cell (optional)', key=k('m_label'))
+    first = c[2].number_input('First Forecast Year', 1, 40, 1, key=k('m_first'))
+    label = c[3].text_input('Label Cell (Optional)', key=k('m_label'))
     d = DRIVERS[drv]
     ok = st.checkbox(f'I confirm the unit is {UNITS[d["unit"]]}'
                      + (f' and the currency {d["currency"]}' if d['currency'] else '')
                      + ' (no conversion is performed)', key=k('m_unit'))
-    if st.button('Add this mapping', key=k('m_add'), disabled=not (ok and cell.strip())):
+    if st.button('Add This Mapping', key=k('m_add'), disabled=not (ok and cell.strip())):
         row = dict(driver_id=drv, scenario_id=sc, sheet=sheet, start_cell=cell.strip(),
                    orientation=orient, periods=int(n), first_period_index=int(first),
                    unit=d['unit'], currency=d['currency'])
@@ -409,14 +417,14 @@ def mapping_editor(a):
     if a.mapping_rows:
         st.dataframe(pd.DataFrame(a.mapping_rows), hide_index=True, width='stretch')
         c = st.columns(2)
-        if c[0].button('Remove the last mapping', key=k('m_pop')):
+        if c[0].button('Remove the Last Mapping', key=k('m_pop')):
             a.remove_last_mapping()
             st.rerun()
-        deal = st.text_input('Deal identifier', value=a.ledger.deal_id if a.ledger else '',
+        deal = st.text_input('Deal Identifier', value=a.ledger.deal_id if a.ledger else '',
                              key=k('m_deal'), disabled=a.ledger is not None)
         target = a.ledger.deal_id if a.ledger else deal.strip()
         a.set_import_deal(target)                 # a changed deal discards the preview (R08)
-        if c[1].button('Preview the mapped import', key=k('m_preview'), type='primary',
+        if c[1].button('Preview the Mapped Import', key=k('m_preview'), type='primary',
                        disabled=not target):
             a.preview_mapping(target)
 
@@ -466,7 +474,7 @@ def show_preview(a):
             for p in pv['merge_problems']:
                 st.error(p)
             options = ['replace']
-        mode = st.radio('How to apply the import', options, key=k(f'imode_{pid}'), format_func={
+        mode = st.radio('How to Apply the Import', options, key=k(f'imode_{pid}'), format_func={
             'merge': f'Merge: a NEW VERSION of the working forecast (version {eff["version"]} '
                      'with these values laid over it; everything else and every original '
                      'unchanged)',
@@ -481,7 +489,7 @@ def show_preview(a):
                + f' · file "{pv["filename"]}" (SHA-256 {pv["file_sha256"][:16]})')
     ack = st.checkbox(f'I have read all {n} warning(s) of preview {pid} and confirm this import'
                       if n else f'I confirm the import of preview {pid}', key=k(f'ack_{pid}'))
-    if st.button('Confirm and import', key=k(f'confirm_{pid}'), type='primary',
+    if st.button('Confirm and Import', key=k(f'confirm_{pid}'), type='primary',
                  disabled=not (analyst() and ack and pv['status'] == 'ready')):
         try:
             snap = a.confirm_import(analyst(), pid, acknowledge_warnings=ack, mode=mode,
@@ -501,7 +509,7 @@ def calibration_tab(s, a):
     if a.ledger is None:
         st.info('Load or import a forecast first.')
         return
-    st.markdown('A deterministic scenario is **not** a probability statement. A scenario becomes a '
+    st.caption('A deterministic scenario is **not** a probability statement. A scenario becomes a '
                 'statistical anchor only when you assign a percentile and approve it. '
                 + cal.JOINT_DISCLOSURE)
     rows = a.calibration_table()
@@ -509,10 +517,10 @@ def calibration_tab(s, a):
     st.caption('Calibration status of every projected primitive driver-period: '
                + ', '.join(f'{v} {k_}' for k_, v in counts.items()))
     c = st.columns([2, 5])
-    if c[0].button('Propose default percentiles', key=k('propose'), disabled=not analyst()):
+    if c[0].button('Propose Default Percentiles', key=k('propose'), disabled=not analyst()):
         n = a.propose_defaults(analyst())
         st.success(f'{len(n)} proposal(s) recorded as PROPOSED, not approved.')
-    with c[1].expander('Calibration status table'):
+    with c[1].expander('Calibration Status Table'):
         st.dataframe(pd.DataFrame([dict(
             Driver=name_of(r['driver_id']), Period=r['period_index'], Anchors=r['anchor_status'],
             Preview=r['preview_status'] or '-', Calibration=r['calibration']) for r in rows]),
@@ -557,7 +565,7 @@ def calibration_tab(s, a):
     elif not rec:
         st.caption('Proposal: ' + ', '.join(f'{SCEN_LABEL[x]} {prop[x]:.0%}' for x in SCENARIOS)
                    if prop else 'No default proposal: choose the percentiles yourself.')
-    why = st.text_area('Rationale for these assumptions (required to approve)',
+    why = st.text_area('Rationale (Required to Approve)',
                        value=rec['rationale'] if rec else '', key=k(f'why_{drv}_{per}'))
     thr = st.number_input('Severe outcome threshold (optional): probability and conditional '
                           'average beyond it', value=None, format='%.6f',
@@ -593,8 +601,8 @@ def calibration_tab(s, a):
     for e in spec_errors:
         st.error(e)
     b = st.columns(3)
-    for col, label, stt in ((b[0], 'Save as proposed', 'proposed'),
-                            (b[1], 'Approve calibration', 'approved')):
+    for col, label, stt in ((b[0], 'Save as Proposed', 'proposed'),
+                            (b[1], 'Approve', 'approved')):
         if col.button(label, key=k(f'save_{stt}'), disabled=not analyst() or bool(spec_errors)):
             try:
                 a.anchors.set(drv, per, pct, analyst(), why, stt, spec=spec)
@@ -602,7 +610,7 @@ def calibration_tab(s, a):
                 st.rerun()
             except AascError as e:
                 problems(e)
-    if b[2].button('Remove calibration', key=k('remove'), disabled=rec is None or not analyst()):
+    if b[2].button('Remove Calibration', key=k('remove'), disabled=rec is None or not analyst()):
         a.anchors.remove(drv, per, analyst())
         bump()
         st.rerun()
@@ -621,7 +629,7 @@ def eligibility_panel(a, drv, per, rec, spec, pct, vals, view):
         who = 'The on-screen draft'
     if e['joint_simulation_eligible']:
         st.info(f'{who} is ELIGIBLE for future joint simulation (approved, inside the hard '
-                'economic domain, finite moments). No simulation uses it in Tranche II.')
+                'economic domain, finite moments).')
     else:
         st.error(f'{who} is NOT ELIGIBLE for future joint or production simulation: '
                  + '; '.join(e['reasons']) + '. It remains an illustrative preview.')
@@ -647,7 +655,7 @@ def spec_controls(drv, per, saved):
     """The analyst's statistical assumptions for this driver-period."""
     methods = list(M.METHODS)
     c = st.columns([3, 2])
-    meth = c[0].selectbox('Distribution methodology', methods,
+    meth = c[0].selectbox('Distribution Methodology', methods,
                           index=methods.index(saved['method']),
                           format_func=lambda m: M.METHODS[m]['name'], key=k(f'meth_{drv}_{per}'))
     info = M.METHODS[meth]
@@ -655,10 +663,10 @@ def spec_controls(drv, per, saved):
     sources, nu, support = {}, None, None
     if info['kernel'] == 'student_t':
         cc = st.columns([1, 3])
-        nu = cc[0].number_input('Tail shape nu (degrees of freedom)', min_value=1.0,
+        nu = cc[0].number_input('Tail Shape (Degrees of Freedom)', min_value=1.0,
                                 max_value=1000.0, value=saved['nu'] if saved['method'] == meth
                                 else None, step=1.0, format='%.2f', key=k(f'nu_{drv}_{per}'))
-        src = cc[1].text_input('Source or evidence for nu (required)',
+        src = cc[1].text_input('Reason for the Tail Shape',
                                value=saved['parameter_sources'].get('nu', '')
                                if saved['method'] == meth else '', key=k(f'nusrc_{drv}_{per}'))
         if src.strip():
@@ -680,18 +688,18 @@ def spec_controls(drv, per, saved):
                            basis='theoretical')
         else:
             kinds = ['lower', 'upper', 'interval']
-            kind = cc[1].selectbox('Bounded side', kinds, index=kinds.index(prev['kind'])
+            kind = cc[1].selectbox('Bounded Side', kinds, index=kinds.index(prev['kind'])
                                    if prev and prev['kind'] in kinds else 2,
-                                   key=k(f'skind_{drv}_{per}'))
-            lo = cc[2].number_input('Lower bound', value=prev['lower'] if prev else th['lower'],
+                                   key=k(f'skind_{drv}_{per}'), format_func=st.option)
+            lo = cc[2].number_input('Lower Bound', value=prev['lower'] if prev else th['lower'],
                                     format='%.6f', key=k(f'slo_{drv}_{per}'),
                                     disabled=kind == 'upper')
-            hi = cc[3].number_input('Upper bound', value=prev['upper'] if prev else th['upper'],
+            hi = cc[3].number_input('Upper Bound', value=prev['upper'] if prev else th['upper'],
                                     format='%.6f', key=k(f'shi_{drv}_{per}'),
                                     disabled=kind == 'lower')
             support = dict(kind=kind, lower=None if kind == 'upper' else lo,
                            upper=None if kind == 'lower' else hi, basis='practical')
-            src = st.text_input('Reason or source for the practical bounds (required)',
+            src = st.text_input('Reason for the Bounds',
                                 value=saved['parameter_sources'].get('support', '')
                                 if prev else '', key=k(f'ssrc_{drv}_{per}'))
             if src.strip():
@@ -727,15 +735,15 @@ def comparison_panel(a, drv, per, pct, spec, spec_errors):
                    'the statistical assumptions; the spread WITHIN a row is the randomness the '
                    'chosen distribution generates. No row is given a probability weight.')
         c = st.columns([2, 2, 2, 1])
-        lab = c[0].text_input('Label for the on-screen assumptions', key=k(f'altlab_{drv}_{per}'))
-        if c[1].button('Add on-screen assumptions as an alternative', key=k('alt_add'),
+        lab = c[0].text_input('Label for the On-Screen Assumptions', key=k(f'altlab_{drv}_{per}'))
+        if c[1].button('Add On-Screen Assumptions as an Alternative', key=k('alt_add'),
                        disabled=not lab.strip() or bool(spec_errors)):
             try:
                 a.add_sensitivity(drv, per, lab, pct, spec)
             except AascError as e:
                 problems(e)
         tail_alts, tail_why = M.tail_shape_alternatives(spec)
-        if c[2].button('Add tail-shape alternatives (nu 30, 10, 5, 3; same support)',
+        if c[2].button('Add Tail-Shape Alternatives',
                        key=k('alt_tails'), disabled=pct is None or not tail_alts or
                        bool(spec_errors)):
             for alt_spec in tail_alts:
@@ -794,6 +802,12 @@ def numerical_error_text(ne):
             f'{v["propagated_mean_term"]:.1e}.')
 
 
+def unit_of(pv):
+    """True for a driver in money or another absolute unit (not a decimal fraction)."""
+    d = DRIVERS.get(pv.get('driver_id')) or {}
+    return d.get('unit') != 'decimal'
+
+
 def show_distribution(pv):
     st.markdown(f'#### Preview: {pv["method"] or "not available"}')
     st.caption(f'Forecast version {pv["forecast_version"]} · fingerprint '
@@ -810,26 +824,30 @@ def show_distribution(pv):
     det = bool(pv['point_masses'])
 
     def f(x):
-        return 'undefined' if x is None else f'{x:.5g}'
+        return 'undefined' if x is None else f'{x:,.4g}'
+
+    def g(x):                                   # a rate, margin or share is shown in percent
+        return f(x) if x is None or unit_of(pv) else f'{100 * x:.2f}%'
     m = st.columns(4)
-    m[0].metric('Median (= base)', f(pv['median']))
-    m[1].metric('Implied mean', f(pv['mean']), None if pv['mean_minus_base'] is None
-                else f'{pv["mean_minus_base"]:+.3g} vs base')
-    m[2].metric('Standard deviation', f(pv['sd']))
-    m[3].metric('Mode', f(pv['mode']))
+    m[0].metric('Median (= Base)', g(pv['median']))
+    m[1].metric('Implied Mean', g(pv['mean']), None if pv['mean_minus_base'] is None
+                else (f'{pv["mean_minus_base"]:+.3g}' if unit_of(pv) else
+                      f'{100 * pv["mean_minus_base"]:+.2f} pp') + ' vs Base')
+    m[2].metric('Standard Deviation', g(pv['sd']))
+    m[3].metric('Mode', g(pv['mode']))
     ms = pv['moment_status']
     st.caption(f'Mean: {ms["mean"]}. Variance: {ms["variance"]}. Mode: {ms["mode"]}.'
                + (numerical_error_text(pv['numerical_error']) if pv.get('numerical_error')
                   else ''))
     if not det:
         m = st.columns(4)
-        m[0].metric('Downside scale' + (' (transformed)' if pv.get('scales_note') else ''),
+        m[0].metric('Downside Scale' + (' (Transformed)' if pv.get('scales_note') else ''),
                     f(pv['downside_scale']))
-        m[1].metric('Upside scale' + (' (transformed)' if pv.get('scales_note') else ''),
+        m[1].metric('Upside Scale' + (' (Transformed)' if pv.get('scales_note') else ''),
                     f(pv['upside_scale']), f'ratio {pv["asymmetry_ratio"]:.3g}'
                     if pv['asymmetry_ratio'] else None)
-        m[2].metric('Probability beyond low anchor', f'{pv["probability_beyond_low_anchor"]:.2%}')
-        m[3].metric('Probability beyond high anchor',
+        m[2].metric('Probability Beyond Low Anchor', f'{pv["probability_beyond_low_anchor"]:.2%}')
+        m[3].metric('Probability Beyond High Anchor',
                     f'{pv["probability_beyond_high_anchor"]:.2%}')
     if det:
         mass = pv['point_masses'][0]
@@ -843,24 +861,22 @@ def show_distribution(pv):
         cv = pd.DataFrame(rows)
         marks = pd.DataFrame([dict(label=SCEN_LABEL[x['scenario']], value=x['value'])
                               for x in pv['anchors']])
-        base = alt.Chart(cv).encode(x=alt.X('value:Q', title='driver value'),
+        base = alt.Chart(cv).encode(x=alt.X('value:Q', title='Value'),
                                     detail='segment:N')
         rules = alt.Chart(marks).mark_rule(strokeDash=[4, 3]).encode(
             x='value:Q', color=alt.Color('label:N'))
         bnd = [dict(label='support bound', value=v) for v in
                (pv['support']['lower'], pv['support']['upper']) if v is not None and
                abs(v) != float('inf')]
-        layers_d = base.mark_line().encode(y=alt.Y('density:Q', title='density')) + rules
-        layers_c = base.mark_line().encode(y=alt.Y('cumulative:Q', title='cumulative '
-                                                   'probability')) + rules
+        layers_d = base.mark_line().encode(y=alt.Y('density:Q', title='Density')) + rules
+        layers_c = base.mark_line().encode(y=alt.Y('cumulative:Q', title='Probability')) + rules
         if bnd:
             br = alt.Chart(pd.DataFrame(bnd)).mark_rule(color='gray').encode(x='value:Q')
             layers_d, layers_c = layers_d + br, layers_c + br
         c = st.columns(2)
-        c[0].altair_chart(layers_d.properties(height=220, title='Density (two segments: any '
-                                              'jump at the median is shown, not smoothed)'),
+        st.altair_chart(at=c[0], chart=layers_d.properties(height=220, title='Density'),
                           width='stretch')
-        c[1].altair_chart(layers_c.properties(height=220, title='Cumulative distribution'),
+        st.altair_chart(at=c[1], chart=layers_c.properties(height=220, title='Cumulative Probability'),
                           width='stretch')
     st.dataframe(pd.DataFrame([dict(Quantile=k_, Value=v)
                                for k_, v in pv['quantile_table'].items()]).set_index('Quantile').T,
@@ -901,7 +917,7 @@ def show_distribution(pv):
         st.caption(f'Probability beyond the registry bounds [{b["lower_bound"]}, '
                    f'{b["upper_bound"]}]: below {b["below"]:.3g}, above {b["above"]:.3g} '
                    '(reported, never clipped).')
-    with st.expander('Parameters, methodology and limitations'):
+    with st.expander('Parameters, Methodology and Limitations'):
         st.markdown('**Derived from the approved anchors:** ' + ', '.join(
             f'{k_} = {v:.6g}' if isinstance(v, float) else f'{k_}: {v}'
             for k_, v in pv['derived_parameters'].items()) if pv['derived_parameters'] else
@@ -931,10 +947,10 @@ def provenance_tab(s, a):
         width='stretch')
     if len(led.versions) > 1:
         c = st.columns(2)
-        va = c[0].selectbox('Compare version', [v.version for v in led.versions], index=0,
-                            key=ks('diff_a'))
-        vb = c[1].selectbox('with version', [v.version for v in led.versions],
-                            index=len(led.versions) - 1, key=ks('diff_b'))
+        va = c[0].selectbox('Compare Version', [v.version for v in led.versions], index=0,
+                            key=ks('diff_a'), format_func=st.option)
+        vb = c[1].selectbox('With Version', [v.version for v in led.versions],
+                            index=len(led.versions) - 1, key=ks('diff_b'), format_func=st.option)
         d = led.diff(va, vb)
         st.caption(f'{len(d)} changed value(s)')
         if d:
@@ -961,7 +977,7 @@ def provenance_tab(s, a):
     st.caption('Source(s) of this series: ' + '; '.join(
         f'{t.replace("_", " ")}' + (f' — workbook {w}, sheet {sh}' if w else '')
         for t, w, sh in srcs) + (f'; cells {cells[0]} to {cells[-1]}' if cells else ''))
-    with st.expander('Approval and anchor history (append-only)'):
+    with st.expander('Approval History'):
         h = led.approval_history()
         st.caption(f'{len(h)} forecast approval event(s). An approval applies to a later version '
                    'only while the point is unchanged on the version path; otherwise it is '
@@ -990,16 +1006,16 @@ def provenance_tab(s, a):
     doc = package_text(a.to_document())
     size = len(doc.encode('utf-8'))
     too_big = size > a.max_package_bytes
-    st.download_button('Download AASC package (JSON)', doc, f'aasc_{led.deal_id}.json',
+    st.download_button('Download AASC Package (JSON)', doc, f'aasc_{led.deal_id}.json',
                        'application/json', key=k('dl_pkg'), disabled=too_big)
     (st.error if too_big else st.caption)(
         f'Package {_mib(size)}; upload limit {_mib(a.max_package_bytes)}'
         + (': too large to be restored through the app, so the download is disabled; remove a '
            'saved evaluation in the Underwriting dashboard.' if too_big else '.'))
-    up = st.file_uploader('Restore an AASC package', type=['json'], key=k('pkg_up'))
+    up = st.file_uploader('Restore an AASC Package', type=['json'], key=k('pkg_up'))
     for n in st.session_state.pop('aasc_restore_notes', []):
         st.info(n)
-    if up is not None and st.button('Restore package', key=k('pkg_restore')):
+    if up is not None and st.button('Restore Package', key=k('pkg_restore')):
         try:
             a.restore(json.loads(up.getvalue().decode('utf-8')))
             bump()
@@ -1008,7 +1024,7 @@ def provenance_tab(s, a):
             st.rerun()
         except (AascError, ValueError) as e:
             problems(e)
-    with st.expander('What is implemented (Tranches I-III) and what is not'):
+    with st.expander('Feature Scope'):
         st.markdown(
             '- Implemented: versioned multi-period forecast, template and explicit-mapping '
             'import with source cells, manual editing, approval, probability-anchor approval, '

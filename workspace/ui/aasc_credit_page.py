@@ -13,13 +13,13 @@ import json
 from pathlib import Path
 
 import pandas as pd
-import streamlit as st
 
 from credit_engine.aasc.contractual import (AascCreditError, baseline_from_assumptions,
                                        baseline_problems, mapping_table, restore_record)
 from credit_engine.aasc.contractual.compare import compare_records, comparison_status
 from credit_engine.aasc.contractual.evaluate import evaluate
 from credit_engine.contracts.adapter import financing_to_contract
+from . import kit as st
 
 ROOT = Path(__file__).resolve().parents[2]
 NOTICE = ('OPT-IN AASC CONTRACTUAL EVALUATION (Tranche IV). Model-implied results for a SYNTHETIC '
@@ -66,9 +66,10 @@ def credit_tab(s, a):
         st.info('Load or import a forecast, approve marginals and generate an approved joint run '
                 'first (Joint dependence preview tab).')
         return
-    st.warning(NOTICE)
+    st.begin()
+    st.disclosure(NOTICE, short=None)
     runs = [r for r in a.runs if r.record['kind'] == 'approved']
-    st.subheader('1. Approved AASC run')
+    st.subheader('1. Approved Run')
     rows = [dict(run_id=r.run_id[:16], paths=r.n, drivers=', '.join(r.drivers),
                  periods=str(r.periods), status=a.run_status(r)['status'].upper())
             for r in runs]
@@ -83,13 +84,14 @@ def credit_tab(s, a):
         _restore_section()
         return
     ids = [r.run_id for r in current]
-    pick = st.selectbox('Current approved run', ids, format_func=lambda x: x[:16],
+    pick = st.selectbox('Current Approved Run', ids, format_func=lambda x: x[:16],
                         key=_k('run'))
     run = current[ids.index(pick)]
 
-    st.subheader('2. Mapping (AASC-MAP-1, identity)')
+    st.subheader('2. Input Mapping')
     mt = mapping_table()
-    st.dataframe(pd.DataFrame([dict(driver=m['aasc_id'], engine_input=m['engine_input'],
+    with st.expander('Driver Mapping'):
+        st.dataframe(pd.DataFrame([dict(driver=m['aasc_id'], engine_input=m['engine_input'],
                                     units=m['units'], conversion=m['conversion'],
                                     domain=m['domain'],
                                     on_this_run=('stochastic' if m['aasc_id'] in run.drivers else
@@ -100,11 +102,11 @@ def credit_tab(s, a):
     st.caption('Revenue and EBITDA levels are computed by the engine: '
                + mt['derived_by_engine']['revenue'] + '; ' + mt['derived_by_engine']['ebitda'])
 
-    st.subheader('3. Excluded drivers and baseline problems')
-    st.dataframe(pd.DataFrame(mt['excluded']), hide_index=True)
-    scen = st.selectbox('Non-operating inputs (opening balances, refinancing market, recovery) '
-                        'from production scenario', ['base', 'downside', 'severe'],
-                        key=_k('scen'))
+    st.subheader('3. Baseline Checks')
+    with st.expander('Drivers Not Used by the Engine'):
+        st.dataframe(pd.DataFrame(mt['excluded']), hide_index=True)
+    scen = st.selectbox('Scenario for Opening Balances, Refinancing and Recovery', ['base', 'downside', 'severe'],
+                        key=_k('scen'), format_func=st.option)
     snap = a.anchors.forecast.snapshot(run.record['forecast_version'])
     try:
         b = baseline_from_assumptions(_assumptions(), scen, snap, horizon=len(run.periods))
@@ -121,11 +123,10 @@ def credit_tab(s, a):
         for p in probs:
             st.error(p)
     else:
-        st.success('Baseline complete and bound to forecast version '
-                   f'{b["forecast_version"]} (strict same-snapshot policy).')
+        st.caption(f'✔ Baseline complete, on forecast version {b["forecast_version"]}.')
 
     st.subheader('4. Contract')
-    label = st.selectbox('Structure', list(STRUCTURES), key=_k('contract'))
+    label = st.selectbox('Structure', list(STRUCTURES), key=_k('contract'), format_func=st.option)
     H = b['horizon_years']
     try:
         cv = _contract(label, H)
@@ -133,25 +134,25 @@ def credit_tab(s, a):
         _problems(e)
         return
     fin = _financing(label)
-    st.dataframe(pd.DataFrame([dict(id=f['id'], type=f['type'], opening=f['opening_principal'],
+    st.dataframe(pd.DataFrame([dict(facility=f['id'], type=f['type'], opening=f['opening_principal'],
                                     spread=f['cash_spread'], floor=f.get('rate_floor', 0.0),
                                     pik=f.get('pik_rate', 0.0), maturity=f['maturity_year'],
                                     lender_share=f['lender_share'])
                                for f in fin['facilities']]), hide_index=True)
 
-    st.subheader('5. Financial baseline')
-    with st.expander('Complete baseline (operating inputs from the forecast snapshot; '
-                     'non-operating blocks from the selected production scenario)'):
+    st.subheader('5. Financial Baseline')
+    with st.expander('Complete Baseline'):
         st.json(b)
 
-    st.subheader('6. Run the evaluation')
-    term = st.radio('Treatment of claims still outstanding at the horizon (required, no default)',
-                    ['unresolved', 'book_value_at_horizon'], index=None, key=_k('terminal'))
-    use_d = st.checkbox('Report NPV at an explicit discount rate', key=_k('use_d'))
-    d = st.number_input('Discount rate (annual)', value=0.08, step=0.005, format='%.4f',
+    st.subheader('6. Run the Evaluation')
+    term = st.radio('Loans Still Outstanding at the Horizon (Required)',
+                    ['unresolved', 'book_value_at_horizon'], index=None, key=_k('terminal'),
+                        format_func=st.option)
+    use_d = st.checkbox('Report NPV', key=_k('use_d'))
+    d = st.number_input('Discount Rate (Annual)', value=0.08, step=0.005, format='%.4f',
                         key=_k('d'), disabled=not use_d)
-    use_h = st.checkbox('Report probabilities against an explicit hurdle rate', key=_k('use_h'))
-    h = st.number_input('Hurdle rate (annual)', value=0.09, step=0.005, format='%.4f',
+    use_h = st.checkbox('Report Hurdle Results', key=_k('use_h'))
+    h = st.number_input('Hurdle Rate (Annual)', value=0.09, step=0.005, format='%.4f',
                         key=_k('h'), disabled=not use_h)
     settings = dict(terminal_claims=term, discount_rate=float(d) if use_d else None,
                     hurdle_rate=float(h) if use_h else None,
@@ -161,7 +162,7 @@ def credit_tab(s, a):
                                                 settings=settings, H=H)
     other = [x for x in STRUCTURES if x != label][0]
     c1, c2 = st.columns(2)
-    go = c1.button('Run contractual evaluation', key=_k('go'),
+    go = c1.button('Run Contractual Evaluation', key=_k('go'),
                    disabled=term is None or bool(probs))
     go2 = c2.button(f'Compare with: {other} (same paths)', key=_k('go2'),
                     disabled=term is None or bool(probs))
@@ -215,7 +216,7 @@ def _scope_label(d):
 
 def show_record(rec, stt, key_prefix=''):
     if stt['status'] == 'current':
-        st.success(f'CURRENT evaluation {rec.evaluation_id[:16]}')
+        st.success(f'CURRENT evaluation {rec.evaluation_id[:12]}: matches the inputs selected now')
     else:
         st.error('HISTORICAL evaluation: ' + ' | '.join(stt['reasons']))
     r = rec.results
@@ -229,7 +230,7 @@ def show_record(rec, stt, key_prefix=''):
         st.error(r['reason'])
         st.dataframe(pd.DataFrame(r['refused_paths']), hide_index=True)
         return
-    st.subheader('7. Credit outputs (model-implied, synthetic)')
+    st.subheader('7. Credit Results')
     c = r['credit']
     u = c['unconditional']
     unc = c['uncertainty']
@@ -237,17 +238,17 @@ def show_record(rec, stt, key_prefix=''):
     for t, (cp, f, hz) in enumerate(zip(u['cumulative_pd'], u['default_frequency_by_year'],
                                         c['conditional']['hazard_by_year']), 1):
         iv = unc['borrower_cumulative_default_frequency'][t - 1]['interval']
-        rows.append(dict(year=t, cumulative_pd=_pct(cp), default_frequency=_pct(f),
-                         hazard_conditional=_pct(hz['value']),
-                         cumulative_interval=(f'{_pct(iv["value"]["lower"])} - '
+        rows.append(dict(year=t, cumulative_defaults=_pct(cp), defaults_in_year=_pct(f),
+                         default_rate_of_survivors=_pct(hz['value']),
+                         confidence_interval=(f'{_pct(iv["value"]["lower"])} - '
                                               f'{_pct(iv["value"]["upper"])}' if iv['value']
                                               else iv['reason']),
                          liquidity_warning=_pct(u['liquidity_warning_by_year'][t - 1])))
     st.dataframe(pd.DataFrame(rows), hide_index=True)
-    st.markdown(f'Borrower EL **{u["borrower_expected_loss"]:.3f}** USD m; lender EL '
-                f'**{u["lender_expected_loss"]:.4f}** USD m '
-                f'({_pct(u["lender_expected_loss_pct_opening"]["value"])} of opening exposure). '
-                + u['el_note'])
+    st.markdown(f'Borrower EL **${u["borrower_expected_loss"]:.2f}m**; lender EL '
+                f'**${u["lender_expected_loss"]:.2f}m** '
+                f'({_pct(u["lender_expected_loss_pct_opening"]["value"])} of opening exposure).')
+    st.caption(u['el_note'])
     if c['zero_default_note']:
         # presentation note (AASC-VA-R05): the stored text is kept in the immutable record; the
         # note shown never cites an interval a deterministic sample does not have
@@ -259,7 +260,7 @@ def show_record(rec, stt, key_prefix=''):
                                for k in ('borrower_ead', 'lender_ead', 'borrower_lgd',
                                          'lender_lgd', 'default_year') if od[k]['value']]),
                  hide_index=True)
-    st.subheader('8. Lender cash flows and returns')
+    st.subheader('8. Lender Returns')
     ret = r['returns']
     st.caption(ret['terminal_treatment']['text'])
     pop = ret['population']
@@ -270,9 +271,9 @@ def show_record(rec, stt, key_prefix=''):
                    'expected returns of the full population.')
     else:
         st.caption('UNCONDITIONAL return statistics (all paths): ' + msg)
-    st.write(dict(status_counts=ret['status_counts'], irr_defined=ret['irr_defined_count'],
-                  resolved=ret['resolved_path_count'], paths=ret['path_count']))
-    st.caption('complete_loss = funded with no receipt at all (gross components); no_position = '
+    st.caption('IRR status counts: ' + ', '.join(f'{st.words(k)} {v:,}' for k, v in
+                                                 ret['status_counts'].items())
+               + '. complete_loss = funded with no receipt at all (gross components); no_position = '
                'nothing funded or received; no_net_inflow / no_net_outflow / no_root = the NETTED '
                'annual IRR has no root although gross receipts or funding exist (not a total '
                'loss). The netted IRR is not the gross receipts-to-horizon multiple.')
@@ -282,37 +283,45 @@ def show_record(rec, stt, key_prefix=''):
                f'{ret["net_cash_threshold_counts"]["at"]} / '
                f'{ret["net_cash_threshold_counts"]["above"]}. ' + ret['boundary_policy'])
     i = _val(ret['irr'])
+    g = _val(ret['gross_multiple_receipts_to_horizon'])
+    gm = _val(ret['gross_multiple_with_terminal_mark'])
+    im = _val(ret['irr_of_mean_cash_flows'])
+    nv = _val(ret['npv'])
+    dist = _val(nv['distribution']) if nv else None
+    figures, notes = [], []
+
+    def add(name, value, basis, note=''):
+        figures.append(dict(Measure=name, Result=value, Basis=basis))
+        if note:
+            notes.append(f'{name}: {note}')
     if i:
-        st.markdown(f'IRR ({_scope_label(ret["irr"])}): mean **{_pct(i["mean"])}**, median '
-                    f'**{_pct(i["median"])}**, P5 {_pct(i["p5"])}, P95 {_pct(i["p95"])}. '
-                    + ret['irr_note'])
+        basis = _scope_label(ret['irr'])
+        add('Mean IRR', _pct(i['mean']), basis, ret['irr_note'])
+        add('Median IRR', _pct(i['median']), basis)
+        add('IRR, 5th to 95th Percentile', f'{_pct(i["p5"])} to {_pct(i["p95"])}', basis)
     else:
         st.caption(f'IRR statistics unavailable: {_why(ret["irr"])} '
                    f'({_scope_label(ret["irr"])})')
-    g = _val(ret['gross_multiple_receipts_to_horizon'])
-    if g:
-        st.markdown(f'Gross cash received to the horizon / cash funded '
-                    f'({_scope_label(ret["gross_multiple_receipts_to_horizon"])}): mean '
-                    f'**{g["mean"]:.3f}x**, median {g["median"]:.3f}x. '
-                    + ret['gross_multiple_receipts_to_horizon']['note'])
-    gm = _val(ret['gross_multiple_with_terminal_mark'])
-    if gm:
-        st.caption(f'Including the terminal BOOK MARK (valuation convention, not a repayment; '
-                   f'{_scope_label(ret["gross_multiple_with_terminal_mark"])}): mean '
-                   f'{gm["mean"]:.3f}x')
-    im = _val(ret['irr_of_mean_cash_flows'])
     if im:
-        st.markdown(f'IRR of the mean cash flows ({_scope_label(ret["irr_of_mean_cash_flows"])}): '
-                    f'{_pct(im["irr"])} ({im["status"]}). ' + ret['mean_irr_vs_irr_of_mean_note'])
+        add('IRR of the Mean Cash Flows', _pct(im['irr']),
+            _scope_label(ret['irr_of_mean_cash_flows']), ret['mean_irr_vs_irr_of_mean_note'])
     else:
         st.caption(f'IRR of the mean cash flows unavailable: {_why(ret["irr_of_mean_cash_flows"])}')
-    nv = _val(ret['npv'])
-    dist = _val(nv['distribution']) if nv else None
+    if g:
+        add('Cash Received / Cash Funded', f'{g["mean"]:.2f}x',
+            _scope_label(ret['gross_multiple_receipts_to_horizon']),
+            ret['gross_multiple_receipts_to_horizon']['note'])
+    if gm:
+        add('Including Value Still Owed', f'{gm["mean"]:.2f}x',
+            _scope_label(ret['gross_multiple_with_terminal_mark']),
+            'adds the terminal BOOK MARK (valuation convention, not a repayment)')
     if dist:
-        st.markdown(f'Expected NPV at {_pct(nv["rate"])}: **{dist["mean"]:.4f}** USD m '
-                    f'({nv["label"]})')
+        add(f'Expected NPV at {_pct(nv["rate"])}', st.usd(dist['mean']), nv['label'])
     else:
         st.caption(f'NPV unavailable: {_why(ret["npv"])}')
+    if figures:
+        st.dataframe(pd.DataFrame(figures), hide_index=True)
+        st.caption('. '.join(notes))
     hv = _val(ret['hurdle'])
     if hv:
         pi, pn = _val(hv['probability_irr_below']), _val(hv['probability_npv_at_hurdle_negative'])
@@ -326,17 +335,19 @@ def show_record(rec, stt, key_prefix=''):
     else:
         st.caption(f'Hurdle statistics: {_why(ret["hurdle"])}')
     paths = rec.paths
-    pid = st.selectbox('Inspect one path (trace to the AASC run path)',
-                       [p['path_id'] for p in paths], key=_k(key_prefix + 'path'))
+    pid = st.selectbox('Inspect One Path',
+                       [p['path_id'] for p in paths], key=_k(key_prefix + 'path'),
+                           format_func=st.option)
     t = rec.trace(pid)
     p = t['path']
     st.caption(f'Source run {t["source_run"]["run_id"][:16]}, path index '
                f'{t["source_run"]["run_path_index"]}; outcome: default year '
                f'{p["outcome"]["default_year"]}, IRR status {p["lender"]["irr"]["status"]}')
     comp = p['lender']['components']
-    st.dataframe(pd.DataFrame({k: v for k, v in comp.items()}).rename_axis('period'))
+    st.dataframe(pd.DataFrame({k: v for k, v in comp.items()}).rename_axis('period')
+                 .reset_index(), hide_index=True)
     text = rec.to_json()
-    st.download_button('Download evaluation record (JSON)', text,
+    st.download_button('Download Evaluation Record (JSON)', text,
                        file_name=f'aasc_evaluation_{rec.evaluation_id[:12]}.json',
                        key=_k(key_prefix + 'dl'))
     from workspace.aasc_state import UPLOAD_LIMIT_BYTES, _mib
@@ -346,12 +357,12 @@ def show_record(rec, stt, key_prefix=''):
         + (': this record is too large to be re-uploaded through the app (the download is kept '
            'as an archive; evaluate with fewer paths for a restorable record).'
            if size > UPLOAD_LIMIT_BYTES else '.'))
-    with st.expander('Refused outputs and limitations'):
+    with st.expander('Refused Outputs and Limitations'):
         st.json(r['refused_outputs'])
 
 
 def show_comparison(c, cst):
-    st.subheader('9. Two structures on identical paths')
+    st.subheader('9. Structure Comparison')
     if cst['status'] == 'current':
         st.success('CURRENT comparison ' + ' vs '.join(x[:12] for x in c['evaluation_ids']))
     else:
@@ -372,11 +383,13 @@ def show_comparison(c, cst):
     st.caption(f'Lender-return deltas over {r["paths"]} paths: resolved on both '
                f'{r["resolved_on_both"]}, IRR defined on both {r["irr_defined_on_both"]} '
                '(CONDITIONAL when below the path count).')
-    for key, what in (('delta_irr', 'Delta IRR (alternative - baseline)'),
-                      ('delta_npv', 'Delta NPV (alternative - baseline)')):
+    for key, what in (('delta_irr', 'Change in IRR'), ('delta_npv', 'Change in NPV')):
         d = r[key]
         if d.get('estimate') is not None:
-            st.markdown(f'{what}: mean {d["estimate"]:.6g} over {d.get("denominator")} paths'
+            st.markdown(f'{what}: mean '
+                        + (f'{100 * d["estimate"]:+.2f} pp' if key == 'delta_irr'
+                           else f'{d["estimate"]:+.2f} USD m')
+                        + f' over {d.get("denominator"):,} paths'
                         + (' (CONDITIONAL)' if d.get('conditional') else ''))
         else:
             st.caption(f'{what} unavailable: {d.get("reason") or "unavailable"}')
@@ -387,8 +400,8 @@ def show_comparison(c, cst):
 
 
 def _restore_section():
-    st.subheader('Restore an exported evaluation record (shown as HISTORICAL)')
-    up = st.file_uploader('Evaluation record JSON', type=['json'], key=_k('up'))
+    st.subheader('Restore a Saved Evaluation')
+    up = st.file_uploader('Evaluation Record JSON', type=['json'], key=_k('up'))
     if up is not None:
         try:
             with st.spinner('Validating and replaying the record through the canonical '
