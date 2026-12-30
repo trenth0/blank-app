@@ -45,7 +45,10 @@ from .version import ContractVersion
 OPERATIONS = ('set_facility_term', 'set_interest_provision', 'add_covenant', 'remove_covenant',
               'set_covenant_threshold', 'replace_structure', 'resolve_dependency')
 PROTECTED_FACILITY_FIELDS = ('id', 'type')
-SOURCES_AND_USES_FIELDS = ('principal/opening_funded', 'fees/origination_fee_pct')
+# OID and origination fees are executed (FEE-1): terms.closing_costs_paid_from says whether they
+# come out of opening cash, so changing them leaves nothing unreconciled.
+SOURCES_AND_USES_FIELDS = ('principal/opening_funded',)
+OPTIONAL_ZERO_FIELDS = ('fees/oid_pct',)      # absent from normalized terms when zero
 
 
 class ContractChangeError(ValueError):
@@ -106,7 +109,7 @@ def _apply(terms, ch):
             raise ContractChangeError('PIK and interest-policy terms change only through '
                                       'set_interest_provision (the provision is changed as a whole)')
         found, _ = resolve(terms, f'/terms/facilities/{ch.facility_id}/{ch.field}')
-        if not found:
+        if not found and ch.field not in OPTIONAL_ZERO_FIELDS:
             raise ContractChangeError(f'facility {ch.facility_id} has no term {ch.field!r}')
         node = f
         for p in parts[:-1]:
@@ -187,12 +190,15 @@ def apply_change(version, change):
     if funded_changed or any(p.endswith(f) for p in changed_paths for f in SOURCES_AND_USES_FIELDS):
         dependencies.append(dict(
             id=f'v{n}-sources-and-uses', kind='sources_and_uses', change=n,
-            description=('Funded debt or origination fees changed. The opening cash, transaction '
+            description=('Funded debt changed. The opening cash, transaction '
                          'sources and uses and any saved path set were NOT changed. Confirm whether '
                          'the change alters opening cash or other economic inputs before relying '
                          'on results.')))
 
     doc['terms'] = new_terms
+    if any((f.get('fees') or {}).get('oid_pct') for f in new_terms.get('facilities') or []
+           if isinstance(f, dict)):
+        doc['contract_schema_version'] = CONTRACT_SCHEMA_V2     # OID needs the newer schema
     ver = doc['version']
     ver.update(number=n, parent_version_fingerprint=version.version_fingerprint,
                context=change.context, effective_year=change.effective_year,

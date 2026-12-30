@@ -32,6 +32,8 @@ FIELDS = {
     'repayment_priority': ('facility', 'rank', 'executable', 'all'),
     'recovery_priority': ('facility', 'rank', 'executable', 'all'),
     'commitment_fee': ('facility', 'decimal', 'executable', 'revolver'),
+    'oid_pct': ('facility', 'decimal', 'executable', 'term_loan'),
+    'upfront_fee_pct': ('facility', 'decimal', 'executable', 'all'),
     'lender_share': ('facility', 'decimal', 'executable', 'all'),
     'sweep_eligible': ('facility', 'bool', 'executable', 'all'),
     'day_count': ('facility', 'enum:ACT/360|ACT/365F|30/360', 'executable', 'all'),
@@ -64,9 +66,12 @@ FIELDS = {
     'revolver_usage_restriction': ('info', 'text', 'information_only', None),
     'other_provision': ('info', 'text', 'information_only', None),
 }
+# Terms many documents do not mention. Silence means none, so they never block a deal; when a
+# document states one it is extracted, cited and confirmed like every other term.
+OPTIONAL_FIELDS = ('oid_pct', 'upfront_fee_pct')
 FACILITY_FIELDS_BY_TYPE = {
     t: [f for f, (scope, _, sup, app) in FIELDS.items()
-        if scope == 'facility' and app in ('all', t) and f not in ('label',)]
+        if scope == 'facility' and app in ('all', t) and f not in ('label',) + OPTIONAL_FIELDS]
     for t in ('term_loan', 'revolver')}
 STRUCTURE_FIELDS = [f for f, v in FIELDS.items() if v[0] == 'structure']
 TIMING_FIELDS = [f for f, v in FIELDS.items() if v[0] == 'timing']

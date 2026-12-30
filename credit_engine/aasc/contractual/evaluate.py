@@ -53,8 +53,8 @@ REFUSED_OUTPUTS = dict(
                          '20-22); AASC annual paths have no validated intra-year allocation, so '
                          'no covenant is observed here (contracts with covenants run only as '
                          'acknowledged partial-contract illustrations, existing gate)',
-    oid_and_upfront_fees='not supported by the canonical contract engine (refused at the gate); '
-                         'no OID or fee line is assumed',
+    replacement_oid_and_fees='OID and upfront fees are executed for the facilities in place at '
+                             'closing; none is assumed on a replacement facility',
     dated_timing='the AASC adapter feeds the annual V0.3 engine; dated (sub-annual) default and '
                  'recovery timing is not available for AASC paths',
     operating_or_dependence_attribution='Tranche V (attribution of operating-risk assumptions, '

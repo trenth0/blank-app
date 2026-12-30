@@ -29,6 +29,8 @@ model.py refuses to write outputs for any scenario that fails a check.
 """
 from collections import defaultdict
 
+from .closing import closing_charges, starting_cash
+
 CHECK_TOLERANCE = 1e-6  # USD millions
 
 
@@ -43,7 +45,9 @@ def reconciliation_errors(result, company, structure, tol=CHECK_TOLERANCE):
     for f in result.facility_rows:
         by_year[f['year']].append(f)
 
-    prev_cash = company.opening_cash
+    prev_cash = starting_cash(company.opening_cash, structure)
+    if result.closing != closing_charges(structure):
+        errors.append('OID and upfront fees recorded in the result do not equal the contract terms')
     prev_principal = {f.id: f.opening_principal for f in structure.facilities}
     tax_loss = company.tax_loss
     prev_nol = sum(a for _, a in tax_loss.opening_vintages)

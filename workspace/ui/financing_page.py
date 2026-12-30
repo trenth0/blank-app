@@ -17,7 +17,8 @@ STRUCT_OPTS = dict(
     sweep_method=['excess_cash_flow', 'cash_balance', 'none'],
     repay_revolver_from_excess_cash=[True, False],
     maturity_funding_method=['refinancing_first', 'cash_first'],
-    maturity_shortfall_treatment=['all_or_nothing', 'partial_closing'])
+    maturity_shortfall_treatment=['all_or_nothing', 'partial_closing'],
+    closing_costs_paid_from=['opening_cash', 'sources_and_uses'])
 
 
 def _heading(name, unit):
@@ -77,7 +78,7 @@ def facility_controls(s, which):
 def deal_editor(s, which):
     d = s.deal(which)
     st.markdown('**Facilities**')
-    st.caption('Spreads, floors, PIK and fees in basis points (450 = 4.50%).')
+    st.caption('Spreads, floors, PIK and fees in basis points (450 = 4.50%). OID and upfront fees in %.')
     facility_controls(s, which)
     cols = [deals.table_header(kk) for kk, _, _, _ in deals.FACILITY_FIELDS]
     heading = {deals.table_header(kk): _heading(lab, deals.display_unit(kk, unit))
@@ -112,11 +113,15 @@ def deal_editor(s, which):
     cols_ = st.columns(len(deals.STRUCTURE_FIELDS))
     for col, (kk, lab, unit) in zip(cols_, deals.STRUCTURE_FIELDS):
         if kk in STRUCT_OPTS:
-            opts = [None] + STRUCT_OPTS[kk]
+            optional = kk in deals.OPTIONAL_FIELDS       # its first choice is the default
+            opts = STRUCT_OPTS[kk] if optional else [None] + STRUCT_OPTS[kk]
             cur = d['structure'].get(kk)
-            d['structure'][kk] = col.selectbox(st.title_case(lab), opts, index=opts.index(cur) if cur in opts
-                                               else 0, key=k(f'{which}{kk}'),
-                                               format_func=st.option)
+            got = col.selectbox(st.title_case(lab), opts, index=opts.index(cur) if cur in opts
+                                else 0, key=k(f'{which}{kk}'), format_func=st.option)
+            if optional and got == opts[0]:
+                d['structure'].pop(kk, None)
+            else:
+                d['structure'][kk] = got
         else:
             shown = deals.to_display(kk, d['structure'].get(kk))
             v = _num(col, _heading(lab, deals.display_unit(kk, unit)), shown, k(f'{which}{kk}'))

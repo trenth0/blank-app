@@ -136,7 +136,8 @@ def credit_tab(s, a):
     fin = _financing(label)
     st.dataframe(pd.DataFrame([dict(facility=f['id'], type=f['type'], opening=f['opening_principal'],
                                     spread=f['cash_spread'], floor=f.get('rate_floor', 0.0),
-                                    pik=f.get('pik_rate', 0.0), maturity=f['maturity_year'],
+                                    pik=f.get('pik_rate', 0.0), oid=f.get('oid_pct', 0.0),
+                                    upfront_fee=f.get('upfront_fee_pct', 0.0), maturity=f['maturity_year'],
                                     lender_share=f['lender_share'])
                                for f in fin['facilities']]), hide_index=True)
 

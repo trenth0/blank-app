@@ -55,6 +55,7 @@ from collections.abc import Mapping
 from fractions import Fraction
 from types import MappingProxyType
 
+from ..closing import closing_charges, starting_cash
 from ..contracts.adapter import contract_to_financing, evaluation_scope, execution_problems
 from ..facilities import FacilityState as LegacyFacilityState
 from ..facilities import allocate, can_be_replaced, make_replacement, replacement_commitment
@@ -1235,6 +1236,12 @@ class _Engine:
                     fs.lender_entry = d if fs.terms.lender_share > 0 else None
                     self.ev(d, 'P1', 'funding', fs.principal, fs.id,
                             lender_amount=fs.principal * fs.terms.lender_share)
+            for fid, x in closing_charges(self.structure).items():      # FEE-1
+                share = next(f.lender_share for f in self.structure.facilities if f.id == fid)
+                for kind, amount in (('oid_withheld', x['oid']), ('upfront_fee_paid',
+                                                                  x['upfront_fee'])):
+                    if amount:
+                        self.ev(d, 'P1', kind, amount, fid, lender_amount=amount * share)
         opening_cash = st.cash
         flow = self.recognize(st, d)
         self.deficit_check(st, d)
@@ -1390,7 +1397,11 @@ def run_dated(contract, feed, time_grid, tax_settings, market=None, ordering_dia
     compute_annual_taxes(alloc, tax_settings, {fy: 0.0 for fy in contract.fiscal_years},
                          time_grid)                       # input and convention checks up front
     eng = _Engine(contract, feed, time_grid, tax_settings, market, ordering_diagnostics)
-    st = EngineState(cash=float(alloc.carried_stocks['opening_cash']),
+    try:                                                 # after OID and upfront fees (FEE-1)
+        cash = starting_cash(float(alloc.carried_stocks['opening_cash']), eng.structure)
+    except ValueError as e:
+        raise DatedExecutionRefusal([str(e)]) from None
+    st = EngineState(cash=cash,
                      recognized_to=time_grid.closing,
                      facilities=[FacilityState(f.id, f, contract.schedules[f.id])
                                  for f in eng.structure.facilities])

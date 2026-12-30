@@ -22,6 +22,7 @@ from credit_engine.timing.errors import TimingRefusal
 from credit_engine.timing.identity import fingerprint
 from credit_engine.timing.ledger import DatedContract
 from credit_engine.timing.outcomes import validate_recovery_settings
+from credit_engine.timing.returns import lender_returns as dated_returns
 from credit_engine.timing.risk import dated_risk
 
 from . import WORKSPACE_VERSION, deals, redaction
@@ -421,6 +422,19 @@ def audit(run, path_id):
         out[k] = audit_path(dc, run.paths.batch, run.recovery_settings, path_id,
                             expected=os_.outcomes[i])
     return out
+
+
+def lender_returns(run, progress=None):
+    """Lender IRR of both deals on the run's verified paths (each path is replayed and must
+    equal its batch outcome). Kept with the run, so it is computed once."""
+    if getattr(run, 'returns', None) is None:
+        out = {}
+        for i, (k, dc, os_) in enumerate((('deal_a', run.prepared.dc_a, run.os_a),
+                                          ('deal_b', run.prepared.dc_b, run.os_b))):
+            out[k] = dated_returns(dc, run.paths.batch, run.recovery_settings, os_.outcomes,
+                                   (lambda p, i=i: progress((i + p) / 2)) if progress else None)
+        run.returns = out
+    return run.returns
 
 
 def attribution(run, max_evaluations=64, progress=None):

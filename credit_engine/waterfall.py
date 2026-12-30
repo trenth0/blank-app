@@ -1,5 +1,8 @@
 """Annual cash flow, debt service, liquidity and maturity waterfall.
 
+At closing, before year 1: OID and upfront fees (credit_engine/closing.py) reduce opening cash,
+unless they were funded in the sources and uses.
+
 Order of events within each year (full detail in docs/METHODOLOGY.md §3):
 
  1. Interest, commitment fees, PIK and scheduled amortisation are calculated
@@ -26,9 +29,10 @@ Order of events within each year (full detail in docs/METHODOLOGY.md §3):
 Default flags are deterministic rule-based proxies, not legal events of
 default and not probabilities.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from .availability import draw_capacity
+from .closing import closing_charges, starting_cash
 from .facilities import (TOLERANCE, allocate, can_be_replaced, make_replacement,
                          opening_states, replacement_commitment)
 from .inputs import (FUND_CASH_FIRST, FUND_SPECIFIED_CASH, SHORTFALL_PARTIAL_CLOSING,
@@ -58,6 +62,7 @@ class ModelResult:
     scenario: str
     rows: list            # one consolidated dict per year
     facility_rows: list   # one dict per facility per year (incl. replacements)
+    closing: dict = field(default_factory=dict)   # {facility: OID and upfront fee}, closing.py
 
 
 def _zero(x):
@@ -67,7 +72,7 @@ def _zero(x):
 def run_structure(scenario, company, structure):
     """Run one scenario (Layer A) through one financing structure (Layer B)."""
     states = opening_states(structure)
-    cash = company.opening_cash
+    cash = starting_cash(company.opening_cash, structure)     # after OID and upfront fees
     tax_state = opening_tax_state(company.tax_loss)   # per path: never shared
     rows, facility_rows = [], []
     for year_inputs in scenario.path:
@@ -78,7 +83,7 @@ def run_structure(scenario, company, structure):
         facility_rows.extend(f_rows)
         if row['default_proxy']:
             break
-    return ModelResult(scenario.name, rows, facility_rows)
+    return ModelResult(scenario.name, rows, facility_rows, closing_charges(structure))
 
 
 def step_year(prev_states, opening_cash, y, company, structure, scenario, tax_state=(),

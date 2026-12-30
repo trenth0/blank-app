@@ -478,7 +478,7 @@ def _editor(rec, stt, ctx, a):
     st.subheader('5. Term Sheet Editor')
     st.caption('Edit terms the canonical engine executes and validates: '
                + '; '.join(f'{k}: {v}' for k, v in EDITABLE_FIELDS.items())
-               + '. Fees, OID, PIK, principal, covenants and identifiers are not editable here.')
+               + '. Commitment fees, PIK, principal, covenants and identifiers are not editable here.')
     if ctx is None or stt['status'] != 'current' or \
             st.session_state.get('aasc_t4_rec') is not rec:
         st.info('Show the CURRENT latest evaluation to edit its term sheet (saved and restored '

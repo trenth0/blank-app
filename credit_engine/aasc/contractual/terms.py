@@ -8,7 +8,7 @@ repaired or clipped here. The resulting ContractVersion is evaluated with evalua
 SAME approved AASC run, so compare_records pairs the two evaluations path by path.
 
 Editable fields (EDITABLE_FIELDS) are limited to executed, validated terms. Excluded on purpose:
-fees and OID (origination / amendment / commitment fees), PIK and interest-policy terms
+amendment and commitment fees, PIK and interest-policy terms
 (changed only as a whole provision), principal and sources-and-uses fields (they change the
 funding identity), identifiers and facility types, covenants (observation-only in AASC; dated
 covenant execution is not validated), and anything the engine does not execute.
@@ -25,6 +25,9 @@ EDITABLE_FIELDS = {
     'amortization/pct_of_original_per_year': 'scheduled amortization, share of original '
                                              'principal per year (decimal)',
     'maturity_year': 'maturity year (whole number of years after close)',
+    'fees/oid_pct': 'original issue discount, share of principal (term loans; decimal)',
+    'fees/origination_fee_pct': 'upfront fee paid to lenders, share of principal or, for a '
+                                'revolver, of the commitment (decimal)',
     'lender_participation': 'lender share of the facility (decimal, (0, 1])',
 }
 INTEGER_FIELDS = ('maturity_year',)
@@ -37,7 +40,7 @@ def _check(edit):
     if f not in EDITABLE_FIELDS:
         raise AascCreditError(f'{f!r} is not an editable term; editable: '
                               + ', '.join(EDITABLE_FIELDS)
-                              + ' (fees, OID, PIK, principal, covenants and identifiers are not '
+                              + ' (other fees, PIK, principal, covenants and identifiers are not '
                                 'editable here)')
     if f in INTEGER_FIELDS:
         if type(v) is not int:

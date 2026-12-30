@@ -460,6 +460,53 @@ def results_kpis(r):
     st.caption(' · '.join(done))
 
 
+def lender_return_section(r):
+    """Lender IRR of both deals, OID and upfront fees included. On request: it replays every path."""
+    st.subheader('Lender Return')
+    n = r.risk_a['path_count']
+    if getattr(r, 'returns', None) is None:
+        st.caption(f'Replays all {n:,} paths for both deals, about {max(1, round(n * 0.05)):,} '
+                   'seconds.')
+        if not st.button('Calculate Lender IRR', key='calc_irr', type='primary'):
+            return
+        bar = st.progress(0.0, text='Replaying paths')
+        service.lender_returns(r, progress=lambda p: bar.progress(min(1.0, p)))
+        bar.empty()
+    ret = service.lender_returns(r)
+    a, b = ret['deal_a']['summary'], ret['deal_b']['summary']
+
+    def change(key):
+        return None if a[key] is None or b[key] is None else \
+            fmt.pp(b[key] - a[key], 2) + ' vs Deal A'
+    st.kpis([('Median IRR', fmt.pct(b['median'], 2), change('median'),
+              f'Deal B is shown. Deal A: {fmt.pct(a["median"], 2)}.'),
+             ('Average IRR', fmt.pct(b['mean'], 2), change('mean'),
+              f'Deal B is shown. Deal A: {fmt.pct(a["mean"], 2)}.'),
+             ('Worst 5% of Paths', fmt.pct(b['p5'], 2), change('p5'),
+              f'IRR at the 5th percentile. Deal A: {fmt.pct(a["p5"], 2)}.'),
+             ('Chance of a Loss', fmt.pct(b['negative_share'], 1), change('negative_share'),
+              f'Share of paths with a negative IRR. Deal A: {fmt.pct(a["negative_share"], 1)}.')])
+    df = pd.DataFrame([dict(deal=lab, irr=x['irr']) for lab, k_ in (('Deal A', 'deal_a'),
+                                                                    ('Deal B', 'deal_b'))
+                       for x in ret[k_]['paths'] if x['irr'] is not None])
+    if len(df):
+        ch = alt.Chart(df).mark_bar(opacity=0.65).encode(
+            x=alt.X('irr:Q', bin=alt.Bin(maxbins=45), title='Lender IRR',
+                    axis=alt.Axis(format='.0%')),
+            y=alt.Y('count():Q', stack=None, title='Paths'),
+            color=alt.Color('deal:N', title=None, scale=alt.Scale(range=['#6b7694', '#4f9dff'])))
+        st.altair_chart(ch.properties(height=240))
+    st.dataframe(pd.DataFrame([dict(
+        deal=lab, multiple=x['multiple'], irr_defined=x['defined'],
+        no_single_irr=x['paths'] - x['defined'],
+        valued_at_horizon=x['valued_at_horizon_paths']) for lab, x in (('Deal A', a),
+                                                                       ('Deal B', b))]),
+        hide_index=True)
+    note('Annual effective IRR on dated cash flows (actual days over 365), after OID and upfront '
+         'fees. Loans still outstanding at the horizon are valued at the principal owed: a '
+         'valuation convention, not a repayment, and it flatters a weak borrower.')
+
+
 def page_results(s):
     st.header('Risk Comparison: Deal A vs Deal B')
     if not stale_banner(s):
@@ -498,6 +545,7 @@ def page_results(s):
     explained = all(x['difference'] is not None for x in rows)
     st.dataframe(df, width='stretch', hide_index=True,
                  column_config={'Difference Source': None} if explained else None)
+    lender_return_section(r)
     st.subheader('Expected Loss Breakdown')
     rec = [dict(deal=lab, **report.el_reconciliation(rk)) for lab, rk in
            (('Deal A', r.risk_a), ('Deal B', r.risk_b))]

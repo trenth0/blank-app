@@ -31,12 +31,13 @@ _HEAD = {
     'cum': 'Cumulative', 'phi': 'Persistence', 'cfads': 'CFADS', 'default_type': 'Default Type',
     'conditional_ead': 'Average EAD', 'lgd_exposure_weighted': 'LGD', 'pd': 'Default Frequency',
     'expected_loss': 'Expected Loss', 'holds': 'Ties', 'opening': 'Opening ($m)',
-    'capex': 'Capex', 'oat': 'Alone', 'one_at_a_time': 'Changed Alone',
+    'capex': 'Capex', 'irr_defined': 'Paths with an IRR', 'no_single_irr': 'No Single IRR',
+    'valued_at_horizon': 'Valued at Horizon', 'oat': 'Alone', 'one_at_a_time': 'Changed Alone',
     'shapley': 'Shapley Share', 'shapley_se': 'Std. Error', 'n_paths': 'Paths', 'gross_leverage': 'Gross Leverage',
     'amortization_paid': 'Amortization Paid', 'ev': 'EV',
 }
 _PCT = re.compile(r'(^|_)(pd|lgd|irr|frequency|probability|rate|share|spread|floor|margin|growth|'
-                  r'hurdle|hazard|pct|percentile|recovery_rate)(_|$)|^pik$')
+                  r'hurdle|hazard|pct|percentile|recovery_rate)(_|$)|^pik$|^oid$|^upfront_fee$')
 _CASH = re.compile(r'memo|accrued|claim|interest|fees|loss|flow|cash')
 _TOKEN = re.compile(r'\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b')
 _MULT = re.compile(r'(leverage|coverage|multiple)')
@@ -84,7 +85,9 @@ def label(name):
 _WORDS = {True: 'Yes', False: 'No', None: 'Not Set', 'interest/cash_spread': 'Cash Spread',
           'interest/rate_floor': 'Rate Floor', 'all': 'All', 'none': 'None',
           'amortization/pct_of_original_per_year': 'Amortization (% of Original per Year)',
-          'maturity_year': 'Maturity Year', 'lender_participation': 'Lender Share',
+          'maturity_year': 'Maturity Year', 'fees/oid_pct': 'OID (% of Principal)',
+          'fees/origination_fee_pct': 'Upfront Fee (%)', 'opening_cash': 'Opening Cash',
+          'sources_and_uses': 'Sources and Uses', 'lender_participation': 'Lender Share',
           'unresolved': 'Leave Out of Returns', 'book_value_at_horizon': 'Value at Amount Owed',
           'defaulted': 'Defaulted', 'ok': 'Passed', 'blocked': 'Blocked', 'revolver': 'Revolver',
           'base': 'Base', 'downside': 'Downside', 'severe': 'Severe', 'maturity': 'Maturity',
