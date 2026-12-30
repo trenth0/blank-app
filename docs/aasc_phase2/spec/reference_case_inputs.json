@@ -1,0 +1,1051 @@
+{
+ "RC-A1": {
+  "title": "Performing term loan, refinanced at maturity (base case of the example deal)",
+  "expected_outcome": "performing",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 3,
+   "company": {
+    "opening_revenue": 200.0,
+    "opening_cash": 30.0,
+    "minimum_cash": 20.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 300.0,
+      "cash_spread": 0.05,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.05,
+      "maturity_year": 3,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 0.1,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.1,
+      "ebitda_margin": 0.4,
+      "maintenance_capex_pct": 0.05,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.1,
+      "other_operating_cash_costs": 3.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.04
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 3.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A1-BEAR": {
+  "title": "The same deal, bear case: refinancing falls short and cash fills the gap",
+  "expected_outcome": "performing",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 3,
+   "company": {
+    "opening_revenue": 200.0,
+    "opening_cash": 30.0,
+    "minimum_cash": 20.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 300.0,
+      "cash_spread": 0.05,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.05,
+      "maturity_year": 3,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 0.1,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.02,
+      "ebitda_margin": 0.36,
+      "maintenance_capex_pct": 0.05,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.1,
+      "other_operating_cash_costs": 3.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.04
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 3.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A1-BULL": {
+  "title": "The same deal, bull case",
+  "expected_outcome": "performing",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 3,
+   "company": {
+    "opening_revenue": 200.0,
+    "opening_cash": 30.0,
+    "minimum_cash": 20.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 300.0,
+      "cash_spread": 0.05,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.05,
+      "maturity_year": 3,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 0.1,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.15,
+      "ebitda_margin": 0.44,
+      "maintenance_capex_pct": 0.05,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.1,
+      "other_operating_cash_costs": 3.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.04
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 3.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A2": {
+  "title": "Negative free cash flow, solvent, then below minimum cash",
+  "expected_outcome": "stressed, solvent",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 2,
+   "company": {
+    "opening_revenue": 100.0,
+    "opening_cash": 12.0,
+    "minimum_cash": 8.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 100.0,
+      "cash_spread": 0.05,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.0,
+      "maturity_year": 4,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 1.0,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": -0.1,
+      "ebitda_margin": [
+       0.12,
+       0.1
+      ],
+      "maintenance_capex_pct": 0.05,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.2,
+      "other_operating_cash_costs": 2.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.05
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 5.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A3": {
+  "title": "Revolver drawn, drawn again, then repaid",
+  "expected_outcome": "performing",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 3,
+   "company": {
+    "opening_revenue": 200.0,
+    "opening_cash": 20.0,
+    "minimum_cash": 20.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "rcf",
+      "type": "revolver",
+      "opening_principal": 0.0,
+      "commitment": 40.0,
+      "cash_spread": 0.04,
+      "rate_floor": 0.0,
+      "maturity_year": 5,
+      "commitment_fee": 0.005,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 0.0,
+      "sweep_eligible": false
+     },
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 150.0,
+      "cash_spread": 0.05,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.1,
+      "maturity_year": 5,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 1.0,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.0,
+      "ebitda_margin": [
+       0.15,
+       0.14,
+       0.3
+      ],
+      "maintenance_capex_pct": 0.04,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.0,
+      "other_operating_cash_costs": 0.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.04
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 5.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A4a": {
+  "title": "Default: interest part-paid, principal unpaid (the reviewer's example)",
+  "expected_outcome": "payment default",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 1,
+   "company": {
+    "opening_revenue": 80.0,
+    "opening_cash": 2.0,
+    "minimum_cash": 0.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 100.0,
+      "cash_spread": 0.06,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.1,
+      "maturity_year": 3,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 1.0,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.25,
+      "ebitda_margin": 0.08,
+      "maintenance_capex_pct": 0.04,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.05,
+      "other_operating_cash_costs": 0.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.04
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 5.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.6
+     }
+    }
+   }
+  }
+ },
+ "RC-A4b": {
+  "title": "Default: interest paid, principal part-paid",
+  "expected_outcome": "payment default",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 1,
+   "company": {
+    "opening_revenue": 80.0,
+    "opening_cash": 2.0,
+    "minimum_cash": 0.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 100.0,
+      "cash_spread": 0.06,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.1,
+      "maturity_year": 3,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 1.0,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.25,
+      "ebitda_margin": 0.17,
+      "maintenance_capex_pct": 0.04,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.05,
+      "other_operating_cash_costs": 0.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.04
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 5.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.6
+     }
+    }
+   }
+  }
+ },
+ "RC-A4c": {
+  "title": "Default: operations cannot be funded",
+  "expected_outcome": "payment default",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 1,
+   "company": {
+    "opening_revenue": 80.0,
+    "opening_cash": 2.0,
+    "minimum_cash": 0.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 100.0,
+      "cash_spread": 0.06,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.1,
+      "maturity_year": 3,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 1.0,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.25,
+      "ebitda_margin": -0.01,
+      "maintenance_capex_pct": 0.04,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.05,
+      "other_operating_cash_costs": 0.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.04
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 5.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A5a": {
+  "title": "Maturity met partly from cash, partly by refinancing",
+  "expected_outcome": "performing",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 3,
+   "company": {
+    "opening_revenue": 250.0,
+    "opening_cash": 40.0,
+    "minimum_cash": 10.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 200.0,
+      "cash_spread": 0.04,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.0,
+      "maturity_year": 2,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 1.0,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.0,
+      "ebitda_margin": 0.2,
+      "maintenance_capex_pct": 0.02,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.0,
+      "other_operating_cash_costs": 0.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.02
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 3.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 5.0,
+      "restructuring_cost_pct": 0.1,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A5b": {
+  "title": "Maturity default with full recovery",
+  "expected_outcome": "maturity default",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 2,
+   "company": {
+    "opening_revenue": 250.0,
+    "opening_cash": 40.0,
+    "minimum_cash": 10.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 200.0,
+      "cash_spread": 0.04,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.0,
+      "maturity_year": 2,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 1.0,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.0,
+      "ebitda_margin": 0.2,
+      "maintenance_capex_pct": 0.02,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.0,
+      "other_operating_cash_costs": 0.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.02
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 2.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 5.0,
+      "restructuring_cost_pct": 0.1,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A6": {
+  "title": "Three facilities, two recovery ranks",
+  "expected_outcome": "payment default",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 1,
+   "company": {
+    "opening_revenue": 100.0,
+    "opening_cash": 1.0,
+    "minimum_cash": 1.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "rcf",
+      "type": "revolver",
+      "opening_principal": 17.0,
+      "commitment": 20.0,
+      "cash_spread": 0.04,
+      "rate_floor": 0.0,
+      "maturity_year": 3,
+      "commitment_fee": 0.005,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 0.2,
+      "sweep_eligible": false
+     },
+     {
+      "id": "first_lien",
+      "type": "term_loan",
+      "opening_principal": 100.0,
+      "cash_spread": 0.05,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.01,
+      "maturity_year": 3,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 0.2,
+      "sweep_eligible": true
+     },
+     {
+      "id": "second_lien",
+      "type": "term_loan",
+      "opening_principal": 50.0,
+      "cash_spread": 0.08,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.0,
+      "maturity_year": 4,
+      "repayment_priority": 2,
+      "recovery_priority": 2,
+      "lender_share": 0.5,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.0,
+      "ebitda_margin": 0.1,
+      "maintenance_capex_pct": 0.03,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.0,
+      "other_operating_cash_costs": 0.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.03
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 5.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 9.0,
+      "restructuring_cost_pct": 0.1,
+      "priority_claims": 6.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A7": {
+  "title": "PIK for the whole life, repaid at maturity; rate floor active",
+  "expected_outcome": "performing",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 3,
+   "company": {
+    "opening_revenue": 100.0,
+    "opening_cash": 10.0,
+    "minimum_cash": 10.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 100.0,
+      "cash_spread": 0.03,
+      "rate_floor": 0.03,
+      "pik_rate": 0.04,
+      "amortization_pct": 0.0,
+      "maturity_year": 3,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 1.0,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.0,
+      "ebitda_margin": 0.4,
+      "maintenance_capex_pct": 0.05,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.0,
+      "other_operating_cash_costs": 0.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.05
+     },
+     "market": {
+      "reference_rate": 0.02,
+      "refinancing": {
+       "max_leverage": 4.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A8": {
+  "title": "Tax losses created, then used under an 80% limit",
+  "expected_outcome": "performing",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 3,
+   "company": {
+    "opening_revenue": 100.0,
+    "opening_cash": 20.0,
+    "minimum_cash": 5.0,
+    "tax_loss_carryforward": {
+     "mode": "carryforward",
+     "opening_balance": 5.0,
+     "utilization_cap_pct": 0.8,
+     "expiry_years": null
+    }
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 100.0,
+      "cash_spread": 0.06,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.0,
+      "maturity_year": 5,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 1.0,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.0,
+      "ebitda_margin": [
+       0.1,
+       0.2,
+       0.3
+      ],
+      "maintenance_capex_pct": 0.02,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.0,
+      "other_operating_cash_costs": 0.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.05
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 5.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A9": {
+  "title": "Loan repaid by the cash sweep before the horizon",
+  "expected_outcome": "performing",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 4,
+   "company": {
+    "opening_revenue": 100.0,
+    "opening_cash": 10.0,
+    "minimum_cash": 10.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "excess_cash_flow",
+     "pct": 1.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 60.0,
+      "cash_spread": 0.06,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.1,
+      "maturity_year": 6,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 1.0,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.0,
+      "ebitda_margin": 0.5,
+      "maintenance_capex_pct": 0.05,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.0,
+      "other_operating_cash_costs": 0.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.05
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 5.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ },
+ "RC-A10": {
+  "title": "Loan still outstanding at the horizon",
+  "expected_outcome": "performing",
+  "inputs": {
+   "schema_version": "0.3",
+   "forecast_years": 2,
+   "company": {
+    "opening_revenue": 100.0,
+    "opening_cash": 10.0,
+    "minimum_cash": 10.0
+   },
+   "financing": {
+    "cash_sweep": {
+     "method": "none",
+     "pct": 0.0
+    },
+    "facilities": [
+     {
+      "id": "tl",
+      "type": "term_loan",
+      "opening_principal": 100.0,
+      "cash_spread": 0.05,
+      "rate_floor": 0.0,
+      "pik_rate": 0.0,
+      "amortization_pct": 0.02,
+      "maturity_year": 5,
+      "repayment_priority": 1,
+      "recovery_priority": 1,
+      "lender_share": 1.0,
+      "sweep_eligible": true
+     }
+    ]
+   },
+   "scenarios": {
+    "base": {
+     "operating": {
+      "revenue_growth": 0.0,
+      "ebitda_margin": 0.3,
+      "maintenance_capex_pct": 0.05,
+      "growth_capex_pct": 0.0,
+      "growth_capex_reduction_pct": 0.0,
+      "working_capital_pct_incremental_revenue": 0.0,
+      "other_operating_cash_costs": 0.0,
+      "cash_tax_rate": 0.25,
+      "tax_da_pct": 0.05
+     },
+     "market": {
+      "reference_rate": 0.04,
+      "refinancing": {
+       "max_leverage": 5.0,
+       "min_interest_coverage": 2.0,
+       "spread": 0.05,
+       "term_years": 5,
+       "available": true
+      }
+     },
+     "recovery": {
+      "method": "default_year_ebitda",
+      "multiple": 6.0,
+      "restructuring_cost_pct": 0.05,
+      "priority_claims": 0.0
+     }
+    }
+   }
+  }
+ }
+}

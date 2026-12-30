@@ -129,6 +129,7 @@ Any operating input can be one number (used for every year) or a list with one v
 | `validation/` | Stress-testing campaign and planted-defect (mutation) checks for contracts and risk (run outside CI) |
 | `tests/` | Automated tests: hand-calculated examples, edge cases, randomized checks |
 | `docs/METHODOLOGY.md` | **Every formula, timing convention, assumption, limitation and open question** |
+| `docs/aasc_phase2/` | **Proposal only:** architecture for real-transaction underwriting (audit, specifications, roadmap); start with `00_EXECUTIVE_SUMMARY.md` |
 | `docs/MODEL_REVIEW_V0.2.md` | V0.2 review findings |
 | `PRODUCT_VISION.md` | Long-term two-system, contract-driven architecture |
 | `TASKS.md` | Progress, open questions and roadmap |

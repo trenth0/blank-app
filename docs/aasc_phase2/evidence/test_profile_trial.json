@@ -1,0 +1,209 @@
+{
+ "note": "Scratch-copy trial of P2-0 part B (not in this repository). One run each, same machine; other work was running during both, so differences include noise.",
+ "tests_after": 1922,
+ "failures_after": [],
+ "wall_before": 1718,
+ "wall_after": 874,
+ "modules": [
+  {
+   "module": "test_workspace_aasc_t5a_review_r1",
+   "before": 148.6,
+   "after": 58.2
+  },
+  {
+   "module": "test_workspace_aasc_t5b_review",
+   "before": 147.3,
+   "after": 48.2
+  },
+  {
+   "module": "test_aasc_t5b_attribution",
+   "before": 125.8,
+   "after": 19.0
+  },
+  {
+   "module": "test_aasc_t5b_review",
+   "before": 101.8,
+   "after": 10.5
+  },
+  {
+   "module": "test_cov_ws_r02_verification",
+   "before": 79.1,
+   "after": 88.1
+  },
+  {
+   "module": "test_workspace_aasc_t5a",
+   "before": 58.1,
+   "after": 22.9
+  },
+  {
+   "module": "test_workspace_aasc_t3_review_r1",
+   "before": 53.8,
+   "after": 7.6
+  },
+  {
+   "module": "test_workspace_aasc_t5b",
+   "before": 52.6,
+   "after": 18.8
+  },
+  {
+   "module": "test_workspace_aasc_t3",
+   "before": 47.7,
+   "after": 8.2
+  },
+  {
+   "module": "test_cov_ws_w6_export",
+   "before": 46.8,
+   "after": 47.2
+  },
+  {
+   "module": "test_workspace_aasc_t2",
+   "before": 45.1,
+   "after": 7.3
+  },
+  {
+   "module": "test_workspace_aasc_t4_review_r1",
+   "before": 43.6,
+   "after": 13.4
+  },
+  {
+   "module": "test_aasc_t4_review_r1",
+   "before": 40.0,
+   "after": 13.2
+  },
+  {
+   "module": "test_cov_ws_w2_engine",
+   "before": 37.8,
+   "after": 37.5
+  },
+  {
+   "module": "test_aasc_t4_compare",
+   "before": 35.0,
+   "after": 8.1
+  },
+  {
+   "module": "test_aasc_t5b_review2",
+   "before": 31.4,
+   "after": 3.3
+  },
+  {
+   "module": "test_risk_r04_attribution",
+   "before": 31.0,
+   "after": 29.3
+  },
+  {
+   "module": "test_aasc_t5a_review_r1",
+   "before": 29.7,
+   "after": 17.8
+  },
+  {
+   "module": "test_aasc_t4_credit",
+   "before": 28.1,
+   "after": 4.0
+  },
+  {
+   "module": "test_workspace_aasc_review_r2",
+   "before": 27.4,
+   "after": 4.3
+  },
+  {
+   "module": "test_cov_ws_w4_compare",
+   "before": 27.2,
+   "after": 28.0
+  },
+  {
+   "module": "test_cov_ws_r01_currentness",
+   "before": 25.8,
+   "after": 24.9
+  },
+  {
+   "module": "test_workspace_ui",
+   "before": 24.3,
+   "after": 22.8
+  },
+  {
+   "module": "test_aasc_t3_joint",
+   "before": 21.9,
+   "after": 12.7
+  },
+  {
+   "module": "test_workspace_ui_v2",
+   "before": 21.7,
+   "after": 22.9
+  },
+  {
+   "module": "test_aasc_t5a_analytics",
+   "before": 20.7,
+   "after": 5.7
+  },
+  {
+   "module": "test_workspace_aasc_t2_review_r1",
+   "before": 18.5,
+   "after": 3.1
+  },
+  {
+   "module": "test_workspace_aasc_t4",
+   "before": 16.5,
+   "after": 5.4
+  },
+  {
+   "module": "test_cov_n6_compare",
+   "before": 16.1,
+   "after": 18.5
+  },
+  {
+   "module": "test_cov_n7_attribution",
+   "before": 16.0,
+   "after": 17.4
+  },
+  {
+   "module": "test_cov_ws_r04_memory_restore",
+   "before": 15.2,
+   "after": 17.0
+  },
+  {
+   "module": "test_comparison_review1",
+   "before": 15.0,
+   "after": 16.1
+  },
+  {
+   "module": "test_workspace_aasc_t5b_review2",
+   "before": 14.3,
+   "after": 4.2
+  },
+  {
+   "module": "test_workspace_service",
+   "before": 14.0,
+   "after": 12.0
+  },
+  {
+   "module": "test_dated_risk_demo",
+   "before": 12.3,
+   "after": 12.4
+  },
+  {
+   "module": "test_workspace_aasc_t4_review_r2",
+   "before": 10.9,
+   "after": 3.7
+  },
+  {
+   "module": "test_workspace_aasc_review_r1",
+   "before": 10.7,
+   "after": 2.7
+  },
+  {
+   "module": "test_cov_ws_w7_validation",
+   "before": 10.6,
+   "after": 9.9
+  },
+  {
+   "module": "test_workspace_cov_r_ui",
+   "before": 9.6,
+   "after": 10.4
+  },
+  {
+   "module": "test_aasc_t4_review_r2",
+   "before": 8.4,
+   "after": 3.2
+  }
+ ]
+}

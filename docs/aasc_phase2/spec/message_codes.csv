@@ -1,0 +1,97 @@
+code,meaning,effect
+E-CTL-01,Unknown template version,refuse
+E-CTL-02,Synthetic or real basis not stated,refuse
+E-CTL-03,Case basis not accepted in P2-1 (actual terms of a synthetic deal only),refuse
+E-CTL-04,Confidentiality not stated,refuse
+E-CTL-05,Preparer not stated,refuse
+E-CELL-01,Formula with no saved result,refuse
+E-CELL-02,Saved error value,refuse
+E-CELL-03,Wrong type of content,refuse
+E-CELL-04,Required cell refers to another workbook,refuse
+E-CELL-05,Required cell is hidden,refuse
+E-CELL-06,"Label, unit or date beside the value is not the expected one",refuse
+E-FRESH-01,"No statement of recalculation, or the workbook is marked recalculate-on-load",refuse
+E-UNIT-01,Money unit missing or unknown,refuse
+E-UNIT-02,Rate unit is not DECIMAL,refuse
+E-UNIT-03,Currency is not USD,refuse
+E-UNIT-04,Independent anchor missing,refuse
+E-UNIT-05,Independent anchor disagrees with the workbook,refuse
+E-UNIT-06,Anchor source not named or not confirmed,refuse
+E-DATE-01,Frequency is not annual,refuse
+E-DATE-02,Period basis is not closing anniversaries,refuse
+E-DATE-03,Closing date invalid or 29 February,refuse
+E-DATE-04,Number of periods outside 1 to 10,refuse
+E-DATE-05,Period end is not the exact anniversary,refuse
+E-DATE-06,Maturity is not an exact anniversary,refuse
+E-TXN-01,Deal identifier missing or invalid,refuse
+E-TXN-02,Borrower not stated,refuse
+E-TXN-03,Transaction type not in the list,refuse
+E-SU-01,Sources do not equal uses,refuse
+E-SU-02,Debt source does not match its facility,refuse
+E-OPEN-01,Opening revenue missing or not positive,refuse
+E-OPEN-02,Opening EBITDA missing,refuse
+E-OPEN-03,Opening cash missing or does not tie,refuse
+E-OPEN-04,Minimum cash missing,refuse
+E-OPEN-05,Opening debt does not equal the facilities,refuse
+E-WC-01,Opening working capital missing for the balance method,refuse
+E-WC-02,Working-capital basis not stated,refuse
+E-WC-03,Working capital cannot be expressed as a share of the revenue change,refuse
+E-TAX-01,Tax loss mode not stated,refuse
+E-TAX-02,Tax loss inputs incomplete,refuse
+E-TAX-03,Expiring tax losses are deferred,refuse
+E-EBITDA-01,EBITDA definition missing,refuse
+E-EBITDA-02,EBITDA bridge does not add,refuse
+E-FCST-01,Forecast level missing or outside its range,refuse
+E-FCST-02,Level and rate disagree,refuse
+E-FCST-03,Cash compensation and other costs missing or negative,refuse
+E-FCST-04,Capex input missing or outside its range,refuse
+E-FCST-05,Tax input missing or outside its range,refuse
+E-FCST-06,Case description missing,refuse
+E-RATE-01,"Reference rate missing, or more than one benchmark",refuse
+E-FAC-01,Facility identifier missing or repeated,refuse
+E-FAC-02,Facility type unknown,refuse
+E-FAC-03,Principal or commitment invalid,refuse
+E-FAC-04,"Spread, floor or fee invalid",refuse
+E-FAC-05,Amortization invalid,refuse
+E-FAC-06,Priority missing,refuse
+E-FAC-07,"Lender share missing, or zero everywhere",refuse
+E-FAC-08,Sweep eligibility not stated,refuse
+E-FAC-09,Borrowing limit invalid,refuse
+E-STR-01,Sweep method or percentage invalid,refuse
+E-STR-02,Use of excess cash for the revolver not stated,refuse
+E-REFI-01,Refinancing assumptions missing or different between cases,refuse
+E-REC-01,Recovery assumptions missing or different between cases,refuse
+E-TERM-01,Original issue discount,refuse
+E-TERM-02,"Upfront, origination or amendment fee to lenders",refuse
+E-TERM-03,"PIK that is elective, time-limited or on a revolver",refuse
+E-TERM-04,Margin or sweep that changes by period or by condition,refuse
+E-TERM-05,Borrowing restriction outside the supported forms,refuse
+E-TERM-06,Delayed-draw commitment,refuse
+E-TERM-07,Prepayment premium,refuse
+E-TERM-08,Interest-deduction limit,refuse
+E-TERM-09,Contractual covenant,refuse
+E-TERM-10,Hedge,refuse
+E-TERM-11,Letters of credit,refuse
+E-DEFER-01,"Draw stop: supported by the engine, deferred in P2-1",refuse
+E-DEFER-02,Revolver renewal: deferred in P2-1,refuse
+E-DEFER-03,Specified cash contribution at maturity: deferred in P2-1,refuse
+E-DEFER-04,Partial closing at maturity: deferred in P2-1,refuse
+E-HOR-02,Lender keeps a share of the replacement loan,refuse
+E-OUT-01,Required model output missing,refuse
+E-OUT-02,Default period or type not stated,refuse
+E-OUT-03,Method flags missing,refuse
+E-OUT-04,Source model breaks its own identities,refuse
+E-CAL-01,Calibration invalid under the existing rules,refuse
+E-CAL-02,Calibration reason missing,refuse
+E-DEP-01,Correlation or persistence invalid,refuse
+E-DEP-02,Reason for a correlation missing,refuse
+E-RUN-01,Seed or number of paths invalid,refuse
+E-RET-01,Terminal policy not stated,refuse
+E-SRC-01,Source missing or unknown,refuse
+E-SRC-02,Source type or evidence status missing,refuse
+E-REG-01,Terms register empty (NONE must be typed),refuse
+E-REG-02,"Active blocking term, or unknown term type",refuse
+W-HIST-01,History for period 0 differs from opening revenue,"note, acknowledged one by one"
+W-FCST-07,"Bear, base and bull are not in the usual order","note, acknowledged one by one"
+W-FCST-08,"Growth above 100 percent, or a rate that looks like a percentage typed as a number","note, acknowledged one by one"
+W-HOR-01,A facility matures after the forecast ends: lender returns may be unresolved,"note, acknowledged one by one"

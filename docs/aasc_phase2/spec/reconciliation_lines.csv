@@ -1,0 +1,49 @@
+code,line,equation,level,requirement,unit,tie_out_absolute,tie_out_relative,engine_source
+L01,Revenue,revenue(t-1) x (1 + growth),borrower,required,USD m,0.001,1e-6,revenue
+L02,EBITDA (engine definition),revenue x margin,borrower,required,USD m,0.001,1e-6,ebitda
+L03,Adjusted or contract EBITDA,engine EBITDA + named adjustments; each side adds,borrower,disclosure,USD m,0.001,1e-6,none
+L04,Cash compensation and other cash costs,input,borrower,required,USD m,0.001,1e-6,other_operating_cash_costs
+L05,Capital expenditure,maintenance + growth x (1 - reduction),borrower,required,USD m,0.001,1e-6,capex
+L06,Working-capital investment,% x (revenue(t) - revenue(t-1)); negative = cash released,borrower,required,USD m,0.001,1e-6,working_capital
+L07,Taxable income,L02 - L04 - tax D&A - L11 - L12 - L15,borrower,required,USD m,0.001,1e-6,taxable_income
+L08,Tax losses used and closing balance,METHODOLOGY 3.1,borrower,if carryforward,USD m,0.001,1e-6,nol_used; nol_closing
+L09,Cash taxes,"rate x max(0, L07 - losses used)",borrower,required,USD m,0.001,1e-6,cash_taxes
+L10,Cash flow available for debt service (CFADS),L02 - L04 - L09 - L05 - L06,borrower,required,USD m,0.001,1e-6,cfads
+L11,Cash interest DUE,"opening principal x (max(reference, floor) + spread)",facility,required,USD m,0.001,1e-6,cash_interest
+L12,Commitment fees DUE,(commitment - opening principal) x fee,facility,if revolver,USD m,0.001,1e-6,commitment_fee
+L13,Interest and fees PAID,L11 + L12 - L14,facility,required,USD m,0.001,1e-6,cash_interest + commitment_fee - unpaid_interest
+L14,Interest and fees UNPAID,due - paid; zero unless payment default,facility,required,USD m,0.001,1e-6,unpaid_interest
+L15,PIK accrued,opening principal x PIK rate; not cash,facility,if PIK,USD m,0.001,1e-6,pik_interest
+L16,Scheduled amortization DUE,"min(opening principal, % x original principal)",facility,required,USD m,0.001,1e-6,scheduled_amortization
+L17,Scheduled amortization PAID,equals L16 unless payment default,facility,required,USD m,0.001,1e-6,amortization_paid
+L18,Revolver draw,"min(cash needed to restore the minimum, capacity)",facility,if revolver,USD m,0.001,1e-6,draw
+L19,Revolver repayment,from cash above the minimum,facility,if revolver,USD m,0.001,1e-6,revolver_paydown
+L20,Sweep repayment,"sweep rule, limited by cash above the minimum and the balance",facility,if sweep,USD m,0.001,1e-6,sweep_repayment
+L21,Principal DUE at maturity,balance before maturity funding,facility,if maturity,USD m,0.001,1e-6,maturity_due
+L22,Maturity repaid from cash,METHODOLOGY 6,facility,if maturity,USD m,0.001,1e-6,maturity_repaid_from_cash
+L23,Refinanced principal = replacement funding,paid directly to the old lender,facility,if maturity,USD m,0.001,1e-6,maturity_repaid_by_refinancing; funding
+L24,Closing principal,facility debt identity (5.3),facility,required,USD m,0.001,1e-6,closing_principal
+L25,Total debt,sum of L24,borrower,required,USD m,0.001,1e-6,debt
+L26,Opening cash,closing cash of t-1; period 1 = opening balance,borrower,required,USD m,0.001,1e-6,opening_cash
+L27,Closing cash,cash identity (5.3),borrower,required,USD m,0.001,1e-6,cash
+L28,Undrawn commitment and draw capacity,commitment - drawn; capacity respects the borrowing limit,borrower,if revolver,USD m,0.001,1e-6,undrawn_commitments; draw_capacity
+L29,Closing liquidity,L27 + undrawn commitment,borrower,required,USD m,0.001,1e-6,available_liquidity
+L30,Interest coverage,L02 / (L11 + L12),borrower,required,x,0.0001,1e-6,interest_coverage
+L31,Debt service coverage,L10 / (L11 + L12 + L16),borrower,required,x,0.0001,1e-6,derived from rows
+L32,Gross leverage,L25 / L02,borrower,required,x,0.0001,1e-6,gross_leverage
+L33,Net leverage,(L25 - L27) / L02,borrower,required,x,0.0001,1e-6,net_leverage
+L34,Shortfall against minimum cash,"max(0, minimum - L27)",borrower,required,USD m,0.001,1e-6,minimum_cash_shortfall
+L35,Funding gap and its three parts,unpaid interest and fees + unpaid amortization + unfunded operating shortfall,borrower,required,USD m,0.001,1e-6,funding_gap; unpaid_amortization; unfunded_operating_shortfall
+L36,Refinancing capacity and gap,METHODOLOGY 6,borrower,if maturity,USD m,0.001,1e-6,refinancing_capacity; refinancing_gap
+L37,"Status, default period and default type",engine rules,borrower,required,exact,0,0,status; default_type
+L38,Exposure at default,principal incl. PIK + L14,facility,if default,USD m,0.001,1e-6,exposure_at_default
+L39,Enterprise and distributable value,METHODOLOGY 7,borrower,if default,USD m,0.001,1e-6,enterprise_value; distributable_value
+L40,Recovery,by recovery rank; equal ranks pro rata to claims,facility,if default,USD m,0.001,1e-6,recovery_value
+L41,Loss and loss given default,L38 - L40; divided by L38,facility,if default,x,0.0001,1e-6,claim_loss; lgd
+L42,Lender funding,share x (opening principal; later draws and new loans),lender,required,USD m,0.001,1e-6,lender_amount_funded; opening
+L43,Lender interest and fees RECEIVED,"share x L13, never share x due",lender,required,USD m,0.001,1e-6,lender_interest_received
+L44,Lender principal RECEIVED,share x (L17 + L19 + L20 + L22 + L23),lender,required,USD m,0.001,1e-6,lender_principal_received
+L45,Lender recovery RECEIVED,"share x L40, in the default period",lender,if default,USD m,0.001,1e-6,lender_recovery_value
+L46,Lender net cash flow,- L42 + L43 + L44 + L45,lender,required,USD m,0.001,1e-6,ledger flows
+L47,Claim still owed at the horizon,share x closing principal; not cash,lender,if unresolved,USD m,0.001,1e-6,terminal_claim_outstanding
+L48,Terminal valuation,only under a stated policy; shown apart from cash,lender,if policy,USD m,0.001,1e-6,terminal_book_mark

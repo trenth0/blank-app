@@ -1,0 +1,17 @@
+Python 3.13.18, 2 cores
+
+1. canonical annual engine, ms per deterministic path (minimum of 3)
+  horizon  5: 1 facilities 0.273, 3 facilities 0.405, 6 facilities 0.578
+  horizon  7: 1 facilities 0.328, 3 facilities 0.500, 6 facilities 0.722
+  horizon 10: 1 facilities 0.441, 3 facilities 0.664, 6 facilities 0.965
+
+2. AASC evaluation (5 years, full parity on every path)
+  N   250, facilities 1:   1.29 s (5.16 ms/path), record 0.96 MiB
+  N   250, facilities 3:   1.53 s (6.11 ms/path), record 1.33 MiB
+  N   250, facilities 6:   1.82 s (7.29 ms/path), record 1.88 MiB
+  N   500, facilities 1:   1.69 s (3.37 ms/path), record 1.87 MiB
+  N   500, facilities 3:   2.03 s (4.06 ms/path), record 2.60 MiB
+  N   500, facilities 6:   2.52 s (5.03 ms/path), record 3.68 MiB
+  N  1000, facilities 1:   2.42 s (2.42 ms/path), record 3.68 MiB
+  N  1000, facilities 3:   3.17 s (3.17 ms/path), record 5.13 MiB
+  N  1000, facilities 6:   4.16 s (4.16 ms/path), record 7.30 MiB

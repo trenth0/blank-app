@@ -409,3 +409,26 @@ Owner-authorized 2026-12-21 (attachment "AASC Tranche IV — Contractual Credit 
 | AASC-T5B-D20 | V-B review R06: means and variances | Partial totals and CRN mean differences are one exact sum divided by n (no rounded means subtracted). Variances use the corrected two-pass formula (Bjorck) when the correction exceeds 2^-30 of sum (x-m)^2; below that the original formula is kept (bit-identical for ordinary dispersion: 0 of 44,028 random samples with sigma/\|mean\| > 1e-6 differ) |
 | AASC-T5B-D21 | V-B review R07: authority and status | A reference whose results status is not complete is refused before any work (attribution and CRN). attribution_status validates the live groups' shape and full scope, then compares the FULL identity (every ChangeGroup and ChangeRequest field; the basis records the same). The shortcut ledger token binds the governing ledger objects (identity, kept alive by the token) and full history contents (every dependence event, AnchorLedger.fingerprint, every forecast snapshot fingerprint) plus the run record; any change triggers the verbatim Tranche IV guard. Not a defence against hostile arbitrary in-process mutation |
 | AASC-T5B-D22 | V-B review R08: typed boundaries | Numbers are checked without conversion (integers compared exactly with the float range); calibration_spec_type_problems types every nested calibration-spec field before the methods hash or convert them (the methods' validation follows unchanged; a last-resort conversion of TypeError / ValueError / OverflowError into typed refusals in _alt_cell); change_request_type_problems and edit_type_problems type ChangeRequest / edit fields before terms._check, facility lookup or contract application. In-range values keep the existing contract validation |
+
+### AASC Phase II — real-transaction underwriting architecture (PROPOSED 2026-12-28; NOT APPROVED)
+
+Every row is a proposal awaiting independent review and an explicit owner decision. None may be implemented or relied on yet. Details:
+docs/aasc_phase2/16_DECISION_REGISTER.md (alternatives, implications, risks, what each blocks). Revised 2026-12-28 after independent review
+8160910176: P3, P4, P5, P6 and P11 changed in substance, P1 and P2 made stricter, P13 and P14 added.
+
+| ID | Topic | Status | Proposal |
+|---|---|---|---|
+| AASC-P2-P1 | Import approach | PROPOSED | Standard tabs linked inside the analyst's workbook; stored as one canonical JSON package; at least four unit anchors typed from a separate document |
+| AASC-P2-P2 | Real information and this public repository | PROPOSED | Only linked public facts, in documents. Private workbooks, extracted values, results, screenshots, packages and logs never enter. "Synthetic data only" stays the rule for all model inputs until the owner decides otherwise |
+| AASC-P2-P3 | Period basis | PROPOSED | Exact closing anniversaries for P2-1. Fiscal-year conversion needs its own rules by kind of line. Dates are never rounded |
+| AASC-P2-P4 | Workflow states and authority | PROPOSED | Ten states; Python-level issued authorizations; approvals in the order inputs, reconciliation, calibration, simulation; restored work always historical; counterfactuals separate; the existing evaluation functions unchanged |
+| AASC-P2-P5 | Reconciliation method and tolerances | PROPOSED | Three calculations; 48 lines; profile RECON-TOL-2 (USD 0.001 million or 1e-6; ratios 0.0001); absolute totals; exact dates and events; no waiver |
+| AASC-P2-P6 | Terms the engine cannot model | PROPOSED | Fixed classes; blocking terms refuse the import; no analyst override. A named hypothetical case is a later, separate route with the same tolerances |
+| AASC-P2-P7 | EBITDA basis | PROPOSED | One engine EBITDA, before cash compensation and other cash costs, which are entered separately. Contract EBITDA is recorded and bridged but drives nothing |
+| AASC-P2-P8 | Attribution of returns | PROPOSED | Keep IRR and P(IRR below hurdle) out. Consider P(NPV at the hurdle below 0) later, within existing limits |
+| AASC-P2-P9 | Scheduled pricing, OID and lender fees | PROPOSED | Rates by period set in advance; OID and fee in the lender's period-0 flow; borrower side through sources and uses; tax effect left out and disclosed |
+| AASC-P2-P10 | Order of work | PROPOSED | Sequence A; P2-0, then P2-1 |
+| AASC-P2-P11 | Horizon for lender returns | PROPOSED | The forecast must run until the lender's exposure is resolved, including any share kept in a replacement loan. Book value is a separate, labelled valuation |
+| AASC-P2-P12 | Pricing and frontier analysis | PROPOSED | A grid of stated structures, limits set first, sampling error on differences, no "optimal" |
+| AASC-P2-P13 | Exact scope of P2-1 (new) | PROPOSED | Document 15, section 15.2. Six inputs that the engine supports are refused at first |
+| AASC-P2-P14 | One speed change in approved code (new) | PROPOSED | Allow P2-0 part B to read the immutable facts of `ForecastSnapshot` once instead of re-parsing its text; no formula, rule, format, fingerprint or public result changes; separate review |

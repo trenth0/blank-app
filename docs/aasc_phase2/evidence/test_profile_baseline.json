@@ -1,0 +1,419 @@
+{
+ "note": "One run, Python 3.13, two cores, other work running at the same time. Times are indicative.",
+ "wall_seconds": 1718,
+ "tests_run": 1896,
+ "modules_over_5_seconds": [
+  {
+   "module": "test_workspace_aasc_t5a_review_r1",
+   "tests": 13,
+   "test_seconds": 148.6,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_aasc_t5b_review",
+   "tests": 6,
+   "test_seconds": 147.3,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_aasc_t5b_attribution",
+   "tests": 28,
+   "test_seconds": 102.0,
+   "class_fixture_seconds": 23.8
+  },
+  {
+   "module": "test_aasc_t5b_review",
+   "tests": 35,
+   "test_seconds": 91.2,
+   "class_fixture_seconds": 10.6
+  },
+  {
+   "module": "test_cov_ws_r02_verification",
+   "tests": 14,
+   "test_seconds": 73.4,
+   "class_fixture_seconds": 5.7
+  },
+  {
+   "module": "test_workspace_aasc_t5a",
+   "tests": 9,
+   "test_seconds": 58.1,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_aasc_t3_review_r1",
+   "tests": 6,
+   "test_seconds": 53.8,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_aasc_t5b",
+   "tests": 4,
+   "test_seconds": 52.6,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_aasc_t3",
+   "tests": 9,
+   "test_seconds": 47.7,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_cov_ws_w6_export",
+   "tests": 15,
+   "test_seconds": 40.9,
+   "class_fixture_seconds": 5.9
+  },
+  {
+   "module": "test_workspace_aasc_t2",
+   "tests": 6,
+   "test_seconds": 45.1,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_aasc_t4_review_r1",
+   "tests": 5,
+   "test_seconds": 43.6,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_aasc_t4_review_r1",
+   "tests": 34,
+   "test_seconds": 33.0,
+   "class_fixture_seconds": 6.9
+  },
+  {
+   "module": "test_cov_ws_w2_engine",
+   "tests": 23,
+   "test_seconds": 35.6,
+   "class_fixture_seconds": 2.2
+  },
+  {
+   "module": "test_aasc_t4_compare",
+   "tests": 12,
+   "test_seconds": 29.7,
+   "class_fixture_seconds": 5.3
+  },
+  {
+   "module": "test_aasc_t5b_review2",
+   "tests": 31,
+   "test_seconds": 16.3,
+   "class_fixture_seconds": 15.1
+  },
+  {
+   "module": "test_risk_r04_attribution",
+   "tests": 13,
+   "test_seconds": 28.2,
+   "class_fixture_seconds": 2.8
+  },
+  {
+   "module": "test_aasc_t5a_review_r1",
+   "tests": 27,
+   "test_seconds": 22.7,
+   "class_fixture_seconds": 6.9
+  },
+  {
+   "module": "test_aasc_t4_credit",
+   "tests": 26,
+   "test_seconds": 24.3,
+   "class_fixture_seconds": 3.8
+  },
+  {
+   "module": "test_workspace_aasc_review_r2",
+   "tests": 13,
+   "test_seconds": 27.4,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_cov_ws_w4_compare",
+   "tests": 16,
+   "test_seconds": 17.2,
+   "class_fixture_seconds": 10.0
+  },
+  {
+   "module": "test_cov_ws_r01_currentness",
+   "tests": 12,
+   "test_seconds": 25.8,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_ui",
+   "tests": 15,
+   "test_seconds": 24.3,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_aasc_t3_joint",
+   "tests": 27,
+   "test_seconds": 21.1,
+   "class_fixture_seconds": 0.9
+  },
+  {
+   "module": "test_workspace_ui_v2",
+   "tests": 25,
+   "test_seconds": 21.7,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_aasc_t5a_analytics",
+   "tests": 14,
+   "test_seconds": 13.3,
+   "class_fixture_seconds": 7.3
+  },
+  {
+   "module": "test_workspace_aasc_t2_review_r1",
+   "tests": 7,
+   "test_seconds": 18.5,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_aasc_t4",
+   "tests": 3,
+   "test_seconds": 16.5,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_cov_n6_compare",
+   "tests": 9,
+   "test_seconds": 16.1,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_cov_n7_attribution",
+   "tests": 9,
+   "test_seconds": 14.9,
+   "class_fixture_seconds": 1.1
+  },
+  {
+   "module": "test_cov_ws_r04_memory_restore",
+   "tests": 15,
+   "test_seconds": 14.4,
+   "class_fixture_seconds": 0.7
+  },
+  {
+   "module": "test_comparison_review1",
+   "tests": 35,
+   "test_seconds": 14.7,
+   "class_fixture_seconds": 0.3
+  },
+  {
+   "module": "test_workspace_aasc_t5b_review2",
+   "tests": 3,
+   "test_seconds": 14.3,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_service",
+   "tests": 25,
+   "test_seconds": 10.9,
+   "class_fixture_seconds": 3.2
+  },
+  {
+   "module": "test_dated_risk_demo",
+   "tests": 1,
+   "test_seconds": 12.3,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_aasc_t4_review_r2",
+   "tests": 1,
+   "test_seconds": 10.9,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_aasc_review_r1",
+   "tests": 15,
+   "test_seconds": 10.7,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_cov_ws_w7_validation",
+   "tests": 7,
+   "test_seconds": 7.7,
+   "class_fixture_seconds": 2.9
+  },
+  {
+   "module": "test_workspace_cov_r_ui",
+   "tests": 4,
+   "test_seconds": 9.6,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_aasc_t4_review_r2",
+   "tests": 16,
+   "test_seconds": 5.3,
+   "class_fixture_seconds": 3.1
+  },
+  {
+   "module": "test_workspace_review1",
+   "tests": 34,
+   "test_seconds": 7.1,
+   "class_fixture_seconds": 1.1
+  },
+  {
+   "module": "test_aasc_t2_review_r1",
+   "tests": 19,
+   "test_seconds": 7.9,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_comparison_attribution",
+   "tests": 9,
+   "test_seconds": 7.9,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_dated_tiii_fixes",
+   "tests": 28,
+   "test_seconds": 6.3,
+   "class_fixture_seconds": 0.9
+  },
+  {
+   "module": "test_risk_r02_population",
+   "tests": 11,
+   "test_seconds": 5.7,
+   "class_fixture_seconds": 1.2
+  },
+  {
+   "module": "test_risk_residual",
+   "tests": 18,
+   "test_seconds": 6.7,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_aasc_t3_review_r1",
+   "tests": 28,
+   "test_seconds": 5.9,
+   "class_fixture_seconds": 0.4
+  },
+  {
+   "module": "test_workspace_cov_w4_ui",
+   "tests": 2,
+   "test_seconds": 6.2,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_cov_ws_r03_coverage",
+   "tests": 17,
+   "test_seconds": 6.1,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_cov_w3_ui",
+   "tests": 2,
+   "test_seconds": 5.9,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_cov_n3_report",
+   "tests": 9,
+   "test_seconds": 1.5,
+   "class_fixture_seconds": 4.3
+  },
+  {
+   "module": "test_dated_compare",
+   "tests": 7,
+   "test_seconds": 4.6,
+   "class_fixture_seconds": 1.2
+  },
+  {
+   "module": "test_workspace_app",
+   "tests": 3,
+   "test_seconds": 5.6,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_workspace_aasc_ui",
+   "tests": 12,
+   "test_seconds": 5.4,
+   "class_fixture_seconds": 0.0
+  },
+  {
+   "module": "test_risk_r01_trust",
+   "tests": 8,
+   "test_seconds": 4.3,
+   "class_fixture_seconds": 0.8
+  }
+ ],
+ "slowest_tests": [
+  {
+   "test": "tests.test_aasc_t5b_attribution.TestSevenPlayers.test_seven_players_exact",
+   "seconds": 57.2
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5b_review.TestR05HistoricalDisplay.test_never_shown_under_another_evaluation_and_shown_again_when_selected",
+   "seconds": 32.0
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5b_review.TestR05HistoricalDisplay.test_workspace_replacement_and_switching_back",
+   "seconds": 28.1
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5b_review.TestR03DashboardMalformedMatrix.test_malformed_matrix_text_is_refused_without_an_exception",
+   "seconds": 25.6
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_switching_to_another_saved_evaluation_hides_the_attribution",
+   "seconds": 25.6
+  },
+  {
+   "test": "tests.test_workspace_aasc_t3_review_r1.TestPage.test_base_only_fixed_and_mixed_drivers",
+   "seconds": 24.2
+  },
+  {
+   "test": "tests.test_workspace_aasc_t3.TestDependencePage.test_full_workflow_unsaved_and_stale_states",
+   "seconds": 23.4
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5b_review.TestR05HistoricalDisplay.test_settings_change_keeps_the_result_visible_and_historical",
+   "seconds": 21.9
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5b.TestComprehensiveSection.test_opt_in_run_status_and_staleness",
+   "seconds": 21.5
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5b.TestComparisonAfterEditChange.test_earlier_comparison_is_historical_after_the_edits_change",
+   "seconds": 21.4
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_changed_edits_mark_the_attribution_historical",
+   "seconds": 20.9
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5b_review.TestR05HistoricalDisplay.test_withdrawal_keeps_the_result_visible_and_historical",
+   "seconds": 20.5
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5a.TestUnderwritingDashboard.test_term_edit_comparison_and_waterfall",
+   "seconds": 19.7
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5b_review.TestR05HistoricalDisplay.test_partial_evidence_is_shown_and_exportable_without_shapley_values",
+   "seconds": 19.2
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_settings_change_marks_the_attribution_historical",
+   "seconds": 17.7
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5a_review_r1.TestR01AttributionBinding.test_withdrawn_approval_marks_the_attribution_historical",
+   "seconds": 17.5
+  },
+  {
+   "test": "tests.test_workspace_aasc_t3_review_r1.TestPage.test_stale_results_are_conspicuously_historical",
+   "seconds": 15.1
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5b_review2.TestR08DashboardOversizedMatrix.test_oversized_integer_matrix_is_refused_without_an_exception",
+   "seconds": 14.3
+  },
+  {
+   "test": "tests.test_workspace_aasc_t5a_review_r1.TestR04LegacyBinding.test_failed_regeneration_keeps_the_previous_result_historical",
+   "seconds": 12.6
+  },
+  {
+   "test": "tests.test_workspace_aasc_t3_review_r1.TestPage.test_single_period_consecutive_preset_is_unavailable",
+   "seconds": 12.4
+  }
+ ]
+}

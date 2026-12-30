@@ -513,7 +513,7 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] Full regression, real-browser review check (examples/aasc_t5a_review_browser_check.py), resource benchmark (examples/aasc_t5a_review_benchmark.py), docs.
 - [x] Independent re-review: cleared READY_FOR_OWNER_REVIEW at 30bfd00 (comment 7996745711, two non-blocking presentation notes); merged by the owner (PR #26, main e7ff2b2).
 
-## AASC Tranche V-B (review corrections, Ready for Re-review, PR #27): comprehensive operating, dependence and financing attribution
+## AASC Tranche V-B (Complete: PR #27 merged, main e3f0d95; cleared READY_FOR_OWNER_REVIEW at 30381d1): comprehensive operating, dependence and financing attribution
 
 - [x] Preflight: PR #26 cleared at 30bfd00 (comment 7996745711) and merged by the owner (main e7ff2b2, tree identical); main contains Tranches I–IV, the CI update and V-A; no lock, no open PR, no V-B branch; proposal (incl. section 10), methodology and review findings read; lock acquired (f76484f).
 - [x] Methodology and validation plan written before any code (docs/AASC_TRANCHE_VB.md, b95084d); no material conflict found.
@@ -543,5 +543,26 @@ Owner authorization 2026-12-14; decisions TD20, TD21, TD22, TD25, TD30, TD31, TD
 - [x] R06 binary-exact scaling, published-number reconciliation, exact-sum mean differences, corrected variance, dashboard criterion; R07 complete reference, full group identity and scope in status, ledger-object and history binding; R08 typed boundaries.
 - [x] Docs: docs/AASC_TRANCHE_VB.md section 12, METHODOLOGY section 28, DECISIONS AASC-T5B-D18..D22, HANDOFF, DEVELOPMENT_QUEUE.
 - [x] Full regression (1922 tests OK; new files re-run after the last test changes, also on Python 3.10), real Chrome (oversized-integer matrix, published-number reconciliation, financing status, extreme discount), benchmarks with the reviewed head in the same session (docs/AASC_TRANCHE_VB.md section 12).
+- [x] Exact-head CI on 30381d1: all five jobs passed.
+- [x] Independent re-review: READY_FOR_OWNER_REVIEW at 30381d1 (comment 8095656461). Merged by the owner 2026-12-28 UTC (main e3f0d95).
+
+## AASC Phase II (proposal only, Ready for Re-review, PR #28): real-transaction underwriting architecture
+
+- [x] Preflight: PR #27 merged by the owner (main e3f0d95, tree identical to 30381d1); Tranches I to V-B present; no lock; no open PR; lock acquired (76d7cc0).
+- [x] Capability audit by execution: docs/aasc_phase2/evidence (40 probe calls, scaling measurements, hand reference cases); dated-risk and covenant demonstrations run.
+- [x] Nine documents and an executive summary (docs/aasc_phase2).
+- [x] Decisions AASC-P2-P1..P12 recorded as PROPOSED; deferred issues D-1 to D-9 recorded (09_ROADMAP.md section 9.4).
+- [x] No change to application code, tests, examples or CI against main.
+- [x] Exact-head CI on 97d3f16: all five jobs passed (slowest 22.8 minutes).
+- [x] Independent review: CHANGES_REQUESTED at 97d3f16 (comment 8160910176, P2-R01..P2-R05).
+
+### Phase II review corrections and readiness (owner-authorized 2026-12-28; documentation only)
+
+- [x] Preflight: PR #28 open and unmerged at 97d3f16; main unchanged (e3f0d95); no lock on any live branch; lock acquired (6cfd700).
+- [x] P2-R01 workflow and authority; P2-R02 paid and due identities; P2-R03 no waivers, withheld results; P2-R04 anchors, 141-field inventory, refusals; P2-R05 exact anniversaries, horizon, data boundary.
+- [x] 15 hand-worked cases, 15 refusal and 20 discrepancy fixtures, 22 workflow cases, 7 future-feature fixtures; checked by script against the unchanged engine.
+- [x] Specifications for P2-0 and P2-1; lender economics; decision support; model risk; Clearwater workstreams.
+- [x] Decisions AASC-P2-P1..P14 reviewed or added, all PROPOSED.
+- [x] No change to application code, existing tests, examples or CI against main.
 - [ ] Exact-head CI on the final head.
-- [ ] Independent re-review of the exact final head; the owner decides on merge. No further tranche started.
+- [ ] Independent re-review; owner decisions. No implementation tranche started.

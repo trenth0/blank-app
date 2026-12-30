@@ -1,0 +1,373 @@
+sheet,cell,label,content,kind,unit_or_note
+A_Control,A1:E1,header,label | value | unit | source_id | comment,fixed,
+A_Control,B3,template_version,AASC-DEAL-TEMPLATE-1,typed,-
+A_Control,B4,transaction_basis,synthetic,typed,-
+A_Control,B5,case_basis,actual_terms,typed,-
+A_Control,B6,confidentiality,public,typed,-
+A_Control,B7,money_unit,USD_THOUSANDS,typed,-
+A_Control,B8,rate_unit,DECIMAL,typed,-
+A_Control,B9,currency,USD,typed,-
+A_Control,B10,frequency,ANNUAL,typed,-
+A_Control,B11,period_basis,CLOSING_ANNIVERSARY,typed,-
+A_Control,B12,prepared_by,A. Analyst (invented),typed,-
+A_Control,B13,recalculated_attestation,"Recalculated in Excel and saved by A. Analyst, 2026-12-20",typed,-
+B_Transaction,A1:E1,header,label | value | unit | source_id | comment,fixed,
+B_Transaction,B3,deal_id,SYN-1,typed,-
+B_Transaction,B4,borrower,Synthetic Example Co.,typed,-
+B_Transaction,B5,industry,Invented software,typed,-
+B_Transaction,B6,transaction_type,acquisition,typed,-
+B_Transaction,B7,ownership,Invented sponsor,typed,-
+B_Transaction,B8,closing_date,2027-01-15,typed,-
+B_Transaction,B9,forecast_periods,3,typed,-
+B_Transaction,B10,period 1 end,2028-01-15,typed,-
+B_Transaction,B11,period 2 end,2029-01-15,typed,-
+B_Transaction,B12,period 3 end,2030-01-15,typed,-
+C_SourcesUses,A1:E1,header,label | value | unit | source_id | comment,fixed,
+C_SourcesUses,B3,Term loan,300000,typed,USD_THOUSANDS
+C_SourcesUses,B4,Sponsor equity,500000,typed,USD_THOUSANDS
+C_SourcesUses,B5,Purchase price,760000,typed,USD_THOUSANDS
+C_SourcesUses,B6,Fees to third parties,10000,typed,USD_THOUSANDS
+C_SourcesUses,B7,Cash to balance sheet,30000,typed,USD_THOUSANDS
+C_SourcesUses,B8,Term loan: facility_id,tl,typed,-
+D_Opening,A1:E1,header,label | value | unit | source_id | comment,fixed,
+D_Opening,B3,"Revenue, last 12 months",200000,typed,USD_THOUSANDS
+D_Opening,B4,"EBITDA, last 12 months",74000,typed,USD_THOUSANDS
+D_Opening,B5,Cash after closing,30000,typed,USD_THOUSANDS
+D_Opening,B6,Minimum operating cash,20000,typed,USD_THOUSANDS
+D_Opening,B7,Total debt after closing,300000,typed,USD_THOUSANDS
+D_Opening,B8,Tax loss mode,legacy_none,typed,-
+D_Opening,B9,Interest-deduction limit,NOT APPLICABLE,typed,-
+E_Forecast_BEAR,A2:D2,header,code | label | unit | source_id,fixed,
+E_Forecast_BEAR,E2,period 1 end,2028-01-15,formula,must equal closing date + years
+E_Forecast_BEAR,F2,period 2 end,2029-01-15,formula,must equal closing date + years
+E_Forecast_BEAR,G2,period 3 end,2030-01-15,formula,must equal closing date + years
+E_Forecast_BEAR,E4,"F01 Revenue, period 1",204000,formula,USD_THOUSANDS
+E_Forecast_BEAR,F4,"F01 Revenue, period 2",208080,formula,USD_THOUSANDS
+E_Forecast_BEAR,G4,"F01 Revenue, period 3",212241.6,formula,USD_THOUSANDS
+E_Forecast_BEAR,E5,"F02 EBITDA (engine definition), period 1",73440,formula,USD_THOUSANDS
+E_Forecast_BEAR,F5,"F02 EBITDA (engine definition), period 2",74908.8,formula,USD_THOUSANDS
+E_Forecast_BEAR,G5,"F02 EBITDA (engine definition), period 3",76406.976,formula,USD_THOUSANDS
+E_Forecast_BEAR,E6,"F03 Cash compensation and other cash costs, period 1",3000,formula,USD_THOUSANDS
+E_Forecast_BEAR,F6,"F03 Cash compensation and other cash costs, period 2",3000,formula,USD_THOUSANDS
+E_Forecast_BEAR,G6,"F03 Cash compensation and other cash costs, period 3",3000,formula,USD_THOUSANDS
+E_Forecast_BEAR,E7,"F04 Maintenance capex, period 1",10200,formula,USD_THOUSANDS
+E_Forecast_BEAR,F7,"F04 Maintenance capex, period 2",10404,formula,USD_THOUSANDS
+E_Forecast_BEAR,G7,"F04 Maintenance capex, period 3",10612.08,formula,USD_THOUSANDS
+E_Forecast_BEAR,E8,"F05 Growth capex, period 1",0,formula,USD_THOUSANDS
+E_Forecast_BEAR,F8,"F05 Growth capex, period 2",0,formula,USD_THOUSANDS
+E_Forecast_BEAR,G8,"F05 Growth capex, period 3",0,formula,USD_THOUSANDS
+E_Forecast_BEAR,E9,"F07 Working-capital investment, period 1",400,formula,USD_THOUSANDS
+E_Forecast_BEAR,F9,"F07 Working-capital investment, period 2",408,formula,USD_THOUSANDS
+E_Forecast_BEAR,G9,"F07 Working-capital investment, period 3",416.16,formula,USD_THOUSANDS
+E_Forecast_BEAR,E10,"F09 Tax depreciation and amortization, period 1",8160,formula,USD_THOUSANDS
+E_Forecast_BEAR,F10,"F09 Tax depreciation and amortization, period 2",8323.2,formula,USD_THOUSANDS
+E_Forecast_BEAR,G10,"F09 Tax depreciation and amortization, period 3",8489.664,formula,USD_THOUSANDS
+E_Forecast_BEAR,E11,"F06 Growth capex cut, period 1",0,formula,DECIMAL
+E_Forecast_BEAR,F11,"F06 Growth capex cut, period 2",0,formula,DECIMAL
+E_Forecast_BEAR,G11,"F06 Growth capex cut, period 3",0,formula,DECIMAL
+E_Forecast_BEAR,E12,"F08 Cash tax rate, period 1",0.25,formula,DECIMAL
+E_Forecast_BEAR,F12,"F08 Cash tax rate, period 2",0.25,formula,DECIMAL
+E_Forecast_BEAR,G12,"F08 Cash tax rate, period 3",0.25,formula,DECIMAL
+E_Forecast_BEAR,E13,"F10 Reference rate, period 1",0.04,formula,DECIMAL
+E_Forecast_BEAR,F13,"F10 Reference rate, period 2",0.04,formula,DECIMAL
+E_Forecast_BEAR,G13,"F10 Reference rate, period 3",0.04,formula,DECIMAL
+E_Forecast_BEAR_Notes,A1:E1,header,label | value | unit | source_id | comment,fixed,
+E_Forecast_BEAR_Notes,B3,EBITDA definition,ENGINE_EBITDA: before cash compensation; no add-backs,typed,-
+E_Forecast_BEAR_Notes,B4,Working-capital basis,CASH_FLOW,typed,-
+E_Forecast_BEAR_Notes,B5,What this case means,Slower sales and price pressure,typed,-
+E_Forecast_BASE,A2:D2,header,code | label | unit | source_id,fixed,
+E_Forecast_BASE,E2,period 1 end,2028-01-15,formula,must equal closing date + years
+E_Forecast_BASE,F2,period 2 end,2029-01-15,formula,must equal closing date + years
+E_Forecast_BASE,G2,period 3 end,2030-01-15,formula,must equal closing date + years
+E_Forecast_BASE,E4,"F01 Revenue, period 1",220000,formula,USD_THOUSANDS
+E_Forecast_BASE,F4,"F01 Revenue, period 2",242000,formula,USD_THOUSANDS
+E_Forecast_BASE,G4,"F01 Revenue, period 3",266200,formula,USD_THOUSANDS
+E_Forecast_BASE,E5,"F02 EBITDA (engine definition), period 1",88000,formula,USD_THOUSANDS
+E_Forecast_BASE,F5,"F02 EBITDA (engine definition), period 2",96800,formula,USD_THOUSANDS
+E_Forecast_BASE,G5,"F02 EBITDA (engine definition), period 3",106480,formula,USD_THOUSANDS
+E_Forecast_BASE,E6,"F03 Cash compensation and other cash costs, period 1",3000,formula,USD_THOUSANDS
+E_Forecast_BASE,F6,"F03 Cash compensation and other cash costs, period 2",3000,formula,USD_THOUSANDS
+E_Forecast_BASE,G6,"F03 Cash compensation and other cash costs, period 3",3000,formula,USD_THOUSANDS
+E_Forecast_BASE,E7,"F04 Maintenance capex, period 1",11000,formula,USD_THOUSANDS
+E_Forecast_BASE,F7,"F04 Maintenance capex, period 2",12100,formula,USD_THOUSANDS
+E_Forecast_BASE,G7,"F04 Maintenance capex, period 3",13310,formula,USD_THOUSANDS
+E_Forecast_BASE,E8,"F05 Growth capex, period 1",0,formula,USD_THOUSANDS
+E_Forecast_BASE,F8,"F05 Growth capex, period 2",0,formula,USD_THOUSANDS
+E_Forecast_BASE,G8,"F05 Growth capex, period 3",0,formula,USD_THOUSANDS
+E_Forecast_BASE,E9,"F07 Working-capital investment, period 1",2000,formula,USD_THOUSANDS
+E_Forecast_BASE,F9,"F07 Working-capital investment, period 2",2200,formula,USD_THOUSANDS
+E_Forecast_BASE,G9,"F07 Working-capital investment, period 3",2420,formula,USD_THOUSANDS
+E_Forecast_BASE,E10,"F09 Tax depreciation and amortization, period 1",8800,formula,USD_THOUSANDS
+E_Forecast_BASE,F10,"F09 Tax depreciation and amortization, period 2",9680,formula,USD_THOUSANDS
+E_Forecast_BASE,G10,"F09 Tax depreciation and amortization, period 3",10648,formula,USD_THOUSANDS
+E_Forecast_BASE,E11,"F06 Growth capex cut, period 1",0,formula,DECIMAL
+E_Forecast_BASE,F11,"F06 Growth capex cut, period 2",0,formula,DECIMAL
+E_Forecast_BASE,G11,"F06 Growth capex cut, period 3",0,formula,DECIMAL
+E_Forecast_BASE,E12,"F08 Cash tax rate, period 1",0.25,formula,DECIMAL
+E_Forecast_BASE,F12,"F08 Cash tax rate, period 2",0.25,formula,DECIMAL
+E_Forecast_BASE,G12,"F08 Cash tax rate, period 3",0.25,formula,DECIMAL
+E_Forecast_BASE,E13,"F10 Reference rate, period 1",0.04,formula,DECIMAL
+E_Forecast_BASE,F13,"F10 Reference rate, period 2",0.04,formula,DECIMAL
+E_Forecast_BASE,G13,"F10 Reference rate, period 3",0.04,formula,DECIMAL
+E_Forecast_BASE_Notes,A1:E1,header,label | value | unit | source_id | comment,fixed,
+E_Forecast_BASE_Notes,B3,EBITDA definition,ENGINE_EBITDA: before cash compensation; no add-backs,typed,-
+E_Forecast_BASE_Notes,B4,Working-capital basis,CASH_FLOW,typed,-
+E_Forecast_BASE_Notes,B5,What this case means,Analyst expectation,typed,-
+E_Forecast_BULL,A2:D2,header,code | label | unit | source_id,fixed,
+E_Forecast_BULL,E2,period 1 end,2028-01-15,formula,must equal closing date + years
+E_Forecast_BULL,F2,period 2 end,2029-01-15,formula,must equal closing date + years
+E_Forecast_BULL,G2,period 3 end,2030-01-15,formula,must equal closing date + years
+E_Forecast_BULL,E4,"F01 Revenue, period 1",230000,formula,USD_THOUSANDS
+E_Forecast_BULL,F4,"F01 Revenue, period 2",264500,formula,USD_THOUSANDS
+E_Forecast_BULL,G4,"F01 Revenue, period 3",304175,formula,USD_THOUSANDS
+E_Forecast_BULL,E5,"F02 EBITDA (engine definition), period 1",101200,formula,USD_THOUSANDS
+E_Forecast_BULL,F5,"F02 EBITDA (engine definition), period 2",116380,formula,USD_THOUSANDS
+E_Forecast_BULL,G5,"F02 EBITDA (engine definition), period 3",133837,formula,USD_THOUSANDS
+E_Forecast_BULL,E6,"F03 Cash compensation and other cash costs, period 1",3000,formula,USD_THOUSANDS
+E_Forecast_BULL,F6,"F03 Cash compensation and other cash costs, period 2",3000,formula,USD_THOUSANDS
+E_Forecast_BULL,G6,"F03 Cash compensation and other cash costs, period 3",3000,formula,USD_THOUSANDS
+E_Forecast_BULL,E7,"F04 Maintenance capex, period 1",11500,formula,USD_THOUSANDS
+E_Forecast_BULL,F7,"F04 Maintenance capex, period 2",13225,formula,USD_THOUSANDS
+E_Forecast_BULL,G7,"F04 Maintenance capex, period 3",15208.75,formula,USD_THOUSANDS
+E_Forecast_BULL,E8,"F05 Growth capex, period 1",0,formula,USD_THOUSANDS
+E_Forecast_BULL,F8,"F05 Growth capex, period 2",0,formula,USD_THOUSANDS
+E_Forecast_BULL,G8,"F05 Growth capex, period 3",0,formula,USD_THOUSANDS
+E_Forecast_BULL,E9,"F07 Working-capital investment, period 1",3000,formula,USD_THOUSANDS
+E_Forecast_BULL,F9,"F07 Working-capital investment, period 2",3450,formula,USD_THOUSANDS
+E_Forecast_BULL,G9,"F07 Working-capital investment, period 3",3967.5,formula,USD_THOUSANDS
+E_Forecast_BULL,E10,"F09 Tax depreciation and amortization, period 1",9200,formula,USD_THOUSANDS
+E_Forecast_BULL,F10,"F09 Tax depreciation and amortization, period 2",10580,formula,USD_THOUSANDS
+E_Forecast_BULL,G10,"F09 Tax depreciation and amortization, period 3",12167,formula,USD_THOUSANDS
+E_Forecast_BULL,E11,"F06 Growth capex cut, period 1",0,formula,DECIMAL
+E_Forecast_BULL,F11,"F06 Growth capex cut, period 2",0,formula,DECIMAL
+E_Forecast_BULL,G11,"F06 Growth capex cut, period 3",0,formula,DECIMAL
+E_Forecast_BULL,E12,"F08 Cash tax rate, period 1",0.25,formula,DECIMAL
+E_Forecast_BULL,F12,"F08 Cash tax rate, period 2",0.25,formula,DECIMAL
+E_Forecast_BULL,G12,"F08 Cash tax rate, period 3",0.25,formula,DECIMAL
+E_Forecast_BULL,E13,"F10 Reference rate, period 1",0.04,formula,DECIMAL
+E_Forecast_BULL,F13,"F10 Reference rate, period 2",0.04,formula,DECIMAL
+E_Forecast_BULL,G13,"F10 Reference rate, period 3",0.04,formula,DECIMAL
+E_Forecast_BULL_Notes,A1:E1,header,label | value | unit | source_id | comment,fixed,
+E_Forecast_BULL_Notes,B3,EBITDA definition,ENGINE_EBITDA: before cash compensation; no add-backs,typed,-
+E_Forecast_BULL_Notes,B4,Working-capital basis,CASH_FLOW,typed,-
+E_Forecast_BULL_Notes,B5,What this case means,Faster adoption,typed,-
+F_Facilities,A1:E1,header,label | value | unit | source_id | comment,fixed,
+F_Facilities,B3,id,tl,typed,-
+F_Facilities,B4,type,term_loan,typed,-
+F_Facilities,B5,label,Term loan,typed,-
+F_Facilities,B6,opening_principal,300000,typed,USD_THOUSANDS
+F_Facilities,B7,cash_spread,0.05,typed,DECIMAL
+F_Facilities,B8,rate_floor,0,typed,DECIMAL
+F_Facilities,B9,pik_rate,0,typed,DECIMAL
+F_Facilities,B10,maturity_date,2030-01-15,typed,-
+F_Facilities,B11,repayment_priority,1,typed,-
+F_Facilities,B12,recovery_priority,1,typed,-
+F_Facilities,B13,lender_share,0.1,typed,DECIMAL
+F_Facilities,B14,sweep_eligible,YES,typed,-
+F_Facilities,B15,origination_fee_pct,0,typed,DECIMAL
+F_Facilities,B16,oid_pct,0,typed,DECIMAL
+F_Facilities,B17,amendment_fee_pct,0,typed,DECIMAL
+F_Facilities,B18,margin_schedule,NONE,typed,-
+F_Facilities,B19,pik_terms,NONE,typed,-
+F_Facilities,B20,delayed_draw,NONE,typed,-
+F_Facilities,B21,prepayment_premium,NONE,typed,-
+F_Facilities,B22,benchmark,SCENARIO_REFERENCE_RATE,typed,-
+F_Facilities,B23,replacement.lender_share,0,typed,DECIMAL
+F_Facilities,B24,replacement.renewal,NOT APPLICABLE,typed,-
+F_Facilities,B25,"amortization, period 1",0.05,typed,DECIMAL
+F_Facilities,B26,"amortization, period 2",0.05,typed,DECIMAL
+F_Facilities,B27,"amortization, period 3",0.05,typed,DECIMAL
+G_Structure,A1:E1,header,label | value | unit | source_id | comment,fixed,
+G_Structure,B3,cash_sweep.method,none,typed,-
+G_Structure,B4,cash_sweep.pct,0,typed,DECIMAL
+G_Structure,B5,cash_sweep.step_downs,NONE,typed,-
+G_Structure,B6,repay_revolver_from_excess_cash,YES,typed,-
+G_Structure,B7,maturity_funding.method,refinancing_first,typed,-
+G_Structure,B8,maturity_shortfall_treatment,all_or_nothing,typed,-
+G_Structure,B9,covenants,NONE,typed,-
+G_Structure,B10,hedges,NONE,typed,-
+G_Structure,B11,letters_of_credit,0,typed,USD_THOUSANDS
+H_RefiRecovery,A1:E1,header,label | value | unit | source_id | comment,fixed,
+H_RefiRecovery,B3,refinancing.available,YES,typed,-
+H_RefiRecovery,B4,refinancing.max_leverage,3,typed,x
+H_RefiRecovery,B5,refinancing.min_interest_coverage,2,typed,x
+H_RefiRecovery,B6,refinancing.spread,0.05,typed,DECIMAL
+H_RefiRecovery,B7,refinancing.term_years,5,typed,years
+H_RefiRecovery,B8,recovery.method,default_year_ebitda,typed,-
+H_RefiRecovery,B9,recovery.multiple,6,typed,x
+H_RefiRecovery,B10,recovery.restructuring_cost_pct,0.05,typed,DECIMAL
+H_RefiRecovery,B11,recovery.priority_claims,0,typed,USD_THOUSANDS
+I_Outputs_BEAR,A2:D2,header,code | label | unit | source_id,fixed,
+I_Outputs_BEAR,E2,period 1 end,2028-01-15,formula,must equal closing date + years
+I_Outputs_BEAR,F2,period 2 end,2029-01-15,formula,must equal closing date + years
+I_Outputs_BEAR,G2,period 3 end,2030-01-15,formula,must equal closing date + years
+I_Outputs_BEAR,E4,"L01 revenue, period 1",204000,formula,USD_THOUSANDS
+I_Outputs_BEAR,F4,"L01 revenue, period 2",208080,formula,USD_THOUSANDS
+I_Outputs_BEAR,G4,"L01 revenue, period 3",212241.6,formula,USD_THOUSANDS
+I_Outputs_BEAR,E5,"L02 ebitda, period 1",73440,formula,USD_THOUSANDS
+I_Outputs_BEAR,F5,"L02 ebitda, period 2",74908.8,formula,USD_THOUSANDS
+I_Outputs_BEAR,G5,"L02 ebitda, period 3",76406.976,formula,USD_THOUSANDS
+I_Outputs_BEAR,E6,"L05 capex, period 1",10200,formula,USD_THOUSANDS
+I_Outputs_BEAR,F6,"L05 capex, period 2",10404,formula,USD_THOUSANDS
+I_Outputs_BEAR,G6,"L05 capex, period 3",10612.08,formula,USD_THOUSANDS
+I_Outputs_BEAR,E7,"L06 working_capital, period 1",400,formula,USD_THOUSANDS
+I_Outputs_BEAR,F7,"L06 working_capital, period 2",408,formula,USD_THOUSANDS
+I_Outputs_BEAR,G7,"L06 working_capital, period 3",416.16,formula,USD_THOUSANDS
+I_Outputs_BEAR,E8,"L07 taxable_income, period 1",35280,formula,USD_THOUSANDS
+I_Outputs_BEAR,F8,"L07 taxable_income, period 2",37935.6,formula,USD_THOUSANDS
+I_Outputs_BEAR,G8,"L07 taxable_income, period 3",40617.312,formula,USD_THOUSANDS
+I_Outputs_BEAR,E9,"L09 cash_taxes, period 1",8820,formula,USD_THOUSANDS
+I_Outputs_BEAR,F9,"L09 cash_taxes, period 2",9483.9,formula,USD_THOUSANDS
+I_Outputs_BEAR,G9,"L09 cash_taxes, period 3",10154.328,formula,USD_THOUSANDS
+I_Outputs_BEAR,E10,"L10 cfads, period 1",51020,formula,USD_THOUSANDS
+I_Outputs_BEAR,F10,"L10 cfads, period 2",51612.9,formula,USD_THOUSANDS
+I_Outputs_BEAR,G10,"L10 cfads, period 3",52224.408,formula,USD_THOUSANDS
+I_Outputs_BEAR,E11,"L11 cash_interest, period 1",27000,formula,USD_THOUSANDS
+I_Outputs_BEAR,F11,"L11 cash_interest, period 2",25650,formula,USD_THOUSANDS
+I_Outputs_BEAR,G11,"L11 cash_interest, period 3",24300,formula,USD_THOUSANDS
+I_Outputs_BEAR,E12,"L16 scheduled_amortization, period 1",15000,formula,USD_THOUSANDS
+I_Outputs_BEAR,F12,"L16 scheduled_amortization, period 2",15000,formula,USD_THOUSANDS
+I_Outputs_BEAR,G12,"L16 scheduled_amortization, period 3",15000,formula,USD_THOUSANDS
+I_Outputs_BEAR,E13,"L25 debt, period 1",285000,formula,USD_THOUSANDS
+I_Outputs_BEAR,F13,"L25 debt, period 2",270000,formula,USD_THOUSANDS
+I_Outputs_BEAR,G13,"L25 debt, period 3",229220.928,formula,USD_THOUSANDS
+I_Outputs_BEAR,E14,"L27 cash, period 1",39020,formula,USD_THOUSANDS
+I_Outputs_BEAR,F14,"L27 cash, period 2",49982.9,formula,USD_THOUSANDS
+I_Outputs_BEAR,G14,"L27 cash, period 3",37128.236,formula,USD_THOUSANDS
+I_Outputs_BEAR,E15,"L46 lender_flow, period 1",4200,formula,USD_THOUSANDS
+I_Outputs_BEAR,F15,"L46 lender_flow, period 2",4065,formula,USD_THOUSANDS
+I_Outputs_BEAR,G15,"L46 lender_flow, period 3",29430,formula,USD_THOUSANDS
+I_Outputs_BEAR,E16,"L30 interest_coverage, period 1",2.72,formula,x
+I_Outputs_BEAR,F16,"L30 interest_coverage, period 2",2.920421052631579,formula,x
+I_Outputs_BEAR,G16,"L30 interest_coverage, period 3",3.14432,formula,x
+I_Outputs_BEAR,E17,"L31 debt_service_coverage, period 1",1.2147619047619047,formula,x
+I_Outputs_BEAR,F17,"L31 debt_service_coverage, period 2",1.269690036900369,formula,x
+I_Outputs_BEAR,G17,"L31 debt_service_coverage, period 3",1.3288653435114504,formula,x
+I_Outputs_BEAR,E18,"L32 gross_leverage, period 1",3.880718954248366,formula,x
+I_Outputs_BEAR,F18,"L32 gross_leverage, period 2",3.604382929642445,formula,x
+I_Outputs_BEAR,G18,"L32 gross_leverage, period 3",3,formula,x
+I_Outputs_BEAR,E19,"L33 net_leverage, period 1",3.349400871459695,formula,x
+I_Outputs_BEAR,F19,"L33 net_leverage, period 2",2.9371328869238327,formula,x
+I_Outputs_BEAR,G19,"L33 net_leverage, period 3",2.514072694095366,formula,x
+I_Outputs_BEAR_Event,A1:E1,header,label | value | unit | source_id | comment,fixed,
+I_Outputs_BEAR_Event,B3,Default period,NONE,typed,-
+I_Outputs_BEAR_Event,B4,Default type,none,typed,-
+I_Outputs_BEAR_Event,B5,Method flags,interest=OPENING_BALANCE; draws and repayments=PERIOD_END; taxes=CASH; sweep=NONE,typed,-
+I_Outputs_BASE,A2:D2,header,code | label | unit | source_id,fixed,
+I_Outputs_BASE,E2,period 1 end,2028-01-15,formula,must equal closing date + years
+I_Outputs_BASE,F2,period 2 end,2029-01-15,formula,must equal closing date + years
+I_Outputs_BASE,G2,period 3 end,2030-01-15,formula,must equal closing date + years
+I_Outputs_BASE,E4,"L01 revenue, period 1",220000,formula,USD_THOUSANDS
+I_Outputs_BASE,F4,"L01 revenue, period 2",242000,formula,USD_THOUSANDS
+I_Outputs_BASE,G4,"L01 revenue, period 3",266200,formula,USD_THOUSANDS
+I_Outputs_BASE,E5,"L02 ebitda, period 1",88000,formula,USD_THOUSANDS
+I_Outputs_BASE,F5,"L02 ebitda, period 2",96800,formula,USD_THOUSANDS
+I_Outputs_BASE,G5,"L02 ebitda, period 3",106480,formula,USD_THOUSANDS
+I_Outputs_BASE,E6,"L05 capex, period 1",11000,formula,USD_THOUSANDS
+I_Outputs_BASE,F6,"L05 capex, period 2",12100,formula,USD_THOUSANDS
+I_Outputs_BASE,G6,"L05 capex, period 3",13310,formula,USD_THOUSANDS
+I_Outputs_BASE,E7,"L06 working_capital, period 1",2000,formula,USD_THOUSANDS
+I_Outputs_BASE,F7,"L06 working_capital, period 2",2200,formula,USD_THOUSANDS
+I_Outputs_BASE,G7,"L06 working_capital, period 3",2420,formula,USD_THOUSANDS
+I_Outputs_BASE,E8,"L07 taxable_income, period 1",49200,formula,USD_THOUSANDS
+I_Outputs_BASE,F8,"L07 taxable_income, period 2",58470,formula,USD_THOUSANDS
+I_Outputs_BASE,G8,"L07 taxable_income, period 3",68532,formula,USD_THOUSANDS
+I_Outputs_BASE,E9,"L09 cash_taxes, period 1",12300,formula,USD_THOUSANDS
+I_Outputs_BASE,F9,"L09 cash_taxes, period 2",14617.5,formula,USD_THOUSANDS
+I_Outputs_BASE,G9,"L09 cash_taxes, period 3",17133,formula,USD_THOUSANDS
+I_Outputs_BASE,E10,"L10 cfads, period 1",59700,formula,USD_THOUSANDS
+I_Outputs_BASE,F10,"L10 cfads, period 2",64882.5,formula,USD_THOUSANDS
+I_Outputs_BASE,G10,"L10 cfads, period 3",70617,formula,USD_THOUSANDS
+I_Outputs_BASE,E11,"L11 cash_interest, period 1",27000,formula,USD_THOUSANDS
+I_Outputs_BASE,F11,"L11 cash_interest, period 2",25650,formula,USD_THOUSANDS
+I_Outputs_BASE,G11,"L11 cash_interest, period 3",24300,formula,USD_THOUSANDS
+I_Outputs_BASE,E12,"L16 scheduled_amortization, period 1",15000,formula,USD_THOUSANDS
+I_Outputs_BASE,F12,"L16 scheduled_amortization, period 2",15000,formula,USD_THOUSANDS
+I_Outputs_BASE,G12,"L16 scheduled_amortization, period 3",15000,formula,USD_THOUSANDS
+I_Outputs_BASE,E13,"L25 debt, period 1",285000,formula,USD_THOUSANDS
+I_Outputs_BASE,F13,"L25 debt, period 2",270000,formula,USD_THOUSANDS
+I_Outputs_BASE,G13,"L25 debt, period 3",255000,formula,USD_THOUSANDS
+I_Outputs_BASE,E14,"L27 cash, period 1",47700,formula,USD_THOUSANDS
+I_Outputs_BASE,F14,"L27 cash, period 2",71932.5,formula,USD_THOUSANDS
+I_Outputs_BASE,G14,"L27 cash, period 3",103249.5,formula,USD_THOUSANDS
+I_Outputs_BASE,E15,"L46 lender_flow, period 1",4200,formula,USD_THOUSANDS
+I_Outputs_BASE,F15,"L46 lender_flow, period 2",4065,formula,USD_THOUSANDS
+I_Outputs_BASE,G15,"L46 lender_flow, period 3",29430,formula,USD_THOUSANDS
+I_Outputs_BASE,E16,"L30 interest_coverage, period 1",3.259259259259259,formula,x
+I_Outputs_BASE,F16,"L30 interest_coverage, period 2",3.7738791423001947,formula,x
+I_Outputs_BASE,G16,"L30 interest_coverage, period 3",4.381893004115226,formula,x
+I_Outputs_BASE,E17,"L31 debt_service_coverage, period 1",1.4214285714285715,formula,x
+I_Outputs_BASE,F17,"L31 debt_service_coverage, period 2",1.5961254612546125,formula,x
+I_Outputs_BASE,G17,"L31 debt_service_coverage, period 3",1.7968702290076335,formula,x
+I_Outputs_BASE,E18,"L32 gross_leverage, period 1",3.2386363636363638,formula,x
+I_Outputs_BASE,F18,"L32 gross_leverage, period 2",2.7892561983471076,formula,x
+I_Outputs_BASE,G18,"L32 gross_leverage, period 3",2.394815927873779,formula,x
+I_Outputs_BASE,E19,"L33 net_leverage, period 1",2.6965909090909093,formula,x
+I_Outputs_BASE,F19,"L33 net_leverage, period 2",2.0461518595041324,formula,x
+I_Outputs_BASE,G19,"L33 net_leverage, period 3",1.425154958677686,formula,x
+I_Outputs_BASE_Event,A1:E1,header,label | value | unit | source_id | comment,fixed,
+I_Outputs_BASE_Event,B3,Default period,NONE,typed,-
+I_Outputs_BASE_Event,B4,Default type,none,typed,-
+I_Outputs_BASE_Event,B5,Method flags,interest=OPENING_BALANCE; draws and repayments=PERIOD_END; taxes=CASH; sweep=NONE,typed,-
+I_Outputs_BULL,A2:D2,header,code | label | unit | source_id,fixed,
+I_Outputs_BULL,E2,period 1 end,2028-01-15,formula,must equal closing date + years
+I_Outputs_BULL,F2,period 2 end,2029-01-15,formula,must equal closing date + years
+I_Outputs_BULL,G2,period 3 end,2030-01-15,formula,must equal closing date + years
+I_Outputs_BULL,E4,"L01 revenue, period 1",230000,formula,USD_THOUSANDS
+I_Outputs_BULL,F4,"L01 revenue, period 2",264500,formula,USD_THOUSANDS
+I_Outputs_BULL,G4,"L01 revenue, period 3",304175,formula,USD_THOUSANDS
+I_Outputs_BULL,E5,"L02 ebitda, period 1",101200,formula,USD_THOUSANDS
+I_Outputs_BULL,F5,"L02 ebitda, period 2",116380,formula,USD_THOUSANDS
+I_Outputs_BULL,G5,"L02 ebitda, period 3",133837,formula,USD_THOUSANDS
+I_Outputs_BULL,E6,"L05 capex, period 1",11500,formula,USD_THOUSANDS
+I_Outputs_BULL,F6,"L05 capex, period 2",13225,formula,USD_THOUSANDS
+I_Outputs_BULL,G6,"L05 capex, period 3",15208.75,formula,USD_THOUSANDS
+I_Outputs_BULL,E7,"L06 working_capital, period 1",3000,formula,USD_THOUSANDS
+I_Outputs_BULL,F7,"L06 working_capital, period 2",3450,formula,USD_THOUSANDS
+I_Outputs_BULL,G7,"L06 working_capital, period 3",3967.5,formula,USD_THOUSANDS
+I_Outputs_BULL,E8,"L07 taxable_income, period 1",62000,formula,USD_THOUSANDS
+I_Outputs_BULL,F8,"L07 taxable_income, period 2",77150,formula,USD_THOUSANDS
+I_Outputs_BULL,G8,"L07 taxable_income, period 3",94370,formula,USD_THOUSANDS
+I_Outputs_BULL,E9,"L09 cash_taxes, period 1",15500,formula,USD_THOUSANDS
+I_Outputs_BULL,F9,"L09 cash_taxes, period 2",19287.5,formula,USD_THOUSANDS
+I_Outputs_BULL,G9,"L09 cash_taxes, period 3",23592.5,formula,USD_THOUSANDS
+I_Outputs_BULL,E10,"L10 cfads, period 1",68200,formula,USD_THOUSANDS
+I_Outputs_BULL,F10,"L10 cfads, period 2",77417.5,formula,USD_THOUSANDS
+I_Outputs_BULL,G10,"L10 cfads, period 3",88068.25,formula,USD_THOUSANDS
+I_Outputs_BULL,E11,"L11 cash_interest, period 1",27000,formula,USD_THOUSANDS
+I_Outputs_BULL,F11,"L11 cash_interest, period 2",25650,formula,USD_THOUSANDS
+I_Outputs_BULL,G11,"L11 cash_interest, period 3",24300,formula,USD_THOUSANDS
+I_Outputs_BULL,E12,"L16 scheduled_amortization, period 1",15000,formula,USD_THOUSANDS
+I_Outputs_BULL,F12,"L16 scheduled_amortization, period 2",15000,formula,USD_THOUSANDS
+I_Outputs_BULL,G12,"L16 scheduled_amortization, period 3",15000,formula,USD_THOUSANDS
+I_Outputs_BULL,E13,"L25 debt, period 1",285000,formula,USD_THOUSANDS
+I_Outputs_BULL,F13,"L25 debt, period 2",270000,formula,USD_THOUSANDS
+I_Outputs_BULL,G13,"L25 debt, period 3",255000,formula,USD_THOUSANDS
+I_Outputs_BULL,E14,"L27 cash, period 1",56200,formula,USD_THOUSANDS
+I_Outputs_BULL,F14,"L27 cash, period 2",92967.5,formula,USD_THOUSANDS
+I_Outputs_BULL,G14,"L27 cash, period 3",141735.75,formula,USD_THOUSANDS
+I_Outputs_BULL,E15,"L46 lender_flow, period 1",4200,formula,USD_THOUSANDS
+I_Outputs_BULL,F15,"L46 lender_flow, period 2",4065,formula,USD_THOUSANDS
+I_Outputs_BULL,G15,"L46 lender_flow, period 3",29430,formula,USD_THOUSANDS
+I_Outputs_BULL,E16,"L30 interest_coverage, period 1",3.748148148148148,formula,x
+I_Outputs_BULL,F16,"L30 interest_coverage, period 2",4.537231968810916,formula,x
+I_Outputs_BULL,G16,"L30 interest_coverage, period 3",5.507695473251029,formula,x
+I_Outputs_BULL,E17,"L31 debt_service_coverage, period 1",1.6238095238095238,formula,x
+I_Outputs_BULL,F17,"L31 debt_service_coverage, period 2",1.9044895448954489,formula,x
+I_Outputs_BULL,G17,"L31 debt_service_coverage, period 3",2.2409223918575063,formula,x
+I_Outputs_BULL,E18,"L32 gross_leverage, period 1",2.816205533596838,formula,x
+I_Outputs_BULL,F18,"L32 gross_leverage, period 2",2.319986251933322,formula,x
+I_Outputs_BULL,G18,"L32 gross_leverage, period 3",1.9053027189790566,formula,x
+I_Outputs_BULL,E19,"L33 net_leverage, period 1",2.260869565217391,formula,x
+I_Outputs_BULL,F19,"L33 net_leverage, period 2",1.5211591338717994,formula,x
+I_Outputs_BULL,G19,"L33 net_leverage, period 3",0.8462850332867593,formula,x
+I_Outputs_BULL_Event,A1:E1,header,label | value | unit | source_id | comment,fixed,
+I_Outputs_BULL_Event,B3,Default period,NONE,typed,-
+I_Outputs_BULL_Event,B4,Default type,none,typed,-
+I_Outputs_BULL_Event,B5,Method flags,interest=OPENING_BALANCE; draws and repayments=PERIOD_END; taxes=CASH; sweep=NONE,typed,-
+L_Sources,A1:E1,header,label | value | unit | source_id | comment,fixed,
+L_Sources,B3,source_id,SYN,typed,-
+L_Sources,B4,kind,synthetic,typed,-
+L_Sources,B5,evidence_status,SYNTHETIC,typed,-
+M_TermsRegister,A1:E1,header,label | value | unit | source_id | comment,fixed,
+M_TermsRegister,B3,Governing law: invented,Governing law,typed,-
