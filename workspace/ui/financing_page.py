@@ -12,6 +12,7 @@ from .. import simulation as sim
 from .app import _int, _num, bump, checklist, k, note
 from .documents_page import analyst
 from . import kit as st
+from . import remedies_panel
 
 STRUCT_OPTS = dict(
     sweep_method=['excess_cash_flow', 'cash_balance', 'none'],
@@ -129,6 +130,7 @@ def deal_editor(s, which):
                 d['structure'][kk] = deals.from_display(kk, v)
             except deals.DealError as e:
                 col.error(_err(e))
+    remedies_panel.editor(d, lambda name: k(f'{which}{name}'))
     st.markdown('**Reporting and Sweep Timing**')
     cols_ = st.columns(len(deals.TIMING_FIELDS))
     for col, (kk, lab, unit) in zip(cols_, deals.TIMING_FIELDS):

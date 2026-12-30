@@ -424,6 +424,28 @@ def audit(run, path_id):
     return out
 
 
+def remedy_summary(run):
+    """How often each default remedy was used and what happened to those paths (RMD-1). Read from
+    the outcome records; nothing is calculated again."""
+    out = {}
+    for k, dc, os_ in (('deal_a', run.prepared.dc_a, run.os_a),
+                       ('deal_b', run.prepared.dc_b, run.os_b)):
+        by, used, performing = {}, 0, 0
+        for o in os_.outcomes:
+            notes = [n for n in o.notes if isinstance(n, tuple) and n[0] == 'remedy']
+            ok = o.status == 'performing'
+            used += bool(notes)
+            performing += bool(notes) and ok
+            for _, kind, _, amount in notes:
+                x = by.setdefault(kind, dict(paths=0, performing=0, amount=0.0))
+                x['paths'] += 1
+                x['performing'] += ok
+                x['amount'] += amount
+        out[k] = dict(configured=sorted(dc.structure().default_remedies), used=used,
+                      performing=performing, defaulted=used - performing, by_remedy=by)
+    return out
+
+
 def lender_returns(run, progress=None):
     """Lender IRR of both deals on the run's verified paths (each path is replayed and must
     equal its batch outcome). Kept with the run, so it is computed once."""

@@ -18,7 +18,7 @@ from .. import simulation as sim
 from ..state import WorkspaceSession
 
 from .. import progress
-from . import summary, theme
+from . import remedies_panel, summary, theme
 from . import kit as st
 PAGES = progress.PAGES
 
@@ -546,6 +546,7 @@ def page_results(s):
               for x in rows}
     note('Where each difference comes from: ' + '; '.join(f'{m}: {t}' for m, t in source.items()
                                                           if t) + '.')
+    remedies_panel.results(r)
     lender_return_section(r)
     st.subheader('Expected Loss Breakdown')
     rec = [dict(deal=lab, **report.el_reconciliation(rk)) for lab, rk in
