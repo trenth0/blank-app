@@ -16,6 +16,8 @@ the original line. Rules:
 """
 import re
 
+from credit_engine.remedies import SPEC as REMEDY_SPEC
+
 from .schema import FACILITY_FIELDS_BY_TYPE, STRUCTURE_FIELDS, TIMING_FIELDS, make
 
 METHOD = 'offline_deterministic'
@@ -253,6 +255,63 @@ def _oid(v):
     return [('oid_pct', x, 'extracted', None)]
 
 
+# ---- default remedies (RMD-1). "Label: clause" -> one provision per term of the remedy
+CONDITION = re.compile(r'leverage|\d\s*x\b|subject to|provided|consent|discretion|so long as|if ', re.I)
+_WORD = {'once': 1, 'one': 1, 'twice': 2, 'two': 2, 'three': 3, 'four': 4, 'five': 5}
+_N = r'(\d+|once|twice|one|two|three|four|five)'
+_RATE = r'(\d+(?:\.\d+)?)\s*(%|bps|basis points)'
+
+
+def _count(m):
+    return None if m is None else int(m) if m.isdigit() else _WORD[m.lower()]
+
+
+def _find(pattern, v):
+    """The single match of `pattern`; None when it is absent or stated more than once."""
+    m = re.findall(pattern, v, re.I)
+    return m[0] if len(m) == 1 else None
+
+
+def _rate_near(words, v):
+    m = _find(rf'(?:{words})[^;,\d]*{_RATE}', v) or _find(rf'{_RATE}\s*(?:{words})', v)
+    return None if m is None else round(float(m[0]) / (100 if m[1] == '%' else 10000), 10)
+
+
+_READ = {
+    'days': lambda v: None if re.search(r'business day', v, re.I) else
+    _count(_find(r'(\d+)\s*(?:calendar\s*)?days?\b', v)),
+    'max_months': lambda v: _count(_find(r'(\d+)\s*months?\b', v)),
+    'years': lambda v: _count(_find(rf'\b{_N}[\s-]*years?\b', v)),
+    'max_uses': lambda v: _count(_find(rf'\b{_N}\s*(?:times|uses|cures|extensions)\b', v) or
+                                 _find(r'\b(once|twice)\b', v)),
+    'max_amount': _usd,
+    'max_leverage': lambda v: None if (m := _find(r'(\d+(?:\.\d+)?)\s*x\b', v)) is None
+    else float(m),
+    'premium': lambda v: _rate_near('premium|additional margin', v),
+    'fee_pct': lambda v: _rate_near('fee', v),
+    'margin': lambda v: _rate_near('margin|spread', v),
+}
+
+
+def _remedy(kind):
+    """Terms of one default remedy. A term the clause does not state clearly is 'ambiguous' with
+    no value, so the analyst must supply it: nothing is assumed about what lenders would accept."""
+    def h(v):
+        if NONE.match(v):
+            return [('other_provision', v.strip(), 'unsupported', 'stated as none')]
+        out = []
+        for name, (_, _, _, required) in REMEDY_SPEC[kind].items():
+            x = _READ[name](v)
+            if x is None and not required and not CONDITION.search(v):
+                continue                                   # an unconditional contractual right
+            why = None if x is not None else (
+                'business days are not modelled: enter calendar days' if name == 'days' else
+                'not stated, or not clear, in this clause: the analyst must supply it')
+            out.append((f'{kind}_{name}', x, 'extracted' if x is not None else 'ambiguous', why))
+        return out
+    return h
+
+
 def _info(field):
     return lambda v: [(field, v.strip(), 'unsupported', None)]
 
@@ -293,6 +352,18 @@ GENERAL_LABELS = {
     'revolver repayment from excess cash': _one('repay_revolver_from_excess_cash', _yes),
     'maturity funding': _maturity_funding,
     'financial reporting': _reporting,
+    # what may happen between a missed payment and a default (executed, RMD-1)
+    'payment grace period': _remedy('payment_grace'),
+    'interest grace period': _remedy('payment_grace'),
+    'pik toggle': _remedy('pik_toggle'),
+    'pik election': _remedy('pik_toggle'),
+    'principal deferral': _remedy('principal_deferral'),
+    'amortization holiday': _remedy('principal_deferral'),
+    'sponsor equity contribution': _remedy('equity_cure'),
+    'payment equity cure': _remedy('equity_cure'),
+    'maturity extension': _remedy('maturity_extension'),
+    'extension option': _remedy('maturity_extension'),
+    # a covenant cure is a different right: it cures a failed test, not a missed payment
     'financial covenant': lambda v: [('coverage_covenant' if 'coverage' in v.lower() else
                                       'liquidity_requirement' if 'liquidity' in v.lower() else
                                       'leverage_covenant', v.strip(), 'unsupported', None)],

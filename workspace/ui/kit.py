@@ -43,7 +43,7 @@ _TOKEN = re.compile(r'\b[a-z][a-z0-9]*(?:_[a-z0-9]+)+\b')
 _MULT = re.compile(r'(leverage|coverage|multiple)')
 _COUNT = re.compile(r'(^|_)(year|years|period|paths|count|counts|index|id|version|seed|rank|fy|'
                     r'denominator|events|month|months|changes|defaults)(_|$)')
-_NAMES = ('metric', 'item', 'population', 'method', 'check', 'component')     # columns of short names
+_NAMES = ('remedy', 'metric', 'item', 'population', 'method', 'check', 'component')     # columns of short names
 _CODE = re.compile(r'^[a-z][a-z0-9]*(_[a-z0-9]+)+$')
 
 

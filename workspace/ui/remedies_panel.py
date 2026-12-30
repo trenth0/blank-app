@@ -41,8 +41,7 @@ def editor(deal, key):
     s = deal['structure']
     now = s.get('default_remedies') or {}
     st.markdown('**Default Remedies**')
-    st.caption(f'{len(now)} of {len(KINDS)} switched on.' if now else
-               'None switched on: any missed payment is a default.')
+    status = st.empty()
     with st.expander('Edit Default Remedies'):
         out = {}
         for kind in KINDS:
@@ -72,6 +71,8 @@ def editor(deal, key):
                    'the deal. A remedy is used only if its condition holds on the day and it '
                    'covers the whole shortfall. Max Leverage is total debt / last reported EBITDA. '
                    'It stands for the decision of the lenders or the sponsor, who are not modelled.')
+    status.caption(f'{len(out)} of {len(KINDS)} switched on.' if out else
+                   'None switched on: any missed payment is a default.')
     if out:
         s['default_remedies'] = out
     else:

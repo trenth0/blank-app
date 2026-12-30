@@ -59,9 +59,9 @@ def parse_shown(field, unit, text):
     t = text.strip()
     if unit == 'bool':
         return {'yes': True, 'true': True, 'no': False, 'false': False}.get(t.lower(), t)
-    if unit in ('years', 'months', 'days', 'rank'):
+    if unit in ('years', 'months', 'days', 'rank', 'uses'):
         return int(t)
-    if unit in ('decimal', 'USD m'):
+    if unit in ('decimal', 'USD m', 'x'):
         return deals.from_display(field, t) if field in deals.DISPLAY else float(t)
     return t
 
@@ -69,7 +69,7 @@ def parse_shown(field, unit, text):
 def typed_unit(field):
     d = deals.display_unit(field)
     return d or {'USD m': 'USD m', 'years': 'years', 'months': 'months', 'days': 'days',
-                 'rank': 'rank (1 = first)', 'bool': 'yes / no'}.get(FIELDS[field][1], '')
+                 'uses': 'times', 'x': 'x EBITDA', 'rank': 'rank (1 = first)', 'bool': 'yes / no'}.get(FIELDS[field][1], '')
 
 
 # ------------------------------------------------------------------ extraction panels

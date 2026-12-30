@@ -101,6 +101,8 @@ DISPLAY = {
     'amortization_pct': ('% of original per year', 100), 'lender_share': ('%', 100),
     'replacement_lender_share': ('%', 100), 'sweep_pct': ('%', 100),
     'oid_pct': ('%', 100), 'upfront_fee_pct': ('%', 100),
+    'pik_toggle_premium': ('bps', 10000), 'maturity_extension_margin': ('bps', 10000),
+    'principal_deferral_fee_pct': ('%', 100), 'maturity_extension_fee_pct': ('%', 100),
 }
 
 
