@@ -353,9 +353,11 @@ def lender_entry(led, H):
                 facilities={f: dict(lender_share=v['lender_share'], cohort=v['cohort'],
                                     created_year=v['created_year'],
                                     facility_total_flows=[
-                                        math.fsum(v['total'][c][t] for c in CASH_COMPONENTS)
+                                        math.fsum(v['total'][c][t] for c in CASH_COMPONENTS
+                                                  if c in v['total'])
                                         for t in range(H + 1)],
-                                    flows=[math.fsum(v['lender'][c][t] for c in CASH_COMPONENTS)
+                                    flows=[math.fsum(v['lender'][c][t] for c in CASH_COMPONENTS
+                                                     if c in v['lender'])
                                            for t in range(H + 1)])
                             for f, v in led['facilities'].items()})
 
